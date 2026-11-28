@@ -59,12 +59,8 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		b.WriteString("Tin công việc tắt ở đây thì nhóm không nhận" + chatRiengNote(cfg) + ".\n")
 		b.WriteString("Tin kỹ thuật (⚠️ 🆕 🔧) luôn gửi tới " + where + ".")
 		var rows [][]btn
-		for i := 0; i < len(msgKinds); i += 2 {
-			var row []btn
-			for _, k := range msgKinds[i:min(i+2, len(msgKinds))] {
-				row = append(row, btn{tick(cfg.groupAllows(k.Key)) + " " + k.Label, "cd:g:" + k.Key})
-			}
-			rows = append(rows, row)
+		for _, k := range msgKinds { // mỗi loại 1 dòng — điện thoại không bị cắt chữ
+			rows = append(rows, []btn{{tick(cfg.groupAllows(k.Key)) + " " + k.Label, "cd:g:" + k.Key}})
 		}
 		rows = append(rows, []btn{{"↺ Về mặc định", "cd:g:reset"}}, backRow())
 		return b.String(), kb(rows...)
