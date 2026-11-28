@@ -99,7 +99,7 @@ func handleUpdateFile(cfg Config, m *tgIncoming, now time.Time) bool {
 		return true
 	}
 	say("📦 Nhận gói <b>" + esc(m.Document.FileName) + "</b> — đang kiểm tra chữ ký và chạy thử…")
-	go func() {
+	safeGo("gói cập nhật", func() {
 		b, err := tgDownload(cfg.TelegramToken, m.Document.FileID, tgFileMax)
 		if err != nil {
 			say("❌ Không tải được tệp: " + esc(err.Error()))
@@ -147,7 +147,7 @@ func handleUpdateFile(cfg Config, m *tgIncoming, now time.Time) bool {
 		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
 			logf("[update] Gửi hỏi cài lỗi: %v", err)
 		}
-	}()
+	})
 	return true
 }
 

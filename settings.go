@@ -314,7 +314,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		return
 	case "aitest":
 		answer("🧪 Đang hỏi thử…")
-		go aiTest(cfg, chatID, now)
+		safeGo("hỏi thử AI", func() { aiTest(cfg, chatID, now) })
 		return
 	case "moi":
 		answer("")

@@ -98,7 +98,7 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		setPending(uid, pendingIn{})
 		key := strings.Join(strings.Fields(text), "")
 		say("⏳ Đang thử key " + maskKey(key) + "…")
-		go func() { say(saveAIKey(p.What, key)) }()
+		safeGo("nhập key", func() { say(saveAIKey(p.What, key)) })
 	case "pin1":
 		if !validNewPIN(text) {
 			say("❌ PIN phải là 4–8 chữ số. Gõ lại, hoặc /huy")

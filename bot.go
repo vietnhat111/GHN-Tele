@@ -136,61 +136,81 @@ var botCommands = []struct{ cmd, desc string }{
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
 	go func() {
-		cfg := loadCfg()
-		registerCommands(cfg)
-		loadBotSelf(cfg.TelegramToken)
-		st := loadBotState()
-		if st.Offset == 0 {
-			st.Offset = skipBacklog(cfg) // lần đầu: bỏ tin cũ, không thực hiện lệnh tồn đọng
-			saveBotState(st)
-		}
-		conflicts := 0
+		// vòng nghe lệnh lỗi lạ → tự chạy lại sau 10 giây (không kéo cả app chết theo)
 		for {
+			if safeRun("bot", func() { botLoop(stop) }) {
+				return // dừng bình thường
+			}
 			select {
 			case <-stop:
 				return
-			default:
-			}
-			cfg = loadCfg()
-			if cfg.TelegramToken == "" {
-				time.Sleep(time.Minute)
-				continue
-			}
-			ups, code, err := pollUpdates(cfg.TelegramToken, st.Offset, 50)
-			if code == 409 {
-				conflicts++
-				if conflicts >= 6 {
-					alert(cfg, "bot409", "⚠️ <b>Có chương trình khác đang dùng bot này</b>\nLệnh /xe, /app… sẽ không nhận được. "+
-						"Tắt chương trình cũ trên máy kho (cái từng gửi tin \"✅ XE ĐÃ ĐẾN KHO\").")
-					conflicts = 0
-				}
-				time.Sleep(10 * time.Second)
-				continue
-			}
-			conflicts = 0
-			if err != nil {
-				time.Sleep(15 * time.Second)
-				continue
-			}
-			for _, u := range ups {
-				if u.UpdateID >= st.Offset {
-					st.Offset = u.UpdateID + 1
-				}
-				if u.Callback != nil {
-					handleCallback(cfg, u.Callback, time.Now())
-					continue
-				}
-				if u.Message == nil {
-					continue
-				}
-				rememberChat(&st, u.Message)
-				handleMessage(cfg, u.Message, time.Now())
-			}
-			if len(ups) > 0 {
-				saveBotState(st)
+			case <-time.After(10 * time.Second):
 			}
 		}
 	}()
+}
+
+func botLoop(stop <-chan struct{}) {
+	cfg := loadCfg()
+	registerCommands(cfg)
+	loadBotSelf(cfg.TelegramToken)
+	st := loadBotState()
+	if st.Offset == 0 {
+		st.Offset = skipBacklog(cfg) // lần đầu: bỏ tin cũ, không thực hiện lệnh tồn đọng
+		saveBotState(st)
+	}
+	conflicts := 0
+	for {
+		botAliveMark(time.Now())
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		cfg = loadCfg()
+		if cfg.TelegramToken == "" {
+			time.Sleep(time.Minute)
+			continue
+		}
+		ups, code, err := pollUpdates(cfg.TelegramToken, st.Offset, 50)
+		botAliveMark(time.Now())
+		if code == 409 {
+			conflicts++
+			if conflicts >= 6 {
+				alert(cfg, "bot409", "⚠️ <b>Có chương trình khác đang dùng bot này</b>\nLệnh /xe, /app… sẽ không nhận được. "+
+					"Tắt chương trình cũ trên máy kho (cái từng gửi tin \"✅ XE ĐÃ ĐẾN KHO\").")
+				conflicts = 0
+			}
+			time.Sleep(10 * time.Second)
+			continue
+		}
+		conflicts = 0
+		if err != nil {
+			time.Sleep(15 * time.Second)
+			continue
+		}
+		for _, u := range ups {
+			if u.UpdateID >= st.Offset {
+				st.Offset = u.UpdateID + 1
+			}
+			// lưu vị trí TRƯỚC khi xử lý: tin gây lỗi lạ không bị xử lý lại mãi
+			saveBotState(st)
+			if u.Callback != nil {
+				cb := u.Callback
+				safeRun("nút bấm", func() { handleCallback(cfg, cb, time.Now()) })
+				continue
+			}
+			if u.Message == nil {
+				continue
+			}
+			msg := u.Message
+			rememberChat(&st, msg)
+			safeRun("lệnh bot", func() { handleMessage(cfg, msg, time.Now()) })
+		}
+		if len(ups) > 0 {
+			saveBotState(st)
+		}
+	}
 }
 
 // managerLink: tên người quản lý, bấm vào mở Telegram của chủ app.
@@ -347,6 +367,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		return
 	}
 	if !allowedChat(cfg, chatID) && !owner {
+		return
+	}
+	if m.Voice != nil && handleVoice(cfg, m, now) { // 🎤 tin nhắn thoại
 		return
 	}
 	cmd, args := cmdArgs(m.Text)
@@ -604,6 +627,11 @@ func introText(cfg Config) string {
 			b.WriteString("Nhắc tên bot, trả lời tin của bot, hoặc gõ <i>bot ơi …</i>\n")
 		}
 		b.WriteString("Ví dụ: <i>bot ơi sáng nay xe nào trễ nhất?</i> · gửi ảnh kèm <i>bot ơi cộng giúp các số trên ảnh</i>\n")
+		if cfg.GroqKey != "" {
+			b.WriteString("🎤 Đang bận tay? Gửi <b>tin thoại</b> bắt đầu bằng \"bot ơi…\" (tối đa 1 phút)\n")
+		} else {
+			b.WriteString("🎤 Đang bận tay? <b>Trả lời tin của bot bằng tin thoại</b> (tối đa 1 phút)\n")
+		}
 		b.WriteString("🔎 Để trả lời đúng ngữ cảnh, bot đọc tin trò chuyện trong nhóm của ngày hôm nay (sang ngày tự xoá) " +
 			"và gửi câu hỏi tới dịch vụ AI (Google Gemini / Anthropic Claude). Đừng gửi thông tin riêng tư khi gọi bot.\n\n")
 	}

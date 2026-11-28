@@ -171,9 +171,9 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 		chatMu.Unlock()
 	})
 	botSelf.ID, botSelf.User = "999", "BaoCaoxebot"
-	oldWait := aiRetryWait
-	aiRetryWait = 0
-	t.Cleanup(func() { aiRetryWait = oldWait })
+	oldWait, oldGap, oldYield := aiRetryWait, aiGroupGap, aiYieldMax
+	aiRetryWait, aiGroupGap, aiYieldMax = 0, 0, 0
+	t.Cleanup(func() { aiRetryWait, aiGroupGap, aiYieldMax = oldWait, oldGap, oldYield })
 	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", LocationID: "22127000", ManagerName: "Lê Nhật"}
 	_ = saveCfg(cfg)
 	return f, cfg

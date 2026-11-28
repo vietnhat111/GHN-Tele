@@ -21,6 +21,21 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.28.0",
+		New: []string{
+			"🎤 Bot nghe tin nhắn thoại (tối đa 1 phút): Groq Whisper chép lời (nhanh, miễn phí), không có thì Gemini nghe. Có key Groq → tin thoại bắt đầu \"bot ơi…\" trong nhóm là bot trả lời; không có → trả lời tin bot bằng thoại / nhắn riêng",
+			"Bot trả lời tin thoại kèm dòng 🎤 «lời em nghe được» để anh em biết bot nghe đúng không",
+			"Tin báo xe luôn được ưu tiên: câu trả lời AI nhường tin xe gửi trước, giãn ≥ 3 giây/nhóm để không chiếm hạn mức Telegram",
+			"Báo riêng chủ app nếu bot không nhận lệnh quá 5 phút (tin báo xe vẫn chạy)",
+		},
+		Fixed: []string{
+			"Lỗi lạ ở trợ lý AI / nút bấm / lệnh bot không còn làm tắt cả app — chỉ hỏng đúng câu đó, báo xe vẫn chạy; vòng nghe lệnh tự chạy lại sau 10 giây",
+			"Tin gây lỗi không bị xử lý lại mãi khi app bật lại",
+			"Sắp xếp lại mã nguồn theo chủ đề cho dễ bảo trì (không đổi cách dùng)",
+		},
+		Team: []string{
+			"🎤 Đang bận tay? Gửi tin thoại cho bot (tối đa 1 phút) — xem /gioithieu",
+		}},
 	{Ver: "2.27.0",
 		New: []string{
 			"⚡ Thêm Groq làm AI dự phòng (miễn phí, rất nhanh): /caidat → 🤖 Trợ lý AI → 🔑 Key Groq — tự chọn model tốt nhất, model bị gỡ thì tự dò lại",

@@ -833,6 +833,12 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	aiWG.Add(1)
 	go func() {
 		defer aiWG.Done()
+		defer func() { // lỗi lạ khi trả lời → chỉ hỏng câu này, app vẫn chạy
+			if r := recover(); r != nil {
+				logf("[ai] LỖI LẠ (đã chặn): %v", r)
+				aiReply(cfg, t, m.MessageID, "🤕 Em vấp não rồi, hỏi lại em câu khác nha!")
+			}
+		}()
 		// mỗi người: trả lời lần lượt theo thứ tự hỏi (không bỏ câu nào)
 		um := aiUserLock(uid)
 		um.Lock()
@@ -874,7 +880,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))
-			aiReply(cfg, t, m.MessageID, esc(ans))
+			out := esc(ans)
+			if m.heard != "" { // trả lời tin thoại: ghi lại em nghe được gì
+				out = "🎤 <i>«" + esc(clip(m.heard, 200)) + "»</i>\n" + out
+			}
+			aiReply(cfg, t, m.MessageID, out)
 		}
 	}()
 	return true
@@ -942,6 +952,7 @@ func aiTyping(cfg Config, t chatTarget) chan struct{} {
 }
 
 func aiReply(cfg Config, t chatTarget, replyTo int, html string) {
+	aiSendSlot(t.chat) // nhường tin báo xe, giãn cách trong nhóm
 	p := tgSendParams(t.chat, t.thread, clip(html, 3800))
 	if replyTo > 0 {
 		p["reply_parameters"] = map[string]interface{}{"message_id": replyTo, "allow_sending_without_reply": true}

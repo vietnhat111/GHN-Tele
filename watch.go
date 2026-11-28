@@ -124,6 +124,10 @@ func watch() {
 		}
 		outboxFlush(now)    // tin chưa gửi được lúc mất mạng → gửi bù
 		heartbeat(cfg, now) // 💓 báo "còn sống" cho healthchecks.io
+		if botStale(now) {  // vòng nghe lệnh im quá 5 phút (báo xe vẫn chạy, nhưng lệnh /xe, AI… không nhận)
+			alert(cfg, "botdead", "⚠️ <b>Bot không nhận lệnh</b> (quá 5 phút)\nTin báo xe vẫn gửi bình thường; lệnh /xe, /caidat, AI tạm không trả lời. "+
+				"Nếu kéo dài: tắt / bật lại app trên máy kho.")
+		}
 		if cfg.AIEnabled || cfg.GeminiKey != "" || cfg.ClaudeKey != "" {
 			if txt, ok := aiReportYesterday(cfg, now); ok { // qua nửa đêm: báo cáo AI hôm qua cho chủ app
 				enqueue(quiet(txt).as("aibaocao"))
