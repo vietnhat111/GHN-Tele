@@ -604,6 +604,18 @@ func botIdentity() (string, string) {
 	return botSelf.ID, botSelf.User
 }
 
+// Gọi bot: đầu câu "bot …", "bot ơi" ở đâu cũng được, "bot" cuối câu, hoặc ", bot," giữa câu.
+// "bot" nằm giữa câu kể (vd. "bot báo sai rồi") thì KHÔNG coi là gọi — tránh trả lời lung tung.
+var (
+	callAnyRe = regexp.MustCompile(`(?i)(^|[\s,.!?])bot\s*(ơi|oi)([\s,.!?]|$)`)
+	callEndRe = regexp.MustCompile(`(?i)[\s,]+bot[\s!?.~…]*$`)
+	callMidRe = regexp.MustCompile(`(?i),\s*bot\s*(,|\?|!)`)
+)
+
+func wordRe(w string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(^|[\s,.!?:;"'(])` + w + `($|[\s,.!?:;"')])`)
+}
+
 var callRe = regexp.MustCompile(`(?i)^\s*(ê\s+|ơi\s+|hey\s+)?bot\s*(ơi|oi)?([\s,:!?.]+|$)`)
 
 // aiTrigger: tin này có gọi bot không → câu hỏi (đã bỏ phần gọi tên) + ép AI nào.
@@ -632,6 +644,16 @@ func aiTrigger(cfg Config, m *tgIncoming) (string, string, bool) {
 	if loc := callRe.FindStringIndex(text); loc != nil {
 		called = true
 		text = text[loc[1]:]
+	} else if callAnyRe.MatchString(text) { // "… bot ơi …" ở bất kỳ đâu
+		called = true
+		text = callAnyRe.ReplaceAllString(text, "$1")
+	} else if loc := callEndRe.FindStringIndex(text); loc != nil { // "… nghỉ đi bot", "mày nghĩ sao bot?"
+		called = true
+		text = text[:loc[0]]
+	} else if callMidRe.MatchString(text) { // "…, bot, …" gọi giữa câu có dấu phẩy
+		called = true
+	} else if wordRe("bot").MatchString(text) && wordRe("mày").MatchString(text) { // "thì mày nghỉ đi bot để…"
+		called = true
 	}
 	return strings.TrimSpace(text), force, called
 }

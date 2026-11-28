@@ -51,6 +51,15 @@ func TestAITrigger(t *testing.T) {
 		{tgIncoming{Text: "bot ơi", Chat: grp, From: u}, "", true},
 		{tgIncoming{Text: "Bot ơi?", Chat: grp, From: u}, "", true},
 		{tgIncoming{Text: "botanical", Chat: grp, From: u}, "", false},
+		{tgIncoming{Text: "Thì mày nghỉ ngơi đi bot", Chat: grp, From: u}, "Thì mày nghỉ ngơi đi", true},
+		{tgIncoming{Text: "mày nghĩ sao bot?", Chat: grp, From: u}, "mày nghĩ sao", true},
+		{tgIncoming{Text: "mai xe nhiều ko bot ơi", Chat: grp, From: u}, "mai xe nhiều ko", true},
+		{tgIncoming{Text: "ê, bot, mai mấy xe", Chat: grp, From: u}, "ê, bot, mai mấy xe", true},
+		{tgIncoming{Text: "bot báo sai rồi ae", Chat: grp, From: u}, "báo sai rồi ae", true},
+		{tgIncoming{Text: "hôm qua bot báo sai rồi ae", Chat: grp, From: u}, "", false},
+		{tgIncoming{Text: "con robot hút bụi", Chat: grp, From: u}, "", false},
+		{tgIncoming{Text: "Thì mày nghỉ ngơi đi bot để ae tao nghỉ vs", Chat: grp, From: u}, "Thì mày nghỉ ngơi đi bot để ae tao nghỉ vs", true},
+		{tgIncoming{Text: "mày ăn cơm chưa", Chat: grp, From: u}, "", false},
 	}
 	for _, c := range cases {
 		q, _, ok := aiTrigger(cfg, &c.m)

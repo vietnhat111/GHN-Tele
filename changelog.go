@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.25.1",
+		New: []string{
+			"Gọi bot linh hoạt hơn: \"bot ơi\" ở bất kỳ đâu trong câu, \"bot\" ở cuối câu, \", bot,\" giữa câu, hoặc câu có cả \"mày\" và \"bot\"",
+			"Nhắc \"bot\" trong câu kể (vd. \"hôm qua bot báo sai\") thì bot không chen vào",
+		},
+		Team: []string{
+			"Gọi bot dễ hơn: \"bot ơi\" đặt đâu trong câu cũng được, hoặc để \"bot\" cuối câu (vd. \"mai mấy xe vậy bot?\")",
+		}},
 	{Ver: "2.25.0",
 		New: []string{
 			"📊 Thống kê trợ lý AI: /caidat → 🤖 Trợ lý AI → 📊 Thống kê 7 ngày (lượt hỏi, token, ai hỏi nhiều nhất)",
