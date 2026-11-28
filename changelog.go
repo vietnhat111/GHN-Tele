@@ -21,6 +21,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.28.1",
+		New: []string{
+			"Menu lệnh (nút /) gọn lại: mọi người chỉ thấy /xe /hoi /gioithieu /moi /app /lenh; chat riêng chủ app thấy thêm /caidat /capnhat /tat /bat (lệnh gõ tay cũ vẫn dùng được)",
+			"/gioithieu không nói chi tiết cách bot lấy dữ liệu; dòng AI ghi đúng các dịch vụ đang dùng (Gemini, Groq, Claude)",
+			"Tên liên hệ bỏ đuôi đơn vị: \"Nhật Lê _ BC 352 Lê Duẩn\" → \"anh Nhật Lê\"",
+		}},
 	{Ver: "2.28.0",
 		New: []string{
 			"🎤 Bot nghe tin nhắn thoại (tối đa 1 phút): Groq Whisper chép lời (nhanh, miễn phí), không có thì Gemini nghe. Có key Groq → tin thoại bắt đầu \"bot ơi…\" trong nhóm là bot trả lời; không có → trả lời tin bot bằng thoại / nhắn riêng",

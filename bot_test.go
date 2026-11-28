@@ -197,7 +197,7 @@ func TestBotLoopOverHTTP(t *testing.T) {
 func TestIntroFollowsSettings(t *testing.T) {
 	cfg := Config{LocationID: "22127000"}
 	m := plain(introText(cfg))
-	for _, want := range []string{"GIỚI THIỆU BOT", "mỗi 5 phút (2 phút khi có xe sắp tới)", "từ 05:00 đến 21:00",
+	for _, want := range []string{"GIỚI THIỆU BOT", "từ 05:00 đến 21:00",
 		"TIN CÓ CHUÔNG", "quá giờ dự kiến 30 phút", "TIN IM LẶNG", "Tóm tắt đầu ca", "lúc 21:00", "/xe", "không phải GPS"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
@@ -239,6 +239,12 @@ func TestManagerLink(t *testing.T) {
 	}
 	if n, _ := restartNotice(c, "killed", time.Now(), time.Now()); !strings.Contains(n.Text, "Liên hệ anh Nhật Lê") || strings.Contains(n.Text, "<a href") {
 		t.Error("tin bị tắt ngang: liên hệ không link")
+	}
+	if managerPlain(Config{ManagerName: "3022131_ Nhật Lê _ BC 352 Lê Duẩn"}) != "anh Nhật Lê" {
+		t.Errorf("bỏ đuôi đơn vị: %q", managerPlain(Config{ManagerName: "3022131_ Nhật Lê _ BC 352 Lê Duẩn"}))
+	}
+	if strings.Contains(plain(introText(c)), "2 tab") {
+		t.Error("/gioithieu không nói chi tiết cách lấy dữ liệu")
 	}
 	if managerPlain(Config{}) != "người quản lý" || managerPlain(Config{ManagerName: "anh Tuấn"}) != "anh Tuấn" {
 		t.Error("managerPlain")

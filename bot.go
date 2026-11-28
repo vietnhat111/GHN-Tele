@@ -114,23 +114,22 @@ func (u *tgUser) name() string {
 	return "?"
 }
 
+// Menu lệnh (nút "/" trong Telegram): mọi người chỉ thấy lệnh dùng được;
+// chat riêng của chủ app thấy thêm lệnh quản lý. Lệnh gõ tay cũ (/gio, /tre…) vẫn chạy.
 var botCommands = []struct{ cmd, desc string }{
-	{"gioithieu", "Giới thiệu bot: báo gì, khi nào, ký hiệu"},
 	{"xe", "Xe trong kho + xe sắp đến"},
-	{"app", "Trạng thái app và cài đặt"},
+	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
+	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
+	{"moi", "Bot vừa nâng cấp có gì mới"},
+	{"app", "Bot có đang chạy không"},
 	{"lenh", "Danh sách lệnh"},
-	{"tat", "Tạm dừng báo — /tat PIN (chủ app)"},
-	{"bat", "Báo lại (chủ app)"},
-	{"gio", "Khung giờ — /gio 05:00 21:00 (chủ app)"},
-	{"ca", "Tin đầu ca — /ca tat hoặc /ca 05:00-08:00,… (chủ app)"},
-	{"tre", "Báo xe trễ quá N phút — /tre 30, 0 = tắt (chủ app)"},
-	{"quet", "Chu kỳ quét — /quet 5 (2–60 phút, chủ app)"},
-	{"bangiao", "Báo xe kẹt bàn giao quá N phút — /bangiao 90, 0 = tắt (chủ app)"},
-	{"moi", "Bản đang chạy có gì mới / đã sửa gì"},
-	{"caidat", "Cài đặt bằng nút bấm (chủ app)"},
-	{"hoi", "Hỏi trợ lý AI (hoặc nhắc tên bot / \"bot ơi\")"},
-	{"capnhat", "Cập nhật app — /capnhat ngay|bo|tat|bat (chủ app)"},
-	{"quanly", "Tên người quản lý — /quanly Lê Nhật (chủ app)"},
+}
+
+var ownerCommands = []struct{ cmd, desc string }{
+	{"caidat", "Mọi cài đặt bằng nút bấm"},
+	{"capnhat", "Xem / cài bản mới"},
+	{"tat", "Tạm dừng báo — /tat PIN"},
+	{"bat", "Báo lại"},
 }
 
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
@@ -235,6 +234,11 @@ var mgrCodeRe = regexp.MustCompile(`^[\d\s_.\-]+`)
 // Bỏ mã nhân viên đầu tên Telegram (vd. "3022131_ Nhật Lê" → "Nhật Lê").
 func managerPlain(cfg Config) string {
 	name := strings.TrimSpace(mgrCodeRe.ReplaceAllString(strings.TrimSpace(cfg.ManagerName), ""))
+	for _, sep := range []string{" _ ", " - ", " | "} { // bỏ đuôi kiểu " _ BC 352 Lê Duẩn"
+		if i := strings.Index(name, sep); i > 0 {
+			name = strings.TrimSpace(name[:i])
+		}
+	}
 	if name == "" {
 		return "người quản lý"
 	}
@@ -283,11 +287,19 @@ func registerCommands(cfg Config) {
 		cmds = append(cmds, map[string]string{"command": c.cmd, "description": c.desc})
 	}
 	_ = tgCall(cfg.TelegramToken, "setMyCommands", map[string]interface{}{"commands": cmds})
+	if cfg.TelegramPersonal != "" { // chat riêng chủ app: thêm lệnh quản lý
+		all := append([]map[string]string{}, cmds...)
+		for _, c := range ownerCommands {
+			all = append(all, map[string]string{"command": c.cmd, "description": c.desc})
+		}
+		_ = tgCall(cfg.TelegramToken, "setMyCommands", map[string]interface{}{"commands": all,
+			"scope": map[string]interface{}{"type": "chat", "chat_id": cfg.TelegramPersonal}})
+	}
 	// hiện khi mở hồ sơ bot / chat với bot lần đầu
 	_ = tgCall(cfg.TelegramToken, "setMyShortDescription", map[string]interface{}{
 		"short_description": "Báo xe sắp đến / đã đến kho GHN vào nhóm Telegram. Gõ /gioithieu để xem chi tiết."})
 	_ = tgCall(cfg.TelegramToken, "setMyDescription", map[string]interface{}{
-		"description": "Bot tự theo dõi tab \"Sắp đến kho\" và \"Đã đến kho\" trên GHN rồi nhắn vào nhóm: " +
+		"description": "Bot tự canh xe sắp đến và xe đã đến kho GHN rồi nhắn vào nhóm: " +
 			"xe sắp đến, số kiện thay đổi, xe trễ, xe đã đến kho, tổng kết cuối ngày.\n\n" +
 			"Gõ /gioithieu để xem bot báo những gì, /xe để xem xe trong kho và sắp đến."})
 }
@@ -561,17 +573,13 @@ func introText(cfg Config) string {
 	b.WriteString("🤖 <b>GIỚI THIỆU BOT BÁO XE ĐẾN KHO</b>\n")
 	b.WriteString("🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n\n")
 
-	b.WriteString("Bot tự theo dõi 2 tab <b>\"Sắp đến kho\"</b> và <b>\"Đã đến kho\"</b> trên GHN ")
-	b.WriteString(fmt.Sprintf("mỗi %d phút", cfg.liveMin()))
-	if f := cfg.fastMin(); f > 0 {
-		b.WriteString(fmt.Sprintf(" (%d phút khi có xe sắp tới)", f))
-	}
+	b.WriteString("Bot tự canh <b>xe sắp đến</b> và <b>xe đã đến kho</b> trên GHN")
 	if fullDay(cfg) {
-		b.WriteString(", cả ngày")
+		b.WriteString(" cả ngày")
 	} else {
-		b.WriteString(", từ " + cfg.watchFrom() + " đến " + cfg.watchTo())
+		b.WriteString(" từ " + cfg.watchFrom() + " đến " + cfg.watchTo())
 	}
-	b.WriteString(", rồi nhắn vào nhóm này. Mỗi chuyến chỉ báo khi có việc, không lặp lại.\n\n")
+	b.WriteString(" rồi nhắn vào nhóm này. Mỗi chuyến chỉ báo khi có việc, không lặp lại.\n\n")
 
 	on := cfg.groupAllows // chỉ giới thiệu loại tin nhóm thật sự nhận (/caidat → Tin vào nhóm)
 	b.WriteString("🔔 <b>TIN CÓ CHUÔNG — cần chú ý</b>\n")
@@ -633,7 +641,7 @@ func introText(cfg Config) string {
 			b.WriteString("🎤 Đang bận tay? <b>Trả lời tin của bot bằng tin thoại</b> (tối đa 1 phút)\n")
 		}
 		b.WriteString("🔎 Để trả lời đúng ngữ cảnh, bot đọc tin trò chuyện trong nhóm của ngày hôm nay (sang ngày tự xoá) " +
-			"và gửi câu hỏi tới dịch vụ AI (Google Gemini / Anthropic Claude). Đừng gửi thông tin riêng tư khi gọi bot.\n\n")
+			"và gửi câu hỏi tới dịch vụ AI (" + aiVendors(cfg) + "). Đừng gửi thông tin riêng tư khi gọi bot.\n\n")
 	}
 
 	b.WriteString("ℹ️ <b>Lưu ý</b>\n")
@@ -755,4 +763,22 @@ func statusApp(cfg Config, now time.Time) string {
 	}
 	b.WriteString("👤 Liên hệ " + managerPlain(cfg))
 	return b.String()
+}
+
+// aiVendors: tên các dịch vụ AI đang dùng (cho dòng minh bạch trong /gioithieu).
+func aiVendors(cfg Config) string {
+	var v []string
+	if cfg.GeminiKey != "" {
+		v = append(v, "Google Gemini")
+	}
+	if cfg.GroqKey != "" {
+		v = append(v, "Groq")
+	}
+	if cfg.ClaudeKey != "" {
+		v = append(v, "Anthropic Claude")
+	}
+	if len(v) == 0 {
+		return "Google / Groq / Anthropic"
+	}
+	return strings.Join(v, ", ")
 }
