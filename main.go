@@ -23,7 +23,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.20.2"
+var version = "2.21.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -441,6 +441,11 @@ func main() {
 			return
 		case "--update":
 			cmdUpdateNow()
+			return
+		case "--notes": // dùng trong GitHub Actions: in ghi chú nhúng của một bản
+			if len(os.Args) > 2 {
+				fmt.Print(htmlToPlain(notesText(notesBetween(prevVer(os.Args[2]), os.Args[2]), 6)))
+			}
 			return
 		case "--sign-update":
 			cmdSignUpdate(os.Args[2:])

@@ -85,6 +85,9 @@ jobs:
                    | grep -viE '^\s*$|\[skip release\]' \
                    | sed -E 's/\[(minor|major|patch)\]//g; s/^\s+|\s+$//g' \
                    | head -5 | paste -sd ';' - | sed 's/;/; /g')"
+          # ưu tiên ghi chú viết sẵn trong changelog.go (dễ hiểu cho người trong kho)
+          embedded="$(go run . --notes "$new" 2>/dev/null || true)"
+          [[ -n "$embedded" ]] && notes="$embedded"
           [[ -z "$notes" ]] && notes="Cập nhật nhỏ"
           echo "Phiên bản: $last → $new"
           echo "Ghi chú: $notes"

@@ -1,0 +1,167 @@
+package main
+
+// Nhật ký thay đổi nhúng trong exe — dùng cho tin "🆕 Đã lên bản…" sau mỗi lần cập nhật
+// (tự cập nhật hay chép exe bằng tay đều báo) và lệnh /moi.
+//
+// QUY ƯỚC: mỗi lần đổi số `version` trong main.go thì thêm một mục ở ĐẦU danh sách,
+// viết cho người trong kho đọc (không viết thuật ngữ code).
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type relNote struct {
+	Ver   string
+	Fixed []string // 🛠 đã sửa
+	New   []string // ✨ mới
+}
+
+var changelog = []relNote{
+	{Ver: "2.21.0",
+		New: []string{
+			"Mỗi lần lên bản mới, bot báo tóm tắt đã sửa gì / có gì mới — tự cập nhật hay chép exe bằng tay đều báo",
+			"Lệnh /moi: xem bản đang chạy có gì mới",
+		}},
+	{Ver: "2.20.2",
+		Fixed: []string{
+			"Xe cùng mã quay lại kho lượt về (tuyến Giao và lấy) nay báo đủ 🔵 🔄 🟠, kể cả khi vào thẳng tab Đã đến",
+			"Mất mạng / Telegram lỗi: tin không bị mất nữa, có mạng lại sẽ gửi bù (ghi rõ giờ gốc)",
+			"Không báo ⏳ kẹt bàn giao 2 lần cho cùng một xe khi GHN trả thiếu dữ liệu",
+			"Không lấy nhầm lượt hôm qua ở tab Đã rời kho để báo sai giờ",
+			"Mất điện lúc đang lưu không làm hỏng cài đặt; tự gia hạn SESSION không ghi đè lệnh /bangiao, /gio…",
+		}},
+	{Ver: "2.20.1",
+		Fixed: []string{
+			"Chuyến cùng mã quay lại kho lượt mới không bị bỏ qua nữa",
+		}},
+	{Ver: "2.20.0",
+		Fixed: []string{
+			"Chuyến từng bị báo ❔ (tạm biến khỏi Sắp đến) nay vẫn báo 🔄 khi đổi số kiện và 🟠 khi vào kho",
+		},
+		New: []string{
+			"Tin đầu ca, /xe và tin nhiều xe ghi chi tiết: bao cần rã, kiện cồng kềnh, bao chuyển tiếp, dễ vỡ",
+			"Tự cập nhật bản mới (có chữ ký, cài ngoài giờ theo dõi, lỗi thì tự quay về bản cũ) — lệnh /capnhat",
+		}},
+}
+
+// verLess: a < b theo số phiên bản (bản lạ coi như nhỏ nhất).
+func verLess(a, b string) bool {
+	x, e1 := semver(a)
+	y, e2 := semver(b)
+	if e1 != nil || e2 != nil {
+		return e1 != nil && e2 == nil
+	}
+	for i := 0; i < 3; i++ {
+		if x[i] != y[i] {
+			return x[i] < y[i]
+		}
+	}
+	return false
+}
+
+// notesBetween: các bản trong (from, to]. from rỗng = không rõ bản cũ → lấy tối đa 3 bản gần nhất.
+func notesBetween(from, to string) []relNote {
+	var out []relNote
+	for _, r := range changelog {
+		if verLess(to, r.Ver) {
+			continue
+		}
+		if from != "" && !verLess(from, r.Ver) {
+			continue
+		}
+		out = append(out, r)
+		if from == "" && len(out) >= 3 {
+			break
+		}
+	}
+	return out
+}
+
+// notesText: gộp ghi chú nhiều bản thành 2 nhóm, tối đa maxEach dòng mỗi nhóm.
+func notesText(list []relNote, maxEach int) string {
+	var fixed, added []string
+	for _, r := range list {
+		fixed = append(fixed, r.Fixed...)
+		added = append(added, r.New...)
+	}
+	var b strings.Builder
+	part := func(title string, items []string) {
+		if len(items) == 0 {
+			return
+		}
+		b.WriteString("\n" + title + "\n")
+		for i, s := range items {
+			if i >= maxEach {
+				b.WriteString("• … và " + strconv.Itoa(len(items)-i) + " mục khác\n")
+				break
+			}
+			b.WriteString("• " + esc(s) + "\n")
+		}
+	}
+	part("🛠 <b>Đã sửa:</b>", fixed)
+	part("✨ <b>Mới:</b>", added)
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// updateNotice: tin báo đã lên bản mới. fallback = ghi chú từ GitHub khi exe không có mục cho bản này.
+func updateNotice(from, to, fallback string) string {
+	txt := "🆕 <b>ĐÃ LÊN BẢN v" + esc(to) + "</b>"
+	if from != "" {
+		txt += " (từ v" + esc(from) + ")"
+	}
+	if n := notesText(notesBetween(from, to), 6); n != "" {
+		return txt + "\n" + n
+	}
+	if f := strings.TrimSpace(fallback); f != "" {
+		return txt + "\n" + esc(truncate(f, 600))
+	}
+	return txt
+}
+
+// whatsNew: lệnh /moi — có gì ở bản đang chạy (và 2 bản trước).
+func whatsNew() string {
+	list := notesBetween("", version)
+	if len(list) == 0 {
+		return "ℹ️ Đang chạy v" + version + " — chưa có ghi chú cho bản này."
+	}
+	return "🆕 <b>CÓ GÌ MỚI — đang chạy v" + version + "</b>" + "\n" + notesText(list, 8)
+}
+
+// ---- nhận biết vừa đổi bản (kể cả chép exe bằng tay)
+
+func lastVerPath() string { return filepath.Join(exeDir, "version.txt") }
+
+func markVersion() { _ = writeFileAtomic(lastVerPath(), []byte(version)) }
+
+// versionNotice: lần đầu chạy bản này → tin 🆕. Chưa từng có version.txt mà đã có dữ liệu
+// theo dõi (nâng từ bản cũ chưa ghi số bản) → vẫn báo, "từ" để trống.
+func versionNotice() (string, bool) {
+	b, err := os.ReadFile(lastVerPath())
+	prev := strings.TrimSpace(string(b))
+	markVersion()
+	switch {
+	case err == nil && prev == version:
+		return "", false
+	case err == nil && prev != "" && verLess(version, prev):
+		return "↩️ <b>Đang chạy v" + version + "</b> (trước đó v" + esc(prev) + ")", true
+	case err != nil && !fileExists(seenFile()):
+		return "", false // cài mới tinh → tin mở đầu đã đủ
+	}
+	return updateNotice(prev, version, ""), true
+}
+
+// prevVer: bản liền trước v trong nhật ký ("" nếu không có) — để lấy riêng ghi chú của v.
+func prevVer(v string) string {
+	for i, r := range changelog {
+		if r.Ver == v {
+			if i+1 < len(changelog) {
+				return changelog[i+1].Ver
+			}
+			return "0.0.0"
+		}
+	}
+	return v // không có mục cho v → notesBetween(v, v) rỗng
+}

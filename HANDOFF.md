@@ -122,3 +122,7 @@ kèm `ghn-tele.exe`, `update.json`, mã nguồn zip. Máy kho tự cài trong �
 
 Ký tay (không qua GitHub Actions): `ghn-tele --sign-update ghn-tele-update-key.secret ghn-tele.exe X.Y.Z "ghi chú"`.
 - Mất khoá bí mật → tạo cặp mới, đổi `updatePubKey`, cài bằng tay 1 lần, cập nhật secret.
+
+
+## Ghi chú phát hành (changelog.go)
+Mỗi lần đổi `version` trong main.go: thêm một mục ở ĐẦU `changelog` trong changelog.go (Fixed / New, viết cho người trong kho đọc). Test `TestChangelogTopIsCurrentVersion` sẽ báo lỗi nếu quên. App dùng ghi chú này cho tin 🆕 sau cập nhật và lệnh /moi; workflow dùng `--notes <ver>` cho Release (bản tự tăng số không có mục thì lấy tiêu đề commit).

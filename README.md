@@ -167,6 +167,11 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.21.0 — báo "có gì mới" sau mỗi lần cập nhật
+- Lên bản mới (tự cập nhật hoặc chép exe bằng tay) → bot gửi tin 🆕 tóm tắt 🛠 đã sửa / ✨ mới, gộp mọi bản từ bản cũ tới bản đang chạy.
+- Lệnh /moi xem lại bất cứ lúc nào.
+- Ghi chú nằm trong `changelog.go`; GitHub Actions dùng luôn ghi chú này cho trang Release và tin "⬆️ Có bản mới".
+
 ### v2.20.2 — rà soát lỗ hổng
 - Lượt về cùng mã vào thẳng tab Đã đến (không kịp thấy ở Sắp đến) vẫn báo 🟠 — nhận biết bằng giờ vào kho mới hơn lần cuối thấy xe trong kho.
 - "Đã rời kho" có nhiều lượt cùng mã: chỉ nhận lượt hiện tại, không lấy nhầm lượt hôm qua để báo 🟠 sai.

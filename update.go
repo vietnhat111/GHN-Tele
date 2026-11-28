@@ -533,11 +533,8 @@ func updateOnStart(cfg Config, reason string) ([]outMsg, bool) {
 	if !st.Announced {
 		st.Announced = true
 		saveUpdateState(st)
-		txt := "✅ <b>Đã cập nhật lên v" + version + "</b> (từ v" + esc(st.From) + ")"
-		if n := strings.TrimSpace(st.Notes); n != "" {
-			txt += "\n" + esc(truncate(n, 600))
-		}
-		msgs = append(msgs, quiet(txt))
+		markVersion() // để versionNotice không báo lần nữa
+		msgs = append(msgs, quiet(updateNotice(st.From, version, st.Notes)))
 	}
 	return msgs, false
 }

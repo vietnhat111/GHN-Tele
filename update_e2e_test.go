@@ -166,8 +166,8 @@ func TestUpdateEndToEnd(t *testing.T) {
 		t.Fatal("phải giữ bản cũ .previous")
 	}
 	// bản mới chờ tiến trình cũ (test) thoát — ở đây test còn sống nên nó chờ tối đa 30s rồi chạy
-	if !waitMsg("Đã cập nhật lên v2.15.1", 45*time.Second) {
-		t.Fatalf("bản mới phải báo ✅; tin đã gửi: %v", sent)
+	if !waitMsg("ĐÃ LÊN BẢN v2.15.1", 45*time.Second) {
+		t.Fatalf("bản mới phải báo 🆕; tin đã gửi: %v", sent)
 	}
 	pidB := func() int {
 		l, _ := readWatchLock()

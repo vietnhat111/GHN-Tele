@@ -124,6 +124,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"tre", "Báo xe trễ quá N phút — /tre 30, 0 = tắt (chủ app)"},
 	{"quet", "Chu kỳ quét — /quet 5 (2–60 phút, chủ app)"},
 	{"bangiao", "Báo xe kẹt bàn giao quá N phút — /bangiao 90, 0 = tắt (chủ app)"},
+	{"moi", "Bản đang chạy có gì mới / đã sửa gì"},
 	{"capnhat", "Cập nhật app — /capnhat ngay|bo|tat|bat (chủ app)"},
 	{"quanly", "Tên người quản lý — /quanly Lê Nhật (chủ app)"},
 }
@@ -350,6 +351,8 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 	switch cmd {
 	case "start", "gioithieu":
 		return introText(cfg), ""
+	case "moi", "new":
+		return whatsNew(), ""
 	case "lenh", "help":
 		return helpText(), ""
 	case "xe":
@@ -530,6 +533,7 @@ func helpText() string {
 		"/gioithieu — bot báo những gì, ý nghĩa ký hiệu\n" +
 		"/xe — xe trong kho + xe sắp đến\n" +
 		"/app — trạng thái app, cài đặt hiện tại\n" +
+		"/moi — bản đang chạy có gì mới, đã sửa gì\n" +
 		"\n<b>Chỉ chủ app:</b>\n" +
 		"/tat 1234 — tạm dừng báo (kèm PIN)\n" +
 		"/bat — báo lại\n" +

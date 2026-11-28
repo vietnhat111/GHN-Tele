@@ -335,6 +335,9 @@ func watch() {
 	for _, m := range updMsgs {
 		enqueue(m)
 	}
+	if txt, ok := versionNotice(); ok { // chép exe bằng tay cũng báo đã sửa / có gì mới
+		enqueue(quiet(txt))
+	}
 	if m, ok := restartNotice(cfg, reason, lastScanTime(), time.Now()); ok {
 		logf("[guard] Lần trước kết thúc bất thường (%s) → báo vào nhóm", reason)
 		enqueue(m)
