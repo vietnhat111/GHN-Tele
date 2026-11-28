@@ -28,14 +28,14 @@ var (
 )
 
 const (
-	aiTimeout         = 90 * time.Second
-	aiMaxImage        = 4 << 20 // 4 MB
+	aiTimeout         = 40 * time.Second // quá lâu thì thử lại / đổi model thay vì bắt người hỏi chờ
+	aiMaxImage        = 4 << 20          // 4 MB
 	defGeminiDaily    = 400
 	defClaudeDaily    = 40
 	defGeminiModel    = "gemini-flash-latest"
 	defClaudeModel    = "claude-sonnet-5-5"
-	aiUserCooldown    = 8 * time.Second
-	aiMaxConcurrent   = 2
+	aiPerMinute       = 6 // câu hỏi / người / phút
+	aiMaxConcurrent   = 3
 	aiChatContextChar = 7000
 )
 
@@ -119,10 +119,18 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		"contents":          []map[string]interface{}{{"role": "user", "parts": parts}},
 		// model Gemini mới "suy nghĩ" trước khi trả lời và phần suy nghĩ ăn vào maxOutputTokens
 		// → để rộng, độ dài câu trả lời do lời dặn trong prompt giữ ngắn
-		"generationConfig": map[string]interface{}{"maxOutputTokens": max(r.MaxToken, 8192)},
+		"generationConfig": map[string]interface{}{"maxOutputTokens": max(r.MaxToken, 8192),
+			"thinkingConfig": geminiThinking(g.model)},
 	}
-	data, err := aiPost(geminiBase+"/v1beta/models/"+g.model+":generateContent",
-		map[string]string{"x-goog-api-key": g.key}, body)
+	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
+	hdr := map[string]string{"x-goog-api-key": g.key}
+	data, err := aiPost(url, hdr, body)
+	var he aiHTTPError
+	if errors.As(err, &he) && he.Code == 400 && strings.Contains(strings.ToLower(he.Msg), "think") {
+		// model không nhận kiểu chỉnh "suy nghĩ" này → gửi lại mặc định
+		delete(body["generationConfig"].(map[string]interface{}), "thinkingConfig")
+		data, err = aiPost(url, hdr, body)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -166,6 +174,14 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		return "", errors.New("Gemini trả về rỗng")
 	}
 	return b.String(), nil
+}
+
+// geminiThinking: chat trong nhóm không cần nghĩ sâu → nghĩ ít, trả lời nhanh.
+func geminiThinking(model string) map[string]interface{} {
+	if strings.HasPrefix(model, "gemini-2") {
+		return map[string]interface{}{"thinkingBudget": 0}
+	}
+	return map[string]interface{}{"thinkingLevel": "low"}
 }
 
 var geminiVerRe = regexp.MustCompile(`gemini-(\d+(?:\.\d+)?)-flash$`)
@@ -663,11 +679,7 @@ func tgDownload(token, fileID string, limit int64) ([]byte, error) {
 	return b, err
 }
 
-var (
-	aiSem      = make(chan struct{}, aiMaxConcurrent)
-	aiLastMu   sync.Mutex
-	aiLastUser = map[string]time.Time{}
-)
+var aiSem = make(chan struct{}, aiMaxConcurrent)
 
 // recordChat: ghi mọi tin chữ / ảnh trong nhóm & chat riêng chủ app vào nhật ký ngày.
 func recordChat(cfg Config, m *tgIncoming, now time.Time) {
@@ -691,43 +703,51 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	chatID := rawIDString(m.Chat.ID)
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 	uid := rawIDString(m.From.ID)
-	aiLastMu.Lock()
-	if last, ok := aiLastUser[uid]; ok && now.Sub(last) < aiUserCooldown {
-		aiLastMu.Unlock()
-		return true // hỏi dồn → bỏ qua lặng lẽ
+	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
+		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
+	if q == "" && !hasImg { // chỉ gọi tên → chào ngay, không tốn lượt AI
+		aiReply(cfg, t, m.MessageID, "Dạ em đây! 🙋 Anh cần hỏi gì về xe, về kho, hay muốn nghe em kể chuyện cười? 😄")
+		return true
 	}
-	aiLastUser[uid] = now
-	aiLastMu.Unlock()
+	switch aiRate(uid, now) {
+	case 1:
+		aiReply(cfg, t, m.MessageID, "😅 Từ từ thôi anh ơi, em trả lời không kịp! Chờ em chút rồi hỏi tiếp nha.")
+		return true
+	case 2:
+		return true // đã nhắc rồi → im lặng
+	}
 	go func() {
-		select {
+		// mỗi người: trả lời lần lượt theo thứ tự hỏi (không bỏ câu nào)
+		um := aiUserLock(uid)
+		um.Lock()
+		defer um.Unlock()
+		stop := aiTyping(cfg, t) // hiện "đang nhập…" suốt lúc chờ AI
+		defer close(stop)
+		select { // tối đa vài câu cùng lúc cho cả nhóm — quá thì CHỜ, không từ chối
 		case aiSem <- struct{}{}:
 			defer func() { <-aiSem }()
-		default:
-			aiReply(cfg, t, m.MessageID, "😵‍💫 Em đang trả lời mấy anh khác, hỏi lại em sau vài giây nha!")
+		case <-time.After(2 * time.Minute):
+			aiReply(cfg, t, m.MessageID, "😵‍💫 Nhiều người hỏi quá em xử lý không kịp, hỏi lại em sau chút nha!")
 			return
 		}
-		_ = tgCall(cfg.TelegramToken, "sendChatAction", map[string]interface{}{"chat_id": chatID, "action": "typing"})
 		img, err := aiImageOf(cfg, m)
 		if err != nil {
 			aiReply(cfg, t, m.MessageID, "📷 Em không mở được ảnh: "+esc(err.Error()))
 			return
 		}
 		if q == "" {
-			if img == nil {
-				aiReply(cfg, t, m.MessageID, "Dạ em đây! 🙋 Anh cần hỏi gì về xe, về kho, hay muốn nghe em kể chuyện cười? 😄")
-				return
-			}
 			q = "Xem ảnh này giúp em."
 		}
 		owner := isOwner(cfg, m.From)
-		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, now),
+		start := time.Now()
+		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, start),
 			Image: img, MaxToken: 1500}
-		ans, who, err := aiAnswer(cfg, req, q, force, now)
+		ans, who, err := aiAnswer(cfg, req, q, force, start)
 		switch {
 		case errors.Is(err, errAILimit):
 			aiReply(cfg, t, m.MessageID, "🔋 Hôm nay em nói nhiều quá hết pin rồi 😅 Mai em lại tám tiếp nha!")
 		case err != nil:
-			logf("[ai] Không trả lời được: %v", err)
+			logf("[ai] Không trả lời được sau %v: %v", time.Since(start).Round(time.Second), err)
 			msg := "🤕 Em đang bị lag não, chưa trả lời được. Hỏi lại em chút nữa nha!"
 			if owner && chatID == cfg.TelegramPersonal { // chỉ chủ app (chat riêng) thấy lý do
 				msg += "\n\n🔧 <i>" + esc(clip(err.Error(), 300)) + "</i>"
@@ -736,11 +756,72 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		default:
 			ans = strings.TrimSpace(ans)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
-			logf("[ai] %s trả lời %s (%d ký tự)", who, m.From.name(), len(ans))
+			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))
 			aiReply(cfg, t, m.MessageID, esc(ans))
 		}
 	}()
 	return true
+}
+
+var (
+	aiUserMu    sync.Mutex
+	aiUserLocks = map[string]*sync.Mutex{}
+	aiRateLog   = map[string][]time.Time{}
+	aiRateWarn  = map[string]time.Time{}
+)
+
+func aiUserLock(uid string) *sync.Mutex {
+	aiUserMu.Lock()
+	defer aiUserMu.Unlock()
+	if l, ok := aiUserLocks[uid]; ok {
+		return l
+	}
+	l := &sync.Mutex{}
+	aiUserLocks[uid] = l
+	return l
+}
+
+// aiRate: 0 = được hỏi · 1 = quá nhanh, nhắc 1 câu · 2 = quá nhanh, đã nhắc → im.
+// Mỗi người tối đa aiPerMinute câu / phút.
+func aiRate(uid string, now time.Time) int {
+	aiUserMu.Lock()
+	defer aiUserMu.Unlock()
+	var keep []time.Time
+	for _, t := range aiRateLog[uid] {
+		if now.Sub(t) < time.Minute {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= aiPerMinute {
+		aiRateLog[uid] = keep
+		if now.Sub(aiRateWarn[uid]) < time.Minute {
+			return 2
+		}
+		aiRateWarn[uid] = now
+		return 1
+	}
+	aiRateLog[uid] = append(keep, now)
+	return 0
+}
+
+// aiTyping: gửi "đang nhập…" mỗi 4 giây tới khi đóng kênh trả về.
+func aiTyping(cfg Config, t chatTarget) chan struct{} {
+	stop := make(chan struct{})
+	go func() {
+		p := map[string]interface{}{"chat_id": t.chat, "action": "typing"}
+		if t.thread > 0 {
+			p["message_thread_id"] = t.thread
+		}
+		for {
+			_ = tgCall(cfg.TelegramToken, "sendChatAction", p)
+			select {
+			case <-stop:
+				return
+			case <-time.After(4 * time.Second):
+			}
+		}
+	}()
+	return stop
 }
 
 func aiReply(cfg Config, t chatTarget, replyTo int, html string) {

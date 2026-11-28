@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -234,14 +235,20 @@ func TestAIKeyFlowAndAnswers(t *testing.T) {
 	u3 := &tgUser{ID: json.RawMessage(`9`), FirstName: "Liền"}
 	handleMessage(c, &tgIncoming{MessageID: 4, Text: "bot ơi tính tổng kiện giúp", Chat: grp, From: u3, Date: now.Unix()}, now)
 	waitFor(t, f, func() bool { return f.claude == 3 && f.gemini == 2 }) // Claude thử lại 1 lần rồi chuyển Gemini
-	// hỏi dồn trong vài giây → bỏ qua
+	// hỏi liền nhau → KHÔNG bỏ câu nào, trả lời lần lượt
 	handleMessage(c, &tgIncoming{MessageID: 5, Text: "bot ơi nữa", Chat: grp, From: u3, Date: now.Unix()}, now)
-	time.Sleep(50 * time.Millisecond)
+	waitFor(t, f, func() bool { return f.gemini == 3 })
+	// "bot ơi" trơn → chào ngay, không gọi AI
+	handleMessage(c, &tgIncoming{MessageID: 7, Text: "Bot ơi", Chat: grp, From: u3, Date: now.Unix()}, now)
+	waitFor(t, f, func() bool { return strings.Contains(strings.Join(f.sent, "\n"), "Dạ em đây") })
 	f.mu.Lock()
-	if f.gemini != 2 {
-		t.Error("hỏi dồn phải bị chặn")
+	if f.gemini != 3 {
+		t.Error("chào không tốn lượt AI")
 	}
 	f.mu.Unlock()
+	if !strings.Contains(f.lastGem, `"thinkingLevel":"low"`) {
+		t.Error("Gemini nghĩ ít để trả lời nhanh")
+	}
 	// hết lượt ngày
 	c.GeminiDaily, c.ClaudeDaily = 2, 2
 	_ = saveCfg(c)
@@ -326,5 +333,45 @@ func TestGeminiOverloadFallback(t *testing.T) {
 	}
 	if len(calls) != 3 || !strings.Contains(calls[2], "gemini-flash-latest") {
 		t.Errorf("thử lại 1 lần rồi sang gemini-flash-latest: %v", calls)
+	}
+}
+
+func TestAIRateLimit(t *testing.T) {
+	now := time.Now()
+	uid := "rate-test"
+	for i := 0; i < aiPerMinute; i++ {
+		if aiRate(uid, now) != 0 {
+			t.Fatal("chưa quá giới hạn")
+		}
+	}
+	if aiRate(uid, now) != 1 || aiRate(uid, now) != 2 {
+		t.Error("quá giới hạn: nhắc 1 lần rồi im")
+	}
+	if aiRate(uid, now.Add(61*time.Second)) != 0 {
+		t.Error("sau 1 phút hỏi lại được")
+	}
+}
+
+func TestGeminiThinkingFallback(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if strings.Contains(string(b), "thinkingLevel") {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":{"message":"Thinking level is not supported for this model."}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
+	}))
+	defer srv.Close()
+	old := geminiBase
+	geminiBase = srv.URL
+	defer func() { geminiBase = old }()
+	if ans, err := (geminiAI{"k", "gemini-flash-latest"}).ask(aiRequest{Prompt: "x"}); err != nil || ans != "ok" || len(bodies) != 2 {
+		t.Fatalf("model không nhận thinkingLevel → gửi lại không có: %v %v", err, len(bodies))
+	}
+	if !strings.Contains(fmt.Sprint(geminiThinking("gemini-2.5-flash")), "thinkingBudget") {
+		t.Error("Gemini 2.x dùng thinkingBudget")
 	}
 }

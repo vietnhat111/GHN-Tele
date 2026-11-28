@@ -21,6 +21,19 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.24.4",
+		Fixed: []string{
+			"Trợ lý AI trả lời nhanh hơn: Gemini chỉ \"nghĩ ít\" cho câu chat thường; chờ quá 40 giây thì thử lại / đổi model",
+			"Hỏi liên tiếp không bị bỏ qua câu nào nữa — bot trả lời lần lượt (trước đây câu hỏi trong vòng 8 giây bị lờ đi)",
+			"Nhiều người hỏi cùng lúc: bot xếp hàng trả lời thay vì báo \"đang trả lời mấy anh khác\"",
+			"Gọi \"bot ơi\" trơn → chào ngay lập tức; trong lúc AI nghĩ, Telegram hiện \"đang nhập…\"",
+		},
+		New: []string{
+			"Mỗi người tối đa 6 câu/phút (hỏi dồn quá thì bot nhắc 1 lần)",
+		},
+		Team: []string{
+			"Bot trả lời nhanh hơn, hỏi liên tiếp không còn bị bỏ qua câu nào",
+		}},
 	{Ver: "2.24.3",
 		Fixed: []string{
 			"AI quá tải (lỗi 503 \"high demand\"): bot tự thử lại, rồi chuyển sang model Gemini dự phòng thay vì báo lag não",
