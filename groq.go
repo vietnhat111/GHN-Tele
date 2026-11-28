@@ -31,7 +31,9 @@ type groqAI struct{ key, model string }
 
 func (g groqAI) name() string { return "Groq" }
 
-func groqHeaders(key string) map[string]string { return map[string]string{"Authorization": "Bearer " + key} }
+func groqHeaders(key string) map[string]string {
+	return map[string]string{"Authorization": "Bearer " + key}
+}
 
 func (g groqAI) ask(r aiRequest) (string, error) {
 	prompt := r.Prompt

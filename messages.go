@@ -1,0 +1,589 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ---------------------------------------------------------------- tin nhắn
+
+func tripHead(it Transport) string {
+	line := "🚚 Chuyến: <b>" + esc(it.PartnerTransportationCode) + "</b>"
+	t := typeOpsVi(it.TypeOps)
+	switch {
+	case !blank(it.RouteScheduleName):
+		line += "\n🛣 Tuyến: " + esc(it.RouteScheduleName)
+		if t != "-" {
+			line += " (" + esc(t) + ")"
+		}
+	case t != "-":
+		line += "\n🛣 Loại chuyến: " + esc(t)
+	}
+	return line
+}
+
+// blank: GHN để trống hoặc "-" khi chưa gán tài xế / xe.
+func blank(s string) bool {
+	s = strings.TrimSpace(s)
+	return s == "" || s == "-" || s == "--"
+}
+
+// driverLine: tài xế + xe; chưa gán thì ghi rõ thay vì in "-".
+func driverLine(it Transport) string {
+	noDriver, noCar := blank(it.DriverName), blank(it.VehiclePlate)
+	if noDriver && noCar && blank(it.DriverPhone) {
+		return "👤 Tài xế, xe: chưa gán"
+	}
+	var lines []string
+	if noDriver {
+		lines = append(lines, "👤 Tài xế: chưa gán")
+	} else {
+		lines = append(lines, "👤 Tài xế: "+esc(strings.TrimSpace(it.DriverName)))
+	}
+	if !blank(it.DriverPhone) {
+		lines = append(lines, "📞 SĐT: "+esc(strings.TrimSpace(it.DriverPhone)))
+	}
+	if noCar {
+		lines = append(lines, "🚛 Xe: chưa gán")
+	} else {
+		v := "🚛 Xe: " + esc(strings.TrimSpace(it.VehiclePlate))
+		if kg := kgStr(it.Capacity); kg != "" {
+			v += " (" + kg + ")"
+		}
+		lines = append(lines, v)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// kgStr: tải trọng "1.900 kg"; trống / 0 / "-" → "".
+func kgStr(v interface{}) string {
+	c := strings.TrimSpace(capStr(v))
+	if blank(c) || c == "0" {
+		return ""
+	}
+	n, err := strconv.Atoi(c)
+	if err != nil {
+		return esc(c) + " kg"
+	}
+	return thousands(n) + " kg"
+}
+
+func thousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "." + s[i:]
+	}
+	return s
+}
+
+// pkgDetail: "cồng kềnh 1 · cần rã 8 · chuyển tiếp 5" — đúng 3 nhóm như web GHN.
+func pkgDetail(w WillDropOff) string {
+	var p []string
+	if w.NumOfPkg > 0 {
+		p = append(p, fmt.Sprintf("  • Bao cần rã: %d", w.NumOfPkg))
+	}
+	if w.NumOfPkgBulky > 0 {
+		p = append(p, fmt.Sprintf("  • Kiện cồng kềnh: %d", w.NumOfPkgBulky))
+	}
+	if w.NumOfPkgFwd > 0 {
+		p = append(p, fmt.Sprintf("  • Bao chuyển tiếp: %d", w.NumOfPkgFwd))
+	}
+	return strings.Join(p, "\n")
+}
+
+func cargoLine(it Transport) string {
+	n := totalPkg(it.WillDropOff)
+	if n == 0 {
+		return "📦 Cần nhận: chưa có kiện" + extraLines(it)
+	}
+	line := fmt.Sprintf("📦 Cần nhận: <b>%d</b> kiện", n)
+	if d := pkgDetail(it.WillDropOff); d != "" {
+		line += "\n" + d
+	}
+	return line + extraLines(it)
+}
+
+// extraLines: dễ vỡ (GHN đếm riêng, không cộng vào tổng) + nhóm hàng.
+func extraLines(it Transport) string {
+	out := ""
+	if n := it.WillDropOff.NumOfPkgFragile; n > 0 {
+		out += fmt.Sprintf("\n⚠️ <b>Có %d kiện dễ vỡ</b>", n)
+	}
+	if g := groupLine(it); g != "" {
+		out += "\n" + g
+	}
+	return out
+}
+
+// groupLine: nhóm hàng của chuyến, như cột "Nhóm hàng" trên web.
+func groupLine(it Transport) string {
+	clean := func(in []string) []string {
+		var out []string
+		for _, x := range in {
+			if !blank(x) {
+				out = append(out, esc(strings.TrimSpace(x)))
+			}
+		}
+		return out
+	}
+	if ex := clean(it.ExcludeSortGroupCodes); len(ex) > 0 {
+		return "🏷 Ngoại trừ nhóm: " + strings.Join(ex, ", ")
+	}
+	if in := clean(it.IncludeSortGroupCodes); len(in) > 0 {
+		return "🏷 Thuộc nhóm: " + strings.Join(in, ", ")
+	}
+	return ""
+}
+
+// etaLeft: "còn 40 phút" / "còn 1 giờ 5 phút" / "trễ 15 phút" so với giờ dự kiến.
+func etaLeft(iso string, now time.Time) string {
+	eta, ok := parseISO(iso)
+	if !ok {
+		return ""
+	}
+	diff := int(eta.Sub(now).Round(time.Minute).Minutes())
+	if diff == 0 {
+		return "sắp tới nơi"
+	}
+	abs := diff
+	if abs < 0 {
+		abs = -abs
+	}
+	txt := fmt.Sprintf("%d phút", abs%60)
+	if h := abs / 60; h > 0 {
+		txt = fmt.Sprintf("%d giờ", h)
+		if abs%60 > 0 {
+			txt += fmt.Sprintf(" %d phút", abs%60)
+		}
+	}
+	if diff > 0 {
+		return "còn " + txt
+	}
+	return "trễ " + txt
+}
+
+// etaShort: dạng gọn cho danh sách: "40'", "1h05", "trễ 15'".
+func etaShort(iso string, now time.Time) string {
+	eta, ok := parseISO(iso)
+	if !ok {
+		return ""
+	}
+	diff := int(eta.Sub(now).Round(time.Minute).Minutes())
+	abs := diff
+	if abs < 0 {
+		abs = -abs
+	}
+	txt := fmt.Sprintf("%d'", abs)
+	if abs >= 60 {
+		txt = fmt.Sprintf("%dh%02d", abs/60, abs%60)
+	}
+	if diff < 0 {
+		return "trễ " + txt
+	}
+	return txt
+}
+
+// firstMsg: lần đầu thấy chuyến trong "Sắp đến kho" (kể cả 0 kiện).
+func firstMsg(it Transport) string { return firstMsgAt(it, time.Now()) }
+
+func firstMsgAt(it Transport, now time.Time) string { return firstMsgNote(it, now, "") }
+
+// firstMsgNote: tin 🔵 + dòng ghi chú (vd. "➕ XE TĂNG CƯỜNG…") ngay dưới giờ dự kiến.
+func firstMsgNote(it Transport, now time.Time, note string) string {
+	head := "🔵 <b>XE SẮP ĐẾN KHO</b>\n"
+	if note != "" {
+		head = "🔵 <b>XE TĂNG CƯỜNG SẮP ĐẾN KHO</b>\n"
+		note += "\n"
+	}
+	return head +
+		tripHead(it) + "\n" +
+		etaBlock(it, now) + "\n" +
+		note +
+		driverLine(it) + "\n" +
+		cargoLine(it)
+}
+
+// etaBlock: "🕐 Dự kiến đến: …" + dòng "⏳ Còn … / Đã trễ …".
+func etaBlock(it Transport, now time.Time) string {
+	out := "🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime)
+	if left := etaLeft(it.ExpectedArrivalTime, now); left != "" {
+		switch {
+		case strings.HasPrefix(left, "trễ "):
+			out += "\n⏳ Đã trễ <b>" + strings.TrimPrefix(left, "trễ ") + "</b> so với dự kiến"
+		case strings.HasPrefix(left, "còn "):
+			out += "\n⏳ Còn <b>" + strings.TrimPrefix(left, "còn ") + "</b> nữa"
+		default:
+			out += "\n⏳ Sắp tới nơi"
+		}
+	}
+	return out
+}
+
+// pkgInline: "Bao cần rã 2 · Kiện cồng kềnh 19" (bỏ loại = 0); "" nếu chưa có kiện.
+func pkgInline(w WillDropOff) string {
+	var p []string
+	if w.NumOfPkg > 0 {
+		p = append(p, fmt.Sprintf("Bao cần rã %d", w.NumOfPkg))
+	}
+	if w.NumOfPkgBulky > 0 {
+		p = append(p, fmt.Sprintf("Kiện cồng kềnh %d", w.NumOfPkgBulky))
+	}
+	if w.NumOfPkgFwd > 0 {
+		p = append(p, fmt.Sprintf("Bao chuyển tiếp %d", w.NumOfPkgFwd))
+	}
+	if w.NumOfPkgFragile > 0 {
+		p = append(p, fmt.Sprintf("⚠️ dễ vỡ %d", w.NumOfPkgFragile))
+	}
+	return strings.Join(p, " · ")
+}
+
+// sumPkg: cộng kiện của cả danh sách.
+func sumPkg(list []Transport) WillDropOff {
+	var s WillDropOff
+	for _, it := range list {
+		s.NumOfPkg += it.WillDropOff.NumOfPkg
+		s.NumOfPkgBulky += it.WillDropOff.NumOfPkgBulky
+		s.NumOfPkgFwd += it.WillDropOff.NumOfPkgFwd
+		s.NumOfPkgFragile += it.WillDropOff.NumOfPkgFragile
+	}
+	return s
+}
+
+// listHead: "🔵 Sắp đến kho: 4 xe · 21 kiện" + dòng chi tiết loại kiện.
+func listHead(icon, label string, list []Transport) string {
+	w := sumPkg(list)
+	line := fmt.Sprintf("%s %s: <b>%d</b> xe", icon, label, len(list))
+	if n := totalPkg(w); n > 0 {
+		line += fmt.Sprintf(" · <b>%d</b> kiện\n   📦 %s", n, pkgInline(w))
+	}
+	return line + "\n"
+}
+
+// listItemPkg: như listItem, thêm dòng 📦 chi tiết loại kiện khi xe đã có kiện.
+func listItemPkg(it Transport, detail string) string {
+	s := listItem(it, detail)
+	if d := pkgInline(it.WillDropOff); d != "" {
+		s += "   📦 " + d + "\n"
+	}
+	return s
+}
+
+// listItem: một xe trong tin gộp — 2 dòng: mã + tuyến, rồi chi tiết.
+func listItem(it Transport, detail string) string {
+	line := "• <b>" + esc(it.PartnerTransportationCode) + "</b>"
+	if !blank(it.RouteScheduleName) {
+		line += " — " + esc(it.RouteScheduleName)
+	}
+	return line + "\n   " + detail + "\n"
+}
+
+// upDetail: "Dự kiến đến 17:19 (còn 40 phút) · 14 kiện" / "(⏰ trễ 45 phút)".
+func upDetail(it Transport, now time.Time) string {
+	d := "Dự kiến đến " + fmtTimeShort(it.ExpectedArrivalTime)
+	if l := etaLeft(it.ExpectedArrivalTime, now); l != "" {
+		if strings.HasPrefix(l, "trễ ") {
+			d += " (⏰ " + l + ")"
+		} else {
+			d += " (" + l + ")"
+		}
+	}
+	return d + " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
+}
+
+// inDetail: "Đến kho lúc 16:39 (trễ 15 phút) · 15 kiện · Chưa bàn giao".
+func inDetail(it Transport, withStatus bool) string {
+	d := "Đến kho lúc " + fmtTimeShort(it.ArrivalTime)
+	if lt := lateText(it); strings.HasPrefix(lt, "Đến trễ") {
+		d += " (" + esc(strings.ToLower(strings.TrimPrefix(lt, "Đến "))) + ")"
+	}
+	d += " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
+	if withStatus {
+		if st := statusVi(it.StopSessionStatus); st != "-" {
+			d += " · " + esc(st)
+		}
+	}
+	return d
+}
+
+// totalLine: "📦 Tổng cần nhận: 60 kiện (Bao cần rã 48 · Kiện cồng kềnh 12)".
+func totalLine(list []Transport) string {
+	w := sumPkg(list)
+	t := "📦 Tổng cần nhận: <b>" + strconv.Itoa(totalPkg(w)) + "</b> kiện"
+	if p := pkgInline(w); p != "" {
+		t += "\n   " + p
+	}
+	return t
+}
+
+// newTripsMsg: nhiều chuyến cùng xuất hiện trong một vòng quét → một tin.
+func newTripsMsg(list []Transport) string { return newTripsMsgAt(list, time.Now()) }
+
+func newTripsMsgAt(list []Transport, now time.Time) string { return newTripsMsgNote(list, now, nil) }
+
+func newTripsMsgNote(list []Transport, now time.Time, notes map[string]string) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("🔵 <b>%d XE MỚI SẮP ĐẾN KHO</b>\n", len(list)))
+	for i, it := range list {
+		if i >= 8 {
+			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
+			break
+		}
+		b.WriteString(listItemPkg(it, upDetail(it, now)))
+		if n := notes[it.PartnerTransportationCode]; n != "" {
+			b.WriteString("   " + n + "\n")
+		}
+	}
+	if sumPkg(list) != (WillDropOff{}) {
+		b.WriteString(totalLine(list))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// updatesMsg: nhiều chuyến đổi số kiện trong cùng vòng quét → một tin.
+func updatesMsg(list []pkgChange) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("🔄 <b>CẬP NHẬT SỐ KIỆN — %d CHUYẾN</b>\n", len(list)))
+	for i, c := range list {
+		if i >= 10 {
+			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
+			break
+		}
+		o, n := totalPkg(sigToPkg(c.Old)), totalPkg(sigToPkg(c.New))
+		d := fmt.Sprintf("Cần nhận: %d → <b>%d</b> kiện", o, n)
+		if diff := n - o; diff > 0 {
+			d += fmt.Sprintf(" (+%d)", diff)
+		} else if diff < 0 {
+			d += fmt.Sprintf(" (%d)", diff)
+		}
+		b.WriteString(listItem(c.It, d))
+		if p := pkgInline(sigToPkg(c.New)); p != "" {
+			b.WriteString("   📦 " + p + "\n")
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// updateMsg: số kiện thay đổi (báo mỗi lần đổi, tới khi xe vào kho).
+func updateMsg(it Transport, oldSig, newSig string) string {
+	o, nw := sigToPkg(oldSig), sigToPkg(newSig)
+	line := func(label string, a, b int) string {
+		if a == b {
+			return ""
+		}
+		return fmt.Sprintf("  • %s: %d → <b>%d</b>\n", label, a, b)
+	}
+	body := line("Bao cần rã", o.NumOfPkg, nw.NumOfPkg) +
+		line("Kiện cồng kềnh", o.NumOfPkgBulky, nw.NumOfPkgBulky) +
+		line("Bao chuyển tiếp", o.NumOfPkgFwd, nw.NumOfPkgFwd) +
+		line("Kiện dễ vỡ", o.NumOfPkgFragile, nw.NumOfPkgFragile)
+	if body == "" {
+		body = "  • Số kiện không đổi\n"
+	}
+	return "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n" +
+		tripHead(it) + "\n" +
+		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + etaParen(it.ExpectedArrivalTime) + "\n" +
+		driverLine(it) + "\n" +
+		"📦 Thay đổi:\n" + body +
+		fmt.Sprintf("📦 Tổng cần nhận: %d → <b>%d</b> kiện", totalPkg(o), totalPkg(nw))
+}
+
+// etaParen: " (còn 40 phút)" / " (đã trễ 45 phút)".
+func etaParen(iso string) string {
+	l := etaLeft(iso, time.Now())
+	if l == "" {
+		return ""
+	}
+	if strings.HasPrefix(l, "trễ ") {
+		return " (đã " + l + ")"
+	}
+	return " (" + l + ")"
+}
+
+// arrivedMsg: xe đã vào kho — chốt, không báo nữa.
+func arrivedMsg(it Transport) string {
+	msg := "🟠 <b>XE ĐÃ ĐẾN KHO</b>\n" +
+		tripHead(it) + "\n" +
+		"🕐 Đến kho lúc: <b>" + fmtTime(it.ArrivalTime) + "</b>"
+	if lt := lateText(it); lt != "" {
+		msg += "\n⏱ " + esc(lt) + " so với dự kiến (" + fmtTimeShort(it.ExpectedArrivalTime) + ")"
+	}
+	if st := statusVi(it.StopSessionStatus); st != "-" {
+		msg += "\n📋 Bàn giao: " + esc(st)
+	}
+	return msg + "\n" + driverLine(it) + "\n" + cargoLine(it)
+}
+
+// startMsg: tin duy nhất khi mới bật theo dõi (chưa có dữ liệu cũ).
+func startMsg(cfg Config, arr, up []Transport) string {
+	msg := "👀 <b>BẮT ĐẦU THEO DÕI</b>\n" +
+		"🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n" +
+		fmt.Sprintf("🟠 Trong kho: <b>%d</b> • 🔵 Sắp đến: <b>%d</b>\n", len(arr), len(up))
+	msg += "Mỗi chuyến: báo lần đầu khi xuất hiện → báo khi số kiện đổi → dừng khi xe vào kho."
+	return msg
+}
+
+// resumeMsg: bật lại khi còn dữ liệu cũ → các tin bù đi ngay sau tin này.
+func resumeMsg(cfg Config, last time.Time, n int, arr, up []Transport) string {
+	msg := "▶️ <b>TIẾP TỤC THEO DÕI</b>\n" +
+		"🏭 Kho: <code>" + esc(cfg.LocationID) + "</code> • quét lần cuối " + last.Format("02/01 15:04") + "\n" +
+		fmt.Sprintf("🟠 Trong kho: <b>%d</b> • 🔵 Sắp đến: <b>%d</b>\n", len(arr), len(up))
+	if n > 0 {
+		msg += fmt.Sprintf("Bù %d tin thay đổi trong lúc tắt ↓", n)
+	} else {
+		msg += "Không có thay đổi trong lúc tắt."
+	}
+	return msg
+}
+
+// arrivedListMsg: nhiều xe vào kho cùng vòng (thường là sáng ra, bù đêm) → 1 tin.
+func arrivedListMsg(list []Transport) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("🟠 <b>%d XE ĐÃ ĐẾN KHO</b>\n", len(list)))
+	total := 0
+	for i, it := range list {
+		total += totalPkg(it.WillDropOff)
+		if i >= 15 {
+			continue
+		}
+		b.WriteString(listItemPkg(it, inDetail(it, false)))
+	}
+	if len(list) > 15 {
+		b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-15))
+	}
+	_ = total
+	b.WriteString(totalLine(list))
+	return b.String()
+}
+
+// lateBy: "45 phút" / "1 giờ 10 phút" xe đã trễ.
+func lateBy(it Transport, now time.Time) string {
+	l := etaLeft(it.ExpectedArrivalTime, now)
+	return strings.TrimPrefix(l, "trễ ")
+}
+
+// lateMsg: xe quá giờ dự kiến mà chưa vào kho — báo 1 lần, kèm SĐT tài xế để gọi
+// và link vị trí xe hiện tại (nếu GHN có toạ độ).
+func lateMsg(it Transport, now time.Time, mapURL string) string {
+	msg := "⏰ <b>XE TRỄ " + strings.ToUpper(esc(lateBy(it, now))) + " — CHƯA VÀO KHO</b>\n" +
+		tripHead(it) + "\n" +
+		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + "\n" +
+		driverLine(it) + "\n" +
+		cargoLine(it)
+	if mapURL != "" {
+		msg += "\n📍 <a href=\"" + esc(mapURL) + "\">Xem xe đang ở đâu</a>"
+	}
+	return msg
+}
+
+func lateListMsg(list []Transport, now time.Time, maps map[string]string) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("⏰ <b>%d XE TRỄ — CHƯA VÀO KHO</b>\n", len(list)))
+	for i, it := range list {
+		if i >= 10 {
+			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
+			break
+		}
+		d := "Dự kiến đến " + fmtTimeShort(it.ExpectedArrivalTime) + ", đã trễ " + esc(lateBy(it, now))
+		if !blank(it.DriverPhone) {
+			d += "\n   📞 SĐT: " + esc(strings.TrimSpace(it.DriverPhone))
+		}
+		if u := maps[it.PartnerTransportationCode]; u != "" {
+			d += " · <a href=\"" + esc(u) + "\">📍 vị trí xe</a>"
+		}
+		b.WriteString(listItem(it, d))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// summaryMsg: 📊 tổng kết khi hết khung giờ. Cũng là tín hiệu "app còn sống":
+// hôm nào không thấy tin này là app đã chết.
+func summaryMsg(cfg Config, d DayStats, now time.Time) string {
+	pkg := 0
+	for _, n := range d.Arrived {
+		pkg += n
+	}
+	from, to := "-", now.Format("15:04")
+	if d.From > 0 {
+		f := time.UnixMilli(d.From)
+		from = f.Format("02/01 15:04")
+		if f.YearDay() != now.YearDay() {
+			to = now.Format("02/01 15:04")
+		}
+	}
+	msg := "📊 <b>TỔNG KẾT</b> " + from + " → " + to + "\n" +
+		"🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n" +
+		fmt.Sprintf("🟠 Xe vào kho: <b>%d</b> • 📦 <b>%d</b> kiện\n", len(d.Arrived), pkg)
+	if h := handoverSummary(d); h != "" {
+		msg += h + "\n"
+	}
+	if cfg.lateMin() > 0 {
+		msg += fmt.Sprintf("⏰ Đã báo trễ: <b>%d</b> xe\n", d.Late)
+	}
+	msg += fmt.Sprintf("🔵 Còn ở Sắp đến: <b>%d</b>", d.LastUp)
+	if d.LateNow > 0 {
+		msg += fmt.Sprintf(" (trễ: %d)", d.LateNow)
+	}
+	msg += "\n✅ App vẫn chạy"
+	if !fullDay(cfg) {
+		msg += " — quét lại lúc " + cfg.watchFrom()
+	}
+	return msg
+}
+
+// fullDay: khung theo dõi cả ngày (không có lúc "hết khung").
+func fullDay(cfg Config) bool {
+	from, to := hhmmToMin(cfg.watchFrom()), hhmmToMin(cfg.watchTo())
+	if from < 0 || to < 0 || from == to {
+		return true
+	}
+	span := to - from
+	if span < 0 {
+		span += 24 * 60
+	}
+	return span >= 24*60-30 // vd. 00:00–23:59
+}
+
+// summaryDue: lúc gửi 📊. Bình thường = vừa ra khỏi khung giờ.
+// Khung cả ngày thì gửi khi qua ngày mới; phòng hờ: phiên kéo dài quá 20 giờ.
+func summaryDue(cfg Config, d DayStats, now time.Time, inWindow bool) bool {
+	if !d.Pending || d.From == 0 {
+		return false
+	}
+	from := time.UnixMilli(d.From)
+	if !inWindow && !fullDay(cfg) {
+		return true
+	}
+	if fullDay(cfg) && from.YearDay() != now.YearDay() {
+		return true
+	}
+	return now.Sub(from) > 20*time.Hour
+}
+
+// shiftMsg: tóm tắt đầu ca — lặp lại mỗi ca.
+func shiftMsg(cfg Config, name string, arr, up []Transport) string {
+	var b strings.Builder
+	b.WriteString("🕐 <b>BẮT ĐẦU CA " + esc(name) + "</b>\n")
+	b.WriteString("🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n")
+	if sv := surgeSummary(cfg, time.Now()); sv != "" {
+		b.WriteString(sv + "\n")
+	}
+	b.WriteString(listHead("🟠", "Đang trong kho", arr))
+	for i, it := range arr {
+		if i >= 4 {
+			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(arr)-i))
+			break
+		}
+		b.WriteString(listItemPkg(it, inDetail(it, true)))
+	}
+	b.WriteString(listHead("🔵", "Sắp đến kho", up))
+	for i, it := range up {
+		if i >= 6 {
+			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(up)-i))
+			break
+		}
+		b.WriteString(listItemPkg(it, upDetail(it, time.Now())))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
