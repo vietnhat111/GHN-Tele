@@ -600,8 +600,15 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 		if code == "" || inWarehouse[code] {
 			continue
 		}
-		if _, done := seen.Arrived[code]; done {
-			continue // đã báo vào kho rồi → không báo lại dù GHN còn để ở Sắp đến
+		if at, done := seen.Arrived[code]; done {
+			if !isNewVisit(it, at) {
+				continue // đã báo vào kho rồi → không báo lại dù GHN còn để ở Sắp đến
+			}
+			// cùng mã chuyến quay lại kho lượt mới (tuyến "Giao và lấy" đi rồi về)
+			// → theo dõi lại từ đầu như chuyến mới
+			delete(seen.Arrived, code)
+			delete(seen.Gone, code)
+			delete(seen.Sig, code)
 		}
 		sig := pkgSig(it.WillDropOff)
 		if _, g := seen.Gone[code]; g {
@@ -641,6 +648,17 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 	seen.Day.LastUp = len(up)
 	seen.Day.LateNow = lateNow
 	return d
+}
+
+// revisitGap: giờ dự kiến đến phải sau lần cuối thấy xe trong kho ít nhất ngần này
+// mới coi là lượt mới (tránh nhầm khi GHN còn để chuyến vừa đến ở tab Sắp đến).
+const revisitGap = 60 * time.Minute
+
+// isNewVisit: chuyến đã từng vào kho (lần cuối thấy trong kho lúc lastInKho) nay lại
+// ở Sắp đến với giờ dự kiến muộn hơn hẳn → GHN dùng lại mã cho lượt về.
+func isNewVisit(it Transport, lastInKho int64) bool {
+	eta, ok := parseISO(it.ExpectedArrivalTime)
+	return ok && eta.UnixMilli()-lastInKho >= revisitGap.Milliseconds()
 }
 
 // departedHit: chuyến sót lúc trong kho, đã thấy ở "Đã rời kho".

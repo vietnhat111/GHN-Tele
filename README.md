@@ -167,6 +167,9 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.20.1 — chuyến cùng mã quay lại kho
+- Tuyến "Giao và lấy" có thể dùng lại một mã chuyến cho lượt về (vd E261126WRE4VF6I: vào kho tối 27/11, quay lại sáng 28/11). Trước đây app coi mã đã vào kho là xong nên lượt về không báo 🔵/🔄/🟠. Nay nếu chuyến đã rời kho và hiện lại ở Sắp đến với giờ dự kiến sau lần cuối ở kho ≥ 60 phút → theo dõi lại như chuyến mới.
+
 ### v2.20.0 — tự cập nhật (bản Claude, nối tiếp 2.14.3)
 
 - Tin đầu ca, tin gộp nhiều xe, `/xe`: ghi **chi tiết bao cần rã / kiện cồng kềnh / bao chuyển tiếp** cho từng xe và cho tổng; tin đầu ca liệt kê cả xe đang trong kho.

@@ -164,3 +164,42 @@ func TestGoneThenReappearsNoDuplicateBlue(t *testing.T) {
 		t.Error("theo dõi tiếp → vẫn báo 🔄 khi đổi kiện")
 	}
 }
+
+// Ca thật 27–28/11: E261126WRE4VF6I (Giao và lấy) vào kho tối 27/11, sáng 28/11 GHN
+// dùng lại đúng mã cho lượt về → phải báo 🔵, 🔄 và 🟠 lại từ đầu.
+func TestSameCodeReturnsNextDay(t *testing.T) {
+	s := newSeen()
+	code := "E261126WRE4VF6I"
+	y := time.Date(2026, 11, 27, 12, 0, 0, 0, time.Local)
+	a := tripAt(code, time.Date(2026, 11, 27, 19, 50, 0, 0, time.Local))
+	diffScan(s, nil, []Transport{a}, y, true, 30)
+	in := a
+	in.ArrivalTime = time.Date(2026, 11, 27, 20, 5, 0, 0, time.Local).Format(time.RFC3339)
+	t1 := time.Date(2026, 11, 27, 20, 6, 0, 0, time.Local)
+	if d := diffScan(s, []Transport{in}, nil, t1, false, 30); len(d.Arrived) != 1 {
+		t.Fatal("lượt đi phải báo 🟠")
+	}
+	// GHN còn để chuyến vừa đến ở Sắp đến với giờ cũ → không được báo lại
+	if d := diffScan(s, []Transport{in}, []Transport{a}, t1.Add(5*time.Minute), false, 30); len(d.NewTrips)+len(d.Arrived) != 0 {
+		t.Fatal("chuyến vừa đến còn sót ở Sắp đến không được báo lại")
+	}
+	if d := diffScan(s, nil, []Transport{a}, t1.Add(40*time.Minute), false, 30); len(d.NewTrips) != 0 {
+		t.Fatal("giờ dự kiến cũ (trước lúc vào kho) → không phải lượt mới")
+	}
+	// rời kho; sáng 28/11 hiện lại ở Sắp đến, dự kiến 06:25, 3 kiện
+	m := time.Date(2026, 11, 28, 5, 0, 0, 0, time.Local)
+	b := tripAt(code, time.Date(2026, 11, 28, 6, 25, 0, 0, time.Local))
+	b.WillDropOff = WillDropOff{NumOfPkg: 3}
+	if d := diffScan(s, nil, []Transport{b}, m, false, 30); len(d.NewTrips) != 1 {
+		t.Fatal("lượt về phải báo 🔵")
+	}
+	b.WillDropOff = WillDropOff{NumOfPkg: 198, NumOfPkgBulky: 19}
+	if d := diffScan(s, nil, []Transport{b}, m.Add(30*time.Minute), false, 30); len(d.Changes) != 1 {
+		t.Fatal("lượt về đổi 3→217 kiện phải báo 🔄")
+	}
+	in2 := b
+	in2.ArrivalTime = time.Date(2026, 11, 28, 6, 2, 0, 0, time.Local).Format(time.RFC3339)
+	if d := diffScan(s, []Transport{in2}, nil, m.Add(65*time.Minute), false, 30); len(d.Arrived) != 1 {
+		t.Fatal("lượt về vào kho phải báo 🟠")
+	}
+}
