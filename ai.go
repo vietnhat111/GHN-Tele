@@ -465,10 +465,7 @@ func refreshModel(p aiProvider) (aiProvider, bool) {
 // ---------------------------------------------------------------- ngữ cảnh + tính cách
 
 func aiSystemPrompt(cfg Config) string {
-	mgr := strings.TrimSpace(cfg.ManagerName)
-	if mgr == "" {
-		mgr = "anh quản lý"
-	}
+	mgr := htmlToPlain(managerPlain(cfg))
 	return "Bạn là \"Bot Báo Xe\" — trợ lý trong nhóm Telegram của kho GHN " + cfg.LocationID + ". " +
 		"Việc chính của bot: theo dõi xe sắp đến / đã đến kho và báo vào nhóm. Người tạo và quản lý bot: " + mgr + ".\n\n" +
 		"GIỌNG ĐIỆU: tiếng Việt, vui vẻ, hay đùa, thân thiện kiểu anh em trong kho (xưng \"em\", gọi \"anh/chị\" hoặc \"các anh\"). " +

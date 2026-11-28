@@ -21,6 +21,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.24.5",
+		New: []string{
+			"Tin nâng cấp gửi nhóm bỏ dòng \"Cách dùng bot\"",
+			"/gioithieu, /app, tin app bị tắt: ghi \"liên hệ anh Nhật Lê\" (chỉ tên, không gắn link Telegram, bỏ mã nhân viên)",
+		}},
 	{Ver: "2.24.4",
 		Fixed: []string{
 			"Trợ lý AI trả lời nhanh hơn: Gemini chỉ \"nghĩ ít\" cho câu chat thường; chờ quá 40 giây thì thử lại / đổi model",
@@ -238,8 +243,7 @@ func teamNotice(from, to string) string {
 	for _, t := range items {
 		b.WriteString("• " + t + "\n") // Team viết sẵn dạng HTML an toàn
 	}
-	b.WriteString("Cách dùng bot: /gioithieu")
-	return b.String()
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // whatsNewTeam: /moi gõ trong nhóm.

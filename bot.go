@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -206,6 +207,21 @@ func managerLink(cfg Config) string {
 		return `<a href="tg://user?id=` + esc(cfg.TelegramPersonal) + `">` + esc(name) + `</a>`
 	}
 	return esc(name)
+}
+
+var mgrCodeRe = regexp.MustCompile(`^[\d\s_.\-]+`)
+
+// managerPlain: "anh Nhật Lê" — chữ thường, KHÔNG gắn link Telegram (dùng cho tin cả nhóm đọc).
+// Bỏ mã nhân viên đầu tên Telegram (vd. "3022131_ Nhật Lê" → "Nhật Lê").
+func managerPlain(cfg Config) string {
+	name := strings.TrimSpace(mgrCodeRe.ReplaceAllString(strings.TrimSpace(cfg.ManagerName), ""))
+	if name == "" {
+		return "người quản lý"
+	}
+	if l := strings.ToLower(name); strings.HasPrefix(l, "anh ") || strings.HasPrefix(l, "chị ") {
+		return esc(name)
+	}
+	return "anh " + esc(name)
 }
 
 // fillManager: lấy tên + @username của chủ app từ Telegram (getChat) nếu chưa có.
@@ -590,8 +606,7 @@ func introText(cfg Config) string {
 	b.WriteString("ℹ️ <b>Lưu ý</b>\n")
 	b.WriteString("• Giờ dự kiến là theo lịch GHN, không phải GPS.\n")
 	b.WriteString("• Bot chỉ đọc dữ liệu, không thao tác gì trên GHN.\n\n")
-	b.WriteString("👤 Người quản lý bot: " + managerLink(cfg) + "\n")
-	b.WriteString("Bot báo sai, im lặng lâu hoặc có tin ⚠️ → nhắn trực tiếp người quản lý.")
+	b.WriteString("👤 Bot báo sai, im lặng lâu hoặc có tin ⚠️ → liên hệ " + managerPlain(cfg) + ".")
 	return b.String()
 }
 
@@ -705,6 +720,6 @@ func statusApp(cfg Config, now time.Time) string {
 	} else {
 		b.WriteString("🔄 Tự cập nhật: tắt\n")
 	}
-	b.WriteString("👤 Liên hệ: " + managerLink(cfg))
+	b.WriteString("👤 Liên hệ " + managerPlain(cfg))
 	return b.String()
 }

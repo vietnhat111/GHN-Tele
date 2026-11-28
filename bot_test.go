@@ -228,15 +228,20 @@ func TestManagerLink(t *testing.T) {
 	if got := managerLink(Config{ManagerName: "A<b>"}); got != "A&lt;b&gt;" {
 		t.Errorf("chưa có chủ app → chỉ hiện tên (đã escape): %s", got)
 	}
+	// tin cả nhóm đọc: chỉ ghi tên "anh Nhật Lê", không gắn link Telegram, bỏ mã nhân viên
+	c.ManagerName = "3022131_ Nhật Lê"
 	m := introText(c)
-	if !strings.Contains(m, `👤 Người quản lý bot: <a href="https://t.me/lenhat">Lê Nhật</a>`) {
-		t.Errorf("/gioithieu phải có người quản lý bấm được:\n%s", m)
+	if !strings.Contains(m, "liên hệ anh Nhật Lê.") || strings.Contains(m, "<a href") {
+		t.Errorf("/gioithieu: liên hệ anh Nhật Lê, không link:\n%s", m)
 	}
-	if !strings.Contains(statusApp(c, time.Now()), "Liên hệ: <a href") {
-		t.Error("/app phải có liên hệ")
+	if a := statusApp(c, time.Now()); !strings.Contains(a, "Liên hệ anh Nhật Lê") || strings.Contains(a, "t.me/") {
+		t.Error("/app: liên hệ không link")
 	}
-	if n, _ := restartNotice(c, "killed", time.Now(), time.Now()); !strings.Contains(n.Text, "Liên hệ: <a href") {
-		t.Error("tin bị tắt ngang phải có liên hệ")
+	if n, _ := restartNotice(c, "killed", time.Now(), time.Now()); !strings.Contains(n.Text, "Liên hệ anh Nhật Lê") || strings.Contains(n.Text, "<a href") {
+		t.Error("tin bị tắt ngang: liên hệ không link")
+	}
+	if managerPlain(Config{}) != "người quản lý" || managerPlain(Config{ManagerName: "anh Tuấn"}) != "anh Tuấn" {
+		t.Error("managerPlain")
 	}
 }
 

@@ -111,3 +111,9 @@ func TestHelpNoDefaultPIN(t *testing.T) {
 		t.Error("/gioithieu chỉ liệt kê tin nhóm thật sự nhận")
 	}
 }
+
+func TestTeamNoticeNoUsageLine(t *testing.T) {
+	if strings.Contains(teamNotice("2.14.2", "2.24.4"), "Cách dùng bot") {
+		t.Error("bỏ dòng Cách dùng bot")
+	}
+}
