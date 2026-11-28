@@ -106,7 +106,7 @@ func TestVanishOverHTTP(t *testing.T) {
 		t.Fatalf("phải 1 tin 🟠 + 1 tin ❔, được %d:\n%s", len(msgs), all)
 	}
 	if !strings.Contains(msgs[0].Text, "XE ĐÃ ĐẾN KHO") || msgs[0].Quiet ||
-		!strings.Contains(msgs[0].Text, "Đến kho lúc: <b>22/11/2026 - 06:44") || !strings.Contains(msgs[0].Text, "Rời kho lúc:") {
+		!strings.Contains(msgs[0].Text, "Đến kho lúc: <b>06:44 ngày 22/11") || !strings.Contains(msgs[0].Text, "Rời kho lúc:") {
 		t.Errorf("tin 🟠 cho chuyến sót sai:\n%s", msgs[0].Text)
 	}
 	if !strings.Contains(msgs[1].Text, "HUY") || !msgs[1].Quiet {

@@ -1294,6 +1294,44 @@ func listItem(it Transport, detail string) string {
 	return line + "\n   " + detail + "\n"
 }
 
+// upDetail: "Dự kiến đến 17:19 (còn 40 phút) · 14 kiện" / "(⏰ trễ 45 phút)".
+func upDetail(it Transport, now time.Time) string {
+	d := "Dự kiến đến " + fmtTimeShort(it.ExpectedArrivalTime)
+	if l := etaLeft(it.ExpectedArrivalTime, now); l != "" {
+		if strings.HasPrefix(l, "trễ ") {
+			d += " (⏰ " + l + ")"
+		} else {
+			d += " (" + l + ")"
+		}
+	}
+	return d + " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
+}
+
+// inDetail: "Đến kho lúc 16:39 (trễ 15 phút) · 15 kiện · Chưa bàn giao".
+func inDetail(it Transport, withStatus bool) string {
+	d := "Đến kho lúc " + fmtTimeShort(it.ArrivalTime)
+	if lt := lateText(it); strings.HasPrefix(lt, "Đến trễ") {
+		d += " (" + esc(strings.ToLower(strings.TrimPrefix(lt, "Đến "))) + ")"
+	}
+	d += " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
+	if withStatus {
+		if st := statusVi(it.StopSessionStatus); st != "-" {
+			d += " · " + esc(st)
+		}
+	}
+	return d
+}
+
+// totalLine: "📦 Tổng cần nhận: 60 kiện (Bao cần rã 48 · Kiện cồng kềnh 12)".
+func totalLine(list []Transport) string {
+	w := sumPkg(list)
+	t := "📦 Tổng cần nhận: <b>" + strconv.Itoa(totalPkg(w)) + "</b> kiện"
+	if p := pkgInline(w); p != "" {
+		t += "\n   " + p
+	}
+	return t
+}
+
 // newTripsMsg: nhiều chuyến cùng xuất hiện trong một vòng quét → một tin.
 func newTripsMsg(list []Transport) string { return newTripsMsgAt(list, time.Now()) }
 
@@ -1305,12 +1343,10 @@ func newTripsMsgAt(list []Transport, now time.Time) string {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		d := "Dự kiến đến " + fmtTimeShort(it.ExpectedArrivalTime)
-		if l := etaLeft(it.ExpectedArrivalTime, now); l != "" {
-			d += " (" + l + ")"
-		}
-		d += " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
-		b.WriteString(listItemPkg(it, d))
+		b.WriteString(listItemPkg(it, upDetail(it, now)))
+	}
+	if sumPkg(list) != (WillDropOff{}) {
+		b.WriteString(totalLine(list))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -1332,6 +1368,9 @@ func updatesMsg(list []pkgChange) string {
 			d += fmt.Sprintf(" (%d)", diff)
 		}
 		b.WriteString(listItem(c.It, d))
+		if p := pkgInline(sigToPkg(c.New)); p != "" {
+			b.WriteString("   📦 " + p + "\n")
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -1354,10 +1393,22 @@ func updateMsg(it Transport, oldSig, newSig string) string {
 	}
 	return "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n" +
 		tripHead(it) + "\n" +
-		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + "\n" +
+		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + etaParen(it.ExpectedArrivalTime) + "\n" +
 		driverLine(it) + "\n" +
 		"📦 Thay đổi:\n" + body +
 		fmt.Sprintf("📦 Tổng cần nhận: %d → <b>%d</b> kiện", totalPkg(o), totalPkg(nw))
+}
+
+// etaParen: " (còn 40 phút)" / " (đã trễ 45 phút)".
+func etaParen(iso string) string {
+	l := etaLeft(iso, time.Now())
+	if l == "" {
+		return ""
+	}
+	if strings.HasPrefix(l, "trễ ") {
+		return " (đã " + l + ")"
+	}
+	return " (" + l + ")"
 }
 
 // arrivedMsg: xe đã vào kho — chốt, không báo nữa.
@@ -1406,12 +1457,13 @@ func arrivedListMsg(list []Transport) string {
 		if i >= 15 {
 			continue
 		}
-		b.WriteString(listItemPkg(it, "Đến kho lúc "+fmtTimeShort(it.ArrivalTime)+" · "+strconv.Itoa(totalPkg(it.WillDropOff))+" kiện"))
+		b.WriteString(listItemPkg(it, inDetail(it, false)))
 	}
 	if len(list) > 15 {
 		b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-15))
 	}
-	b.WriteString(fmt.Sprintf("📦 Tổng cần nhận: <b>%d</b> kiện", total))
+	_ = total
+	b.WriteString(totalLine(list))
 	return b.String()
 }
 
@@ -1530,11 +1582,7 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(arr)-i))
 			break
 		}
-		d := "Đến kho lúc " + fmtTimeShort(it.ArrivalTime) + " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
-		if st := statusVi(it.StopSessionStatus); st != "-" {
-			d += " · " + esc(st)
-		}
-		b.WriteString(listItemPkg(it, d))
+		b.WriteString(listItemPkg(it, inDetail(it, true)))
 	}
 	b.WriteString(listHead("🔵", "Sắp đến kho", up))
 	for i, it := range up {
@@ -1542,7 +1590,7 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(up)-i))
 			break
 		}
-		b.WriteString(listItemPkg(it, "Dự kiến đến "+fmtTimeShort(it.ExpectedArrivalTime)+" · "+strconv.Itoa(totalPkg(it.WillDropOff))+" kiện"))
+		b.WriteString(listItemPkg(it, upDetail(it, time.Now())))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

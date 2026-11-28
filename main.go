@@ -23,7 +23,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.24.0"
+var version = "2.24.1"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -950,7 +950,24 @@ func fmtTime(iso string) string {
 		}
 		return iso
 	}
-	return t.Local().Format("02/01/2006 - 15:04")
+	return dayClock(t.Local(), time.Now())
+}
+
+// dayClock: "17:19 hôm nay" · "20:05 hôm qua" · "06:25 ngày mai" · "17:19 ngày 25/11" — đọc nhanh hơn ngày/tháng/năm.
+func dayClock(t, now time.Time) string {
+	y1, m1, d1 := t.Date()
+	day := time.Date(y1, m1, d1, 0, 0, 0, 0, time.Local)
+	y2, m2, d2 := now.Date()
+	today := time.Date(y2, m2, d2, 0, 0, 0, 0, time.Local)
+	switch int(day.Sub(today).Hours() / 24) {
+	case 0:
+		return t.Format("15:04") + " hôm nay"
+	case -1:
+		return t.Format("15:04") + " hôm qua"
+	case 1:
+		return t.Format("15:04") + " ngày mai"
+	}
+	return t.Format("15:04") + " ngày " + t.Format("02/01")
 }
 
 func fmtTimeShort(iso string) string {

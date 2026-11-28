@@ -530,32 +530,49 @@ func introText(cfg Config) string {
 	}
 	b.WriteString(", rồi nhắn vào nhóm này. Mỗi chuyến chỉ báo khi có việc, không lặp lại.\n\n")
 
+	on := cfg.groupAllows // chỉ giới thiệu loại tin nhóm thật sự nhận (/caidat → Tin vào nhóm)
 	b.WriteString("🔔 <b>TIN CÓ CHUÔNG — cần chú ý</b>\n")
-	b.WriteString("🔵 <b>Xe sắp đến kho</b> — chuyến mới xuất hiện, kèm giờ dự kiến, tài xế, số kiện\n")
-	b.WriteString("🟠 <b>Xe đã đến kho</b> — báo 1 lần khi xe vào kho, kèm số kiện cần nhận\n")
-	if l := cfg.lateMin(); l > 0 {
+	if on("moi") {
+		b.WriteString("🔵 <b>Xe sắp đến kho</b> — chuyến mới xuất hiện, kèm giờ dự kiến, tài xế, số kiện\n")
+	}
+	if on("den") {
+		b.WriteString("🟠 <b>Xe đã đến kho</b> — báo 1 lần khi xe vào kho, kèm số kiện cần nhận\n")
+	}
+	if l := cfg.lateMin(); l > 0 && on("tre") {
 		b.WriteString(fmt.Sprintf("⏰ <b>Xe trễ</b> — quá giờ dự kiến %d phút chưa vào kho, kèm SĐT tài xế và vị trí xe\n", l))
 	}
-	if h := cfg.handoverMin(); h > 0 {
+	if h := cfg.handoverMin(); h > 0 && on("bangiao") {
 		b.WriteString(fmt.Sprintf("⏳ <b>Xe kẹt bàn giao</b> — vào kho quá %d phút chưa bàn giao xong\n", h))
 	}
-	b.WriteString("⚠️ <b>Sự cố</b> — app mất kết nối GHN hoặc bị tắt ngang\n\n")
-
-	b.WriteString("🔕 <b>TIN IM LẶNG — xem khi cần</b>\n")
-	b.WriteString("🔄 Số kiện của chuyến sắp đến thay đổi\n")
-	if !cfg.shiftsOff() {
+	if on("loidai") || on("caidat") {
+		b.WriteString("⚠️ <b>Sự cố</b> — bot mất kết nối GHN quá 1 giờ hoặc bị tắt ngang (lúc đó bot không báo được, xem trên web)\n")
+	}
+	b.WriteString("\n🔕 <b>TIN IM LẶNG — xem khi cần</b>\n")
+	if on("doikien") {
+		b.WriteString("🔄 Số kiện của chuyến sắp đến thay đổi\n")
+	}
+	if !cfg.shiftsOff() && on("ca") {
 		b.WriteString("🕐 Tóm tắt đầu ca: xe trong kho + xe sắp đến\n")
 	}
-	if !fullDay(cfg) {
-		b.WriteString("📊 Tổng kết cuối ngày lúc " + cfg.watchTo() + ": số xe, số kiện, xe trễ\n")
-	} else {
-		b.WriteString("📊 Tổng kết mỗi ngày lúc nửa đêm\n")
+	if on("tongket") {
+		if !fullDay(cfg) {
+			b.WriteString("📊 Tổng kết cuối ngày lúc " + cfg.watchTo() + ": số xe, số kiện, xe trễ, bàn giao\n")
+		} else {
+			b.WriteString("📊 Tổng kết mỗi ngày lúc nửa đêm\n")
+		}
 	}
-	b.WriteString("❔ Chuyến không còn ở \"Sắp đến\" — có thể bị huỷ hoặc đổi kho\n\n")
+	if on("mat") {
+		b.WriteString("❔ Chuyến không còn ở \"Sắp đến\" — có thể bị huỷ hoặc đổi kho\n")
+	}
+	if on("moinhom") {
+		b.WriteString("🆕 Bot vừa được nâng cấp — tóm tắt điểm mới\n")
+	}
+	b.WriteString("\n")
 
 	b.WriteString("💬 <b>LỆNH AI CŨNG DÙNG ĐƯỢC</b>\n")
 	b.WriteString("/xe — xem xe đang trong kho và xe sắp đến\n")
-	b.WriteString("/app — xem app có đang chạy không\n")
+	b.WriteString("/moi — bot vừa nâng cấp có gì mới\n")
+	b.WriteString("/app — xem bot có đang chạy không\n")
 	b.WriteString("/lenh — tất cả lệnh\n\n")
 
 	if cfg.AIEnabled {
@@ -582,21 +599,14 @@ func helpText() string {
 	return "🤖 <b>LỆNH CỦA BOT</b>\n" +
 		"/gioithieu — bot báo những gì, ý nghĩa ký hiệu\n" +
 		"/xe — xe trong kho + xe sắp đến\n" +
-		"/app — trạng thái app, cài đặt hiện tại\n" +
 		"/moi — bot vừa nâng cấp có gì mới\n" +
 		"/hoi … — hỏi trợ lý AI (hoặc nhắc tên bot, trả lời tin của bot, \"bot ơi …\")\n" +
-		"\n<b>Chỉ chủ app:</b>\n" +
-		"/caidat — mọi cài đặt bằng nút bấm, chọn tin nào được đăng vào nhóm\n" +
-		"/kythuat — gõ trong nhóm nào thì tin kỹ thuật chuyển vào nhóm đó (/kythuat tat = về chat riêng)\n" +
-		"/tat 1234 — tạm dừng báo (kèm PIN)\n" +
-		"/bat — báo lại\n" +
-		"/gio 05:00 21:00 — khung giờ theo dõi\n" +
-		"/ca tat — tắt tin đầu ca (hoặc /ca 05:00-08:00,…)\n" +
-		"/tre 30 — báo xe trễ quá 30 phút (0 = tắt)\n" +
-		"/quet 5 — quét mỗi 5 phút (2–60)\n" +
-		"/bangiao 90 — báo xe trong kho quá 90 phút chưa bàn giao xong (0 = tắt)\n" +
-		"/quanly Lê Nhật — tên người quản lý hiện trong /gioithieu\n" +
-		"/capnhat — xem / cài bản mới (ngay · bo · tat · bat)"
+		"/app — bot có đang chạy không\n" +
+		"\n<b>Chủ app:</b>\n" +
+		"/caidat — mọi cài đặt bằng nút bấm\n" +
+		"/tat &lt;PIN&gt; — tạm dừng báo · /bat — báo lại\n" +
+		"/capnhat — xem / cài bản mới\n" +
+		"<i>Lệnh gõ tay vẫn dùng được: /gio /ca /tre /quet /bangiao /quanly /kythuat</i>"
 }
 
 // statusXe: /xe — tình hình kho từ lần quét gần nhất.
@@ -618,11 +628,7 @@ func statusXe(cfg Config, now time.Time) string {
 			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(s.Arr)-i))
 			break
 		}
-		d := "Đến kho lúc " + fmtTimeShort(it.ArrivalTime) + " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
-		if st := statusVi(it.StopSessionStatus); st != "-" {
-			d += " · " + esc(st)
-		}
-		b.WriteString(listItemPkg(it, d))
+		b.WriteString(listItemPkg(it, inDetail(it, true)))
 	}
 	b.WriteString("\n" + listHead("🔵", "Sắp đến kho", s.Up))
 	for i, it := range s.Up {
@@ -630,16 +636,7 @@ func statusXe(cfg Config, now time.Time) string {
 			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(s.Up)-i))
 			break
 		}
-		d := "Dự kiến đến " + fmtTimeShort(it.ExpectedArrivalTime)
-		if l := etaLeft(it.ExpectedArrivalTime, now); l != "" {
-			if strings.HasPrefix(l, "trễ ") {
-				d += " (⏰ " + l + ")"
-			} else {
-				d += " (" + l + ")"
-			}
-		}
-		d += " · " + strconv.Itoa(totalPkg(it.WillDropOff)) + " kiện"
-		b.WriteString(listItemPkg(it, d))
+		b.WriteString(listItemPkg(it, upDetail(it, now)))
 	}
 	if seen := loadSeen(); seen.Day.Pending {
 		n := 0

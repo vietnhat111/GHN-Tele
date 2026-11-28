@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -158,5 +159,7 @@ func runDemo() {
 	fmt.Println("  3. Vào kho → 🟠 rồi DỪNG, không báo lại")
 	fmt.Println("  4. Sang ca mới → tóm tắt đầu ca, chu kỳ lặp lại")
 	fmt.Println("  + Trễ quá 30 phút → ⏰ một lần • hết khung giờ → 📊 tổng kết")
-	waitEnter()
+	if os.Getenv("GHN_DEMO_NOWAIT") == "" {
+		waitEnter()
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChangelogTopIsCurrentVersion(t *testing.T) {
@@ -82,5 +83,31 @@ func TestTeamNoticeShortAndGroupOnly(t *testing.T) {
 	}
 	if got := chats(c.targetsFor("capnhat")); got != "42" {
 		t.Errorf("chi tiết chỉ tới chủ app, được %s", got)
+	}
+}
+
+func TestDayClock(t *testing.T) {
+	now := time.Date(2026, 11, 28, 16, 0, 0, 0, time.Local)
+	for in, want := range map[time.Time]string{
+		time.Date(2026, 11, 28, 17, 19, 0, 0, time.Local): "17:19 hôm nay",
+		time.Date(2026, 11, 27, 20, 5, 0, 0, time.Local):  "20:05 hôm qua",
+		time.Date(2026, 11, 29, 6, 25, 0, 0, time.Local):  "06:25 ngày mai",
+		time.Date(2026, 11, 22, 6, 44, 0, 0, time.Local):  "06:44 ngày 22/11",
+		time.Date(2026, 12, 1, 0, 30, 0, 0, time.Local):   "00:30 ngày 01/12",
+	} {
+		if got := dayClock(in, now); got != want {
+			t.Errorf("%v → %q, muốn %q", in, got, want)
+		}
+	}
+}
+
+func TestHelpNoDefaultPIN(t *testing.T) {
+	if strings.Contains(helpText(), "1234") {
+		t.Error("/lenh hiện trong nhóm — không được lộ PIN mặc định")
+	}
+	c := Config{GroupMsg: map[string]bool{"doikien": false, "mat": false}}
+	intro := introText(c)
+	if strings.Contains(intro, "Số kiện của chuyến sắp đến thay đổi") || strings.Contains(intro, "không còn ở") {
+		t.Error("/gioithieu chỉ liệt kê tin nhóm thật sự nhận")
 	}
 }

@@ -21,6 +21,20 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.24.1",
+		New: []string{
+			"Giờ trong tin ghi gọn: \"17:19 hôm nay\", \"06:25 ngày mai\" thay cho ngày/tháng/năm",
+			"Tin 🔄 có \"còn X phút\"; tin nhiều xe 🔄 ghi chi tiết bao / cồng kềnh sau khi đổi",
+			"Tin nhiều xe 🔵 / 🟠 có dòng tổng kiện kèm chi tiết; xe đến trễ ghi \"(trễ 15 phút)\"",
+			"Tin đầu ca ghi \"còn X phút\" / \"⏰ trễ\" cho từng xe sắp đến (giống /xe)",
+			"/gioithieu chỉ giới thiệu những loại tin nhóm đang nhận; /lenh gọn hơn",
+		},
+		Fixed: []string{
+			"/lenh không còn hiện PIN mặc định (1234) cho cả nhóm thấy",
+		},
+		Team: []string{
+			"Tin báo xe dễ đọc hơn: giờ ghi \"hôm nay / ngày mai\", danh sách có tổng kiện, xe đến trễ ghi rõ trễ bao lâu",
+		}},
 	{Ver: "2.24.0",
 		New: []string{
 			"Cập nhật qua Telegram: gửi tệp ghn-tele-x.y.z.ghnupd vào chat riêng với bot → bot kiểm chữ ký, chạy thử, hỏi Cài ngay / Cài ngoài giờ / Huỷ",
