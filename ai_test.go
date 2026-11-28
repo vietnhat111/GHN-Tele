@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -158,6 +159,9 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 	chatMu.Unlock()
 	t.Cleanup(func() {
 		aiWG.Wait()
+		aiHealthMu.Lock()
+		aiBadUntil = map[string]time.Time{}
+		aiHealthMu.Unlock()
 		for len(liveQueue) > 0 {
 			<-liveQueue
 		}
@@ -247,7 +251,7 @@ func TestAIKeyFlowAndAnswers(t *testing.T) {
 	f.mu.Unlock()
 	u3 := &tgUser{ID: json.RawMessage(`9`), FirstName: "Liền"}
 	handleMessage(c, &tgIncoming{MessageID: 4, Text: "bot ơi tính tổng kiện giúp", Chat: grp, From: u3, Date: now.Unix()}, now)
-	waitFor(t, f, func() bool { return f.claude == 3 && f.gemini == 2 }) // Claude thử lại 1 lần rồi chuyển Gemini
+	waitFor(t, f, func() bool { return f.claude == 2 && f.gemini == 2 }) // Claude quá tải → chuyển Gemini NGAY, không chờ thử lại
 	// hỏi liền nhau → KHÔNG bỏ câu nào, trả lời lần lượt
 	handleMessage(c, &tgIncoming{MessageID: 5, Text: "bot ơi nữa", Chat: grp, From: u3, Date: now.Unix()}, now)
 	waitFor(t, f, func() bool { return f.gemini == 3 })
@@ -340,7 +344,7 @@ func TestGeminiOverloadFallback(t *testing.T) {
 	old, oldW := geminiBase, aiRetryWait
 	geminiBase, aiRetryWait = srv.URL, 0
 	defer func() { geminiBase, aiRetryWait = old, oldW }()
-	ans, err := askRobust(geminiAI{"k", "gemini-3.8-flash"}, aiRequest{Prompt: "x", MaxToken: 100})
+	ans, err := askRobust(geminiAI{"k", "gemini-3.8-flash"}, aiRequest{Prompt: "x", MaxToken: 100}, false)
 	if err != nil || !strings.Contains(ans, "ngủ ngon") {
 		t.Fatalf("quá tải phải tự chuyển model dự phòng: %v %v", ans, calls)
 	}
@@ -387,4 +391,84 @@ func TestGeminiThinkingFallback(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(geminiThinking("gemini-2.5-flash")), "thinkingBudget") {
 		t.Error("Gemini 2.x dùng thinkingBudget")
 	}
+}
+
+func TestGroqProviderAndOrder(t *testing.T) {
+	var models, chats int
+	var lastBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer gsk_test" {
+			w.WriteHeader(401)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			models++
+			_, _ = w.Write([]byte(`{"data":[{"id":"whisper-large-v3","context_window":448},{"id":"meta-llama/llama-guard-4-12b","context_window":131072},
+			{"id":"openai/gpt-oss-20b","context_window":131072},{"id":"openai/gpt-oss-120b","context_window":131072}]}`))
+			return
+		}
+		chats++
+		b, _ := io.ReadAll(r.Body)
+		lastBody = string(b)
+		if strings.Contains(lastBody, `"model":"old-model"`) {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":{"message":"The model old-model has been decommissioned","code":"model_decommissioned"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Groq đây anh 😎"}}],"usage":{"prompt_tokens":900,"completion_tokens":40}}`))
+	}))
+	defer srv.Close()
+	old := groqBase
+	groqBase = srv.URL
+	defer func() { groqBase = old }()
+
+	if m, err := groqPickModel("gsk_test"); err != nil || m != "openai/gpt-oss-120b" {
+		t.Fatalf("chọn model chat tốt nhất, bỏ whisper/guard: %v %v", m, err)
+	}
+	u := &aiUsage{}
+	ans, err := groqAI{"gsk_test", "openai/gpt-oss-120b"}.ask(aiRequest{System: "s", Prompt: "dài", Short: "ngắn", Usage: u})
+	if err != nil || !strings.Contains(ans, "Groq đây") || u.In != 900 {
+		t.Fatalf("ask: %v %v %+v", ans, err, u)
+	}
+	if !strings.Contains(lastBody, `"content":"ngắn"`) || !strings.Contains(lastBody, `"reasoning_effort":"low"`) {
+		t.Errorf("Groq dùng prompt rút gọn + nghĩ ít: %s", lastBody)
+	}
+	if _, err := (groqAI{"gsk_test", "old-model"}).ask(aiRequest{Prompt: "x"}); !errors.Is(err, errModelGone) {
+		t.Errorf("model bị gỡ → dò lại: %v", err)
+	}
+
+	g, _ := sealSecret("AIza-gemini-key-123456789")
+	q, _ := sealSecret("gsk_test")
+	c, _ := sealSecret("sk-ant-claude-123456789")
+	cfg := Config{GeminiKey: g, GroqKey: q, ClaudeKey: c}
+	order := func(qs string, img bool, force string) string {
+		l, _ := aiProviders(cfg, qs, img, force)
+		var k []string
+		for _, x := range l {
+			k = append(k, x.key)
+		}
+		return strings.Join(k, ",")
+	}
+	aiHealthMu.Lock()
+	aiBadUntil = map[string]time.Time{}
+	aiHealthMu.Unlock()
+	if o := order("chào bot", false, ""); o != "gemini,groq,claude" {
+		t.Errorf("câu dễ: %s", o)
+	}
+	if o := order("tính tổng kiện", false, ""); o != "claude,gemini,groq" {
+		t.Errorf("câu khó: %s", o)
+	}
+	if o := order("xem ảnh", true, ""); o != "claude,gemini" {
+		t.Errorf("có ảnh bỏ Groq: %s", o)
+	}
+	if o := order("x", false, "groq"); o != "groq,gemini,claude" {
+		t.Errorf("/groq: %s", o)
+	}
+	aiMarkBad("gemini", time.Now())
+	if o := order("chào bot", false, ""); o != "groq,claude,gemini" {
+		t.Errorf("Gemini vừa quá tải → xuống cuối 2 phút: %s", o)
+	}
+	aiHealthMu.Lock()
+	aiBadUntil = map[string]time.Time{}
+	aiHealthMu.Unlock()
 }

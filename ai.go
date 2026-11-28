@@ -28,7 +28,8 @@ var (
 )
 
 const (
-	aiTimeout         = 40 * time.Second // quá lâu thì thử lại / đổi model thay vì bắt người hỏi chờ
+	aiTimeout         = 45 * time.Second // Claude (câu khó, có ảnh) — được nghĩ lâu hơn
+	geminiTimeout     = 25 * time.Second // quá lâu thì chuyển AI khác thay vì bắt người hỏi chờ
 	aiMaxImage        = 4 << 20          // 4 MB
 	defGeminiDaily    = 400
 	defClaudeDaily    = 40
@@ -66,6 +67,7 @@ type aiRequest struct {
 	Image    *aiImage
 	MaxToken int
 	Usage    *aiUsage // AI ghi số token đã dùng vào đây (để thống kê)
+	Short    string   // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
 }
 
 type aiProvider interface {
@@ -84,7 +86,11 @@ type aiHTTPError struct {
 func (e aiHTTPError) Error() string { return fmt.Sprintf("http %d: %s", e.Code, e.Msg) }
 
 func aiPost(url string, headers map[string]string, body interface{}) ([]byte, error) {
-	code, data, err := httpJSONTimeout("POST", url, headers, body, aiTimeout)
+	return aiPostT(url, headers, body, aiTimeout)
+}
+
+func aiPostT(url string, headers map[string]string, body interface{}, timeout time.Duration) ([]byte, error) {
+	code, data, err := httpJSONTimeout("POST", url, headers, body, timeout)
 	if err != nil {
 		return nil, err
 	}
@@ -125,12 +131,12 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 	}
 	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
 	hdr := map[string]string{"x-goog-api-key": g.key}
-	data, err := aiPost(url, hdr, body)
+	data, err := aiPostT(url, hdr, body, geminiTimeout)
 	var he aiHTTPError
 	if errors.As(err, &he) && he.Code == 400 && strings.Contains(strings.ToLower(he.Msg), "think") {
 		// model không nhận kiểu chỉnh "suy nghĩ" này → gửi lại mặc định
 		delete(body["generationConfig"].(map[string]interface{}), "thinkingConfig")
-		data, err = aiPost(url, hdr, body)
+		data, err = aiPostT(url, hdr, body, geminiTimeout)
 	}
 	if err != nil {
 		return "", err
@@ -350,39 +356,84 @@ func needsClaude(q string, hasImage bool) bool {
 type aiChoice struct {
 	p     aiProvider
 	limit int
+	key   string // gemini | groq | claude
 }
 
-// aiProviders: thứ tự thử. force = "gemini" | "claude" | "".
+// aiHealth: AI vừa lỗi tạm (quá tải / giới hạn) → 2 phút tới xếp xuống cuối, câu sau không phải chờ nó.
+var (
+	aiHealthMu sync.Mutex
+	aiBadUntil = map[string]time.Time{}
+)
+
+const aiCooldown = 2 * time.Minute
+
+func aiMarkBad(key string, now time.Time) {
+	aiHealthMu.Lock()
+	aiBadUntil[key] = now.Add(aiCooldown)
+	aiHealthMu.Unlock()
+}
+
+func aiIsBad(key string, now time.Time) bool {
+	aiHealthMu.Lock()
+	defer aiHealthMu.Unlock()
+	return now.Before(aiBadUntil[key])
+}
+
+// aiProviders: thứ tự thử. force = "gemini" | "claude" | "groq" | "".
+//
+//	câu dễ:  Gemini → Groq → Claude
+//	câu khó: Claude → Gemini → Groq
+//	có ảnh:  Claude → Gemini (Groq không đọc ảnh)
+//
+// AI vừa lỗi tạm trong 2 phút → xuống cuối hàng.
 func aiProviders(cfg Config, q string, hasImage bool, force string) ([]aiChoice, error) {
-	var gem, cla *aiChoice
+	all := map[string]*aiChoice{}
 	if k, err := openSecret(cfg.GeminiKey); err == nil && k != "" {
 		m := cfg.GeminiModel
 		if m == "" {
 			m = defGeminiModel
 		}
-		gem = &aiChoice{geminiAI{k, m}, cfg.geminiDaily()}
+		all["gemini"] = &aiChoice{geminiAI{k, m}, cfg.geminiDaily(), "gemini"}
+	}
+	if k, err := openSecret(cfg.GroqKey); err == nil && k != "" && !hasImage {
+		m := cfg.GroqModel
+		if m == "" {
+			m = defGroqModel
+		}
+		all["groq"] = &aiChoice{groqAI{k, m}, cfg.groqDaily(), "groq"}
 	}
 	if k, err := openSecret(cfg.ClaudeKey); err == nil && k != "" {
 		m := cfg.ClaudeModel
 		if m == "" {
 			m = defClaudeModel
 		}
-		cla = &aiChoice{claudeAI{k, m}, cfg.claudeDaily()}
+		all["claude"] = &aiChoice{claudeAI{k, m}, cfg.claudeDaily(), "claude"}
 	}
-	if gem == nil && cla == nil {
+	if len(all) == 0 {
+		if hasImage && cfg.GroqKey != "" {
+			return nil, errors.New("Groq không đọc được ảnh — cần key Gemini hoặc Claude")
+		}
 		return nil, errors.New("chưa có API key")
 	}
-	first, second := gem, cla
-	if force == "claude" || (force == "" && needsClaude(q, hasImage)) {
-		first, second = cla, gem
+	order := []string{"gemini", "groq", "claude"}
+	switch {
+	case force == "claude" || (force == "" && needsClaude(q, hasImage)):
+		order = []string{"claude", "gemini", "groq"}
+	case force == "groq":
+		order = []string{"groq", "gemini", "claude"}
 	}
-	var out []aiChoice
-	for _, c := range []*aiChoice{first, second} {
-		if c != nil {
-			out = append(out, *c)
+	now := time.Now()
+	var good, bad []aiChoice
+	for _, k := range order {
+		if c := all[k]; c != nil {
+			if aiIsBad(k, now) && force != k {
+				bad = append(bad, *c)
+			} else {
+				good = append(good, *c)
+			}
 		}
 	}
-	return out, nil
+	return append(good, bad...), nil
 }
 
 // aiAnswer: thử lần lượt; model bị gỡ → dò model mới rồi thử lại 1 lần.
@@ -393,26 +444,31 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 	}
 	var last error
 	limited := 0
-	for _, c := range list {
-		pname := strings.ToLower(c.p.name())
+	for i, c := range list {
+		pname := c.key
 		if !aiUse(pname, c.limit, now) {
 			limited++
 			continue
 		}
 		u := &aiUsage{}
 		r.Usage = u
-		ans, err := askRobust(c.p, r)
+		t0 := time.Now()
+		// còn AI khác phía sau → lỗi tạm thì chuyển ngay, không chờ thử lại
+		ans, err := askRobust(c.p, r, i < len(list)-1)
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {
-				ans, err = askRobust(p2, r)
+				ans, err = askRobust(p2, r, i < len(list)-1)
 			}
 		}
 		aiRecordCall(pname, *u, err == nil, now)
 		if err == nil {
 			return ans, c.p.name(), nil
 		}
-		logf("[ai] %s lỗi: %v", c.p.name(), err)
-		last = err
+		if transient(err) {
+			aiMarkBad(c.key, time.Now())
+		}
+		logf("[ai] %s lỗi sau %v: %v", c.p.name(), time.Since(t0).Round(100*time.Millisecond), err)
+		last = fmt.Errorf("%s: %w", c.p.name(), err)
 	}
 	if limited == len(list) {
 		return "", "", errAILimit
@@ -434,10 +490,10 @@ func transient(err error) bool {
 var aiRetryWait = 2 * time.Second
 
 // askRobust: lỗi tạm → chờ chút thử lại 1 lần; Gemini vẫn quá tải → thử model Flash dự phòng.
-func askRobust(p aiProvider, r aiRequest) (string, error) {
+func askRobust(p aiProvider, r aiRequest, hasNext bool) (string, error) {
 	ans, err := p.ask(r)
-	if !transient(err) {
-		return ans, err
+	if !transient(err) || hasNext {
+		return ans, err // còn AI khác → để aiAnswer chuyển ngay
 	}
 	time.Sleep(aiRetryWait)
 	if ans, err2 := p.ask(r); err2 == nil {
@@ -478,6 +534,12 @@ func refreshModel(p aiProvider) (aiProvider, bool) {
 			cfg.ClaudeModel = m
 			_ = saveCfg(cfg)
 			return claudeAI{x.key, m}, true
+		}
+	case groqAI:
+		if m, err := groqPickModel(x.key); err == nil && m != x.model {
+			cfg.GroqModel = m
+			_ = saveCfg(cfg)
+			return groqAI{x.key, m}, true
 		}
 	}
 	return nil, false
@@ -549,7 +611,11 @@ func routeName(it Transport) string {
 }
 
 func aiChatBlock(chatID string, now time.Time) string {
-	lines := chatRecent(chatID, 120, aiChatContextChar, now)
+	return aiChatBlockN(chatID, now, aiChatContextChar)
+}
+
+func aiChatBlockN(chatID string, now time.Time, maxChars int) string {
+	lines := chatRecent(chatID, 120, maxChars, now)
 	if len(lines) == 0 {
 		return ""
 	}
@@ -566,11 +632,15 @@ func aiChatBlock(chatID string, now time.Time) string {
 }
 
 func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.Time) string {
+	return aiPromptN(cfg, chatID, asker, owner, q, now, aiChatContextChar)
+}
+
+func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.Time, chatChars int) string {
 	role := "không phải chủ app"
 	if owner {
 		role = "CHỦ APP"
 	}
-	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlock(chatID, now) +
+	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) +
 		"\n[CÂU HỎI]\nNgười hỏi: " + asker + " (" + role + ")\n" + q
 }
 
@@ -625,7 +695,7 @@ func aiTrigger(cfg Config, m *tgIncoming) (string, string, bool) {
 	id, user := botIdentity()
 	private := rawIDString(m.Chat.ID) == cfg.TelegramPersonal && m.Chat.Type == "private"
 	force := ""
-	if c, args := cmdArgs(text); c == "hoi" || c == "gemini" || c == "claude" {
+	if c, args := cmdArgs(text); c == "hoi" || c == "gemini" || c == "claude" || c == "groq" {
 		if c != "hoi" {
 			force = c
 		}
@@ -787,7 +857,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		owner := isOwner(cfg, m.From)
 		start := time.Now()
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, start),
-			Image: img, MaxToken: 1500}
+			Short: aiPromptN(cfg, chatID, m.From.name(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500}
 		ans, who, err := aiAnswer(cfg, req, q, force, start)
 		switch {
 		case errors.Is(err, errAILimit):

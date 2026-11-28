@@ -47,6 +47,8 @@ func getPending(uid string, now time.Time) (pendingIn, bool) {
 var pendPrompt = map[string]string{
 	"gemini": "🔑 <b>Dán API key Gemini vào đây.</b>\nLấy key (miễn phí): aistudio.google.com/apikey\n" +
 		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
+	"groq": "🔑 <b>Dán API key Groq vào đây.</b>\nLấy key (miễn phí, không cần thẻ): console.groq.com/keys\n" +
+		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
 	"claude": "🔑 <b>Dán API key Claude vào đây.</b>\nLấy key: console.anthropic.com → API keys (cần nạp tiền)\n" +
 		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
 	"pin1":   "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
@@ -92,7 +94,7 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
 	}
 	switch p.What {
-	case "gemini", "claude":
+	case "gemini", "claude", "groq":
 		setPending(uid, pendingIn{})
 		key := strings.Join(strings.Fields(text), "")
 		say("⏳ Đang thử key " + maskKey(key) + "…")
@@ -144,9 +146,12 @@ func saveAIKey(provider, key string) string {
 	}
 	var model string
 	var err error
-	if provider == "gemini" {
+	switch provider {
+	case "gemini":
 		model, err = geminiPickModel(key)
-	} else {
+	case "groq":
+		model, err = groqPickModel(key)
+	default:
 		model, err = claudePickModel(key)
 	}
 	if err != nil {
@@ -162,9 +167,12 @@ func saveAIKey(provider, key string) string {
 	}
 	c := loadCfg()
 	name := "Gemini"
-	if provider == "gemini" {
+	switch provider {
+	case "gemini":
 		c.GeminiKey, c.GeminiModel = sealed, model
-	} else {
+	case "groq":
+		c.GroqKey, c.GroqModel, name = sealed, model, "Groq"
+	default:
 		c.ClaudeKey, c.ClaudeModel, name = sealed, model, "Claude"
 	}
 	c.AIEnabled = true
@@ -207,7 +215,9 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 	}
 	txt := "🤖 <b>TRỢ LÝ AI — " + state + "</b>\n" +
 		aiStatusLine("💬 Câu dễ → Gemini", cfg.GeminiKey, gm, aiUsed("gemini", now), cfg.geminiDaily()) + "\n" +
-		aiStatusLine("🧠 Câu khó, ảnh → Claude", cfg.ClaudeKey, cm, aiUsed("claude", now), cfg.claudeDaily()) + "\n\n" +
+		aiStatusLine("⚡ Dự phòng → Groq", cfg.GroqKey, groqModelOr(cfg), aiUsed("groq", now), cfg.groqDaily()) + "\n" +
+		aiStatusLine("🧠 Câu khó, ảnh → Claude", cfg.ClaudeKey, cm, aiUsed("claude", now), cfg.claudeDaily()) + "\n" +
+		"<i>Thứ tự: câu dễ Gemini → Groq → Claude · câu khó Claude → Gemini → Groq. AI nào quá tải thì tự chuyển ngay.</i>\n\n" +
 		"Gọi bot: nhắc " + mention + ", trả lời tin của bot, hoặc bắt đầu bằng <i>bot ơi</i>. Ép dùng: /gemini … hoặc /claude …\n" +
 		"Bot đọc trò chuyện trong ngày để hiểu ngữ cảnh (sang ngày mới tự xoá). Muốn bot đọc được mọi tin trong nhóm: cho bot làm <b>quản trị nhóm</b>.\n" +
 		"Nhập key: mở /caidat trong chat riêng với bot."
@@ -226,9 +236,11 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 	return txt, kb(
 		[]btn{toggle},
 		[]btn{{"🔑 Key Gemini", "cd:key:gemini"}, {"🗑 Xoá key Gemini", "cd:set:delkey:gemini"}},
+		[]btn{{"🔑 Key Groq", "cd:key:groq"}, {"🗑 Xoá key Groq", "cd:set:delkey:groq"}},
 		[]btn{{"🔑 Key Claude", "cd:key:claude"}, {"🗑 Xoá key Claude", "cd:set:delkey:claude"}},
 		lim("Claude/ngày: ", "cldaily", cfg.claudeDaily(), []int{20, 40, 100}),
 		lim("Gemini/ngày: ", "gmdaily", cfg.geminiDaily(), []int{200, 400, 1000}),
+		lim("Groq/ngày: ", "gqdaily", cfg.groqDaily(), []int{300, 1000, 3000}),
 		[]btn{{"🧪 Hỏi thử AI", "cd:aitest"}, {"📊 Thống kê 7 ngày", "cd:aistat"}},
 		backRow())
 }
@@ -236,7 +248,7 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 func applyAISetting(cfg Config, key, val string) string {
 	switch key {
 	case "ai":
-		if val == "1" && cfg.GeminiKey == "" && cfg.ClaudeKey == "" {
+		if val == "1" && cfg.GeminiKey == "" && cfg.ClaudeKey == "" && cfg.GroqKey == "" {
 			return "🔑 Nhập ít nhất một API key trước"
 		}
 		cfg.AIEnabled = val == "1"
@@ -246,21 +258,27 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		return "⏸ Đã tắt trợ lý AI"
 	case "delkey":
-		if val == "gemini" {
+		switch val {
+		case "gemini":
 			cfg.GeminiKey, cfg.GeminiModel = "", ""
-		} else {
+		case "groq":
+			cfg.GroqKey, cfg.GroqModel = "", ""
+		default:
 			cfg.ClaudeKey, cfg.ClaudeModel = "", ""
 		}
-		if cfg.GeminiKey == "" && cfg.ClaudeKey == "" {
+		if cfg.GeminiKey == "" && cfg.ClaudeKey == "" && cfg.GroqKey == "" {
 			cfg.AIEnabled = false
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
-	case "cldaily", "gmdaily":
+	case "cldaily", "gmdaily", "gqdaily":
 		n, _ := strconv.Atoi(val)
-		if key == "cldaily" {
+		switch key {
+		case "cldaily":
 			cfg.ClaudeDaily = n
-		} else {
+		case "gqdaily":
+			cfg.GroqDaily = n
+		default:
 			cfg.GeminiDaily = n
 		}
 		_ = saveCfg(cfg)
@@ -278,15 +296,15 @@ func aiTest(cfg Config, chatID string, now time.Time) {
 	t := chatTarget{chat: chatID}
 	var b strings.Builder
 	b.WriteString("🧪 <b>HỎI THỬ AI</b>\n")
-	for _, force := range []string{"gemini", "claude"} {
+	for _, force := range []string{"gemini", "groq", "claude"} {
 		list, err := aiProviders(cfg, "", false, force)
 		if err != nil || len(list) == 0 || strings.ToLower(list[0].p.name()) != force {
-			b.WriteString("\n" + map[string]string{"gemini": "Gemini", "claude": "Claude"}[force] + ": ⬜ chưa có key\n")
+			b.WriteString("\n" + map[string]string{"gemini": "Gemini", "claude": "Claude", "groq": "Groq"}[force] + ": ⬜ chưa có key\n")
 			continue
 		}
 		c := list[0]
 		ans, err := askRobust(c.p, aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300,
-			Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."})
+			Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."}, false)
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {
 				ans, err = p2.ask(aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300, Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."})
@@ -300,4 +318,11 @@ func aiTest(cfg Config, chatID string, now time.Time) {
 		}
 	}
 	_ = sendTelegramAt(cfg, t, b.String(), true)
+}
+
+func groqModelOr(cfg Config) string {
+	if cfg.GroqModel != "" {
+		return cfg.GroqModel
+	}
+	return defGroqModel
 }

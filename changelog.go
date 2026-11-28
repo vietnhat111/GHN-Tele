@@ -21,6 +21,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.27.0",
+		New: []string{
+			"⚡ Thêm Groq làm AI dự phòng (miễn phí, rất nhanh): /caidat → 🤖 Trợ lý AI → 🔑 Key Groq — tự chọn model tốt nhất, model bị gỡ thì tự dò lại",
+			"Thứ tự: câu dễ Gemini → Groq → Claude · câu khó Claude → Gemini → Groq · có ảnh Claude → Gemini",
+			"AI quá tải / giới hạn: chuyển ngay sang AI kế tiếp (không chờ thử lại); AI vừa lỗi bị xếp xuống cuối trong 2 phút để câu sau không phải chờ",
+			"Gemini chờ tối đa 25 giây, Groq 25 giây, Claude 45 giây; lệnh /groq … để ép dùng Groq",
+			"Thống kê AI và cảnh báo hết lượt có thêm Groq (mặc định 1000 lượt/ngày)",
+		},
+		Team: []string{
+			"Bot trả lời ổn định và nhanh hơn — AI chính quá tải thì tự chuyển AI dự phòng",
+		}},
 	{Ver: "2.26.0",
 		New: []string{
 			"➕ Xe tăng cường: bot tự học mỗi ca thường có mấy xe (14 ngày, cần 5 ngày đầu để học); ca nào có thêm xe thì tin 🔵 ghi \"XE TĂNG CƯỜNG\" + tin đầu ca ghi số xe tăng cường",

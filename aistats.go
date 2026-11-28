@@ -102,7 +102,7 @@ func aiRecordUser(name string, now time.Time) {
 
 // aiQuotaWatch: gọi sau mỗi lượt dùng — tới 80% hoặc hết lượt thì báo chủ app (mỗi mốc 1 lần/ngày).
 func aiQuotaWatch(provider string, used, limit int, now time.Time) {
-	name := map[string]string{"gemini": "Gemini", "claude": "Claude"}[provider]
+	name := map[string]string{"gemini": "Gemini", "claude": "Claude", "groq": "Groq"}[provider]
 	var key, msg string
 	switch {
 	case used >= limit:
@@ -211,7 +211,7 @@ func aiWeekText(cfg Config, now time.Time) string {
 	aiStatMu.Unlock()
 	var b strings.Builder
 	b.WriteString("📊 <b>TRỢ LÝ AI — 7 NGÀY</b>\n")
-	var g, c int
+	var g, q, c int
 	var tok int64
 	for i := 0; i < 7; i++ {
 		t := now.AddDate(0, 0, -i)
@@ -227,14 +227,17 @@ func aiWeekText(cfg Config, now time.Time) string {
 		b.WriteString("\n<b>" + label + "</b>\n" + aiDayLines(cfg, d, 3))
 		for k, p := range d.Prov {
 			tok += p.In + p.Out
-			if k == "gemini" {
+			switch k {
+			case "gemini":
 				g += p.Calls
-			} else {
+			case "groq":
+				q += p.Calls
+			default:
 				c += p.Calls
 			}
 		}
 	}
-	b.WriteString(fmt.Sprintf("\n<b>Cộng 7 ngày:</b> Gemini %d lượt · Claude %d lượt · %s token", g, c, fmtTokens(tok)))
+	b.WriteString(fmt.Sprintf("\n<b>Cộng 7 ngày:</b> Gemini %d lượt · Groq %d lượt · Claude %d lượt · %s token", g, q, c, fmtTokens(tok)))
 	if cfg.GeminiKey != "" {
 		b.WriteString("\n<i>Gemini gói miễn phí không tính tiền; bật thanh toán thì xem chi phí thật trong trang Google AI Studio.</i>")
 	}

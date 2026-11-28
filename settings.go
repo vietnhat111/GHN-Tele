@@ -166,6 +166,9 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		if cfg.GeminiKey != "" {
 			ai += " · Gemini"
 		}
+		if cfg.GroqKey != "" {
+			ai += " · Groq"
+		}
 		if cfg.ClaudeKey != "" {
 			ai += " · Claude"
 		}
@@ -346,7 +349,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "noinhan": "noinhan", "hb": "hb"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "noinhan": "noinhan", "hb": "hb"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

@@ -32,7 +32,7 @@ func TestAIStatsReportAndQuota(t *testing.T) {
 		t.Error("báo cáo mỗi ngày 1 lần")
 	}
 	week := aiWeekText(cfg, today)
-	if !strings.Contains(week, "Gemini 7 lượt · Claude 1 lượt") || !strings.Contains(week, "29/11 (hôm nay)") {
+	if !strings.Contains(week, "Gemini 7 lượt · Groq 0 lượt · Claude 1 lượt") || !strings.Contains(week, "29/11 (hôm nay)") {
 		t.Errorf("thống kê 7 ngày:\n%s", week)
 	}
 	if fmtTokens(1_500_000) != "1.5 triệu" || fmtTokens(27_000) != "27 nghìn" {

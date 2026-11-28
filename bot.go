@@ -350,7 +350,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		return
 	}
 	cmd, args := cmdArgs(m.Text)
-	if cmd == "" || cmd == "hoi" || cmd == "gemini" || cmd == "claude" {
+	if cmd == "" || cmd == "hoi" || cmd == "gemini" || cmd == "claude" || cmd == "groq" {
 		if cmd == "" {
 			recordChat(cfg, m, now) // nhật ký trò chuyện trong ngày cho trợ lý AI
 		}
