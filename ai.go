@@ -697,7 +697,10 @@ func tgDownload(token, fileID string, limit int64) ([]byte, error) {
 	return b, err
 }
 
-var aiSem = make(chan struct{}, aiMaxConcurrent)
+var (
+	aiSem = make(chan struct{}, aiMaxConcurrent)
+	aiWG  sync.WaitGroup // các câu AI đang trả lời (test chờ xong hết)
+)
 
 // recordChat: ghi mọi tin chữ / ảnh trong nhóm & chat riêng chủ app vào nhật ký ngày.
 func recordChat(cfg Config, m *tgIncoming, now time.Time) {
@@ -734,7 +737,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	case 2:
 		return true // đã nhắc rồi → im lặng
 	}
+	aiWG.Add(1)
 	go func() {
+		defer aiWG.Done()
 		// mỗi người: trả lời lần lượt theo thứ tự hỏi (không bỏ câu nào)
 		um := aiUserLock(uid)
 		um.Lock()

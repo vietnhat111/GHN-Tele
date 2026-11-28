@@ -148,6 +148,10 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 	chatData = nil
 	chatMu.Unlock()
 	t.Cleanup(func() {
+		aiWG.Wait()
+		for len(liveQueue) > 0 {
+			<-liveQueue
+		}
 		tgBase, geminiBase, claudeBase, cfgPath, exeDir = oldTg, oldG, oldC, oldCfg, oldDir
 		chatMu.Lock()
 		chatData = nil

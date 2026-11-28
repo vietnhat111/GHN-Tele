@@ -123,7 +123,7 @@ func aiQuotaWatch(provider string, used, limit int, now time.Time) {
 		}
 	})
 	if send {
-		go enqueue(quiet(msg).as("aibaocao"))
+		enqueue(quiet(msg).as("aibaocao"))
 	}
 }
 

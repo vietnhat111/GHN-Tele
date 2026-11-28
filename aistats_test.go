@@ -51,11 +51,6 @@ func TestAIQuotaWarnOnce(t *testing.T) {
 	aiQuotaWatch("gemini", 9, 10, now) // đã báo 80%
 	aiQuotaWatch("gemini", 10, 10, now)
 	aiQuotaWatch("gemini", 10, 10, now)
-	deadline := time.Now().Add(2 * time.Second)
-	for len(liveQueue)-n0 < 2 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(50 * time.Millisecond)
 	if got := len(liveQueue) - n0; got != 2 {
 		t.Fatalf("báo 80%% 1 lần + hết lượt 1 lần, được %d", got)
 	}

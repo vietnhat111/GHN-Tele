@@ -112,18 +112,21 @@ func chatRecent(chatID string, maxLines, maxChars int, now time.Time) []chatLine
 }
 
 // aiUse: tăng lượt dùng nếu chưa quá giới hạn ngày. Trả về false khi hết lượt.
+// Tới 80% / hết lượt thì báo chủ app (sau khi nhả khoá).
 func aiUse(provider string, limit int, now time.Time) bool {
 	chatMu.Lock()
-	defer chatMu.Unlock()
 	d := chatLoad(now)
-	if d.Usage[provider] >= limit {
-		go aiQuotaWatch(provider, d.Usage[provider], limit, now)
-		return false
+	ok := d.Usage[provider] < limit
+	if ok {
+		d.Usage[provider]++
+		chatSave()
 	}
-	d.Usage[provider]++
-	chatSave()
-	go aiQuotaWatch(provider, d.Usage[provider], limit, now)
-	return true
+	used := d.Usage[provider]
+	chatMu.Unlock()
+	if used*10 >= limit*8 {
+		aiQuotaWatch(provider, used, limit, now)
+	}
+	return ok
 }
 
 func aiUsed(provider string, now time.Time) int {

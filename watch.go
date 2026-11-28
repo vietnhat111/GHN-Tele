@@ -1694,7 +1694,7 @@ func enqueue(m outMsg) {
 			}
 		}()
 	})
-	if m.At == 0 {
+	if k, ok := kindInfo(m.Kind); m.At == 0 && ok && !k.Tech {
 		logBotEvent(loadCfg(), m) // để trợ lý AI biết hôm nay bot đã báo gì
 	}
 	select {
