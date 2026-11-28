@@ -35,6 +35,14 @@ func canResume(seen *SeenStore, last, now time.Time) bool {
 }
 
 func watch() {
+	if c := loadCfg(); cfgReady(c) && !c.Handover90 { // chủ app chốt báo kẹt bàn giao 90 phút (máy đang để 60)
+		if c.HandoverMin != nil && *c.HandoverMin == 60 {
+			c.HandoverMin = intPtr(90)
+			logf("[watch] Báo kẹt bàn giao: 60 → 90 phút")
+		}
+		c.Handover90 = true
+		_ = saveCfg(c)
+	}
 	cfg := loadCfg()
 	if !cfgReady(cfg) {
 		fmt.Println("Chưa đủ cấu hình. Mở exe (không tham số) để cài trước.")

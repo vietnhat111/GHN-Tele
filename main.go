@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.28.1"
+var version = "2.28.2"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -225,6 +225,7 @@ type Config struct {
 	PinHash          string          `json:"pinHash,omitempty"`     // PIN dừng/sửa (trống = mặc định 1234)
 	Paused           bool            `json:"paused,omitempty"`      // tạm dừng báo (lệnh /tat)
 	HandoverMin      *int            `json:"handoverMin,omitempty"` // báo xe kẹt bàn giao quá N phút (0 = tắt)
+	Handover90       bool            `json:"handover90,omitempty"`  // đã chuyển 60 → 90 phút (1 lần, theo ý chủ app)
 	UpdateRepo       string          `json:"updateRepo,omitempty"`  // GitHub owner/repo chứa bản phát hành
 	AutoUpdate       *bool           `json:"autoUpdate,omitempty"`  // tự cài bản mới ngoài giờ (mặc định bật)
 	ManagerName      string          `json:"managerName,omitempty"` // tên hiển thị người quản lý (/quanly)

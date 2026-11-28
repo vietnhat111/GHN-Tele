@@ -21,6 +21,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.28.2",
+		New: []string{
+			"Báo xe kẹt bàn giao: máy đang để 60 phút được chuyển sang 90 phút (đổi lại bất cứ lúc nào trong /caidat → ⏳ Bàn giao)",
+		}},
 	{Ver: "2.28.1",
 		New: []string{
 			"Menu lệnh (nút /) gọn lại: mọi người chỉ thấy /xe /hoi /gioithieu /moi /app /lenh; chat riêng chủ app thấy thêm /caidat /capnhat /tat /bat (lệnh gõ tay cũ vẫn dùng được)",
