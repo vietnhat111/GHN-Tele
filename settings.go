@@ -1,0 +1,326 @@
+package main
+
+// /caidat — mọi cài đặt của chủ app bằng nút bấm (inline keyboard).
+// Chỉ chủ app bấm được; người khác bấm sẽ được báo "chỉ chủ app".
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type btn struct{ Text, Data string }
+
+func kb(rows ...[]btn) map[string]interface{} {
+	var out [][]map[string]string
+	for _, r := range rows {
+		var row []map[string]string
+		for _, b := range r {
+			row = append(row, map[string]string{"text": b.Text, "callback_data": b.Data})
+		}
+		out = append(out, row)
+	}
+	return map[string]interface{}{"inline_keyboard": out}
+}
+
+func tick(b bool) string {
+	if b {
+		return "✅"
+	}
+	return "⬜"
+}
+
+// pick: nút chọn giá trị, đánh dấu giá trị đang dùng.
+func pick(label, data string, cur bool) btn {
+	if cur {
+		label = "● " + label
+	}
+	return btn{label, data}
+}
+
+func backRow() []btn { return []btn{{"⬅️ Quay lại", "cd:main"}} }
+
+// settingsView: nội dung + bàn phím của từng trang cài đặt.
+func settingsView(cfg Config, page string) (string, map[string]interface{}) {
+	switch page {
+	case "nhom":
+		var b strings.Builder
+		b.WriteString("📣 <b>TIN NÀO ĐƯỢC ĐĂNG VÀO NHÓM</b>\n")
+		b.WriteString("Bấm để bật ✅ / tắt ⬜.\n")
+		tt, _ := cfg.techTarget()
+		where := "chat riêng của anh"
+		if cfg.TechChat != "" {
+			where = "nhóm kỹ thuật"
+		}
+		if tt.chat == "" {
+			where = "(chưa có chat riêng — tin kỹ thuật vẫn vào nhóm)"
+		}
+		b.WriteString("Tin công việc tắt ở đây thì nhóm không nhận" + chatRiengNote(cfg) + ".\n")
+		b.WriteString("Tin kỹ thuật (⚠️ 🆕 🔧) luôn gửi tới " + where + ".")
+		var rows [][]btn
+		for i := 0; i < len(msgKinds); i += 2 {
+			var row []btn
+			for _, k := range msgKinds[i:min(i+2, len(msgKinds))] {
+				row = append(row, btn{tick(cfg.groupAllows(k.Key)) + " " + k.Label, "cd:g:" + k.Key})
+			}
+			rows = append(rows, row)
+		}
+		rows = append(rows, []btn{{"↺ Về mặc định", "cd:g:reset"}}, backRow())
+		return b.String(), kb(rows...)
+	case "gio":
+		cur := cfg.watchFrom() + "-" + cfg.watchTo()
+		opts := []struct{ l, v string }{{"05:00–21:00", "05:00-21:00"}, {"04:00–22:00", "04:00-22:00"},
+			{"05:00–23:00", "05:00-23:00"}, {"Cả ngày", "00:00-23:59"}}
+		var row1, row2 []btn
+		for i, o := range opts {
+			b := pick(o.l, "cd:set:gio:"+o.v, cur == o.v)
+			if i < 2 {
+				row1 = append(row1, b)
+			} else {
+				row2 = append(row2, b)
+			}
+		}
+		return "🕐 <b>KHUNG GIỜ THEO DÕI</b>\nHiện tại: <b>" + cfg.watchFrom() + "–" + cfg.watchTo() + "</b>\n" +
+			"Ngoài khung app không quét; xe vào kho ngoài giờ được báo gộp đầu khung.\n" +
+			"Giờ khác: gõ <code>/gio 05:30 22:00</code>", kb(row1, row2, backRow())
+	case "ca":
+		def := "05:00-08:00,11:00-14:00,18:00-21:00"
+		cur := cfg.shiftsRaw()
+		return "👥 <b>TIN ĐẦU CA</b>\nHiện tại: <b>" + esc(cur) + "</b>\n" +
+				"Ca khác: gõ <code>/ca 06:00-14:00,14:00-22:00</code>",
+			kb([]btn{pick("3 ca (mặc định)", "cd:set:ca:"+def, cur == def), pick("Tắt tin đầu ca", "cd:set:ca:tat", cfg.shiftsOff())}, backRow())
+	case "tre":
+		return numPage("⏰ <b>BÁO XE TRỄ</b>\nBáo khi xe quá giờ dự kiến bao nhiêu phút mà chưa vào kho.",
+			"tre", cfg.lateMin(), []int{0, 15, 20, 30, 45, 60})
+	case "bangiao":
+		return numPage("⏳ <b>BÁO KẸT BÀN GIAO</b>\nBáo khi xe trong kho quá bao nhiêu phút chưa bàn giao xong.",
+			"bangiao", cfg.handoverMin(), []int{0, 60, 90, 120, 180})
+	case "quet":
+		return numPage("🔁 <b>CHU KỲ QUÉT</b>\nQuét GHN mỗi bao nhiêu phút (có xe sắp tới thì tự quét nhanh hơn).",
+			"quet", cfg.liveMin(), []int{2, 3, 5, 10, 15})
+	case "capnhat":
+		latest, checked, _, prepVer, _ := upd.snapshot()
+		txt := "⬆️ <b>CẬP NHẬT APP</b>\nĐang chạy: <b>v" + version + "</b>\n"
+		if latest.Version != "" && verLess(version, latest.Version) {
+			txt += "Bản mới nhất: <b>v" + esc(latest.Version) + "</b>"
+			if prepVer != "" {
+				txt += " (đã tải, chờ giờ cài)"
+			}
+			txt += "\n"
+		} else if !checked.IsZero() {
+			txt += "Đã là bản mới nhất (kiểm tra lúc " + checked.Format("15:04") + ").\n"
+		}
+		txt += "Tự cập nhật: <b>" + map[bool]string{true: "BẬT", false: "TẮT"}[cfg.autoUpdateOn()] + "</b> (cài ngoài giờ theo dõi)"
+		return txt, kb(
+			[]btn{pick("Tự cập nhật: bật", "cd:set:capnhat:bat", cfg.autoUpdateOn()), pick("tắt", "cd:set:capnhat:tat", !cfg.autoUpdateOn())},
+			[]btn{{"🔎 Kiểm tra & cài ngay", "cd:set:capnhat:ngay"}},
+			[]btn{{"🆕 Bản này có gì mới", "cd:moi"}},
+			backRow())
+	case "kythuat":
+		where := "chat riêng của anh"
+		if cfg.TechChat != "" {
+			where = "nhóm kỹ thuật (" + esc(cfg.TechChat) + ")"
+		}
+		return "🔧 <b>NƠI NHẬN TIN KỸ THUẬT</b>\nHiện tại: <b>" + where + "</b>\n" +
+				"Muốn chuyển sang một nhóm khác: thêm bot vào nhóm đó rồi gõ <code>/kythuat</code> trong nhóm.",
+			kb([]btn{pick("Về chat riêng", "cd:set:kythuat:tat", cfg.TechChat == "")}, backRow())
+	case "dung":
+		return "⏸ <b>TẠM DỪNG BÁO XE?</b>\nApp vẫn chạy, chỉ không gửi tin. Bật lại sẽ bù các thay đổi trong lúc dừng.",
+			kb([]btn{{"⏸ Có, tạm dừng", "cd:set:dung:1"}, {"Không", "cd:main"}})
+	}
+	// trang chính
+	var b strings.Builder
+	b.WriteString("⚙️ <b>CÀI ĐẶT — kho " + esc(cfg.LocationID) + "</b> · v" + version + "\n")
+	state := "▶️ Đang báo"
+	if cfg.Paused {
+		state = "⏸ Đang TẠM DỪNG"
+	}
+	b.WriteString(state + "\n")
+	b.WriteString("🕐 Khung giờ: " + cfg.watchFrom() + "–" + cfg.watchTo() + " · 👥 Ca: " + esc(cfg.shiftsRaw()) + "\n")
+	b.WriteString("⏰ Báo trễ: " + minOrOff(cfg.lateMin()) + " · ⏳ Bàn giao: " + minOrOff(cfg.handoverMin()) + "\n")
+	b.WriteString(fmt.Sprintf("🔁 Quét mỗi %d phút · ⬆️ Tự cập nhật: %s\n", cfg.liveMin(),
+		map[bool]string{true: "bật", false: "tắt"}[cfg.autoUpdateOn()]))
+	on := 0
+	for _, k := range msgKinds {
+		if cfg.groupAllows(k.Key) {
+			on++
+		}
+	}
+	b.WriteString(fmt.Sprintf("📣 Tin vào nhóm: %d/%d loại", on, len(msgKinds)))
+	pause := btn{"⏸ Tạm dừng báo", "cd:dung"}
+	if cfg.Paused {
+		pause = btn{"▶️ Báo lại", "cd:set:dung:0"}
+	}
+	return b.String(), kb(
+		[]btn{{"📣 Tin vào nhóm", "cd:nhom"}},
+		[]btn{{"🕐 Khung giờ", "cd:gio"}, {"👥 Tin đầu ca", "cd:ca"}},
+		[]btn{{"⏰ Báo trễ", "cd:tre"}, {"⏳ Bàn giao", "cd:bangiao"}},
+		[]btn{{"🔁 Chu kỳ quét", "cd:quet"}, {"⬆️ Cập nhật", "cd:capnhat"}},
+		[]btn{{"🔧 Nơi nhận tin kỹ thuật", "cd:kythuat"}},
+		[]btn{pause, {"✖️ Đóng", "cd:close"}},
+	)
+}
+
+func chatRiengNote(cfg Config) string {
+	if cfg.notifyMode() == "both" {
+		return " (chat riêng của anh vẫn nhận đủ)"
+	}
+	return ""
+}
+
+func numPage(title, key string, cur int, opts []int) (string, map[string]interface{}) {
+	var rows [][]btn
+	var row []btn
+	for _, n := range opts {
+		l := strconv.Itoa(n) + " phút"
+		if n == 0 {
+			l = "Tắt"
+		}
+		row = append(row, pick(l, "cd:set:"+key+":"+strconv.Itoa(n), cur == n))
+		if len(row) == 3 {
+			rows = append(rows, row)
+			row = nil
+		}
+	}
+	if len(row) > 0 {
+		rows = append(rows, row)
+	}
+	rows = append(rows, backRow())
+	curS := strconv.Itoa(cur) + " phút"
+	if cur <= 0 {
+		curS = "tắt"
+	}
+	return title + "\nHiện tại: <b>" + curS + "</b>\nSố khác: gõ <code>/" + key + " N</code>", kb(rows...)
+}
+
+func openSettings(cfg Config, t chatTarget) {
+	text, markup := settingsView(cfg, "main")
+	p := tgSendParams(t.chat, t.thread, text, true)
+	p["reply_markup"] = markup
+	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+		logf("[bot] Gửi /caidat lỗi: %v", err)
+	}
+}
+
+// applySetting: bấm nút đổi giá trị → (câu báo ngắn, tin báo nhóm).
+func applySetting(cfg Config, key, val string, from *tgUser, now time.Time) (string, string) {
+	by := " (bởi " + esc(from.name()) + ")"
+	switch key {
+	case "gio":
+		p := strings.SplitN(val, "-", 2)
+		if len(p) == 2 {
+			return runCommand(cfg, "gio", p, from, true, now)
+		}
+	case "ca", "tre", "bangiao", "quet", "capnhat":
+		return runCommand(cfg, key, []string{val}, from, true, now)
+	case "kythuat":
+		cfg.TechChat, cfg.TechThread = "", 0
+		_ = saveCfg(cfg)
+		return "✅ Tin kỹ thuật gửi về chat riêng", ""
+	case "dung":
+		if val == "1" && !cfg.Paused {
+			cfg.Paused = true
+			_ = saveCfg(cfg)
+			return "⏸ Đã tạm dừng báo", "⏸ <b>Tạm dừng báo xe</b>" + by + " lúc " + now.Format("15:04") + "."
+		}
+		if val == "0" && cfg.Paused {
+			cfg.Paused = false
+			_ = saveCfg(cfg)
+			return "▶️ Đã báo lại", "▶️ <b>Báo xe trở lại</b>" + by + " lúc " + now.Format("15:04") + "."
+		}
+	}
+	return "", ""
+}
+
+// handleCallback: xử lý bấm nút trong /caidat.
+func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
+	answer := func(text string) {
+		p := map[string]interface{}{"callback_query_id": cb.ID}
+		if text != "" {
+			p["text"] = truncate(htmlToPlain(text), 190)
+		}
+		_ = tgCall(cfg.TelegramToken, "answerCallbackQuery", p)
+	}
+	if !strings.HasPrefix(cb.Data, "cd:") || cb.Message == nil {
+		answer("")
+		return
+	}
+	if !isOwner(cfg, cb.From) {
+		answer("🔒 Chỉ chủ app đổi được cài đặt.")
+		return
+	}
+	chatID := rawIDString(cb.Message.Chat.ID)
+	parts := strings.Split(strings.TrimPrefix(cb.Data, "cd:"), ":")
+	page, toast := parts[0], ""
+	switch parts[0] {
+	case "close":
+		answer("")
+		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": cb.Message.MessageID})
+		return
+	case "moi":
+		answer("")
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: cb.Message.MessageThreadID}, whatsNew(), true)
+		return
+	case "g":
+		page = "nhom"
+		if len(parts) > 1 {
+			if parts[1] == "reset" {
+				cfg.GroupMsg = nil
+				toast = "↺ Đã về mặc định"
+			} else if k, ok := kindInfo(parts[1]); ok {
+				v := !cfg.groupAllows(k.Key)
+				if cfg.GroupMsg == nil {
+					cfg.GroupMsg = map[string]bool{}
+				}
+				cfg.GroupMsg[k.Key] = v
+				toast = map[bool]string{true: "✅ Nhóm sẽ nhận: ", false: "⬜ Nhóm không nhận: "}[v] + k.Label
+			}
+			_ = saveCfg(cfg)
+		}
+	case "set":
+		if len(parts) >= 3 {
+			val := strings.Join(parts[2:], ":") // giờ có dấu ':'
+			var notify string
+			toast, notify = applySetting(cfg, parts[1], val, cb.From, now)
+			if notify != "" {
+				enqueue(quiet(notify).as("caidat"))
+			}
+			page = map[string]string{"dung": "main", "kythuat": "kythuat"}[parts[1]]
+			if page == "" {
+				page = parts[1]
+			}
+			if parts[1] == "capnhat" {
+				page = "capnhat"
+			}
+		}
+	}
+	answer(toast)
+	cfg = loadCfg()
+	text, markup := settingsView(cfg, page)
+	err := tgCall(cfg.TelegramToken, "editMessageText", map[string]interface{}{
+		"chat_id": chatID, "message_id": cb.Message.MessageID, "text": text,
+		"parse_mode": "HTML", "disable_web_page_preview": true, "reply_markup": markup})
+	if err != nil && !strings.Contains(err.Error(), "not modified") {
+		logf("[bot] Sửa tin /caidat lỗi: %v", err)
+	}
+}
+
+// techCommand: /kythuat gõ trong một nhóm → tin kỹ thuật chuyển vào nhóm đó.
+func techCommand(cfg Config, args []string, chatID string, thread int, name string) string {
+	if len(args) > 0 && strings.EqualFold(args[0], "tat") || chatID == cfg.TelegramPersonal {
+		cfg.TechChat, cfg.TechThread = "", 0
+		_ = saveCfg(cfg)
+		return "✅ Tin kỹ thuật (🆕 cập nhật, ⚠️ lỗi, 🔧…) gửi về <b>chat riêng</b> của anh."
+	}
+	if chatID == cfg.TelegramChat {
+		return "ℹ️ Đây là nhóm kho. Muốn tin kỹ thuật vào nhóm kho thì bật trong /caidat → 📣 Tin vào nhóm.\n" +
+			"Gõ <code>/kythuat</code> trong một nhóm KHÁC để chuyển tin kỹ thuật sang đó."
+	}
+	cfg.TechChat, cfg.TechThread = chatID, thread
+	_ = saveCfg(cfg)
+	return "✅ Từ giờ tin kỹ thuật (🆕 cập nhật, ⚠️ lỗi, 🔧…) gửi vào <b>" + esc(name) + "</b>.\n" +
+		"Về chat riêng: <code>/kythuat tat</code>"
+}
+
+

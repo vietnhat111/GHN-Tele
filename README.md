@@ -167,6 +167,11 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.22.0 — /caidat bằng nút bấm, chọn tin vào nhóm
+- /caidat (chủ app): trang chính + các trang Tin vào nhóm, Khung giờ, Tin đầu ca, Báo trễ, Bàn giao, Chu kỳ quét, Cập nhật, Nơi nhận tin kỹ thuật, Tạm dừng (có xác nhận). Người khác bấm nút → "chỉ chủ app".
+- Mỗi tin có loại (notify.go). Tin công việc → nhóm nếu loại đó bật; tin kỹ thuật (🆕, 🔧) → chat riêng chủ app hoặc nhóm /kythuat; ⚠️ lỗi kéo dài ≥ 1 giờ → cả nhóm.
+- Sửa: /gio … 22:00 bị đổi về 21:00 (giá trị mặc định cũ).
+
 ### v2.21.0 — báo "có gì mới" sau mỗi lần cập nhật
 - Lên bản mới (tự cập nhật hoặc chép exe bằng tay) → bot gửi tin 🆕 tóm tắt 🛠 đã sửa / ✨ mới, gộp mọi bản từ bản cũ tới bản đang chạy.
 - Lệnh /moi xem lại bất cứ lúc nào.

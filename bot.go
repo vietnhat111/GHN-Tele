@@ -125,6 +125,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"quet", "Chu kỳ quét — /quet 5 (2–60 phút, chủ app)"},
 	{"bangiao", "Báo xe kẹt bàn giao quá N phút — /bangiao 90, 0 = tắt (chủ app)"},
 	{"moi", "Bản đang chạy có gì mới / đã sửa gì"},
+	{"caidat", "Cài đặt bằng nút bấm (chủ app)"},
 	{"capnhat", "Cập nhật app — /capnhat ngay|bo|tat|bat (chủ app)"},
 	{"quanly", "Tên người quản lý — /quanly Lê Nhật (chủ app)"},
 }
@@ -170,6 +171,10 @@ func startBot(stop <-chan struct{}) {
 			for _, u := range ups {
 				if u.UpdateID >= st.Offset {
 					st.Offset = u.UpdateID + 1
+				}
+				if u.Callback != nil {
+					handleCallback(cfg, u.Callback, time.Now())
+					continue
 				}
 				if u.Message == nil {
 					continue
@@ -264,7 +269,7 @@ func pollUpdates(token string, offset int64, timeout int) ([]tgUpdate, int, erro
 	code, data, err := httpJSONTimeout("POST", tgBase+"/bot"+token+"/getUpdates", nil, map[string]interface{}{
 		"offset":          offset,
 		"timeout":         timeout,
-		"allowed_updates": []string{"message"},
+		"allowed_updates": []string{"message", "callback_query"},
 	}, time.Duration(timeout+15)*time.Second)
 	if err != nil {
 		return nil, 0, err
@@ -302,7 +307,7 @@ func isOwner(cfg Config, from *tgUser) bool {
 
 // allowedChat: chỉ trả lời trong nhóm đã cài và chat riêng của chủ app.
 func allowedChat(cfg Config, chatID string) bool {
-	return chatID != "" && (chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal)
+	return chatID != "" && (chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat)
 }
 
 var (
@@ -323,6 +328,15 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if !allowedChat(cfg, chatID) && !owner {
 		return
 	}
+	if owner && cmd == "caidat" {
+		openSettings(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+		return
+	}
+	if owner && cmd == "kythuat" {
+		r := techCommand(cfg, args, chatID, m.MessageThreadID, m.Chat.name())
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, r, true)
+		return
+	}
 	reply, notify := runCommand(cfg, cmd, args, m.From, owner, now)
 	if reply == "" {
 		return
@@ -334,13 +348,13 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
 	}
 	if notify != "" {
-		enqueue(quiet(notify))
+		enqueue(quiet(notify).as("caidat"))
 	}
 }
 
 // runCommand: hàm (gần) thuần — trả về câu trả lời + tin báo nhóm khi đổi cài đặt.
 func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool, now time.Time) (reply, notify string) {
-	ownerOnly := map[string]bool{"tat": true, "bat": true, "gio": true, "ca": true, "tre": true, "quet": true, "quanly": true, "bangiao": true, "capnhat": true}
+	ownerOnly := map[string]bool{"caidat": true, "kythuat": true, "tat": true, "bat": true, "gio": true, "ca": true, "tre": true, "quet": true, "quanly": true, "bangiao": true, "capnhat": true}
 	if ownerOnly[cmd] && !owner {
 		if cfg.TelegramPersonal == "" {
 			return "🔒 Lệnh này chỉ chủ app dùng được — chưa cài chat riêng của chủ app (mục 4 trên máy kho).", ""
@@ -396,7 +410,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "Cách dùng: <code>/gio 05:00 21:00</code> (cả ngày: <code>/gio 00:00 23:59</code>)\nHiện tại: " +
 				cfg.watchFrom() + "–" + cfg.watchTo(), ""
 		}
-		cfg.WatchFrom, cfg.WatchTo = normHHMM(args[0]), normHHMM(args[1])
+		cfg.WatchFrom, cfg.WatchTo, cfg.WatchSet = normHHMM(args[0]), normHHMM(args[1]), true
 		_ = saveCfg(cfg)
 		return "✅ Khung giờ: " + cfg.watchFrom() + "–" + cfg.watchTo(),
 			"⚙️ Đổi khung giờ theo dõi thành <b>" + cfg.watchFrom() + "–" + cfg.watchTo() + "</b>" + by + "."
@@ -535,6 +549,8 @@ func helpText() string {
 		"/app — trạng thái app, cài đặt hiện tại\n" +
 		"/moi — bản đang chạy có gì mới, đã sửa gì\n" +
 		"\n<b>Chỉ chủ app:</b>\n" +
+		"/caidat — mọi cài đặt bằng nút bấm, chọn tin nào được đăng vào nhóm\n" +
+		"/kythuat — gõ trong nhóm nào thì tin kỹ thuật chuyển vào nhóm đó (/kythuat tat = về chat riêng)\n" +
 		"/tat 1234 — tạm dừng báo (kèm PIN)\n" +
 		"/bat — báo lại\n" +
 		"/gio 05:00 21:00 — khung giờ theo dõi\n" +

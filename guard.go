@@ -75,10 +75,10 @@ func restartNotice(cfg Config, reason string, lastScan, now time.Time) (outMsg, 
 			"🕐 Quét lần cuối trước khi bị tắt: " + last + "\n" +
 			"▶️ Bật lại lúc: " + now.Format("02/01 15:04") + "\n" +
 			"Ai đó đã tắt app bằng Task Manager, hoặc app bị lỗi. Muốn dừng hẳn: mục 5 (cần PIN).\n" +
-			"👤 Liên hệ: " + managerLink(cfg)), true
+			"👤 Liên hệ: " + managerLink(cfg)).as("caidat"), true
 	case "reboot":
 		return quiet("ℹ️ <b>Máy kho đã khởi động lại</b> — app tự chạy lại.\n" +
-			"🕐 Quét lần cuối trước đó: " + last), true
+			"🕐 Quét lần cuối trước đó: " + last).as("kythuat"), true
 	}
 	return outMsg{}, false
 }

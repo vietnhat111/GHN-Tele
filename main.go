@@ -23,7 +23,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.21.0"
+var version = "2.22.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -213,31 +213,35 @@ func (r *ArrivedResp) totalWill() WillDropOff {
 }
 
 type Config struct {
-	Session          string `json:"session"`
-	LocationID       string `json:"locationId"`
-	TelegramToken    string `json:"telegramToken"`
-	TelegramChat     string `json:"telegramChat"`         // nhóm (số âm) hoặc @kenh
-	TelegramThread   int    `json:"telegramThread"`       // topic của nhóm forum
-	TelegramPersonal string `json:"telegramPersonalChat"` // chat riêng của anh
-	NotifyMode       string `json:"notifyMode"`           // group | personal | both
-	Limit            int    `json:"limit"`
-	NotifyUpcoming   *bool  `json:"notifyUpcoming"`
-	LiveMin          *int   `json:"liveMin"`
-	WatchFrom        string `json:"watchFrom"`
-	WatchTo          string `json:"watchTo"`
-	Shifts           string `json:"shifts"`
-	AutoSession      *bool  `json:"autoSession"`
-	PinHash          string `json:"pinHash,omitempty"`     // PIN dừng/sửa (trống = mặc định 1234)
-	Paused           bool   `json:"paused,omitempty"`      // tạm dừng báo (lệnh /tat)
-	HandoverMin      *int   `json:"handoverMin,omitempty"` // báo xe kẹt bàn giao quá N phút (0 = tắt)
-	UpdateRepo       string `json:"updateRepo,omitempty"`  // GitHub owner/repo chứa bản phát hành
-	AutoUpdate       *bool  `json:"autoUpdate,omitempty"`  // tự cài bản mới ngoài giờ (mặc định bật)
-	ManagerName      string `json:"managerName,omitempty"` // tên hiển thị người quản lý (/quanly)
-	ManagerUser      string `json:"managerUser,omitempty"` // @username Telegram của chủ app (tự lấy)
-	AutoStart        *bool  `json:"autoStart,omitempty"`   // false = đã gỡ tự chạy ở mục 6
-	ChromeDir        string `json:"chromeDir"`
-	LateMin          *int   `json:"lateMin"` // báo xe trễ quá N phút (0 = tắt)
-	FastMin          *int   `json:"fastMin"` // quét nhanh khi có xe sắp tới (0 = tắt)
+	Session          string          `json:"session"`
+	LocationID       string          `json:"locationId"`
+	TelegramToken    string          `json:"telegramToken"`
+	TelegramChat     string          `json:"telegramChat"`         // nhóm (số âm) hoặc @kenh
+	TelegramThread   int             `json:"telegramThread"`       // topic của nhóm forum
+	TelegramPersonal string          `json:"telegramPersonalChat"` // chat riêng của anh
+	NotifyMode       string          `json:"notifyMode"`           // group | personal | both
+	Limit            int             `json:"limit"`
+	NotifyUpcoming   *bool           `json:"notifyUpcoming"`
+	LiveMin          *int            `json:"liveMin"`
+	WatchFrom        string          `json:"watchFrom"`
+	WatchTo          string          `json:"watchTo"`
+	WatchSet         bool            `json:"watchSet,omitempty"` // khung giờ do chủ app tự đặt (22:00 là giờ thật, không phải mặc định cũ)
+	Shifts           string          `json:"shifts"`
+	AutoSession      *bool           `json:"autoSession"`
+	PinHash          string          `json:"pinHash,omitempty"`     // PIN dừng/sửa (trống = mặc định 1234)
+	Paused           bool            `json:"paused,omitempty"`      // tạm dừng báo (lệnh /tat)
+	HandoverMin      *int            `json:"handoverMin,omitempty"` // báo xe kẹt bàn giao quá N phút (0 = tắt)
+	UpdateRepo       string          `json:"updateRepo,omitempty"`  // GitHub owner/repo chứa bản phát hành
+	AutoUpdate       *bool           `json:"autoUpdate,omitempty"`  // tự cài bản mới ngoài giờ (mặc định bật)
+	ManagerName      string          `json:"managerName,omitempty"` // tên hiển thị người quản lý (/quanly)
+	ManagerUser      string          `json:"managerUser,omitempty"` // @username Telegram của chủ app (tự lấy)
+	GroupMsg         map[string]bool `json:"groupMsg,omitempty"`    // loại tin → có đăng vào nhóm không (thiếu = mặc định)
+	TechChat         string          `json:"techChat,omitempty"`    // nơi nhận tin kỹ thuật (trống = chat riêng chủ app)
+	TechThread       int             `json:"techThread,omitempty"`
+	AutoStart        *bool           `json:"autoStart,omitempty"` // false = đã gỡ tự chạy ở mục 6
+	ChromeDir        string          `json:"chromeDir"`
+	LateMin          *int            `json:"lateMin"` // báo xe trễ quá N phút (0 = tắt)
+	FastMin          *int            `json:"fastMin"` // quét nhanh khi có xe sắp tới (0 = tắt)
 }
 
 // lateMin: quá giờ dự kiến bao nhiêu phút thì báo ⏰ (mặc định 30, 0 = tắt).
@@ -339,7 +343,7 @@ func (c Config) watchFrom() string {
 
 func (c Config) watchTo() string {
 	t := strings.TrimSpace(c.WatchTo)
-	if t == "" || t == "22:00" {
+	if t == "" || (t == "22:00" && !c.WatchSet) {
 		return "21:00"
 	}
 	return t
@@ -1167,7 +1171,7 @@ func runOnce() {
 	if err := ensureSession(&cfg); err != nil {
 		lastErr = err.Error()
 		logf("[run-once] %v", err)
-		_ = sendTelegram(cfg, "⚠️ <b>Không gia hạn được SESSION GHN</b>\n"+esc(err.Error())+"\nHãy mở lại app để cập nhật SESSION mới.")
+		_ = sendKind(cfg, "kythuat", "⚠️ <b>Không gia hạn được SESSION GHN</b>\n"+esc(err.Error())+"\nHãy mở lại app để cập nhật SESSION mới.")
 		return
 	}
 	_ = sendReportNow(cfg)
@@ -1258,7 +1262,16 @@ type tgIncoming struct {
 type tgUpdate struct {
 	UpdateID    int64       `json:"update_id"`
 	Message     *tgIncoming `json:"message"`
+	Callback    *tgCallback `json:"callback_query"`
 	ChannelPost *tgIncoming `json:"channel_post"`
+}
+
+// tgCallback: người dùng bấm nút dưới tin (inline keyboard).
+type tgCallback struct {
+	ID      string      `json:"id"`
+	From    *tgUser     `json:"from"`
+	Message *tgIncoming `json:"message"`
+	Data    string      `json:"data"`
 }
 
 func rawIDString(raw json.RawMessage) string {
@@ -1792,6 +1805,7 @@ func editCfg() {
 	}
 	cfg.WatchFrom = ask("Theo dõi từ giờ", cfg.watchFrom())
 	cfg.WatchTo = ask("Theo dõi đến giờ", cfg.watchTo())
+	cfg.WatchSet = true
 	if n, err := strconv.Atoi(ask("Quét mỗi (phút)", strconv.Itoa(cfg.liveMin()))); err == nil && n >= 1 && n <= 60 {
 		cfg.LiveMin = intPtr(n)
 	}
@@ -1832,6 +1846,7 @@ func menuWindow() {
 	}
 	cfg.WatchFrom = from
 	cfg.WatchTo = to
+	cfg.WatchSet = true
 	cfg.Shifts = shifts
 	if err := saveCfg(cfg); err != nil {
 		fmt.Println("❌ Lỗi lưu:", err)

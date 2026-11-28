@@ -325,12 +325,7 @@ func (u *updater) notifyOnce(cfg Config, m updateManifest, tail string) {
 		msg += esc(truncate(n, 600)) + "\n"
 	}
 	msg += tail
-	t := chatTarget{chat: cfg.TelegramPersonal}
-	if t.chat == "" {
-		enqueue(quiet(msg))
-		return
-	}
-	_ = sendTelegramAt(cfg, t, msg, true)
+	enqueue(quiet(msg).as("capnhat"))
 }
 
 // prepareUpdate: tải exe, kiểm dung lượng + SHA-256, cho bản mới tự kiểm tra.
@@ -517,7 +512,7 @@ func updateOnStart(cfg Config, reason string) ([]outMsg, bool) {
 		st.RBNotified = true
 		saveUpdateState(st)
 		msgs = append(msgs, loud("⚠️ <b>Bản v"+esc(st.To)+" chạy lỗi — đã tự quay về v"+version+"</b>\n"+
-			"Bản v"+esc(st.To)+" sẽ không tự cài lại. Liên hệ: "+managerLink(cfg)))
+			"Bản v"+esc(st.To)+" sẽ không tự cài lại. Liên hệ: "+managerLink(cfg)).as("capnhat"))
 		return msgs, false
 	}
 	if st.To != version || st.Confirmed {
@@ -534,7 +529,7 @@ func updateOnStart(cfg Config, reason string) ([]outMsg, bool) {
 		st.Announced = true
 		saveUpdateState(st)
 		markVersion() // để versionNotice không báo lần nữa
-		msgs = append(msgs, quiet(updateNotice(st.From, version, st.Notes)))
+		msgs = append(msgs, quiet(updateNotice(st.From, version, st.Notes)).as("capnhat"))
 	}
 	return msgs, false
 }

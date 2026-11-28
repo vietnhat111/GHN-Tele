@@ -20,6 +20,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.22.0",
+		Fixed: []string{
+			"Đặt khung giờ kết thúc 22:00 bằng /gio không còn bị tự đổi về 21:00",
+		},
+		New: []string{
+			"Lệnh /caidat: chủ app chỉnh mọi cài đặt bằng nút bấm",
+			"Chọn từng loại tin có được đăng vào nhóm hay không (🔵 🔄 ⏰ 🟠 ⏳ ❔ 🕐 📊 …)",
+			"Tin kỹ thuật (lên bản mới, lỗi ngắn, khởi động lại) gửi riêng chủ app, không làm nhiễu nhóm kho; mất kết nối ≥ 1 giờ thì nhóm vẫn được báo",
+			"Lệnh /kythuat: chuyển tin kỹ thuật sang một nhóm quản trị riêng",
+		}},
 	{Ver: "2.21.0",
 		New: []string{
 			"Mỗi lần lên bản mới, bot báo tóm tắt đã sửa gì / có gì mới — tự cập nhật hay chép exe bằng tay đều báo",

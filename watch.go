@@ -336,7 +336,7 @@ func watch() {
 		enqueue(m)
 	}
 	if txt, ok := versionNotice(); ok { // chép exe bằng tay cũng báo đã sửa / có gì mới
-		enqueue(quiet(txt))
+		enqueue(quiet(txt).as("capnhat"))
 	}
 	if m, ok := restartNotice(cfg, reason, lastScanTime(), time.Now()); ok {
 		logf("[guard] Lần trước kết thúc bất thường (%s) → báo vào nhóm", reason)
@@ -383,7 +383,7 @@ func watch() {
 		inWin := inWatchWindow(now, cfg)
 		if summaryDue(cfg, seen.Day, now, inWin) {
 			// hết khung giờ (hoặc máy bật lại sau giờ / qua ngày) → tổng kết một lần
-			sendQuiet(cfg, summaryMsg(cfg, seen.Day, now))
+			enqueue(quiet(summaryMsg(cfg, seen.Day, now)).as("tongket"))
 			logf("[watch] Đã gửi tổng kết: %d xe vào kho", len(seen.Day.Arrived))
 			seen.Day = newDay()
 			saveSeen(seen)
@@ -401,9 +401,9 @@ func watch() {
 				if opening {
 					opening = false
 					if silent {
-						sendQuiet(cfg, startMsg(cfg, arr, up))
+						enqueue(quiet(startMsg(cfg, arr, up)).as("batapp"))
 					} else {
-						sendQuiet(cfg, resumeMsg(cfg, last, len(msgs), arr, up))
+						enqueue(quiet(resumeMsg(cfg, last, len(msgs), arr, up)).as("batapp"))
 					}
 					if hasShift {
 						curShift = sh.Name // vừa bật: tin mở đầu đã có tóm tắt
@@ -418,7 +418,7 @@ func watch() {
 					curShift = "" // ra khỏi ca → ca sau lại báo đầu ca
 				case sh.Name != curShift:
 					curShift = sh.Name
-					sendQuiet(cfg, shiftMsg(cfg, sh.Name, arr, up)) // qua hàng đợi để đúng thứ tự
+					enqueue(quiet(shiftMsg(cfg, sh.Name, arr, up)).as("ca")) // qua hàng đợi để đúng thứ tự
 				}
 			}
 			// quét lỗi: không đổi ca, không gửi tóm tắt rỗng — vòng sau thử lại
@@ -529,11 +529,25 @@ func alertDue(key string, now time.Time) bool {
 }
 
 func alert(cfg Config, key, text string) {
-	if !alertDue(key, time.Now()) {
+	now := time.Now()
+	if !alertDue(key, now) {
 		logf("[watch] Bỏ qua cảnh báo trùng (%s)", key)
 		return
 	}
-	_ = sendTelegram(cfg, text)
+	_ = sendKind(cfg, alertKind(key, alertStart(key, now), now), text)
+}
+
+// alertSince: lần đầu mỗi loại lỗi xuất hiện (xoá khi quét lại được).
+var alertSince = map[string]time.Time{}
+
+func alertStart(key string, now time.Time) time.Time {
+	alertMu.Lock()
+	defer alertMu.Unlock()
+	if t, ok := alertSince[key]; ok {
+		return t
+	}
+	alertSince[key] = now
+	return now
 }
 
 // alertsClear: quét thành công → xoá trạng thái lỗi; trả về true nếu trước đó có lỗi
@@ -547,6 +561,9 @@ func alertsClear() bool {
 			had = true
 		}
 		delete(alertLast, k)
+	}
+	for k := range alertSince {
+		delete(alertSince, k)
 	}
 	return had
 }
@@ -808,46 +825,46 @@ const arrivedGroupMin = 4
 func diffMessages(d scanDiff, now time.Time) []outMsg {
 	var out []outMsg
 	if len(d.Arrived) >= arrivedGroupMin {
-		out = append(out, loud(arrivedListMsg(d.Arrived)))
+		out = append(out, loud(arrivedListMsg(d.Arrived)).as("den"))
 	} else {
 		for _, it := range d.Arrived {
-			out = append(out, loud(arrivedMsg(it)))
+			out = append(out, loud(arrivedMsg(it)).as("den"))
 		}
 	}
 	for _, h := range d.Departed {
-		out = append(out, loud(departedMsg(h)))
+		out = append(out, loud(departedMsg(h)).as("den"))
 	}
 	switch len(d.NewTrips) {
 	case 0:
 	case 1:
-		out = append(out, loud(firstMsgAt(d.NewTrips[0], now)))
+		out = append(out, loud(firstMsgAt(d.NewTrips[0], now)).as("moi"))
 	default:
-		out = append(out, loud(newTripsMsgAt(d.NewTrips, now)))
+		out = append(out, loud(newTripsMsgAt(d.NewTrips, now)).as("moi"))
 	}
 	switch len(d.Changes) {
 	case 0:
 	case 1:
 		c := d.Changes[0]
-		out = append(out, quiet(updateMsg(c.It, c.Old, c.New)))
+		out = append(out, quiet(updateMsg(c.It, c.Old, c.New)).as("doikien"))
 	default:
-		out = append(out, quiet(updatesMsg(d.Changes)))
+		out = append(out, quiet(updatesMsg(d.Changes)).as("doikien"))
 	}
 	switch len(d.Late) {
 	case 0:
 	case 1:
-		out = append(out, loud(lateMsg(d.Late[0], now, d.LateMap[d.Late[0].PartnerTransportationCode])))
+		out = append(out, loud(lateMsg(d.Late[0], now, d.LateMap[d.Late[0].PartnerTransportationCode])).as("tre"))
 	default:
-		out = append(out, loud(lateListMsg(d.Late, now, d.LateMap)))
+		out = append(out, loud(lateListMsg(d.Late, now, d.LateMap)).as("tre"))
 	}
 	switch len(d.Stuck) {
 	case 0:
 	case 1:
-		out = append(out, loud(stuckMsg(d.Stuck[0], now, d.StuckMin)))
+		out = append(out, loud(stuckMsg(d.Stuck[0], now, d.StuckMin)).as("bangiao"))
 	default:
-		out = append(out, loud(stuckListMsg(d.Stuck, now, d.StuckMin)))
+		out = append(out, loud(stuckListMsg(d.Stuck, now, d.StuckMin)).as("bangiao"))
 	}
 	if len(d.Gone) > 0 {
-		out = append(out, quiet(goneMsg(d.Gone)))
+		out = append(out, quiet(goneMsg(d.Gone)).as("mat"))
 	}
 	return out
 }
@@ -988,7 +1005,11 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 		if down > 0 {
 			txt += " sau " + durVi(down)
 		}
-		msgs = append([]outMsg{quiet(txt + " — tiếp tục theo dõi, đã bù các thay đổi.")}, msgs...)
+		k := "kythuat"
+		if down >= time.Hour {
+			k = "loidai" // nhóm đã nhận tin mất kết nối → cũng báo đã có lại
+		}
+		msgs = append([]outMsg{quiet(txt + " — tiếp tục theo dõi, đã bù các thay đổi.").as(k)}, msgs...)
 	}
 	return arr, up, msgs, true
 }
@@ -1527,7 +1548,8 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 type outMsg struct {
 	Text  string
 	Quiet bool
-	To    []chatTarget // nil = mọi nơi nhận theo cấu hình (tin gửi bù thì chỉ nơi còn thiếu)
+	Kind  string       // loại tin (notify.go) — quyết định nơi nhận
+	To    []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
 	At    int64        // ms lúc tạo tin gốc (tin gửi bù)
 }
 
@@ -1546,7 +1568,10 @@ var sendBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.S
 func deliver(c Config, m outMsg) {
 	targets := m.To
 	if targets == nil {
-		targets = c.targets()
+		targets = c.targetsFor(m.Kind)
+	}
+	if len(targets) == 0 {
+		return // loại tin này đã tắt ở mọi nơi
 	}
 	for attempt := 0; ; attempt++ {
 		failed, errs := sendTelegramTo(c, targets, m.Text, m.Quiet)
@@ -1795,7 +1820,7 @@ func cmdStop() bool {
 	_ = os.Remove(watchLockPath())
 	msg := "⏹ <b>ĐÃ DỪNG THEO DÕI</b>\n🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n" +
 		"Dừng lúc " + time.Now().Format("02/01 15:04") + " (đã nhập đúng PIN).\nBật lại: mở app → mục 5."
-	if err := sendTelegram(cfg, msg); err != nil {
+	if err := sendKind(cfg, "caidat", msg); err != nil {
 		fmt.Println("⚠️ Không gửi được thông báo Telegram:", err)
 	} else {
 		fmt.Println("✅ Đã báo vào nhóm Telegram.")

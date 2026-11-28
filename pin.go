@@ -109,7 +109,7 @@ func requirePIN(action string) bool {
 			fmt.Printf("❌ Sai PIN %d lần — khoá %d phút.\n", pinMaxFails, int(pinLockFor.Minutes()))
 			logf("[pin] Sai PIN %d lần khi %s — khoá", pinMaxFails, action)
 			if cfgReady(cfg) {
-				_ = sendTelegram(cfg, "🔒 <b>Có người nhập sai PIN "+fmt.Sprint(pinMaxFails)+" lần</b>\n"+
+				_ = sendKind(cfg, "caidat", "🔒 <b>Có người nhập sai PIN "+fmt.Sprint(pinMaxFails)+" lần</b>\n"+
 					"Thao tác: "+esc(action)+"\n"+
 					"Lúc: "+time.Now().Format("02/01 15:04")+" — khoá "+fmt.Sprint(int(pinLockFor.Minutes()))+" phút.\n"+
 					"App vẫn đang theo dõi bình thường.")
