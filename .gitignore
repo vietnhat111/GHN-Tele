@@ -24,3 +24,5 @@ Thumbs.db
 *.secret
 update-tmp/
 update-state.json
+outbox.json
+*.tmp
