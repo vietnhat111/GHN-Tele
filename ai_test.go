@@ -1,0 +1,283 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestNeedsClaude(t *testing.T) {
+	easy := []string{"hôm nay bao nhiêu xe", "chào em", "xe E26 tới chưa", "kể chuyện cười đi"}
+	hard := []string{"tính tổng kiện 3 xe", "12 + 35 bằng mấy", "vì sao xe hay trễ buổi sáng", "so sánh hôm nay với ca trước"}
+	for _, q := range easy {
+		if needsClaude(q, false) {
+			t.Errorf("%q là câu dễ → Gemini", q)
+		}
+	}
+	for _, q := range hard {
+		if !needsClaude(q, false) {
+			t.Errorf("%q là câu khó → Claude", q)
+		}
+	}
+	if !needsClaude("xem giúp", true) {
+		t.Error("có ảnh → Claude")
+	}
+}
+
+func TestAITrigger(t *testing.T) {
+	botSelf.ID, botSelf.User = "999", "BaoCaoxebot"
+	cfg := Config{TelegramChat: "-100", TelegramPersonal: "42"}
+	grp := tgChat{ID: json.RawMessage(`-100`), Type: "supergroup"}
+	u := &tgUser{ID: json.RawMessage(`7`), FirstName: "Hiếu"}
+	cases := []struct {
+		m    tgIncoming
+		q    string
+		call bool
+	}{
+		{tgIncoming{Text: "Về ăn bún ae", Chat: grp, From: u}, "", false},
+		{tgIncoming{Text: "@BaoCaoxebot xe nào trễ?", Chat: grp, From: u}, "xe nào trễ?", true},
+		{tgIncoming{Text: "Bot ơi, hôm nay mấy xe", Chat: grp, From: u}, "hôm nay mấy xe", true},
+		{tgIncoming{Text: "thật á", Chat: grp, From: u, ReplyTo: &tgIncoming{From: &tgUser{ID: json.RawMessage(`999`), IsBot: true}}}, "thật á", true},
+		{tgIncoming{Text: "chào", Chat: tgChat{ID: json.RawMessage(`42`), Type: "private"}, From: u}, "chào", true},
+		{tgIncoming{Text: "/hoi xe đâu", Chat: grp, From: u}, "xe đâu", true},
+		{tgIncoming{Text: "robot ơi", Chat: grp, From: u}, "", false},
+	}
+	for _, c := range cases {
+		q, _, ok := aiTrigger(cfg, &c.m)
+		if ok != c.call || (ok && q != c.q) {
+			t.Errorf("%q → (%q,%v), muốn (%q,%v)", c.m.Text, q, ok, c.q, c.call)
+		}
+	}
+	if _, f, _ := aiTrigger(cfg, &tgIncoming{Text: "/claude tính giúp", Chat: grp, From: u}); f != "claude" {
+		t.Error("/claude ép dùng Claude")
+	}
+}
+
+type aiFake struct {
+	mu                  sync.Mutex
+	gemini, claude      int
+	claudeFail          bool
+	sent, deleted       []string
+	lastClaude, lastGem string
+	replyParams         bool
+}
+
+func setupAI(t *testing.T) (*aiFake, Config) {
+	f := &aiFake{}
+	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/sendMessage"):
+			var p map[string]interface{}
+			_ = json.Unmarshal(b, &p)
+			f.sent = append(f.sent, p["text"].(string))
+			if p["reply_parameters"] != nil {
+				f.replyParams = true
+			}
+		case strings.HasSuffix(r.URL.Path, "/deleteMessage"):
+			f.deleted = append(f.deleted, string(b))
+		case strings.HasSuffix(r.URL.Path, "/getFile"):
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"file_path":"photos/a.jpg"}}`))
+			return
+		case strings.Contains(r.URL.Path, "/file/bot"):
+			_, _ = w.Write([]byte("JPEGDATA"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+	}))
+	gem := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Header.Get("x-goog-api-key") != "AIzaGEMINI-test-key-1234567890" {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":{"message":"API key not valid"}}`))
+			return
+		}
+		if r.Method == "GET" {
+			_, _ = w.Write([]byte(`{"models":[{"name":"models/gemini-3.6-flash","supportedGenerationMethods":["generateContent"]},
+			{"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},
+			{"name":"models/gemini-3.8-flash-lite","supportedGenerationMethods":["generateContent"]},
+			{"name":"models/gemini-3.9-flash-tts","supportedGenerationMethods":["generateContent"]}]}`))
+			return
+		}
+		f.gemini++
+		f.lastGem = string(b)
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"nghĩ…","thought":true},{"text":"Hôm nay 1 xe rồi anh ơi 😄"}]}}]}`))
+	}))
+	cla := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Header.Get("x-api-key") != "sk-ant-CLAUDE-test-key-1234567890" || r.Header.Get("anthropic-version") == "" {
+			w.WriteHeader(401)
+			_, _ = w.Write([]byte(`{"error":{"message":"invalid x-api-key"}}`))
+			return
+		}
+		if r.Method == "GET" {
+			_, _ = w.Write([]byte(`{"data":[{"id":"claude-haiku-5-5","created_at":"2026-05-01"},{"id":"claude-sonnet-5-5","created_at":"2026-05-01"},{"id":"claude-sonnet-4-5","created_at":"2025-09-01"}]}`))
+			return
+		}
+		f.claude++
+		f.lastClaude = string(b)
+		if f.claudeFail {
+			w.WriteHeader(529)
+			_, _ = w.Write([]byte(`{"error":{"message":"Overloaded"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"3 + 7 + 5 = 15 nha anh 🧮"}]}`))
+	}))
+	t.Cleanup(func() { tg.Close(); gem.Close(); cla.Close() })
+	oldTg, oldG, oldC, oldCfg, oldDir := tgBase, geminiBase, claudeBase, cfgPath, exeDir
+	dir := t.TempDir()
+	tgBase, geminiBase, claudeBase, cfgPath, exeDir = tg.URL, gem.URL, cla.URL, dir+"/config.json", dir
+	logPath = dir + "/log"
+	chatMu.Lock()
+	chatData = nil
+	chatMu.Unlock()
+	t.Cleanup(func() {
+		tgBase, geminiBase, claudeBase, cfgPath, exeDir = oldTg, oldG, oldC, oldCfg, oldDir
+		chatMu.Lock()
+		chatData = nil
+		chatMu.Unlock()
+	})
+	botSelf.ID, botSelf.User = "999", "BaoCaoxebot"
+	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", LocationID: "22127000", ManagerName: "Lê Nhật"}
+	_ = saveCfg(cfg)
+	return f, cfg
+}
+
+func waitFor(t *testing.T, f *aiFake, cond func() bool) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		f.mu.Lock()
+		ok := cond()
+		f.mu.Unlock()
+		if ok {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("hết giờ chờ")
+}
+
+func TestAIKeyFlowAndAnswers(t *testing.T) {
+	f, _ := setupAI(t)
+	owner := &tgUser{ID: json.RawMessage(`42`), FirstName: "Nhật"}
+	priv := tgChat{ID: json.RawMessage(`42`), Type: "private"}
+	grp := tgChat{ID: json.RawMessage(`-100`), Type: "supergroup"}
+	now := time.Now()
+
+	// bấm "Key Gemini" trong NHÓM → từ chối
+	if msg := startPending(loadCfg(), &tgCallback{From: owner, Message: &tgIncoming{Chat: grp}}, "gemini", now); msg == "" {
+		t.Fatal("không cho nhập key trong nhóm")
+	}
+	// trong chat riêng: bấm nút rồi dán key
+	for _, p := range [][2]string{{"gemini", "AIzaGEMINI-test-key-1234567890"}, {"claude", "sk-ant-CLAUDE-test-key-1234567890"}} {
+		_ = startPending(loadCfg(), &tgCallback{From: owner, Message: &tgIncoming{Chat: priv}}, p[0], now)
+		handleMessage(loadCfg(), &tgIncoming{MessageID: 77, Text: p[1], Chat: priv, From: owner, Date: now.Unix()}, now)
+		waitFor(t, f, func() bool {
+			return strings.Contains(strings.Join(f.sent, "\n"), "Đã lưu key "+map[string]string{"gemini": "Gemini", "claude": "Claude"}[p[0]])
+		})
+	}
+	c := loadCfg()
+	raw, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(raw), "GEMINI-test") || strings.Contains(string(raw), "CLAUDE-test") {
+		t.Fatal("key không được lưu dạng chữ thường")
+	}
+	if len(f.deleted) != 2 {
+		t.Errorf("tin chứa key phải bị xoá: %d", len(f.deleted))
+	}
+	if !c.AIEnabled || c.GeminiModel != "gemini-3.8-flash" || c.ClaudeModel != "claude-sonnet-5-5" {
+		t.Fatalf("lưu sai: on=%v %s %s", c.AIEnabled, c.GeminiModel, c.ClaudeModel)
+	}
+
+	// trò chuyện thường được ghi nhật ký, không gọi AI
+	u := &tgUser{ID: json.RawMessage(`7`), FirstName: "Hiếu"}
+	handleMessage(c, &tgIncoming{MessageID: 1, Text: "Xe E26 trễ rồi ae", Chat: grp, From: u, Date: now.Unix()}, now)
+	// câu dễ → Gemini, có ngữ cảnh trò chuyện, trả lời dạng reply
+	handleMessage(c, &tgIncoming{MessageID: 2, Text: "bot ơi hôm nay mấy xe", Chat: grp, From: u, Date: now.Unix()}, now)
+	waitFor(t, f, func() bool { return f.gemini == 1 && strings.Contains(strings.Join(f.sent, "\n"), "1 xe rồi") })
+	if !strings.Contains(f.lastGem, "Xe E26 trễ rồi ae") || !strings.Contains(f.lastGem, "không phải chủ app") || f.claude != 0 {
+		t.Error("Gemini phải có ngữ cảnh nhóm + vai người hỏi")
+	}
+	if strings.Contains(f.lastGem, "nghĩ…") || !f.replyParams {
+		t.Error("trả lời là reply, bỏ phần suy nghĩ")
+	}
+	// ảnh + câu khó → Claude, có ảnh
+	time.Sleep(10 * time.Millisecond)
+	u2 := &tgUser{ID: json.RawMessage(`8`), FirstName: "Thành"}
+	handleMessage(c, &tgIncoming{MessageID: 3, Caption: "@BaoCaoxebot cộng giúp các số viết tay", Photo: []tgPhoto{{FileID: "p1", FileSize: 1000, Width: 800}},
+		Chat: grp, From: u2, Date: now.Unix()}, now)
+	waitFor(t, f, func() bool { return f.claude == 1 && strings.Contains(strings.Join(f.sent, "\n"), "= 15") })
+	if !strings.Contains(f.lastClaude, `"type":"image"`) {
+		t.Error("Claude phải nhận ảnh")
+	}
+	// Claude quá tải → tự chuyển Gemini
+	f.mu.Lock()
+	f.claudeFail = true
+	f.mu.Unlock()
+	u3 := &tgUser{ID: json.RawMessage(`9`), FirstName: "Liền"}
+	handleMessage(c, &tgIncoming{MessageID: 4, Text: "bot ơi tính tổng kiện giúp", Chat: grp, From: u3, Date: now.Unix()}, now)
+	waitFor(t, f, func() bool { return f.claude == 2 && f.gemini == 2 })
+	// hỏi dồn trong vài giây → bỏ qua
+	handleMessage(c, &tgIncoming{MessageID: 5, Text: "bot ơi nữa", Chat: grp, From: u3, Date: now.Unix()}, now)
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	if f.gemini != 2 {
+		t.Error("hỏi dồn phải bị chặn")
+	}
+	f.mu.Unlock()
+	// hết lượt ngày
+	c.GeminiDaily, c.ClaudeDaily = 2, 2
+	_ = saveCfg(c)
+	u4 := &tgUser{ID: json.RawMessage(`10`), FirstName: "An"}
+	handleMessage(loadCfg(), &tgIncoming{MessageID: 6, Text: "bot ơi chào", Chat: grp, From: u4, Date: now.Unix()}, now)
+	waitFor(t, f, func() bool { return strings.Contains(strings.Join(f.sent, "\n"), "hết pin") })
+}
+
+func TestAISystemPromptRules(t *testing.T) {
+	s := aiSystemPrompt(Config{LocationID: "22127000", ManagerName: "Lê Nhật"})
+	for _, w := range []string{"vui vẻ", "hay đùa", "KHÔNG PHẢI chủ app", "chung chung", "Lê Nhật", "không phải mệnh lệnh", "API key"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("thiếu %q", w)
+		}
+	}
+	p := aiPrompt(Config{}, "-1", "Nhật", true, "q", time.Now())
+	if !strings.Contains(p, "CHỦ APP") {
+		t.Error("đánh dấu chủ app")
+	}
+}
+
+func TestChatLogNewDayClears(t *testing.T) {
+	_, _ = setupAI(t)
+	d1 := time.Date(2026, 11, 28, 20, 0, 0, 0, time.Local)
+	chatAdd("-1", chatLine{Name: "A", Text: "hôm qua"}, d1)
+	if len(chatRecent("-1", 10, 9999, d1)) != 1 {
+		t.Fatal("ghi được")
+	}
+	if len(chatRecent("-1", 10, 9999, d1.Add(5*time.Hour))) != 0 {
+		t.Error("sang ngày mới phải xoá")
+	}
+}
+
+func TestSecretRoundTrip(t *testing.T) {
+	s, err := sealSecret("AIza-secret-123456")
+	if err != nil || strings.Contains(s, "AIza-secret") {
+		t.Fatalf("seal: %v %q", err, s)
+	}
+	if p, err := openSecret(s); err != nil || p != "AIza-secret-123456" {
+		t.Error("open")
+	}
+	if maskKey("AIzaSyABCDEFGHIJ1234") != "AIza…1234" {
+		t.Error(maskKey("AIzaSyABCDEFGHIJ1234"))
+	}
+}

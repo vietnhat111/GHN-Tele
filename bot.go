@@ -94,6 +94,7 @@ func rememberChat(st *botState, inc *tgIncoming) {
 
 type tgUser struct {
 	ID        json.RawMessage `json:"id"`
+	IsBot     bool            `json:"is_bot"`
 	FirstName string          `json:"first_name"`
 	LastName  string          `json:"last_name"`
 	Username  string          `json:"username"`
@@ -126,6 +127,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"bangiao", "Báo xe kẹt bàn giao quá N phút — /bangiao 90, 0 = tắt (chủ app)"},
 	{"moi", "Bản đang chạy có gì mới / đã sửa gì"},
 	{"caidat", "Cài đặt bằng nút bấm (chủ app)"},
+	{"hoi", "Hỏi trợ lý AI (hoặc nhắc tên bot / \"bot ơi\")"},
 	{"capnhat", "Cập nhật app — /capnhat ngay|bo|tat|bat (chủ app)"},
 	{"quanly", "Tên người quản lý — /quanly Lê Nhật (chủ app)"},
 }
@@ -135,6 +137,7 @@ func startBot(stop <-chan struct{}) {
 	go func() {
 		cfg := loadCfg()
 		registerCommands(cfg)
+		loadBotSelf(cfg.TelegramToken)
 		st := loadBotState()
 		if st.Offset == 0 {
 			st.Offset = skipBacklog(cfg) // lần đầu: bỏ tin cũ, không thực hiện lệnh tồn đọng
@@ -316,16 +319,26 @@ var (
 )
 
 func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
-	cmd, args := cmdArgs(m.Text)
-	if cmd == "" {
-		return
-	}
 	if m.Date > 0 && now.Sub(time.Unix(m.Date, 0)) > 3*time.Minute {
 		return // tin cũ (app vừa bật lại) — không thực hiện
 	}
 	chatID := rawIDString(m.Chat.ID)
 	owner := isOwner(cfg, m.From)
+	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên
+		return
+	}
 	if !allowedChat(cfg, chatID) && !owner {
+		return
+	}
+	cmd, args := cmdArgs(m.Text)
+	if cmd == "" || cmd == "hoi" || cmd == "gemini" || cmd == "claude" {
+		if cmd == "" {
+			recordChat(cfg, m, now) // nhật ký trò chuyện trong ngày cho trợ lý AI
+		}
+		if !maybeAI(cfg, m, now) && cmd != "" {
+			_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID},
+				"🤖 Trợ lý AI đang tắt — chủ app bật trong /caidat → 🤖 Trợ lý AI.", true)
+		}
 		return
 	}
 	if owner && cmd == "caidat" {
@@ -534,6 +547,18 @@ func introText(cfg Config) string {
 	b.WriteString("/app — xem app có đang chạy không\n")
 	b.WriteString("/lenh — tất cả lệnh\n\n")
 
+	if cfg.AIEnabled {
+		b.WriteString("🤖 <b>TRỢ LÝ AI — HỎI GÌ CŨNG ĐƯỢC</b>\n")
+		if _, u := botIdentity(); u != "" {
+			b.WriteString("Nhắc @" + esc(u) + ", trả lời tin của bot, hoặc gõ <i>bot ơi …</i>\n")
+		} else {
+			b.WriteString("Nhắc tên bot, trả lời tin của bot, hoặc gõ <i>bot ơi …</i>\n")
+		}
+		b.WriteString("Ví dụ: <i>bot ơi sáng nay xe nào trễ nhất?</i> · gửi ảnh kèm <i>bot ơi cộng giúp các số trên ảnh</i>\n")
+		b.WriteString("🔎 Để trả lời đúng ngữ cảnh, bot đọc tin trò chuyện trong nhóm của ngày hôm nay (sang ngày tự xoá) " +
+			"và gửi câu hỏi tới dịch vụ AI (Google Gemini / Anthropic Claude). Đừng gửi thông tin riêng tư khi gọi bot.\n\n")
+	}
+
 	b.WriteString("ℹ️ <b>Lưu ý</b>\n")
 	b.WriteString("• Giờ dự kiến là theo lịch GHN, không phải GPS.\n")
 	b.WriteString("• Bot chỉ đọc dữ liệu, không thao tác gì trên GHN.\n\n")
@@ -548,6 +573,7 @@ func helpText() string {
 		"/xe — xe trong kho + xe sắp đến\n" +
 		"/app — trạng thái app, cài đặt hiện tại\n" +
 		"/moi — bản đang chạy có gì mới, đã sửa gì\n" +
+		"/hoi … — hỏi trợ lý AI (hoặc nhắc tên bot, trả lời tin của bot, \"bot ơi …\")\n" +
 		"\n<b>Chỉ chủ app:</b>\n" +
 		"/caidat — mọi cài đặt bằng nút bấm, chọn tin nào được đăng vào nhóm\n" +
 		"/kythuat — gõ trong nhóm nào thì tin kỹ thuật chuyển vào nhóm đó (/kythuat tat = về chat riêng)\n" +

@@ -121,6 +121,14 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		return "🔧 <b>NƠI NHẬN TIN KỸ THUẬT</b>\nHiện tại: <b>" + where + "</b>\n" +
 				"Muốn chuyển sang một nhóm khác: thêm bot vào nhóm đó rồi gõ <code>/kythuat</code> trong nhóm.",
 			kb([]btn{pick("Về chat riêng", "cd:set:kythuat:tat", cfg.TechChat == "")}, backRow())
+	case "ai":
+		return aiSettingsView(cfg, time.Now())
+	case "noinhan":
+		m := cfg.notifyMode()
+		return "📍 <b>NƠI NHẬN TIN CÔNG VIỆC</b>\nHiện tại: <b>" + cfg.groupLabel() + "</b>\n" +
+				"Tin xe đến, trễ, kẹt… gửi tới đâu. (Tin kỹ thuật luôn tới chủ app.)",
+			kb([]btn{pick("Nhóm", "cd:set:noinhan:group", m == "group"), pick("Chat riêng", "cd:set:noinhan:personal", m == "personal"),
+				pick("Cả hai", "cd:set:noinhan:both", m == "both")}, backRow())
 	case "dung":
 		return "⏸ <b>TẠM DỪNG BÁO XE?</b>\nApp vẫn chạy, chỉ không gửi tin. Bật lại sẽ bù các thay đổi trong lúc dừng.",
 			kb([]btn{{"⏸ Có, tạm dừng", "cd:set:dung:1"}, {"Không", "cd:main"}})
@@ -143,17 +151,30 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 			on++
 		}
 	}
-	b.WriteString(fmt.Sprintf("📣 Tin vào nhóm: %d/%d loại", on, len(msgKinds)))
+	b.WriteString(fmt.Sprintf("📣 Tin vào nhóm: %d/%d loại · 📍 Gửi tới: %s\n", on, len(msgKinds), cfg.groupLabel()))
+	ai := "tắt"
+	if cfg.AIEnabled {
+		ai = "bật"
+		if cfg.GeminiKey != "" {
+			ai += " · Gemini"
+		}
+		if cfg.ClaudeKey != "" {
+			ai += " · Claude"
+		}
+	}
+	b.WriteString("🤖 Trợ lý AI: " + ai)
 	pause := btn{"⏸ Tạm dừng báo", "cd:dung"}
 	if cfg.Paused {
 		pause = btn{"▶️ Báo lại", "cd:set:dung:0"}
 	}
 	return b.String(), kb(
-		[]btn{{"📣 Tin vào nhóm", "cd:nhom"}},
+		[]btn{{"📣 Tin vào nhóm", "cd:nhom"}, {"📍 Nơi nhận tin", "cd:noinhan"}},
+		[]btn{{"🤖 Trợ lý AI", "cd:ai"}},
 		[]btn{{"🕐 Khung giờ", "cd:gio"}, {"👥 Tin đầu ca", "cd:ca"}},
 		[]btn{{"⏰ Báo trễ", "cd:tre"}, {"⏳ Bàn giao", "cd:bangiao"}},
 		[]btn{{"🔁 Chu kỳ quét", "cd:quet"}, {"⬆️ Cập nhật", "cd:capnhat"}},
-		[]btn{{"🔧 Nơi nhận tin kỹ thuật", "cd:kythuat"}},
+		[]btn{{"🔧 Tin kỹ thuật", "cd:kythuat"}, {"🔒 Đổi PIN", "cd:key:pin1"}},
+		[]btn{{"👤 Người quản lý", "cd:key:quanly"}},
 		[]btn{pause, {"✖️ Đóng", "cd:close"}},
 	)
 }
@@ -254,6 +275,19 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		answer("")
 		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": cb.Message.MessageID})
 		return
+	case "key":
+		if len(parts) > 1 {
+			if msg := startPending(cfg, cb, parts[1], now); msg != "" {
+				answer(msg)
+			} else {
+				answer("⌨️ Gõ vào ô chat bên dưới")
+			}
+		}
+		return
+	case "aitest":
+		answer("🧪 Đang hỏi thử…")
+		go aiTest(cfg, chatID, now)
+		return
 	case "moi":
 		answer("")
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: cb.Message.MessageThreadID}, whatsNew(), true)
@@ -278,11 +312,16 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		if len(parts) >= 3 {
 			val := strings.Join(parts[2:], ":") // giờ có dấu ':'
 			var notify string
-			toast, notify = applySetting(cfg, parts[1], val, cb.From, now)
+			if t := applyAISetting(cfg, parts[1], val); t != "" {
+				toast = t
+			} else {
+				toast, notify = applySetting(cfg, parts[1], val, cb.From, now)
+			}
 			if notify != "" {
 				enqueue(quiet(notify).as("caidat"))
 			}
-			page = map[string]string{"dung": "main", "kythuat": "kythuat"}[parts[1]]
+			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
+				"cldaily": "ai", "gmdaily": "ai", "noinhan": "noinhan"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}
@@ -318,5 +357,3 @@ func techCommand(cfg Config, args []string, chatID string, thread int, name stri
 	return "✅ Từ giờ tin kỹ thuật (🆕 cập nhật, ⚠️ lỗi, 🔧…) gửi vào <b>" + esc(name) + "</b>.\n" +
 		"Về chat riêng: <code>/kythuat tat</code>"
 }
-
-

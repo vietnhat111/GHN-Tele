@@ -167,6 +167,14 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.23.0 — trợ lý AI + cài đặt hoàn toàn trên điện thoại
+- ai.go: Gemini (câu dễ) / Claude (câu khó, có ảnh, có phép tính); thiếu key hoặc lỗi / hết lượt → bên còn lại. Tự dò model mới nhất khi nhập key và khi model bị gỡ (404).
+- Gọi: @tênbot, reply tin của bot, "bot ơi …", chat riêng; /hoi, /gemini, /claude. Mỗi người cách nhau ≥ 8 giây, tối đa 2 câu cùng lúc, giới hạn lượt/ngày (Claude 40, Gemini 400 — đổi trong /caidat).
+- Ngữ cảnh: tình hình kho hiện tại, số liệu ngày, nhật ký trò chuyện + tin bot đã báo trong ngày (chatlog.json, sang ngày xoá).
+- Người không phải chủ app hỏi về cách app hoạt động → chỉ trả lời chung chung. Không bao giờ có key/token trong ngữ cảnh.
+- /caidat → 🤖 Trợ lý AI (bật/tắt, key Gemini/Claude, giới hạn, hỏi thử), 📍 Nơi nhận tin, 🔒 Đổi PIN, 👤 Người quản lý. Gõ key/PIN chỉ trong chat riêng; tin chứa key/PIN bị xoá ngay; key mã hoá DPAPI.
+- Muốn bot đọc mọi tin trong nhóm (cho "bot ơi" và ngữ cảnh): cho bot làm quản trị nhóm.
+
 ### v2.22.0 — /caidat bằng nút bấm, chọn tin vào nhóm
 - /caidat (chủ app): trang chính + các trang Tin vào nhóm, Khung giờ, Tin đầu ca, Báo trễ, Bàn giao, Chu kỳ quét, Cập nhật, Nơi nhận tin kỹ thuật, Tạm dừng (có xác nhận). Người khác bấm nút → "chỉ chủ app".
 - Mỗi tin có loại (notify.go). Tin công việc → nhóm nếu loại đó bật; tin kỹ thuật (🆕, 🔧) → chat riêng chủ app hoặc nhóm /kythuat; ⚠️ lỗi kéo dài ≥ 1 giờ → cả nhóm.

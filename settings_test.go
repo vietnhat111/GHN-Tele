@@ -120,7 +120,7 @@ func TestSettingsCallbacks(t *testing.T) {
 	if !loadCfg().groupAllows("doikien") {
 		t.Error("về mặc định")
 	}
-	for _, page := range []string{"main", "nhom", "gio", "ca", "tre", "bangiao", "quet", "capnhat", "kythuat", "dung"} {
+	for _, page := range []string{"main", "nhom", "gio", "ca", "tre", "bangiao", "quet", "capnhat", "kythuat", "dung", "ai", "noinhan"} {
 		txt, markup := settingsView(loadCfg(), page)
 		b, _ := json.Marshal(markup)
 		if txt == "" || len(b) < 20 {

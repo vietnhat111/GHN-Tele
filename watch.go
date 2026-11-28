@@ -1625,10 +1625,19 @@ func enqueue(m outMsg) {
 			}
 		}()
 	})
+	if m.At == 0 {
+		logBotEvent(loadCfg(), m) // để trợ lý AI biết hôm nay bot đã báo gì
+	}
 	select {
 	case liveQueue <- m:
 	default:
-		logf("[watch] Hàng đợi Telegram đầy, bỏ tin")
+		// hàng đợi đầy (mất mạng lâu) → cất hộp thư chờ, không bỏ tin
+		logf("[watch] Hàng đợi Telegram đầy → cất hộp thư chờ")
+		if m.To == nil {
+			m.To = loadCfg().targetsFor(m.Kind)
+		}
+		m.At = time.Now().UnixMilli()
+		outboxAdd(m)
 	}
 }
 

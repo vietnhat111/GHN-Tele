@@ -23,7 +23,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.22.0"
+var version = "2.23.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -238,6 +238,13 @@ type Config struct {
 	GroupMsg         map[string]bool `json:"groupMsg,omitempty"`    // loại tin → có đăng vào nhóm không (thiếu = mặc định)
 	TechChat         string          `json:"techChat,omitempty"`    // nơi nhận tin kỹ thuật (trống = chat riêng chủ app)
 	TechThread       int             `json:"techThread,omitempty"`
+	AIEnabled        bool            `json:"aiEnabled,omitempty"`   // trợ lý AI trả lời trong nhóm
+	GeminiKey        string          `json:"geminiKey,omitempty"`   // đã mã hoá (DPAPI) — không phải key gốc
+	ClaudeKey        string          `json:"claudeKey,omitempty"`   // đã mã hoá (DPAPI)
+	GeminiModel      string          `json:"geminiModel,omitempty"` // tự dò khi nhập key
+	ClaudeModel      string          `json:"claudeModel,omitempty"`
+	GeminiDaily      int             `json:"geminiDaily,omitempty"` // giới hạn lượt/ngày (0 = mặc định)
+	ClaudeDaily      int             `json:"claudeDaily,omitempty"`
 	AutoStart        *bool           `json:"autoStart,omitempty"` // false = đã gỡ tự chạy ở mục 6
 	ChromeDir        string          `json:"chromeDir"`
 	LateMin          *int            `json:"lateMin"` // báo xe trễ quá N phút (0 = tắt)
@@ -1249,14 +1256,29 @@ func (c tgChat) name() string {
 	return "(không tên)"
 }
 
+type tgPhoto struct {
+	FileID   string `json:"file_id"`
+	FileSize int    `json:"file_size"`
+	Width    int    `json:"width"`
+}
+
+type tgDoc struct {
+	FileID   string `json:"file_id"`
+	MimeType string `json:"mime_type"`
+	FileSize int    `json:"file_size"`
+}
+
 type tgIncoming struct {
-	MessageID       int     `json:"message_id"`
-	Date            int64   `json:"date"`
-	From            *tgUser `json:"from"`
-	Text            string  `json:"text"`
-	Caption         string  `json:"caption"`
-	MessageThreadID int     `json:"message_thread_id"`
-	Chat            tgChat  `json:"chat"`
+	Photo           []tgPhoto   `json:"photo"`
+	Document        *tgDoc      `json:"document"`
+	ReplyTo         *tgIncoming `json:"reply_to_message"`
+	MessageID       int         `json:"message_id"`
+	Date            int64       `json:"date"`
+	From            *tgUser     `json:"from"`
+	Text            string      `json:"text"`
+	Caption         string      `json:"caption"`
+	MessageThreadID int         `json:"message_thread_id"`
+	Chat            tgChat      `json:"chat"`
 }
 
 type tgUpdate struct {

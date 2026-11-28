@@ -20,6 +20,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.23.0",
+		New: []string{
+			"🤖 Trợ lý AI trong nhóm: nhắc tên bot, trả lời tin của bot hoặc gõ \"bot ơi …\" — vui vẻ, hay đùa",
+			"Câu dễ do Gemini trả lời, câu khó / tính toán / có ảnh do Claude trả lời (vd. cộng các số viết tay trên ảnh)",
+			"AI biết tình hình kho, các tin bot đã báo và trò chuyện trong ngày (sang ngày mới tự xoá)",
+			"Cài mọi thứ trên điện thoại qua /caidat: nhập API key (tin chứa key tự xoá, key mã hoá trên máy kho), đổi PIN, người quản lý, nơi nhận tin",
+		},
+		Fixed: []string{
+			"Hàng đợi tin đầy khi mất mạng lâu: tin được cất lại để gửi bù, không bị bỏ",
+		}},
 	{Ver: "2.22.0",
 		Fixed: []string{
 			"Đặt khung giờ kết thúc 22:00 bằng /gio không còn bị tự đổi về 21:00",

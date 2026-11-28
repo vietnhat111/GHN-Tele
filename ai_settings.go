@@ -1,0 +1,291 @@
+package main
+
+// Cài đặt trên điện thoại cần GÕ chữ (API key, PIN mới, tên quản lý):
+// bấm nút trong /caidat (chat riêng) → bot chờ tin tiếp theo của chủ app → xoá tin đó ngay.
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type pendingIn struct {
+	What  string // gemini | claude | pin1 | pin2 | quanly
+	Until time.Time
+	Chat  string
+	PIN1  string
+}
+
+var (
+	pendMu  sync.Mutex
+	pending = map[string]pendingIn{}
+)
+
+func setPending(uid string, p pendingIn) {
+	pendMu.Lock()
+	defer pendMu.Unlock()
+	if p.What == "" {
+		delete(pending, uid)
+		return
+	}
+	pending[uid] = p
+}
+
+func getPending(uid string, now time.Time) (pendingIn, bool) {
+	pendMu.Lock()
+	defer pendMu.Unlock()
+	p, ok := pending[uid]
+	if ok && now.After(p.Until) {
+		delete(pending, uid)
+		return p, false
+	}
+	return p, ok
+}
+
+var pendPrompt = map[string]string{
+	"gemini": "🔑 <b>Dán API key Gemini vào đây.</b>\nLấy key (miễn phí): aistudio.google.com/apikey\n" +
+		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
+	"claude": "🔑 <b>Dán API key Claude vào đây.</b>\nLấy key: console.anthropic.com → API keys (cần nạp tiền)\n" +
+		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
+	"pin1":   "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
+	"pin2":   "🔒 <b>Gõ lại PIN mới</b> để xác nhận. Huỷ: /huy",
+	"quanly": "👤 <b>Gõ tên người quản lý bot</b> (hiện trong /gioithieu, tin lỗi…). Huỷ: /huy",
+}
+
+// startPending: bấm nút cần gõ chữ. Chỉ chat riêng — không ai được dán key/PIN vào nhóm.
+func startPending(cfg Config, cb *tgCallback, what string, now time.Time) string {
+	chatID := rawIDString(cb.Message.Chat.ID)
+	if chatID != cfg.TelegramPersonal {
+		return "🔐 Mở /caidat trong CHAT RIÊNG với bot để làm việc này (không gõ key/PIN trong nhóm)."
+	}
+	setPending(rawIDString(cb.From.ID), pendingIn{What: what, Until: now.Add(5 * time.Minute), Chat: chatID})
+	_ = sendTelegramAt(cfg, chatTarget{chat: chatID}, pendPrompt[what], true)
+	return ""
+}
+
+// handlePending: tin tiếp theo của chủ app khi bot đang chờ nhập. true = đã xử lý.
+func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
+	if m.From == nil || !isOwner(cfg, m.From) {
+		return false
+	}
+	uid := rawIDString(m.From.ID)
+	p, ok := getPending(uid, now)
+	chatID := rawIDString(m.Chat.ID)
+	if !ok || chatID != p.Chat {
+		return false
+	}
+	text := strings.TrimSpace(m.Text)
+	t := chatTarget{chat: chatID}
+	say := func(s string) { _ = sendTelegramAt(cfg, t, s, true) }
+	if c, _ := cmdArgs(text); c != "" {
+		setPending(uid, pendingIn{})
+		if c == "huy" {
+			say("↩️ Đã huỷ.")
+			return true
+		}
+		return false // gõ lệnh khác → huỷ chờ, chạy lệnh đó
+	}
+	if p.What != "quanly" { // key / PIN: xoá ngay khỏi lịch sử chat
+		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
+	}
+	switch p.What {
+	case "gemini", "claude":
+		setPending(uid, pendingIn{})
+		key := strings.Join(strings.Fields(text), "")
+		say("⏳ Đang thử key " + maskKey(key) + "…")
+		go func() { say(saveAIKey(p.What, key)) }()
+	case "pin1":
+		if !validNewPIN(text) {
+			say("❌ PIN phải là 4–8 chữ số. Gõ lại, hoặc /huy")
+			return true
+		}
+		p.What, p.PIN1, p.Until = "pin2", text, now.Add(5*time.Minute)
+		setPending(uid, p)
+		say(pendPrompt["pin2"])
+	case "pin2":
+		setPending(uid, pendingIn{})
+		if text != p.PIN1 {
+			say("❌ Hai lần không khớp — giữ PIN cũ.")
+			return true
+		}
+		c := loadCfg()
+		c.PinHash = hashPIN(text)
+		_ = saveCfg(c)
+		say("✅ Đã đổi PIN dừng app.")
+	case "quanly":
+		setPending(uid, pendingIn{})
+		r, notify := runCommand(loadCfg(), "quanly", strings.Fields(text), m.From, true, now)
+		say(r)
+		if notify != "" {
+			enqueue(quiet(notify).as("caidat"))
+		}
+	}
+	return true
+}
+
+// saveAIKey: dò model (cũng là kiểm tra key) → mã hoá → lưu → bật AI.
+func saveAIKey(provider, key string) string {
+	if len(key) < 20 {
+		return "❌ Key có vẻ không đúng (quá ngắn). Bấm nhập lại trong /caidat → 🤖 Trợ lý AI."
+	}
+	var model string
+	var err error
+	if provider == "gemini" {
+		model, err = geminiPickModel(key)
+	} else {
+		model, err = claudePickModel(key)
+	}
+	if err != nil {
+		var he aiHTTPError
+		if errors.As(err, &he) && (he.Code == 400 || he.Code == 401 || he.Code == 403) {
+			return "❌ Key bị từ chối (" + esc(he.Msg) + "). Kiểm tra lại key rồi nhập lại."
+		}
+		return "❌ Chưa thử được key: " + esc(clip(err.Error(), 150)) + "\nKiểm tra mạng máy kho rồi nhập lại."
+	}
+	sealed, err := sealSecret(key)
+	if err != nil {
+		return "❌ Không mã hoá được key trên máy kho: " + esc(err.Error())
+	}
+	c := loadCfg()
+	name := "Gemini"
+	if provider == "gemini" {
+		c.GeminiKey, c.GeminiModel = sealed, model
+	} else {
+		c.ClaudeKey, c.ClaudeModel, name = sealed, model, "Claude"
+	}
+	c.AIEnabled = true
+	if err := saveCfg(c); err != nil {
+		return "❌ Không lưu được: " + esc(err.Error())
+	}
+	return "✅ Đã lưu key " + name + " <code>" + maskKey(key) + "</code> (mã hoá trên máy kho)\n" +
+		"🧠 Model: <code>" + esc(model) + "</code>\n🤖 Trợ lý AI: <b>BẬT</b> — thử gõ trong nhóm: <i>bot ơi hôm nay bao nhiêu xe?</i>"
+}
+
+// ---------------------------------------------------------------- trang /caidat
+
+func aiStatusLine(label, sealed, model string, used, limit int) string {
+	if sealed == "" {
+		return label + ": ⬜ chưa có key"
+	}
+	k, err := openSecret(sealed)
+	if err != nil {
+		return label + ": ⚠️ key không đọc được trên máy này — nhập lại"
+	}
+	return label + ": ✅ <code>" + maskKey(k) + "</code> · " + esc(model) + " · hôm nay " + strconv.Itoa(used) + "/" + strconv.Itoa(limit)
+}
+
+func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) {
+	_, user := botIdentity()
+	mention := "@tênbot"
+	if user != "" {
+		mention = "@" + user
+	}
+	state := "⏸ TẮT"
+	if cfg.AIEnabled {
+		state = "▶️ BẬT"
+	}
+	gm, cm := cfg.GeminiModel, cfg.ClaudeModel
+	if gm == "" {
+		gm = defGeminiModel
+	}
+	if cm == "" {
+		cm = defClaudeModel
+	}
+	txt := "🤖 <b>TRỢ LÝ AI — " + state + "</b>\n" +
+		aiStatusLine("💬 Câu dễ → Gemini", cfg.GeminiKey, gm, aiUsed("gemini", now), cfg.geminiDaily()) + "\n" +
+		aiStatusLine("🧠 Câu khó, ảnh → Claude", cfg.ClaudeKey, cm, aiUsed("claude", now), cfg.claudeDaily()) + "\n\n" +
+		"Gọi bot: nhắc " + mention + ", trả lời tin của bot, hoặc bắt đầu bằng <i>bot ơi</i>. Ép dùng: /gemini … hoặc /claude …\n" +
+		"Bot đọc trò chuyện trong ngày để hiểu ngữ cảnh (sang ngày mới tự xoá). Muốn bot đọc được mọi tin trong nhóm: cho bot làm <b>quản trị nhóm</b>.\n" +
+		"Nhập key: mở /caidat trong chat riêng với bot."
+	toggle := btn{"▶️ Bật trợ lý AI", "cd:set:ai:1"}
+	if cfg.AIEnabled {
+		toggle = btn{"⏸ Tắt trợ lý AI", "cd:set:ai:0"}
+	}
+	lim := func(prefix, key string, cur int, opts []int) []btn {
+		var r []btn
+		for _, n := range opts {
+			r = append(r, pick(prefix+strconv.Itoa(n), "cd:set:"+key+":"+strconv.Itoa(n), cur == n))
+			prefix = ""
+		}
+		return r
+	}
+	return txt, kb(
+		[]btn{toggle},
+		[]btn{{"🔑 Key Gemini", "cd:key:gemini"}, {"🗑 Xoá key Gemini", "cd:set:delkey:gemini"}},
+		[]btn{{"🔑 Key Claude", "cd:key:claude"}, {"🗑 Xoá key Claude", "cd:set:delkey:claude"}},
+		lim("Claude/ngày: ", "cldaily", cfg.claudeDaily(), []int{20, 40, 100}),
+		lim("Gemini/ngày: ", "gmdaily", cfg.geminiDaily(), []int{200, 400, 1000}),
+		[]btn{{"🧪 Hỏi thử AI", "cd:aitest"}},
+		backRow())
+}
+
+func applyAISetting(cfg Config, key, val string) string {
+	switch key {
+	case "ai":
+		if val == "1" && cfg.GeminiKey == "" && cfg.ClaudeKey == "" {
+			return "🔑 Nhập ít nhất một API key trước"
+		}
+		cfg.AIEnabled = val == "1"
+		_ = saveCfg(cfg)
+		if cfg.AIEnabled {
+			return "▶️ Đã bật trợ lý AI"
+		}
+		return "⏸ Đã tắt trợ lý AI"
+	case "delkey":
+		if val == "gemini" {
+			cfg.GeminiKey, cfg.GeminiModel = "", ""
+		} else {
+			cfg.ClaudeKey, cfg.ClaudeModel = "", ""
+		}
+		if cfg.GeminiKey == "" && cfg.ClaudeKey == "" {
+			cfg.AIEnabled = false
+		}
+		_ = saveCfg(cfg)
+		return "🗑 Đã xoá key"
+	case "cldaily", "gmdaily":
+		n, _ := strconv.Atoi(val)
+		if key == "cldaily" {
+			cfg.ClaudeDaily = n
+		} else {
+			cfg.GeminiDaily = n
+		}
+		_ = saveCfg(cfg)
+		return "✅ Giới hạn: " + val + " lượt/ngày"
+	case "noinhan":
+		cfg.NotifyMode = val
+		_ = saveCfg(cfg)
+		return "✅ Tin công việc gửi tới: " + cfg.groupLabel()
+	}
+	return ""
+}
+
+// aiTest: hỏi thử cả hai AI.
+func aiTest(cfg Config, chatID string, now time.Time) {
+	t := chatTarget{chat: chatID}
+	var b strings.Builder
+	b.WriteString("🧪 <b>HỎI THỬ AI</b>\n")
+	for _, force := range []string{"gemini", "claude"} {
+		list, err := aiProviders(cfg, "", false, force)
+		if err != nil || len(list) == 0 || strings.ToLower(list[0].p.name()) != force {
+			b.WriteString("\n" + map[string]string{"gemini": "Gemini", "claude": "Claude"}[force] + ": ⬜ chưa có key\n")
+			continue
+		}
+		c := list[0]
+		ans, err := c.p.ask(aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300,
+			Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."})
+		if errors.Is(err, errModelGone) {
+			if p2, ok := refreshModel(c.p); ok {
+				ans, err = p2.ask(aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300, Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."})
+			}
+		}
+		if err != nil {
+			b.WriteString("\n" + c.p.name() + ": ❌ " + esc(clip(err.Error(), 150)) + "\n")
+		} else {
+			_ = aiUse(force, c.limit, now)
+			b.WriteString("\n" + c.p.name() + ": ✅ " + esc(clip(strings.TrimSpace(ans), 300)) + "\n")
+		}
+	}
+	_ = sendTelegramAt(cfg, t, b.String(), true)
+}
