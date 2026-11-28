@@ -17,7 +17,7 @@ import (
 
 const (
 	voiceMaxSec   = 60
-	voiceMaxBytes = 3 << 20
+	voiceMaxBytes = 12 << 20 // video tròn 1 phút ~ 5–10 MB
 	voicePerHour  = 120 // chép lời tối đa / giờ (cả nhóm)
 )
 
@@ -44,7 +44,7 @@ func voiceAllow(now time.Time) bool {
 }
 
 // groqTranscribe: Whisper trên Groq (gửi tệp dạng multipart).
-func groqTranscribe(key string, audio []byte) (string, error) {
+func groqTranscribe(key string, audio []byte, fname string) (string, error) {
 	var last error
 	for _, model := range []string{"whisper-large-v3-turbo", "whisper-large-v3"} {
 		var buf bytes.Buffer
@@ -52,7 +52,7 @@ func groqTranscribe(key string, audio []byte) (string, error) {
 		_ = w.WriteField("model", model)
 		_ = w.WriteField("language", "vi")
 		_ = w.WriteField("response_format", "json")
-		fw, _ := w.CreateFormFile("file", "voice.ogg")
+		fw, _ := w.CreateFormFile("file", fname)
 		_, _ = fw.Write(audio)
 		_ = w.Close()
 		req, _ := http.NewRequest("POST", groqBase+"/audio/transcriptions", &buf)
@@ -121,7 +121,11 @@ func geminiTranscribe(key, model string, audio []byte, mime string) (string, err
 func transcribe(cfg Config, audio []byte, mime string, now time.Time) (string, error) {
 	var errs []string
 	if k, err := openSecret(cfg.GroqKey); err == nil && k != "" && !aiIsBad("groq-voice", now) {
-		t, err := groqTranscribe(k, audio)
+		fname := "voice.ogg"
+		if strings.HasPrefix(mime, "video/") {
+			fname = "video.mp4"
+		}
+		t, err := groqTranscribe(k, audio, fname)
 		if err == nil {
 			aiRecordCall("groq", aiUsage{}, true, now)
 			return t, nil
@@ -151,6 +155,11 @@ func transcribe(cfg Config, audio []byte, mime string, now time.Time) (string, e
 
 // handleVoice: tin thoại trong nhóm / chat riêng. true = đã nhận xử lý.
 func handleVoice(cfg Config, m *tgIncoming, now time.Time) bool {
+	if m.Voice == nil && m.VideoNote != nil { // video tròn → nghe phần tiếng
+		v := *m.VideoNote
+		v.MimeType = "video/mp4"
+		m.Voice = &v
+	}
 	if m.Voice == nil || m.From == nil || m.From.IsBot {
 		return false
 	}
@@ -195,7 +204,7 @@ func handleVoice(cfg Config, m *tgIncoming, now time.Time) bool {
 			if err == nil && text != "" {
 				chatAdd(chatID, chatLine{Name: m.From.name(), Text: "🎤 " + text}, now)
 				m2 := *m
-				m2.Voice, m2.Text, m2.heard = nil, text, text
+				m2.Voice, m2.VideoNote, m2.Text, m2.heard = nil, nil, text, text
 				maybeAI(cfg, &m2, now)
 				return
 			}

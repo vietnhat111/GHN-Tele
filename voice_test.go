@@ -54,6 +54,13 @@ func TestVoiceFlow(t *testing.T) {
 	if lines := chatRecent("-100", 10, 9999, now); len(lines) == 0 || !strings.Contains(lines[0].Text, "🎤 bot ơi hôm nay mấy xe") {
 		t.Errorf("lời thoại vào nhật ký trò chuyện: %+v", lines)
 	}
+	// video tròn (bấm nhầm nút camera) cũng nghe được phần tiếng
+	handleMessage(cfg, &tgIncoming{MessageID: 9, Chat: grp, From: &tgUser{ID: json.RawMessage(`11`), FirstName: "Bình"}, Date: now.Unix(),
+		VideoNote: &tgVoice{FileID: "vn1", Duration: 6, FileSize: 400000}}, now)
+	waitFor(t, f, func() bool { return atomic.LoadInt32(&whisper) == 2 })
+	if !strings.Contains(lastAudio, "|vi|") {
+		t.Error("video tròn → chép lời")
+	}
 	// tin thoại quá dài khi gọi trực tiếp (trả lời tin bot) → báo dài quá
 	reply := &tgIncoming{From: &tgUser{ID: json.RawMessage(`999`), IsBot: true}}
 	handleMessage(cfg, &tgIncoming{MessageID: 2, Chat: grp, From: &tgUser{ID: json.RawMessage(`8`), FirstName: "Duy"}, Date: now.Unix(), ReplyTo: reply,

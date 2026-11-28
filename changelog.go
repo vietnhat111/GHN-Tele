@@ -21,6 +21,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.28.3",
+		New: []string{
+			"Tin video tròn (bấm nhầm sang nút camera) bot cũng nghe phần tiếng như tin thoại",
+		}},
 	{Ver: "2.28.2",
 		New: []string{
 			"Báo xe kẹt bàn giao: máy đang để 60 phút được chuyển sang 90 phút (đổi lại bất cứ lúc nào trong /caidat → ⏳ Bàn giao)",

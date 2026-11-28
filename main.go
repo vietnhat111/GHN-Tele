@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.28.2"
+var version = "2.28.3"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -609,6 +609,7 @@ type tgIncoming struct {
 	MessageThreadID int         `json:"message_thread_id"`
 	Chat            tgChat      `json:"chat"`
 	Voice           *tgVoice    `json:"voice"`
+	VideoNote       *tgVoice    `json:"video_note"` // tin video tròn: nghe phần tiếng như tin thoại
 	heard           string      // lời trong tin thoại (đã chép ra chữ) — không có trong JSON
 }
 

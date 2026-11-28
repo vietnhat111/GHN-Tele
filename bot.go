@@ -381,7 +381,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if !allowedChat(cfg, chatID) && !owner {
 		return
 	}
-	if m.Voice != nil && handleVoice(cfg, m, now) { // 🎤 tin nhắn thoại
+	if (m.Voice != nil || m.VideoNote != nil) && handleVoice(cfg, m, now) { // 🎤 tin thoại / video tròn
 		return
 	}
 	cmd, args := cmdArgs(m.Text)
