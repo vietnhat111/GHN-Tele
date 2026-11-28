@@ -392,6 +392,11 @@ func watch() {
 			saveSeen(seen)
 		}
 		outboxFlush(now) // tin chưa gửi được lúc mất mạng → gửi bù
+		if cfg.AIEnabled || cfg.GeminiKey != "" || cfg.ClaudeKey != "" {
+			if txt, ok := aiReportYesterday(cfg, now); ok { // qua nửa đêm: báo cáo AI hôm qua cho chủ app
+				enqueue(quiet(txt).as("aibaocao"))
+			}
+		}
 		if inWin && !cfg.Paused {
 			arr, upList, msgs, ok := safePoll(&cfg, seen, silent)
 			up = upList

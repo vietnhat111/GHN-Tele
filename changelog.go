@@ -21,6 +21,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.25.0",
+		New: []string{
+			"📊 Thống kê trợ lý AI: /caidat → 🤖 Trợ lý AI → 📊 Thống kê 7 ngày (lượt hỏi, token, ai hỏi nhiều nhất)",
+			"Báo cáo AI mỗi ngày gửi riêng chủ app lúc qua nửa đêm",
+			"Cảnh báo riêng chủ app khi Gemini/Claude dùng tới 80% lượt ngày và khi hết lượt",
+		}},
 	{Ver: "2.24.5",
 		New: []string{
 			"Tin nâng cấp gửi nhóm bỏ dòng \"Cách dùng bot\"",

@@ -217,7 +217,7 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 		[]btn{{"🔑 Key Claude", "cd:key:claude"}, {"🗑 Xoá key Claude", "cd:set:delkey:claude"}},
 		lim("Claude/ngày: ", "cldaily", cfg.claudeDaily(), []int{20, 40, 100}),
 		lim("Gemini/ngày: ", "gmdaily", cfg.geminiDaily(), []int{200, 400, 1000}),
-		[]btn{{"🧪 Hỏi thử AI", "cd:aitest"}},
+		[]btn{{"🧪 Hỏi thử AI", "cd:aitest"}, {"📊 Thống kê 7 ngày", "cd:aistat"}},
 		backRow())
 }
 

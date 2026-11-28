@@ -294,6 +294,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 			_ = sendTelegramAt(cfg, chatTarget{chat: chatID}, r, true)
 		}
 		return
+	case "aistat":
+		answer("")
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: cb.Message.MessageThreadID}, aiWeekText(cfg, now), true)
+		return
 	case "aitest":
 		answer("🧪 Đang hỏi thử…")
 		go aiTest(cfg, chatID, now)

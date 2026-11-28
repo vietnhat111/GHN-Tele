@@ -28,3 +28,4 @@ outbox.json
 *.tmp
 chatlog.json
 *.ghnupd
+aistats.json

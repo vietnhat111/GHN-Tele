@@ -117,10 +117,12 @@ func aiUse(provider string, limit int, now time.Time) bool {
 	defer chatMu.Unlock()
 	d := chatLoad(now)
 	if d.Usage[provider] >= limit {
+		go aiQuotaWatch(provider, d.Usage[provider], limit, now)
 		return false
 	}
 	d.Usage[provider]++
 	chatSave()
+	go aiQuotaWatch(provider, d.Usage[provider], limit, now)
 	return true
 }
 

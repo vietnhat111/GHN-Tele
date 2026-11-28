@@ -65,6 +65,7 @@ type aiRequest struct {
 	Prompt   string
 	Image    *aiImage
 	MaxToken int
+	Usage    *aiUsage // AI ghi số token đã dùng vào đây (để thống kê)
 }
 
 type aiProvider interface {
@@ -147,9 +148,18 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		PromptFeedback struct {
 			BlockReason string `json:"blockReason"`
 		} `json:"promptFeedback"`
+		UsageMetadata struct {
+			Prompt   int64 `json:"promptTokenCount"`
+			Cand     int64 `json:"candidatesTokenCount"`
+			Thoughts int64 `json:"thoughtsTokenCount"`
+		} `json:"usageMetadata"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return "", err
+	}
+	if r.Usage != nil {
+		r.Usage.In += resp.UsageMetadata.Prompt
+		r.Usage.Out += resp.UsageMetadata.Cand + resp.UsageMetadata.Thoughts
 	}
 	var b strings.Builder
 	finish := ""
@@ -260,9 +270,17 @@ func (c claudeAI) ask(r aiRequest) (string, error) {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
+		Usage struct {
+			In  int64 `json:"input_tokens"`
+			Out int64 `json:"output_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return "", err
+	}
+	if r.Usage != nil {
+		r.Usage.In += resp.Usage.In
+		r.Usage.Out += resp.Usage.Out
 	}
 	var b strings.Builder
 	for _, p := range resp.Content {
@@ -381,12 +399,15 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 			limited++
 			continue
 		}
+		u := &aiUsage{}
+		r.Usage = u
 		ans, err := askRobust(c.p, r)
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {
 				ans, err = askRobust(p2, r)
 			}
 		}
+		aiRecordCall(pname, *u, err == nil, now)
 		if err == nil {
 			return ans, c.p.name(), nil
 		}
@@ -752,6 +773,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			aiReply(cfg, t, m.MessageID, msg)
 		default:
 			ans = strings.TrimSpace(ans)
+			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))
 			aiReply(cfg, t, m.MessageID, esc(ans))

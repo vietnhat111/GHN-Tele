@@ -30,6 +30,7 @@ var msgKinds = []msgKind{
 	{"loidai", "⚠️ Mất kết nối ≥ 1 giờ", true, true, false},
 	{"moinhom", "🆕 Tóm tắt bản mới (ngắn)", true, false, true},
 	{"capnhat", "🆕 Lên bản mới — chi tiết", false, true, false},
+	{"aibaocao", "🤖 Báo cáo dùng AI (lượt, cảnh báo hết lượt)", false, true, false},
 	{"kythuat", "🔧 Kỹ thuật (lỗi ngắn, khởi động lại…)", false, true, false},
 }
 
