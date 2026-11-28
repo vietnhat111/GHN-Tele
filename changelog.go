@@ -21,6 +21,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.24.3",
+		Fixed: []string{
+			"AI quá tải (lỗi 503 \"high demand\"): bot tự thử lại, rồi chuyển sang model Gemini dự phòng thay vì báo lag não",
+		}},
 	{Ver: "2.24.2",
 		Fixed: []string{
 			"Gemini đời mới \"suy nghĩ\" trước khi trả lời làm hết lượt chữ → trả lời rỗng; nay để đủ chỗ",

@@ -273,7 +273,7 @@ func aiTest(cfg Config, chatID string, now time.Time) {
 			continue
 		}
 		c := list[0]
-		ans, err := c.p.ask(aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300,
+		ans, err := askRobust(c.p, aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300,
 			Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."})
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {

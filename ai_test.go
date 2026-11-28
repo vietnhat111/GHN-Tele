@@ -153,6 +153,9 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 		chatMu.Unlock()
 	})
 	botSelf.ID, botSelf.User = "999", "BaoCaoxebot"
+	oldWait := aiRetryWait
+	aiRetryWait = 0
+	t.Cleanup(func() { aiRetryWait = oldWait })
 	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", LocationID: "22127000", ManagerName: "Lê Nhật"}
 	_ = saveCfg(cfg)
 	return f, cfg
@@ -230,7 +233,7 @@ func TestAIKeyFlowAndAnswers(t *testing.T) {
 	f.mu.Unlock()
 	u3 := &tgUser{ID: json.RawMessage(`9`), FirstName: "Liền"}
 	handleMessage(c, &tgIncoming{MessageID: 4, Text: "bot ơi tính tổng kiện giúp", Chat: grp, From: u3, Date: now.Unix()}, now)
-	waitFor(t, f, func() bool { return f.claude == 2 && f.gemini == 2 })
+	waitFor(t, f, func() bool { return f.claude == 3 && f.gemini == 2 }) // Claude thử lại 1 lần rồi chuyển Gemini
 	// hỏi dồn trong vài giây → bỏ qua
 	handleMessage(c, &tgIncoming{MessageID: 5, Text: "bot ơi nữa", Chat: grp, From: u3, Date: now.Unix()}, now)
 	time.Sleep(50 * time.Millisecond)
@@ -299,5 +302,29 @@ func TestGeminiEmptyReasons(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s → %v", want, err)
 		}
+	}
+}
+
+func TestGeminiOverloadFallback(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path)
+		if strings.Contains(r.URL.Path, "gemini-3.8-flash:") {
+			w.WriteHeader(503)
+			_, _ = w.Write([]byte(`{"error":{"message":"This model is currently experiencing high demand."}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ngủ ngon anh nha 😴"}]}}]}`))
+	}))
+	defer srv.Close()
+	old, oldW := geminiBase, aiRetryWait
+	geminiBase, aiRetryWait = srv.URL, 0
+	defer func() { geminiBase, aiRetryWait = old, oldW }()
+	ans, err := askRobust(geminiAI{"k", "gemini-3.8-flash"}, aiRequest{Prompt: "x", MaxToken: 100})
+	if err != nil || !strings.Contains(ans, "ngủ ngon") {
+		t.Fatalf("quá tải phải tự chuyển model dự phòng: %v %v", ans, calls)
+	}
+	if len(calls) != 3 || !strings.Contains(calls[2], "gemini-flash-latest") {
+		t.Errorf("thử lại 1 lần rồi sang gemini-flash-latest: %v", calls)
 	}
 }

@@ -365,10 +365,10 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 			limited++
 			continue
 		}
-		ans, err := c.p.ask(r)
+		ans, err := askRobust(c.p, r)
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {
-				ans, err = p2.ask(r)
+				ans, err = askRobust(p2, r)
 			}
 		}
 		if err == nil {
@@ -384,6 +384,47 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 }
 
 var errAILimit = errors.New("hết lượt hôm nay")
+
+// transient: lỗi tạm (quá tải / máy chủ bận / giới hạn tốc độ) → thử lại hoặc đổi model.
+func transient(err error) bool {
+	var he aiHTTPError
+	if errors.As(err, &he) {
+		return he.Code == 429 || he.Code == 500 || he.Code == 502 || he.Code == 503 || he.Code == 504 || he.Code == 529
+	}
+	return err != nil && !errors.Is(err, errModelGone) && strings.Contains(strings.ToLower(err.Error()), "timeout")
+}
+
+var aiRetryWait = 2 * time.Second
+
+// askRobust: lỗi tạm → chờ chút thử lại 1 lần; Gemini vẫn quá tải → thử model Flash dự phòng.
+func askRobust(p aiProvider, r aiRequest) (string, error) {
+	ans, err := p.ask(r)
+	if !transient(err) {
+		return ans, err
+	}
+	time.Sleep(aiRetryWait)
+	if ans, err2 := p.ask(r); err2 == nil {
+		return ans, nil
+	}
+	g, ok := p.(geminiAI)
+	if !ok {
+		return "", err
+	}
+	for _, alt := range []string{"gemini-flash-latest", "gemini-flash-lite-latest"} {
+		if alt == g.model {
+			continue
+		}
+		ans, e := geminiAI{g.key, alt}.ask(r)
+		if e == nil {
+			logf("[ai] %s quá tải → dùng tạm %s", g.model, alt)
+			return ans, nil
+		}
+		if !transient(e) && !errors.Is(e, errModelGone) {
+			break
+		}
+	}
+	return "", err
+}
 
 // refreshModel: dò model mới, lưu vào config.
 func refreshModel(p aiProvider) (aiProvider, bool) {
