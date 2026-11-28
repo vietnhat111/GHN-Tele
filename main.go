@@ -23,7 +23,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.25.1"
+var version = "2.26.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -245,7 +245,8 @@ type Config struct {
 	ClaudeModel      string          `json:"claudeModel,omitempty"`
 	GeminiDaily      int             `json:"geminiDaily,omitempty"` // giới hạn lượt/ngày (0 = mặc định)
 	ClaudeDaily      int             `json:"claudeDaily,omitempty"`
-	AutoStart        *bool           `json:"autoStart,omitempty"` // false = đã gỡ tự chạy ở mục 6
+	HeartbeatURL     string          `json:"heartbeatUrl,omitempty"` // link healthchecks.io — báo khi máy kho tắt
+	AutoStart        *bool           `json:"autoStart,omitempty"`    // false = đã gỡ tự chạy ở mục 6
 	ChromeDir        string          `json:"chromeDir"`
 	LateMin          *int            `json:"lateMin"` // báo xe trễ quá N phút (0 = tắt)
 	FastMin          *int            `json:"fastMin"` // quét nhanh khi có xe sắp tới (0 = tắt)

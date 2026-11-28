@@ -130,6 +130,13 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 				"Tin xe đến, trễ, kẹt… gửi tới đâu. (Tin kỹ thuật luôn tới chủ app.)",
 			kb([]btn{pick("Nhóm", "cd:set:noinhan:group", m == "group"), pick("Chat riêng", "cd:set:noinhan:personal", m == "personal"),
 				pick("Cả hai", "cd:set:noinhan:both", m == "both")}, backRow())
+	case "hb":
+		st := "⬜ Chưa bật"
+		if cfg.HeartbeatURL != "" {
+			st = "✅ Đang bật"
+		}
+		return heartbeatHelp + "\n\nTrạng thái: <b>" + st + "</b>",
+			kb([]btn{{"💓 Nhập link", "cd:key:hb"}, {"🗑 Tắt", "cd:set:hb:off"}}, backRow())
 	case "dung":
 		return "⏸ <b>TẠM DỪNG BÁO XE?</b>\nApp vẫn chạy, chỉ không gửi tin. Bật lại sẽ bù các thay đổi trong lúc dừng.",
 			kb([]btn{{"⏸ Có, tạm dừng", "cd:set:dung:1"}, {"Không", "cd:main"}})
@@ -175,7 +182,7 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		[]btn{{"⏰ Báo trễ", "cd:tre"}, {"⏳ Bàn giao", "cd:bangiao"}},
 		[]btn{{"🔁 Chu kỳ quét", "cd:quet"}, {"⬆️ Cập nhật", "cd:capnhat"}},
 		[]btn{{"🔧 Tin kỹ thuật", "cd:kythuat"}, {"🔒 Đổi PIN", "cd:key:pin1"}},
-		[]btn{{"👤 Người quản lý", "cd:key:quanly"}},
+		[]btn{{"👤 Người quản lý", "cd:key:quanly"}, {"💓 Báo máy kho tắt", "cd:hb"}},
 		[]btn{pause, {"✖️ Đóng", "cd:close"}},
 	)
 }
@@ -236,6 +243,10 @@ func applySetting(cfg Config, key, val string, from *tgUser, now time.Time) (str
 		cfg.TechChat, cfg.TechThread = "", 0
 		_ = saveCfg(cfg)
 		return "✅ Tin kỹ thuật gửi về chat riêng", ""
+	case "hb":
+		cfg.HeartbeatURL = ""
+		_ = saveCfg(cfg)
+		return "🗑 Đã tắt báo máy kho tắt — nhớ tắt check trên healthchecks.io để khỏi bị báo nhầm", ""
 	case "dung":
 		if val == "1" && !cfg.Paused {
 			cfg.Paused = true
@@ -335,7 +346,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "noinhan": "noinhan"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "noinhan": "noinhan", "hb": "hb"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

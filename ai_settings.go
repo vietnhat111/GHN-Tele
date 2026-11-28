@@ -52,6 +52,7 @@ var pendPrompt = map[string]string{
 	"pin1":   "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
 	"pin2":   "🔒 <b>Gõ lại PIN mới</b> để xác nhận. Huỷ: /huy",
 	"quanly": "👤 <b>Gõ tên người quản lý bot</b> (hiện trong /gioithieu, tin lỗi…). Huỷ: /huy",
+	"hb":     "💓 <b>Dán link healthchecks</b> dạng <code>https://hc-ping.com/…</code>. Huỷ: /huy",
 }
 
 // startPending: bấm nút cần gõ chữ. Chỉ chat riêng — không ai được dán key/PIN vào nhóm.
@@ -114,6 +115,17 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		c.PinHash = hashPIN(text)
 		_ = saveCfg(c)
 		say("✅ Đã đổi PIN dừng app.")
+	case "hb":
+		setPending(uid, pendingIn{})
+		if !validHeartbeat(text) {
+			say("❌ Link phải bắt đầu bằng https:// (vd. https://hc-ping.com/…). Bấm nhập lại trong /caidat.")
+			return true
+		}
+		c := loadCfg()
+		c.HeartbeatURL = strings.TrimSpace(text)
+		_ = saveCfg(c)
+		say("✅ Đã lưu link. App gửi \"còn sống\" mỗi 5 phút — vào healthchecks.io sẽ thấy check chuyển sang <b>up</b> trong vài phút.")
+		return true
 	case "quanly":
 		setPending(uid, pendingIn{})
 		r, notify := runCommand(loadCfg(), "quanly", strings.Fields(text), m.From, true, now)

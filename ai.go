@@ -535,6 +535,7 @@ func aiDataBlock(cfg Config, now time.Time) string {
 		pk += n
 	}
 	b.WriteString(fmt.Sprintf("Từ đầu ngày: %d xe đã đến, %d kiện, %d xe trễ.\n", len(day.Arrived), pk, day.Late))
+	b.WriteString("Số xe theo ca (kho gọi chuyến thêm ngoài mức bình thường là \"xe tăng cường\"):\n" + surgeAIText(cfg, now))
 	b.WriteString(fmt.Sprintf("Cài đặt: theo dõi %s–%s, báo trễ sau %s, báo kẹt bàn giao sau %s.\n",
 		cfg.watchFrom(), cfg.watchTo(), minOrOff(cfg.lateMin()), minOrOff(cfg.handoverMin())))
 	return b.String()
@@ -569,7 +570,7 @@ func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.T
 	if owner {
 		role = "CHỦ APP"
 	}
-	return aiDataBlock(cfg, now) + "\n" + aiChatBlock(chatID, now) +
+	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlock(chatID, now) +
 		"\n[CÂU HỎI]\nNgười hỏi: " + asker + " (" + role + ")\n" + q
 }
 

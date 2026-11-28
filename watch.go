@@ -391,7 +391,8 @@ func watch() {
 			seen.Day = newDay()
 			saveSeen(seen)
 		}
-		outboxFlush(now) // tin chưa gửi được lúc mất mạng → gửi bù
+		outboxFlush(now)    // tin chưa gửi được lúc mất mạng → gửi bù
+		heartbeat(cfg, now) // 💓 báo "còn sống" cho healthchecks.io
 		if cfg.AIEnabled || cfg.GeminiKey != "" || cfg.ClaudeKey != "" {
 			if txt, ok := aiReportYesterday(cfg, now); ok { // qua nửa đêm: báo cáo AI hôm qua cho chủ app
 				enqueue(quiet(txt).as("aibaocao"))
@@ -597,6 +598,7 @@ type scanDiff struct {
 	Gone     []Transport       // biến mất, không thấy ở đâu (huỷ / đổi kho / đổi lịch)
 	Stuck    []Transport       // trong kho quá handoverMin chưa bàn giao xong
 	StuckMin int
+	Surge    map[string]string // mã chuyến → dòng "➕ XE TĂNG CƯỜNG" (điền trong pollLive)
 }
 
 // isLate: xe đã quá giờ dự kiến hơn lateMin phút.
@@ -848,9 +850,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	switch len(d.NewTrips) {
 	case 0:
 	case 1:
-		out = append(out, loud(firstMsgAt(d.NewTrips[0], now)).as("moi"))
+		out = append(out, loud(firstMsgNote(d.NewTrips[0], now, d.Surge[d.NewTrips[0].PartnerTransportationCode])).as("moi"))
 	default:
-		out = append(out, loud(newTripsMsgAt(d.NewTrips, now)).as("moi"))
+		out = append(out, loud(newTripsMsgNote(d.NewTrips, now, d.Surge)).as("moi"))
 	}
 	switch len(d.Changes) {
 	case 0:
@@ -1008,6 +1010,9 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 				d.LateMap[it.PartnerTransportationCode] = u
 			}
 		}
+	}
+	if upOK {
+		d.Surge = surgeNotes(*cfg, arr, up, d.NewTrips, now) // học số xe mỗi ca + đánh dấu xe tăng cường
 	}
 	msgs = diffMessages(d, now)
 	down := netRecovered(now)
@@ -1217,10 +1222,19 @@ func etaShort(iso string, now time.Time) string {
 // firstMsg: lần đầu thấy chuyến trong "Sắp đến kho" (kể cả 0 kiện).
 func firstMsg(it Transport) string { return firstMsgAt(it, time.Now()) }
 
-func firstMsgAt(it Transport, now time.Time) string {
-	return "🔵 <b>XE SẮP ĐẾN KHO</b>\n" +
+func firstMsgAt(it Transport, now time.Time) string { return firstMsgNote(it, now, "") }
+
+// firstMsgNote: tin 🔵 + dòng ghi chú (vd. "➕ XE TĂNG CƯỜNG…") ngay dưới giờ dự kiến.
+func firstMsgNote(it Transport, now time.Time, note string) string {
+	head := "🔵 <b>XE SẮP ĐẾN KHO</b>\n"
+	if note != "" {
+		head = "🔵 <b>XE TĂNG CƯỜNG SẮP ĐẾN KHO</b>\n"
+		note += "\n"
+	}
+	return head +
 		tripHead(it) + "\n" +
 		etaBlock(it, now) + "\n" +
+		note +
 		driverLine(it) + "\n" +
 		cargoLine(it)
 }
@@ -1340,7 +1354,9 @@ func totalLine(list []Transport) string {
 // newTripsMsg: nhiều chuyến cùng xuất hiện trong một vòng quét → một tin.
 func newTripsMsg(list []Transport) string { return newTripsMsgAt(list, time.Now()) }
 
-func newTripsMsgAt(list []Transport, now time.Time) string {
+func newTripsMsgAt(list []Transport, now time.Time) string { return newTripsMsgNote(list, now, nil) }
+
+func newTripsMsgNote(list []Transport, now time.Time, notes map[string]string) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("🔵 <b>%d XE MỚI SẮP ĐẾN KHO</b>\n", len(list)))
 	for i, it := range list {
@@ -1349,6 +1365,9 @@ func newTripsMsgAt(list []Transport, now time.Time) string {
 			break
 		}
 		b.WriteString(listItemPkg(it, upDetail(it, now)))
+		if n := notes[it.PartnerTransportationCode]; n != "" {
+			b.WriteString("   " + n + "\n")
+		}
 	}
 	if sumPkg(list) != (WillDropOff{}) {
 		b.WriteString(totalLine(list))
@@ -1581,6 +1600,9 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 	var b strings.Builder
 	b.WriteString("🕐 <b>BẮT ĐẦU CA " + esc(name) + "</b>\n")
 	b.WriteString("🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n")
+	if sv := surgeSummary(cfg, time.Now()); sv != "" {
+		b.WriteString(sv + "\n")
+	}
 	b.WriteString(listHead("🟠", "Đang trong kho", arr))
 	for i, it := range arr {
 		if i >= 4 {

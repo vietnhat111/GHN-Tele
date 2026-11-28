@@ -167,6 +167,10 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.26.0 — xe tăng cường, sổ tay kho, nhịp tim
+- surge.go: đếm mã chuyến theo ca theo ngày (tangcuong.json, 14 ngày). Mức bình thường = số xe gặp nhiều nhất các ngày trước (≥ 5 ngày). Chuyến mới làm ca vượt mức → tin 🔵 "XE TĂNG CƯỜNG"; tin đầu ca + AI có số xe theo ca. Đổi giờ ca → học lại.
+- extras.go: /nho /quen /sotay (sotay.json, ≤ 50 mục) — đưa vào ngữ cảnh AI. Nhịp tim: gọi HeartbeatURL (healthchecks.io) mỗi ≥ 4 phút, cả ngoài giờ.
+
 ### v2.24.0 — cập nhật qua Telegram
 - `--sign-update` nay tạo thêm `ghn-tele-<bản>.ghnupd` (zip: update.json đã ký + ghn-tele.exe); GitHub Release đính kèm tệp này.
 - Chủ app gửi tệp .ghnupd vào chat riêng với bot → kiểm chữ ký ed25519 + SHA-256 + chạy thử (--selftest) → nút Cài ngay / Cài ngoài giờ / Huỷ. Nhóm hoặc người khác gửi → từ chối. Giới hạn 20 MB (Bot API).
