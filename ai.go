@@ -117,7 +117,9 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 	body := map[string]interface{}{
 		"systemInstruction": map[string]interface{}{"parts": []map[string]string{{"text": r.System}}},
 		"contents":          []map[string]interface{}{{"role": "user", "parts": parts}},
-		"generationConfig":  map[string]interface{}{"maxOutputTokens": r.MaxToken, "temperature": 0.9},
+		// model Gemini mới "suy nghĩ" trước khi trả lời và phần suy nghĩ ăn vào maxOutputTokens
+		// → để rộng, độ dài câu trả lời do lời dặn trong prompt giữ ngắn
+		"generationConfig": map[string]interface{}{"maxOutputTokens": max(r.MaxToken, 8192)},
 	}
 	data, err := aiPost(geminiBase+"/v1beta/models/"+g.model+":generateContent",
 		map[string]string{"x-goog-api-key": g.key}, body)
@@ -134,21 +136,34 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 			} `json:"content"`
 			FinishReason string `json:"finishReason"`
 		} `json:"candidates"`
+		PromptFeedback struct {
+			BlockReason string `json:"blockReason"`
+		} `json:"promptFeedback"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return "", err
 	}
 	var b strings.Builder
+	finish := ""
 	for _, c := range resp.Candidates {
 		for _, p := range c.Content.Parts {
 			if !p.Thought {
 				b.WriteString(p.Text)
 			}
 		}
+		finish = c.FinishReason
 		break
 	}
 	if strings.TrimSpace(b.String()) == "" {
-		return "", errors.New("Gemini không trả lời (có thể bị chặn nội dung)")
+		switch {
+		case resp.PromptFeedback.BlockReason != "":
+			return "", errors.New("Gemini chặn câu hỏi (" + resp.PromptFeedback.BlockReason + ")")
+		case finish == "MAX_TOKENS":
+			return "", errors.New("Gemini nghĩ quá lâu, hết lượt chữ (MAX_TOKENS)")
+		case finish != "":
+			return "", errors.New("Gemini không trả lời (" + finish + ")")
+		}
+		return "", errors.New("Gemini trả về rỗng")
 	}
 	return b.String(), nil
 }
@@ -514,7 +529,7 @@ func botIdentity() (string, string) {
 	return botSelf.ID, botSelf.User
 }
 
-var callRe = regexp.MustCompile(`(?i)^\s*(ê\s+|ơi\s+|hey\s+)?bot\s*(ơi|oi)?[\s,:!]+`)
+var callRe = regexp.MustCompile(`(?i)^\s*(ê\s+|ơi\s+|hey\s+)?bot\s*(ơi|oi)?([\s,:!?.]+|$)`)
 
 // aiTrigger: tin này có gọi bot không → câu hỏi (đã bỏ phần gọi tên) + ép AI nào.
 func aiTrigger(cfg Config, m *tgIncoming) (string, string, bool) {
@@ -672,7 +687,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			aiReply(cfg, t, m.MessageID, "🔋 Hôm nay em nói nhiều quá hết pin rồi 😅 Mai em lại tám tiếp nha!")
 		case err != nil:
 			logf("[ai] Không trả lời được: %v", err)
-			aiReply(cfg, t, m.MessageID, "🤕 Em đang bị lag não, chưa trả lời được. Hỏi lại em chút nữa nha!")
+			msg := "🤕 Em đang bị lag não, chưa trả lời được. Hỏi lại em chút nữa nha!"
+			if owner && chatID == cfg.TelegramPersonal { // chỉ chủ app (chat riêng) thấy lý do
+				msg += "\n\n🔧 <i>" + esc(clip(err.Error(), 300)) + "</i>"
+			}
+			aiReply(cfg, t, m.MessageID, msg)
 		default:
 			ans = strings.TrimSpace(ans)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())

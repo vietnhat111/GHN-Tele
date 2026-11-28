@@ -21,6 +21,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.24.2",
+		Fixed: []string{
+			"Gemini đời mới \"suy nghĩ\" trước khi trả lời làm hết lượt chữ → trả lời rỗng; nay để đủ chỗ",
+			"Gõ đúng \"bot ơi\" (không kèm câu hỏi) → bot chào lại, không gọi AI",
+			"AI lỗi: chủ app (chat riêng) thấy luôn lý do lỗi dưới câu trả lời để biết cách xử lý",
+		}},
 	{Ver: "2.24.1",
 		New: []string{
 			"Giờ trong tin ghi gọn: \"17:19 hôm nay\", \"06:25 ngày mai\" thay cho ngày/tháng/năm",

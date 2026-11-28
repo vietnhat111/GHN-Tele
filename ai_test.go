@@ -47,6 +47,9 @@ func TestAITrigger(t *testing.T) {
 		{tgIncoming{Text: "chào", Chat: tgChat{ID: json.RawMessage(`42`), Type: "private"}, From: u}, "chào", true},
 		{tgIncoming{Text: "/hoi xe đâu", Chat: grp, From: u}, "xe đâu", true},
 		{tgIncoming{Text: "robot ơi", Chat: grp, From: u}, "", false},
+		{tgIncoming{Text: "bot ơi", Chat: grp, From: u}, "", true},
+		{tgIncoming{Text: "Bot ơi?", Chat: grp, From: u}, "", true},
+		{tgIncoming{Text: "botanical", Chat: grp, From: u}, "", false},
 	}
 	for _, c := range cases {
 		q, _, ok := aiTrigger(cfg, &c.m)
@@ -279,5 +282,22 @@ func TestSecretRoundTrip(t *testing.T) {
 	}
 	if maskKey("AIzaSyABCDEFGHIJ1234") != "AIza…1234" {
 		t.Error(maskKey("AIzaSyABCDEFGHIJ1234"))
+	}
+}
+
+func TestGeminiEmptyReasons(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"candidates":[{"content":{"parts":[{"text":"…","thought":true}]},"finishReason":"MAX_TOKENS"}]}`: "MAX_TOKENS",
+		`{"promptFeedback":{"blockReason":"SAFETY"}}`:                                                      "chặn",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }))
+		old := geminiBase
+		geminiBase = srv.URL
+		_, err := geminiAI{"k", "m"}.ask(aiRequest{Prompt: "x", MaxToken: 100})
+		geminiBase = old
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s → %v", want, err)
+		}
 	}
 }
