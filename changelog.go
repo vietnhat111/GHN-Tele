@@ -15,11 +15,16 @@ import (
 
 type relNote struct {
 	Ver   string
-	Fixed []string // 🛠 đã sửa
-	New   []string // ✨ mới
+	Fixed []string // 🛠 đã sửa — bản chi tiết cho chủ app
+	New   []string // ✨ mới — bản chi tiết cho chủ app
+	Team  []string // tóm tắt cho anh em trong nhóm: chỉ điều họ thấy/dùng được, lời dễ hiểu (trống = không báo nhóm)
 }
 
 var changelog = []relNote{
+	{Ver: "2.23.1",
+		New: []string{
+			"Tin lên bản mới: nhóm nhận tóm tắt ngắn dễ hiểu, chủ app nhận bản chi tiết đầy đủ; /moi trong nhóm cũng ra bản tóm tắt",
+		}},
 	{Ver: "2.23.0",
 		New: []string{
 			"🤖 Trợ lý AI trong nhóm: nhắc tên bot, trả lời tin của bot hoặc gõ \"bot ơi …\" — vui vẻ, hay đùa",
@@ -28,8 +33,12 @@ var changelog = []relNote{
 			"Cài mọi thứ trên điện thoại qua /caidat: nhập API key (tin chứa key tự xoá, key mã hoá trên máy kho), đổi PIN, người quản lý, nơi nhận tin",
 		},
 		Fixed: []string{
-			"Hàng đợi tin đầy khi mất mạng lâu: tin được cất lại để gửi bù, không bị bỏ",
-		}},
+			"Mất mạng lâu (hàng đợi tin đầy): tin được cất lại để gửi bù, không bị bỏ",
+		},
+		Team: []string{
+			"🤖 Bot biết trò chuyện rồi! Gõ <i>bot ơi …</i>, nhắc tên bot hoặc trả lời tin của bot để hỏi tình hình xe, nhờ tính toán, gửi ảnh nhờ đọc số",
+		},
+	},
 	{Ver: "2.22.0",
 		Fixed: []string{
 			"Đặt khung giờ kết thúc 22:00 bằng /gio không còn bị tự đổi về 21:00",
@@ -39,7 +48,11 @@ var changelog = []relNote{
 			"Chọn từng loại tin có được đăng vào nhóm hay không (🔵 🔄 ⏰ 🟠 ⏳ ❔ 🕐 📊 …)",
 			"Tin kỹ thuật (lên bản mới, lỗi ngắn, khởi động lại) gửi riêng chủ app, không làm nhiễu nhóm kho; mất kết nối ≥ 1 giờ thì nhóm vẫn được báo",
 			"Lệnh /kythuat: chuyển tin kỹ thuật sang một nhóm quản trị riêng",
-		}},
+		},
+		Team: []string{
+			"Nhóm bớt tin kỹ thuật, chỉ còn tin về xe",
+		},
+	},
 	{Ver: "2.21.0",
 		New: []string{
 			"Mỗi lần lên bản mới, bot báo tóm tắt đã sửa gì / có gì mới — tự cập nhật hay chép exe bằng tay đều báo",
@@ -52,7 +65,12 @@ var changelog = []relNote{
 			"Không báo ⏳ kẹt bàn giao 2 lần cho cùng một xe khi GHN trả thiếu dữ liệu",
 			"Không lấy nhầm lượt hôm qua ở tab Đã rời kho để báo sai giờ",
 			"Mất điện lúc đang lưu không làm hỏng cài đặt; tự gia hạn SESSION không ghi đè lệnh /bangiao, /gio…",
-		}},
+		},
+		Team: []string{
+			"Xe cùng mã quay lại kho lượt về không còn bị sót tin",
+			"Mất mạng thì có mạng lại bot gửi bù tin, không mất tin",
+		},
+	},
 	{Ver: "2.20.1",
 		Fixed: []string{
 			"Chuyến cùng mã quay lại kho lượt mới không bị bỏ qua nữa",
@@ -64,7 +82,11 @@ var changelog = []relNote{
 		New: []string{
 			"Tin đầu ca, /xe và tin nhiều xe ghi chi tiết: bao cần rã, kiện cồng kềnh, bao chuyển tiếp, dễ vỡ",
 			"Tự cập nhật bản mới (có chữ ký, cài ngoài giờ theo dõi, lỗi thì tự quay về bản cũ) — lệnh /capnhat",
-		}},
+		},
+		Team: []string{
+			"Tin đầu ca và /xe ghi rõ bao cần rã, kiện cồng kềnh, bao chuyển tiếp, dễ vỡ",
+		},
+	},
 }
 
 // verLess: a < b theo số phiên bản (bản lạ coi như nhỏ nhất).
@@ -82,7 +104,7 @@ func verLess(a, b string) bool {
 	return false
 }
 
-// notesBetween: các bản trong (from, to]. from rỗng = không rõ bản cũ → lấy tối đa 4 bản gần nhất.
+// notesBetween: các bản trong (from, to]. from rỗng = không rõ bản cũ → lấy tối đa 10 bản gần nhất.
 func notesBetween(from, to string) []relNote {
 	var out []relNote
 	for _, r := range changelog {
@@ -93,7 +115,7 @@ func notesBetween(from, to string) []relNote {
 			continue
 		}
 		out = append(out, r)
-		if from == "" && len(out) >= 4 {
+		if from == "" && len(out) >= 10 {
 			break
 		}
 	}
@@ -132,7 +154,7 @@ func updateNotice(from, to, fallback string) string {
 	if from != "" {
 		txt += " (từ v" + esc(from) + ")"
 	}
-	if n := notesText(notesBetween(from, to), 6); n != "" {
+	if n := notesText(notesBetween(from, to), 50); n != "" {
 		return txt + "\n" + n
 	}
 	if f := strings.TrimSpace(fallback); f != "" {
@@ -147,7 +169,42 @@ func whatsNew() string {
 	if len(list) == 0 {
 		return "ℹ️ Đang chạy v" + version + " — chưa có ghi chú cho bản này."
 	}
-	return "🆕 <b>CÓ GÌ MỚI — đang chạy v" + version + "</b>" + "\n" + notesText(list, 8)
+	return "🆕 <b>CÓ GÌ MỚI — đang chạy v" + version + "</b>" + "\n" + notesText(list, 50)
+}
+
+// teamNotice: tin ngắn cho nhóm kho — chỉ những gì anh em thấy/dùng được. "" = bản này không có gì cho nhóm.
+func teamNotice(from, to string) string {
+	seen := map[string]bool{}
+	var items []string
+	for _, r := range notesBetween(from, to) {
+		for _, t := range r.Team {
+			if !seen[t] {
+				seen[t] = true
+				items = append(items, t)
+			}
+		}
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	if len(items) > 5 {
+		items = items[:5]
+	}
+	var b strings.Builder
+	b.WriteString("🆕 <b>BOT VỪA ĐƯỢC NÂNG CẤP</b> (v" + esc(to) + ")\n")
+	for _, t := range items {
+		b.WriteString("• " + t + "\n") // Team viết sẵn dạng HTML an toàn
+	}
+	b.WriteString("Cách dùng bot: /gioithieu")
+	return b.String()
+}
+
+// whatsNewTeam: /moi gõ trong nhóm.
+func whatsNewTeam() string {
+	if t := teamNotice("", version); t != "" {
+		return strings.Replace(t, "BOT VỪA ĐƯỢC NÂNG CẤP", "CÓ GÌ MỚI", 1)
+	}
+	return "ℹ️ Bot đang chạy v" + version + " — bản này chỉ sửa lỗi nhỏ bên trong."
 }
 
 // ---- nhận biết vừa đổi bản (kể cả chép exe bằng tay)
@@ -159,18 +216,24 @@ func markVersion() { _ = writeFileAtomic(lastVerPath(), []byte(version)) }
 // versionNotice: lần đầu chạy bản này → tin 🆕. Chưa từng có version.txt mà đã có dữ liệu
 // theo dõi (nâng từ bản cũ chưa ghi số bản) → vẫn báo, "từ" để trống.
 func versionNotice() (string, bool) {
+	txt, _, ok := versionNotices()
+	return txt, ok
+}
+
+// versionNotices: (tin chi tiết cho chủ app, tin tóm tắt cho nhóm, có báo không).
+func versionNotices() (string, string, bool) {
 	b, err := os.ReadFile(lastVerPath())
 	prev := strings.TrimSpace(string(b))
 	markVersion()
 	switch {
 	case err == nil && prev == version:
-		return "", false
+		return "", "", false
 	case err == nil && prev != "" && verLess(version, prev):
-		return "↩️ <b>Đang chạy v" + version + "</b> (trước đó v" + esc(prev) + ")", true
+		return "↩️ <b>Đang chạy v" + version + "</b> (trước đó v" + esc(prev) + ")", "", true
 	case err != nil && !fileExists(seenFile()):
-		return "", false // cài mới tinh → tin mở đầu đã đủ
+		return "", "", false // cài mới tinh → tin mở đầu đã đủ
 	}
-	return updateNotice(prev, version, ""), true
+	return updateNotice(prev, version, ""), teamNotice(prev, version), true
 }
 
 // prevVer: bản liền trước v trong nhật ký ("" nếu không có) — để lấy riêng ghi chú của v.

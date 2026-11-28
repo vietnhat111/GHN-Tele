@@ -345,6 +345,14 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		openSettings(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 		return
 	}
+	if cmd == "moi" || cmd == "new" { // nhóm: tóm tắt · chat riêng chủ app: chi tiết
+		txt := whatsNewTeam()
+		if owner && chatID == cfg.TelegramPersonal {
+			txt = whatsNew()
+		}
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, txt, true)
+		return
+	}
 	if owner && cmd == "kythuat" {
 		r := techCommand(cfg, args, chatID, m.MessageThreadID, m.Chat.name())
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, r, true)
@@ -572,7 +580,7 @@ func helpText() string {
 		"/gioithieu — bot báo những gì, ý nghĩa ký hiệu\n" +
 		"/xe — xe trong kho + xe sắp đến\n" +
 		"/app — trạng thái app, cài đặt hiện tại\n" +
-		"/moi — bản đang chạy có gì mới, đã sửa gì\n" +
+		"/moi — bot vừa nâng cấp có gì mới\n" +
 		"/hoi … — hỏi trợ lý AI (hoặc nhắc tên bot, trả lời tin của bot, \"bot ơi …\")\n" +
 		"\n<b>Chỉ chủ app:</b>\n" +
 		"/caidat — mọi cài đặt bằng nút bấm, chọn tin nào được đăng vào nhóm\n" +

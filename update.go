@@ -530,6 +530,9 @@ func updateOnStart(cfg Config, reason string) ([]outMsg, bool) {
 		saveUpdateState(st)
 		markVersion() // để versionNotice không báo lần nữa
 		msgs = append(msgs, quiet(updateNotice(st.From, version, st.Notes)).as("capnhat"))
+		if team := teamNotice(st.From, version); team != "" {
+			msgs = append(msgs, quiet(team).as("moinhom"))
+		}
 	}
 	return msgs, false
 }

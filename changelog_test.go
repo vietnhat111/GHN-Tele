@@ -55,3 +55,32 @@ func TestVersionNoticeOnce(t *testing.T) {
 		t.Errorf("bản cũ chưa ghi số bản vẫn phải báo: %q", txt)
 	}
 }
+
+func TestTeamNoticeShortAndGroupOnly(t *testing.T) {
+	team := teamNotice("2.14.2", "2.23.0")
+	if !strings.Contains(team, "BOT VỪA ĐƯỢC NÂNG CẤP") || !strings.Contains(team, "bot ơi") || !strings.Contains(team, "cồng kềnh") {
+		t.Fatalf("tóm tắt nhóm thiếu ý:\n%s", team)
+	}
+	for _, w := range []string{"API key", "SESSION", "DPAPI", "/caidat", "Đã sửa"} {
+		if strings.Contains(team, w) {
+			t.Errorf("tin nhóm không được có chi tiết kỹ thuật %q", w)
+		}
+	}
+	if strings.Count(team, "\n• ") > 5 {
+		t.Error("tin nhóm tối đa 5 ý")
+	}
+	if teamNotice("2.20.2", "2.21.0") != "" {
+		t.Error("bản chỉ sửa bên trong → không báo nhóm")
+	}
+	detail := updateNotice("2.14.2", "2.23.0", "")
+	if strings.Contains(detail, "mục khác") || !strings.Contains(detail, "API key") {
+		t.Error("tin chủ app phải đầy đủ, không cắt")
+	}
+	c := Config{TelegramChat: "-100", TelegramPersonal: "42", NotifyMode: "both"}
+	if got := chats(c.targetsFor("moinhom")); got != "-100" {
+		t.Errorf("tóm tắt chỉ vào nhóm (chủ app đã có bản chi tiết), được %s", got)
+	}
+	if got := chats(c.targetsFor("capnhat")); got != "42" {
+		t.Errorf("chi tiết chỉ tới chủ app, được %s", got)
+	}
+}

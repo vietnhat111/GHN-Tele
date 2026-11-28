@@ -13,22 +13,24 @@ type msgKind struct {
 	Key, Label string
 	Group      bool // mặc định có đăng vào nhóm
 	Tech       bool // tin kỹ thuật → luôn tới chủ app
+	GroupOnly  bool // chỉ gửi vào nhóm (chủ app đã có bản chi tiết riêng)
 }
 
 var msgKinds = []msgKind{
-	{"moi", "🔵 Xe mới sắp đến", true, false},
-	{"doikien", "🔄 Đổi số kiện", true, false},
-	{"tre", "⏰ Xe trễ", true, false},
-	{"den", "🟠 Xe đã đến kho", true, false},
-	{"bangiao", "⏳ Kẹt bàn giao", true, false},
-	{"mat", "❔ Chuyến biến mất", true, false},
-	{"ca", "🕐 Tin đầu ca", true, false},
-	{"tongket", "📊 Tổng kết ngày", true, false},
-	{"batapp", "👀 Tin bật app / chạy tiếp", true, false},
-	{"caidat", "⚙️ Đổi cài đặt, tạm dừng, app bị tắt", true, false},
-	{"loidai", "⚠️ Mất kết nối ≥ 1 giờ", true, true},
-	{"capnhat", "🆕 Lên bản mới", false, true},
-	{"kythuat", "🔧 Kỹ thuật (lỗi ngắn, khởi động lại…)", false, true},
+	{"moi", "🔵 Xe mới sắp đến", true, false, false},
+	{"doikien", "🔄 Đổi số kiện", true, false, false},
+	{"tre", "⏰ Xe trễ", true, false, false},
+	{"den", "🟠 Xe đã đến kho", true, false, false},
+	{"bangiao", "⏳ Kẹt bàn giao", true, false, false},
+	{"mat", "❔ Chuyến biến mất", true, false, false},
+	{"ca", "🕐 Tin đầu ca", true, false, false},
+	{"tongket", "📊 Tổng kết ngày", true, false, false},
+	{"batapp", "👀 Tin bật app / chạy tiếp", true, false, false},
+	{"caidat", "⚙️ Đổi cài đặt, tạm dừng, app bị tắt", true, false, false},
+	{"loidai", "⚠️ Mất kết nối ≥ 1 giờ", true, true, false},
+	{"moinhom", "🆕 Tóm tắt bản mới (ngắn)", true, false, true},
+	{"capnhat", "🆕 Lên bản mới — chi tiết", false, true, false},
+	{"kythuat", "🔧 Kỹ thuật (lỗi ngắn, khởi động lại…)", false, true, false},
 }
 
 func kindInfo(key string) (msgKind, bool) {
@@ -68,6 +70,12 @@ func (c Config) targetsFor(kind string) []chatTarget {
 	}
 	k, _ := kindInfo(kind)
 	groupOK := c.groupAllows(kind)
+	if k.GroupOnly {
+		if groupOK && c.TelegramChat != "" && c.notifyMode() != "personal" {
+			return []chatTarget{{c.TelegramChat, c.TelegramThread}}
+		}
+		return nil
+	}
 	var out []chatTarget
 	add := func(t chatTarget) {
 		for _, x := range out {
