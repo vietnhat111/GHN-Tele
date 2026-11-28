@@ -32,6 +32,7 @@ type SeenStore struct {
 	Missing map[string]int       `json:"missing"` // số lần quét liên tiếp không thấy chuyến
 	InKho   map[string]inKho     `json:"inKho"`   // xe đang ở tab Đã đến kho (theo dõi bàn giao)
 	Gone    map[string]int64     `json:"gone"`    // chuyến đã báo ❔ (biến mất) — vẫn báo 🟠 nếu sau đó vào kho
+	Visit   map[string]int64     `json:"visit"`   // mã chuyến quay lại lượt mới → lần cuối ở kho của lượt trước
 
 	// số liệu cho 📊 tổng kết — cộng dồn trong khung giờ, xoá khi đã gửi
 	Day DayStats `json:"day"`
@@ -51,7 +52,7 @@ type DayStats struct {
 func newSeen() *SeenStore {
 	return &SeenStore{Arrived: map[string]int64{}, Sig: map[string]string{}, SigAt: map[string]int64{},
 		Late: map[string]int64{}, Last: map[string]Transport{}, Missing: map[string]int{},
-		InKho: map[string]inKho{}, Gone: map[string]int64{}, Day: newDay()}
+		InKho: map[string]inKho{}, Gone: map[string]int64{}, Visit: map[string]int64{}, Day: newDay()}
 }
 
 func newDay() DayStats {
@@ -89,6 +90,9 @@ func loadSeen() *SeenStore {
 	if s.Gone == nil {
 		s.Gone = map[string]int64{}
 	}
+	if s.Visit == nil {
+		s.Visit = map[string]int64{}
+	}
 	if s.Day.Done == nil {
 		s.Day.Done = map[string]int{}
 	}
@@ -107,7 +111,7 @@ func loadSeen() *SeenStore {
 
 func saveSeen(s *SeenStore) {
 	if b, err := json.MarshalIndent(s, "", " "); err == nil {
-		_ = os.WriteFile(seenFile(), b, 0600)
+		_ = writeFileAtomic(seenFile(), b)
 	}
 }
 
@@ -151,6 +155,11 @@ func cleanSeen(s *SeenStore) {
 	for k, t := range s.Gone {
 		if t < cut {
 			delete(s.Gone, k)
+		}
+	}
+	for k, t := range s.Visit {
+		if t < cut {
+			delete(s.Visit, k)
 		}
 	}
 }
@@ -376,6 +385,7 @@ func watch() {
 			seen.Day = newDay()
 			saveSeen(seen)
 		}
+		outboxFlush(now) // tin chưa gửi được lúc mất mạng → gửi bù
 		if inWin && !cfg.Paused {
 			arr, upList, msgs, ok := safePoll(&cfg, seen, silent)
 			up = upList
@@ -580,7 +590,13 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 			continue
 		}
 		inWarehouse[code] = true
-		_, was := seen.Arrived[code]
+		at, was := seen.Arrived[code]
+		if _, still := seen.InKho[code]; was && !still && isNewArrival(it, at, ms) {
+			// cùng mã quay lại kho lượt mới mà không kịp thấy ở Sắp đến → vẫn báo 🟠
+			was = false
+			seen.Visit[code] = at
+			delete(seen.Day.Done, code)
+		}
 		seen.Arrived[code] = ms
 		delete(seen.Sig, code) // chốt: không báo số kiện nữa
 		delete(seen.SigAt, code)
@@ -606,9 +622,11 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 			}
 			// cùng mã chuyến quay lại kho lượt mới (tuyến "Giao và lấy" đi rồi về)
 			// → theo dõi lại từ đầu như chuyến mới
+			seen.Visit[code] = at
 			delete(seen.Arrived, code)
 			delete(seen.Gone, code)
 			delete(seen.Sig, code)
+			delete(seen.Day.Done, code)
 		}
 		sig := pkgSig(it.WillDropOff)
 		if _, g := seen.Gone[code]; g {
@@ -659,6 +677,30 @@ const revisitGap = 60 * time.Minute
 func isNewVisit(it Transport, lastInKho int64) bool {
 	eta, ok := parseISO(it.ExpectedArrivalTime)
 	return ok && eta.UnixMilli()-lastInKho >= revisitGap.Milliseconds()
+}
+
+// isNewArrival: xe đang ở tab Đã đến có giờ vào kho SAU lần cuối app thấy nó trong kho
+// → lượt mới (xe ở liên tục trong kho thì giờ vào kho luôn trước lần thấy cuối).
+func isNewArrival(it Transport, lastInKho, now int64) bool {
+	t, ok := parseISO(it.ArrivalTime)
+	if !ok || t.UnixMilli() > now+10*60000 {
+		return false // không có giờ vào kho hoặc giờ lạ (sai múi giờ) → không đoán
+	}
+	return t.UnixMilli() > lastInKho
+}
+
+// departedFresh: dòng ở "Đã rời kho" thuộc lượt đang theo dõi, không phải lượt trước
+// của cùng mã chuyến (GHN dùng lại mã cho lượt về).
+func departedFresh(t DepartedTrip, prevVisit int64) bool {
+	if prevVisit == 0 {
+		return true
+	}
+	for _, s := range []flexTime{t.ArrivalTime, t.DepartureTime} {
+		if tm, ok := parseISO(string(s)); ok {
+			return tm.UnixMilli() > prevVisit
+		}
+	}
+	return false
 }
 
 // departedHit: chuyến sót lúc trong kho, đã thấy ở "Đã rời kho".
@@ -890,7 +932,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 			}
 			for _, it := range gone {
 				code := it.PartnerTransportationCode
-				if t, ok := dep[code]; ok {
+				if t, ok := dep[code]; ok && departedFresh(t, seen.Visit[code]) {
 					delete(seen.Gone, code)
 					seen.Arrived[code] = now.UnixMilli()
 					d.Departed = append(d.Departed, departedHit{It: it, Dep: t})
@@ -1482,6 +1524,8 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 type outMsg struct {
 	Text  string
 	Quiet bool
+	To    []chatTarget // nil = mọi nơi nhận theo cấu hình (tin gửi bù thì chỉ nơi còn thiếu)
+	At    int64        // ms lúc tạo tin gốc (tin gửi bù)
 }
 
 func loud(t string) outMsg  { return outMsg{Text: t} }
@@ -1494,8 +1538,13 @@ var liveOnce sync.Once
 var sendBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.Second, 2 * time.Minute}
 
 // deliver: gửi một tin tới mọi nơi nhận; nơi lỗi tạm thời thì thử lại riêng nơi đó.
+// Thử hết mà vẫn lỗi (mất mạng / Telegram bị chặn lâu) → cất vào hộp thư chờ, gửi bù sau
+// chứ không bỏ tin — app đã ghi nhớ "đã báo" nên bỏ tin là mất hẳn.
 func deliver(c Config, m outMsg) {
-	targets := c.targets()
+	targets := m.To
+	if targets == nil {
+		targets = c.targets()
+	}
 	for attempt := 0; ; attempt++ {
 		failed, errs := sendTelegramTo(c, targets, m.Text, m.Quiet)
 		if len(failed) == 0 {
@@ -1513,7 +1562,12 @@ func deliver(c Config, m outMsg) {
 			return
 		}
 		if attempt >= len(sendBackoff) {
-			logf("[telegram] Bỏ tin sau %d lần thử: %v", attempt+1, errs[0])
+			logf("[telegram] Chưa gửi được sau %d lần thử: %v → cất vào hộp thư chờ", attempt+1, errs[0])
+			m.To = retry
+			if m.At == 0 {
+				m.At = time.Now().UnixMilli()
+			}
+			outboxAdd(m)
 			return
 		}
 		logf("[telegram] Gửi lỗi (%v) — thử lại %d nơi sau %v", errs[0], len(retry), sendBackoff[attempt])

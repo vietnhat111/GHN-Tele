@@ -167,6 +167,16 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.20.2 — rà soát lỗ hổng
+- Lượt về cùng mã vào thẳng tab Đã đến (không kịp thấy ở Sắp đến) vẫn báo 🟠 — nhận biết bằng giờ vào kho mới hơn lần cuối thấy xe trong kho.
+- "Đã rời kho" có nhiều lượt cùng mã: chỉ nhận lượt hiện tại, không lấy nhầm lượt hôm qua để báo 🟠 sai.
+- Mất mạng / Telegram bị chặn quá ~3 phút: tin không bị bỏ nữa mà cất vào hộp thư chờ (outbox.json), gửi bù khi có mạng, ghi rõ giờ gốc; tin quá 12 giờ thì bỏ.
+- Telegram từ chối HTML của một tin → gửi lại dạng chữ thường thay vì mất tin; topic bị xoá → gửi vào nhóm chung.
+- GHN trả thiếu tab Đã đến 1 lần: không còn báo ⏳ kẹt bàn giao 2 lần cho cùng xe, không tính nhầm là bàn giao xong.
+- seen.json / config.json ghi an toàn (file tạm rồi đổi tên) — mất điện hay bot đọc cùng lúc không làm hỏng file.
+- Gia hạn SESSION chỉ ghi SESSION, không ghi đè thay đổi vừa đặt bằng lệnh bot (/bangiao, /gio…).
+- Giờ GHN không ghi múi giờ được hiểu là giờ máy (Việt Nam) thay vì UTC.
+
 ### v2.20.1 — chuyến cùng mã quay lại kho
 - Tuyến "Giao và lấy" có thể dùng lại một mã chuyến cho lượt về (vd E261126WRE4VF6I: vào kho tối 27/11, quay lại sáng 28/11). Trước đây app coi mã đã vào kho là xong nên lượt về không báo 🔵/🔄/🟠. Nay nếu chuyến đã rời kho và hiện lại ở Sắp đến với giờ dự kiến sau lần cuối ở kho ≥ 60 phút → theo dõi lại như chuyến mới.
 

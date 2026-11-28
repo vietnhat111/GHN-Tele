@@ -17,12 +17,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata"
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.20.1"
+var version = "2.20.2"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -129,15 +130,29 @@ func fetchDeparted(c Config) (map[string]DepartedTrip, error) {
 			return out, fmt.Errorf("Đã rời kho: %s (http %d)", r.Message, code)
 		}
 		for _, t := range r.Data {
-			if t.PartnerTransportationCode != "" {
-				out[t.PartnerTransportationCode] = t
+			if t.PartnerTransportationCode == "" {
+				continue
 			}
+			// cùng mã có thể có nhiều lượt (đi / về) → giữ lượt rời kho muộn nhất
+			if old, ok := out[t.PartnerTransportationCode]; ok && !laterDeparture(t, old) {
+				continue
+			}
+			out[t.PartnerTransportationCode] = t
 		}
 		if len(r.Data) < limit || (r.Total > 0 && offset+len(r.Data) >= r.Total) {
 			break
 		}
 	}
 	return out, nil
+}
+
+func laterDeparture(a, b DepartedTrip) bool {
+	ta, okA := parseISO(string(a.DepartureTime))
+	tb, okB := parseISO(string(b.DepartureTime))
+	if !okA || !okB {
+		return okA
+	}
+	return ta.After(tb)
 }
 
 // fetchVehicleMap: vị trí xe hiện tại (API nút bản đồ ở tab Sắp đến) → link Google Maps.
@@ -506,7 +521,25 @@ func saveCfg(c Config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(cfgPath, b, 0600)
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	return writeFileAtomic(cfgPath, b) // ghi dở không làm hỏng config (bot đọc cùng lúc / mất điện)
+}
+
+var cfgMu sync.Mutex
+
+// saveSession: chỉ ghi SESSION (và mã kho nếu trước đó trống) vào config trên đĩa —
+// không ghi đè thay đổi khác mà lệnh bot vừa lưu (/bangiao, /gio…) trong lúc đang quét.
+func saveSession(c *Config) error {
+	disk := loadCfg()
+	disk.Session = c.Session
+	if disk.LocationID == "" {
+		disk.LocationID = c.LocationID
+	}
+	if disk.TelegramToken == "" && disk.TelegramChat == "" {
+		disk = *c // chưa có config (đang cài) → ghi nguyên bản
+	}
+	return saveCfg(disk)
 }
 
 func cfgReady(c Config) bool {
@@ -557,6 +590,27 @@ func truncate(s string, n int) string {
 // esc: escape ký tự HTML cho parse_mode=HTML của Telegram.
 // Thiếu bước này, tên tài xế / tuyến / biển số có & hoặc < sẽ làm Telegram
 // trả 400 "can't parse entities" và TOÀN BỘ tin bị mất.
+// htmlToPlain: bỏ thẻ HTML, trả lại ký tự gốc — dùng khi Telegram không đọc được HTML.
+func htmlToPlain(s string) string {
+	var b strings.Builder
+	in := false
+	for _, r := range s {
+		switch {
+		case r == '<':
+			in = true
+		case r == '>' && in:
+			in = false
+		case !in:
+			b.WriteRune(r)
+		}
+	}
+	out := b.String()
+	out = strings.ReplaceAll(out, "&lt;", "<")
+	out = strings.ReplaceAll(out, "&gt;", ">")
+	out = strings.ReplaceAll(out, "&quot;", "\"")
+	return strings.ReplaceAll(out, "&amp;", "&")
+}
+
 func esc(s string) string {
 	s = strings.ReplaceAll(s, "&", "&amp;")
 	s = strings.ReplaceAll(s, "<", "&lt;")
@@ -684,7 +738,7 @@ func extendSession(c *Config) error {
 		return fmt.Errorf("extend session thất bại (http %d) %s", code, resp.Message)
 	}
 	c.Session = resp.Message
-	if err := saveCfg(*c); err != nil {
+	if err := saveSession(c); err != nil {
 		return err
 	}
 	logf("[session] Đã gia hạn SESSION")
@@ -858,8 +912,14 @@ func parseISO(iso string) (time.Time, bool) {
 	if iso == "" {
 		return time.Time{}, false
 	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
 		if t, err := time.Parse(layout, iso); err == nil {
+			return t, true
+		}
+	}
+	// không ghi múi giờ → giờ máy kho (GHN hiển thị giờ Việt Nam), không phải UTC
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+		if t, err := time.ParseInLocation(layout, iso, time.Local); err == nil {
 			return t, true
 		}
 	}
@@ -1052,7 +1112,19 @@ func sendTelegramAt(c Config, t chatTarget, text string, quiet bool) error {
 		if i > 0 {
 			time.Sleep(tgGap)
 		}
-		if err := tgCall(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, part, quiet)); err != nil {
+		err := tgCall(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, part, quiet))
+		if err != nil && isPermanent(err) {
+			// HTML lỗi (vd. tên tài xế có ký tự lạ) → gửi lại dạng chữ thường thay vì mất tin
+			if strings.Contains(strings.ToLower(err.Error()), "parse entities") {
+				p := tgSendParams(t.chat, t.thread, htmlToPlain(part), quiet)
+				delete(p, "parse_mode")
+				err = tgCall(c.TelegramToken, "sendMessage", p)
+			} else if t.thread > 0 && strings.Contains(strings.ToLower(err.Error()), "thread not found") {
+				// topic bị xoá → gửi vào nhóm chung
+				err = tgCall(c.TelegramToken, "sendMessage", tgSendParams(t.chat, 0, part, quiet))
+			}
+		}
+		if err != nil {
 			return err
 		}
 	}

@@ -203,3 +203,52 @@ func TestSameCodeReturnsNextDay(t *testing.T) {
 		t.Fatal("lượt về vào kho phải báo 🟠")
 	}
 }
+
+// Lượt về vào thẳng tab Đã đến (máy tắt / xe tới nhanh, không kịp thấy ở Sắp đến).
+func TestSameCodeReturnsStraightToArrived(t *testing.T) {
+	s := newSeen()
+	code := "RET"
+	in := tripAt(code, time.Date(2026, 11, 27, 19, 50, 0, 0, time.Local))
+	in.ArrivalTime = time.Date(2026, 11, 27, 20, 5, 0, 0, time.Local).Format(time.RFC3339)
+	t1 := time.Date(2026, 11, 27, 20, 6, 0, 0, time.Local)
+	if d := diffScan(s, []Transport{in}, nil, t1, false, 30); len(d.Arrived) != 1 {
+		t.Fatal("lượt đi phải báo 🟠")
+	}
+	trackHandover(s, []Transport{in}, t1, false, 90)
+	// xe ở liên tục trong kho qua đêm (ngoài khung giờ) → sáng không báo lại
+	m := time.Date(2026, 11, 28, 5, 0, 0, 0, time.Local)
+	if d := diffScan(s, []Transport{in}, nil, m, false, 30); len(d.Arrived) != 0 {
+		t.Fatal("xe còn trong kho từ hôm qua không được báo 🟠 lại")
+	}
+	trackHandover(s, []Transport{in}, m, false, 90)
+	// rời kho (2 lần quét không thấy)
+	diffScan(s, nil, nil, m.Add(5*time.Minute), false, 30)
+	trackHandover(s, nil, m.Add(5*time.Minute), false, 90)
+	diffScan(s, nil, nil, m.Add(10*time.Minute), false, 30)
+	trackHandover(s, nil, m.Add(10*time.Minute), false, 90)
+	// tối 28/11 quay lại, vào thẳng Đã đến
+	back := tripAt(code, time.Date(2026, 11, 28, 19, 0, 0, 0, time.Local))
+	back.ArrivalTime = time.Date(2026, 11, 28, 18, 55, 0, 0, time.Local).Format(time.RFC3339)
+	if d := diffScan(s, []Transport{back}, nil, time.Date(2026, 11, 28, 19, 0, 0, 0, time.Local), false, 30); len(d.Arrived) != 1 {
+		t.Fatal("lượt về vào thẳng tab Đã đến phải báo 🟠")
+	}
+}
+
+func TestDepartedOldLegIgnored(t *testing.T) {
+	prev := time.Date(2026, 11, 27, 20, 30, 0, 0, time.Local).UnixMilli()
+	old := DepartedTrip{ArrivalTime: flexTime(time.Date(2026, 11, 27, 20, 5, 0, 0, time.Local).Format(time.RFC3339))}
+	if departedFresh(old, prev) {
+		t.Error("dòng Đã rời kho của lượt hôm qua không được coi là lượt hôm nay")
+	}
+	nw := DepartedTrip{ArrivalTime: flexTime(time.Date(2026, 11, 28, 6, 2, 0, 0, time.Local).Format(time.RFC3339))}
+	if !departedFresh(nw, prev) || !departedFresh(old, 0) {
+		t.Error("lượt mới / chuyến thường phải nhận")
+	}
+}
+
+func TestParseISONoZoneIsLocal(t *testing.T) {
+	got, ok := parseISO("2026-11-28 06:02:00")
+	if !ok || got.Hour() != 6 || got.Location() != time.Local {
+		t.Errorf("giờ không ghi múi phải hiểu là giờ máy: %v", got)
+	}
+}

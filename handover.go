@@ -16,8 +16,9 @@ import (
 type inKho struct {
 	ArrivedAt int64     `json:"arrivedAt"` // ms
 	Status    string    `json:"status"`
-	DoneAt    int64     `json:"doneAt"` // ms lúc thấy TRANSFERRED; -1 = đã xong từ trước khi app thấy
-	Stuck     bool      `json:"stuck"`  // đã báo ⏳
+	DoneAt    int64     `json:"doneAt"`           // ms lúc thấy TRANSFERRED; -1 = đã xong từ trước khi app thấy
+	Stuck     bool      `json:"stuck"`            // đã báo ⏳
+	MissAt    int64     `json:"missAt,omitempty"` // lần đầu không thấy ở Đã đến (chờ thêm 1 lần cho chắc)
 	Last      Transport `json:"last"`
 }
 
@@ -55,7 +56,7 @@ func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool,
 				k.DoneAt = -1 // xong trước khi app thấy → không tính thời gian
 			}
 		}
-		k.Status, k.Last = it.StopSessionStatus, it
+		k.Status, k.Last, k.MissAt = it.StopSessionStatus, it, 0
 		if it.StopSessionStatus == statusDone && k.DoneAt == 0 {
 			k.DoneAt = ms
 		}
@@ -75,8 +76,15 @@ func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool,
 		if present[code] {
 			continue
 		}
+		// GHN đôi khi trả thiếu 1 lần → chỉ coi là rời kho khi 2 lần quét liên tiếp
+		// không thấy (không thì xe hiện lại sẽ bị báo ⏳ lần nữa)
+		if k.MissAt == 0 {
+			k.MissAt = ms
+			seen.InKho[code] = k
+			continue
+		}
 		if k.DoneAt == 0 {
-			k.DoneAt = ms
+			k.DoneAt = k.MissAt
 		}
 		recordDone(seen, code, k)
 		delete(seen.InKho, code)

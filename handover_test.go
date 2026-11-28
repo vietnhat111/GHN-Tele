@@ -37,6 +37,7 @@ func TestHandoverStuckOnce(t *testing.T) {
 		t.Errorf("thời gian bàn giao phải 85 phút, được %d", s.Day.Done["A"])
 	}
 	trackHandover(s, nil, t0.Add(100*time.Minute), false, 60) // rời kho
+	trackHandover(s, nil, t0.Add(105*time.Minute), false, 60) // 2 lần liên tiếp mới chốt
 	if _, ok := s.InKho["A"]; ok || s.Day.Done["A"] != 85 {
 		t.Error("rời kho: xoá theo dõi, giữ thời gian đã ghi")
 	}
@@ -48,6 +49,7 @@ func TestHandoverLeaveCountsAsDone(t *testing.T) {
 	s.Day.Arrived["B"] = 5
 	trackHandover(s, []Transport{inWarehouse("B", t0, "TRANSFERRING")}, t0.Add(20*time.Minute), false, 60)
 	trackHandover(s, nil, t0.Add(40*time.Minute), false, 60) // biến khỏi Đã đến kho
+	trackHandover(s, nil, t0.Add(45*time.Minute), false, 60)
 	if s.Day.Done["B"] != 40 {
 		t.Errorf("rời tab Đã đến = bàn giao xong (40 phút), được %d", s.Day.Done["B"])
 	}
@@ -119,5 +121,22 @@ func TestHandoverDefault90(t *testing.T) {
 	}
 	if (Config{HandoverMin: intPtr(0)}).handoverMin() != 0 {
 		t.Error("0 = tắt")
+	}
+}
+
+func TestHandoverGlitchNoDoubleStuck(t *testing.T) {
+	s := newSeen()
+	t0 := time.Date(2026, 11, 22, 8, 0, 0, 0, time.Local)
+	s.Day.Arrived["G"] = 5
+	a := inWarehouse("G", t0, "ARRIVED")
+	if st := trackHandover(s, []Transport{a}, t0.Add(95*time.Minute), false, 90); len(st) != 1 {
+		t.Fatal("quá 90 phút phải báo ⏳")
+	}
+	trackHandover(s, nil, t0.Add(100*time.Minute), false, 90) // GHN trả thiếu 1 lần
+	if st := trackHandover(s, []Transport{a}, t0.Add(105*time.Minute), false, 90); len(st) != 0 {
+		t.Error("GHN trả thiếu 1 lần rồi hiện lại không được báo ⏳ lần 2")
+	}
+	if _, done := s.Day.Done["G"]; done {
+		t.Error("chưa rời kho thật thì chưa tính bàn giao xong")
 	}
 }
