@@ -128,7 +128,6 @@ var botCommands = []struct{ cmd, desc string }{
 	{"bangiao", "Báo xe kẹt bàn giao quá N phút — /bangiao 90, 0 = tắt (chủ app)"},
 	{"moi", "Bản đang chạy có gì mới / đã sửa gì"},
 	{"caidat", "Cài đặt bằng nút bấm (chủ app)"},
-	{"sotay", "Sổ tay kho (quy định, thông tin hay hỏi)"},
 	{"hoi", "Hỏi trợ lý AI (hoặc nhắc tên bot / \"bot ơi\")"},
 	{"capnhat", "Cập nhật app — /capnhat ngay|bo|tat|bat (chủ app)"},
 	{"quanly", "Tên người quản lý — /quanly Lê Nhật (chủ app)"},
@@ -593,7 +592,6 @@ func introText(cfg Config) string {
 
 	b.WriteString("💬 <b>LỆNH AI CŨNG DÙNG ĐƯỢC</b>\n")
 	b.WriteString("/xe — xem xe đang trong kho và xe sắp đến\n")
-	b.WriteString("/sotay — sổ tay kho (quy định, thông tin hay hỏi)\n")
 	b.WriteString("/moi — bot vừa nâng cấp có gì mới\n")
 	b.WriteString("/app — xem bot có đang chạy không\n")
 	b.WriteString("/lenh — tất cả lệnh\n\n")
@@ -624,9 +622,7 @@ func helpText() string {
 		"/moi — bot vừa nâng cấp có gì mới\n" +
 		"/hoi … — hỏi trợ lý AI (hoặc nhắc tên bot, trả lời tin của bot, \"bot ơi …\")\n" +
 		"/app — bot có đang chạy không\n" +
-		"/sotay — sổ tay kho\n" +
 		"\n<b>Chủ app:</b>\n" +
-		"/nho … — thêm vào sổ tay · /quen số — xoá mục\n" +
 		"/caidat — mọi cài đặt bằng nút bấm\n" +
 		"/tat &lt;PIN&gt; — tạm dừng báo · /bat — báo lại\n" +
 		"/capnhat — xem / cài bản mới\n" +

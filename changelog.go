@@ -25,12 +25,11 @@ var changelog = []relNote{
 		New: []string{
 			"➕ Xe tăng cường: bot tự học mỗi ca thường có mấy xe (14 ngày, cần 5 ngày đầu để học); ca nào có thêm xe thì tin 🔵 ghi \"XE TĂNG CƯỜNG\" + tin đầu ca ghi số xe tăng cường",
 			"Ca để đếm xe theo giờ bắt đầu các ca trong /caidat → Tin đầu ca (ca 1 từ giờ bắt đầu ca 1 tới giờ bắt đầu ca 2…)",
-			"📒 Sổ tay kho: /nho … (chủ app thêm), /quen số (xoá), /sotay (ai cũng xem) — trợ lý AI trả lời theo sổ tay",
+			"📒 Sổ tay kho (ẩn, chỉ chủ app biết): /nho … để dạy bot, /quen số để xoá, /sotay để xem — trợ lý AI trả lời theo sổ tay",
 			"💓 Báo khi máy kho tắt: /caidat → 💓 Báo máy kho tắt — dán link healthchecks.io, máy mất điện/treo/mất mạng quá 15 phút thì healthchecks nhắn Telegram cho anh",
 		},
 		Team: []string{
 			"➕ Ca nào có xe tăng cường (nhiều hơn mọi ngày), tin xe sắp đến ghi rõ để chuẩn bị người",
-			"📒 Sổ tay kho: gõ /sotay để xem, hoặc hỏi \"bot ơi …\"",
 		}},
 	{Ver: "2.25.1",
 		New: []string{
