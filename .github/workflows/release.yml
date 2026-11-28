@@ -132,5 +132,5 @@ jobs:
           VER: ${{ steps.ver.outputs.version }}
           NOTES: ${{ steps.ver.outputs.notes }}
         run: |
-          gh release create "v$VER" dist/ghn-tele.exe dist/update.json "dist/GHN-Tele-Source-$VER.zip" \
+          gh release create "v$VER" dist/ghn-tele.exe dist/update.json "dist/ghn-tele-$VER.ghnupd" "dist/GHN-Tele-Source-$VER.zip" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VER" --notes "$NOTES" --latest

@@ -23,7 +23,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.23.1"
+var version = "2.24.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -1264,6 +1264,7 @@ type tgPhoto struct {
 
 type tgDoc struct {
 	FileID   string `json:"file_id"`
+	FileName string `json:"file_name"`
 	MimeType string `json:"mime_type"`
 	FileSize int    `json:"file_size"`
 }

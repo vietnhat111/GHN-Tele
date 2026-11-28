@@ -210,6 +210,7 @@ type updater struct {
 	prepVer   string
 	notified  string // đã báo chủ app về bản này
 	force     bool   // /capnhat ngay
+	manual    bool   // chủ app gửi gói qua Telegram và chọn cài → cài ngoài giờ kể cả khi tắt tự cập nhật
 	checkNow  chan struct{}
 }
 
@@ -284,6 +285,9 @@ func (u *updater) checkOnce(cfg Config) {
 	if already {
 		return
 	}
+	if u.preparedAtLeast(m.Version) {
+		return // đã có bản mới hơn / bằng (gửi qua Telegram) chờ cài
+	}
 	if !cfg.autoUpdateOn() && !u.isForced() {
 		u.notifyOnce(cfg, m, "Tự cập nhật đang TẮT — gõ <code>/capnhat ngay</code> để cài.")
 		return
@@ -303,6 +307,12 @@ func (u *updater) checkOnce(cfg Config) {
 	logf("[update] Đã tải + kiểm tra v%s, chờ giờ cài", m.Version)
 	u.notifyOnce(cfg, m, "Sẽ tự cài lúc "+nextInstallText(cfg, time.Now())+" (ngoài giờ theo dõi).\n"+
 		"<code>/capnhat ngay</code> cài luôn · <code>/capnhat bo</code> bỏ qua bản này")
+}
+
+func (u *updater) preparedAtLeast(v string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.prepVer != "" && !isNewer(v, u.prepVer)
 }
 
 func (u *updater) isForced() bool {
@@ -334,6 +344,11 @@ func prepareUpdate(m updateManifest) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return prepareFromBytes(m, b)
+}
+
+// prepareFromBytes: exe đã có trong tay (tải GitHub hoặc gửi qua Telegram) → kiểm tra → tự kiểm tra.
+func prepareFromBytes(m updateManifest, b []byte) (string, error) {
 	if int64(len(b)) != m.Size {
 		return "", fmt.Errorf("dung lượng tải về sai (%d ≠ %d)", len(b), m.Size)
 	}
@@ -451,11 +466,11 @@ func nextInstallText(cfg Config, now time.Time) string {
 func (u *updater) takePrepared(cfg Config, now time.Time) (string, string, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.prepared == "" || !installDue(cfg, now, u.force) {
+	if u.prepared == "" || !(installDue(cfg, now, u.force) || (u.manual && installWindow(cfg, now))) {
 		return "", "", false
 	}
 	p, v := u.prepared, u.prepVer
-	u.prepared, u.prepVer, u.force = "", "", false
+	u.prepared, u.prepVer, u.force, u.manual = "", "", false, false
 	return p, v, true
 }
 
@@ -765,4 +780,11 @@ func cmdSignUpdate(args []string) {
 		os.Exit(1)
 	}
 	fmt.Println("✅", out)
+	// gói 1 tệp để gửi qua Telegram: update.json + exe
+	pack := filepath.Join(filepath.Dir(args[1]), "ghn-tele-"+ver+updatePackExt)
+	if err := writeUpdatePack(pack, b, exe); err != nil {
+		fmt.Println("❌", err)
+		os.Exit(1)
+	}
+	fmt.Println("✅", pack)
 }

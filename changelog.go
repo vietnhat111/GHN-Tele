@@ -21,6 +21,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.24.0",
+		New: []string{
+			"Cập nhật qua Telegram: gửi tệp ghn-tele-x.y.z.ghnupd vào chat riêng với bot → bot kiểm chữ ký, chạy thử, hỏi Cài ngay / Cài ngoài giờ / Huỷ",
+			"Gói không đúng chữ ký phát hành bị từ chối — lỡ mất tài khoản Telegram cũng không ai cài được exe lạ",
+			"Bấm Cài ngay: app cài trong vài giây (không phải chờ hết vòng quét)",
+		}},
 	{Ver: "2.23.1",
 		New: []string{
 			"Tin lên bản mới: nhóm nhận tóm tắt ngắn dễ hiểu, chủ app nhận bản chi tiết đầy đủ; /moi trong nhóm cũng ra bản tóm tắt",

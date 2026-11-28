@@ -327,6 +327,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên
 		return
 	}
+	if allowedChat(cfg, chatID) && handleUpdateFile(cfg, m, now) { // gói cập nhật gửi qua Telegram
+		return
+	}
 	if !allowedChat(cfg, chatID) && !owner {
 		return
 	}

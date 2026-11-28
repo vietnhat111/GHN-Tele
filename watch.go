@@ -426,7 +426,10 @@ func watch() {
 			}
 			// quét lỗi: không đổi ca, không gửi tóm tắt rỗng — vòng sau thử lại
 		}
-		time.Sleep(nextSleep(cfg, up, time.Now()))
+		select { // ngủ tới vòng sau — "Cài ngay" đánh thức sớm
+		case <-time.After(nextSleep(cfg, up, time.Now())):
+		case <-watchWake:
+		}
 
 		cfg = loadCfg()
 		if !cfgReady(cfg) {
@@ -1618,6 +1621,16 @@ func drainQueue(max time.Duration) {
 	time.Sleep(1500 * time.Millisecond) // tin đang gửi dở
 }
 func sendQuiet(cfg Config, text string) { enqueue(quiet(text)) }
+
+// watchWake: đánh thức vòng theo dõi (vd. chủ app bấm "Cài ngay").
+var watchWake = make(chan struct{}, 1)
+
+func wakeWatch() {
+	select {
+	case watchWake <- struct{}{}:
+	default:
+	}
+}
 
 func enqueue(m outMsg) {
 	liveOnce.Do(func() {

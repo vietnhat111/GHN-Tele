@@ -27,3 +27,4 @@ update-state.json
 outbox.json
 *.tmp
 chatlog.json
+*.ghnupd

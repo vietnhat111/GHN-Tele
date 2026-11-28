@@ -568,7 +568,7 @@ func aiImageOf(cfg Config, m *tgIncoming) (*aiImage, error) {
 			fileID, mime = x.Document.FileID, x.Document.MimeType
 		}
 		if fileID != "" {
-			b, err := tgDownload(cfg.TelegramToken, fileID)
+			b, err := tgDownload(cfg.TelegramToken, fileID, aiMaxImage)
 			if err != nil {
 				return nil, err
 			}
@@ -578,7 +578,7 @@ func aiImageOf(cfg Config, m *tgIncoming) (*aiImage, error) {
 	return nil, nil
 }
 
-func tgDownload(token, fileID string) ([]byte, error) {
+func tgDownload(token, fileID string, limit int64) ([]byte, error) {
 	code, data, err := httpJSON("POST", tgBase+"/bot"+token+"/getFile", nil, map[string]string{"file_id": fileID})
 	if err != nil {
 		return nil, err
@@ -597,7 +597,14 @@ func tgDownload(token, fileID string) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	return io.ReadAll(io.LimitReader(resp.Body, aiMaxImage+1))
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("Telegram trả lỗi %d khi tải tệp", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err == nil && int64(len(b)) > limit {
+		return nil, errors.New("tệp quá lớn")
+	}
+	return b, err
 }
 
 var (

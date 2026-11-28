@@ -107,7 +107,8 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		} else if !checked.IsZero() {
 			txt += "Đã là bản mới nhất (kiểm tra lúc " + checked.Format("15:04") + ").\n"
 		}
-		txt += "Tự cập nhật: <b>" + map[bool]string{true: "BẬT", false: "TẮT"}[cfg.autoUpdateOn()] + "</b> (cài ngoài giờ theo dõi)"
+		txt += "Tự cập nhật: <b>" + map[bool]string{true: "BẬT", false: "TẮT"}[cfg.autoUpdateOn()] + "</b> (cài ngoài giờ theo dõi)\n" +
+			"📦 Hoặc gửi tệp <code>ghn-tele-x.y.z.ghnupd</code> vào chat riêng với bot để cài (chỉ nhận gói có chữ ký đúng)"
 		return txt, kb(
 			[]btn{pick("Tự cập nhật: bật", "cd:set:capnhat:bat", cfg.autoUpdateOn()), pick("tắt", "cd:set:capnhat:tat", !cfg.autoUpdateOn())},
 			[]btn{{"🔎 Kiểm tra & cài ngay", "cd:set:capnhat:ngay"}},
@@ -282,6 +283,15 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 			} else {
 				answer("⌨️ Gõ vào ô chat bên dưới")
 			}
+		}
+		return
+	case "upd":
+		if len(parts) > 1 {
+			r := updateButton(parts[1])
+			answer(r)
+			_ = tgCall(cfg.TelegramToken, "editMessageReplyMarkup", map[string]interface{}{ // bỏ nút, tránh bấm 2 lần
+				"chat_id": chatID, "message_id": cb.Message.MessageID, "reply_markup": map[string]interface{}{"inline_keyboard": [][]interface{}{}}})
+			_ = sendTelegramAt(cfg, chatTarget{chat: chatID}, r, true)
 		}
 		return
 	case "aitest":

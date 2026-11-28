@@ -167,6 +167,11 @@ Cấu trúc: `main.go` (menu, cấu hình, API GHN, gửi Telegram) · `watch.go
 
 ## 8. Thay đổi
 
+### v2.24.0 — cập nhật qua Telegram
+- `--sign-update` nay tạo thêm `ghn-tele-<bản>.ghnupd` (zip: update.json đã ký + ghn-tele.exe); GitHub Release đính kèm tệp này.
+- Chủ app gửi tệp .ghnupd vào chat riêng với bot → kiểm chữ ký ed25519 + SHA-256 + chạy thử (--selftest) → nút Cài ngay / Cài ngoài giờ / Huỷ. Nhóm hoặc người khác gửi → từ chối. Giới hạn 20 MB (Bot API).
+- "Cài ngay" đánh thức vòng theo dõi, không chờ hết chu kỳ quét. Chủ app đã chọn cài thì cài ngoài giờ kể cả khi tắt tự cập nhật.
+
 ### v2.23.0 — trợ lý AI + cài đặt hoàn toàn trên điện thoại
 - ai.go: Gemini (câu dễ) / Claude (câu khó, có ảnh, có phép tính); thiếu key hoặc lỗi / hết lượt → bên còn lại. Tự dò model mới nhất khi nhập key và khi model bị gỡ (404).
 - Gọi: @tênbot, reply tin của bot, "bot ơi …", chat riêng; /hoi, /gemini, /claude. Mỗi người cách nhau ≥ 8 giây, tối đa 2 câu cùng lúc, giới hạn lượt/ngày (Claude 40, Gemini 400 — đổi trong /caidat).
