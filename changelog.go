@@ -62,7 +62,7 @@ func verLess(a, b string) bool {
 	return false
 }
 
-// notesBetween: các bản trong (from, to]. from rỗng = không rõ bản cũ → lấy tối đa 3 bản gần nhất.
+// notesBetween: các bản trong (from, to]. from rỗng = không rõ bản cũ → lấy tối đa 4 bản gần nhất.
 func notesBetween(from, to string) []relNote {
 	var out []relNote
 	for _, r := range changelog {
@@ -73,7 +73,7 @@ func notesBetween(from, to string) []relNote {
 			continue
 		}
 		out = append(out, r)
-		if from == "" && len(out) >= 3 {
+		if from == "" && len(out) >= 4 {
 			break
 		}
 	}
