@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.2",
+		New: []string{
+			"Phần kiện trình bày rõ nhất: \"📦 CẦN NHẬN: 163 kiện\" rồi mỗi loại 1 dòng (• Bao cần rã · • Cồng kềnh · • Bao chuyển tiếp · • Dễ vỡ), số in đậm — ở mọi tin và mọi danh sách",
+			"Tin đổi kiện ghi từng loại cũ → mới; loại không đổi vẫn ghi số hiện tại",
+			"Bỏ chữ \"chuẩn bị người\" trong tin tăng mạnh số kiện",
+		},
+		Team: []string{
+			"Số kiện ghi rõ từng loại, mỗi loại 1 dòng: Bao cần rã · Cồng kềnh · Bao chuyển tiếp",
+		}},
 	{Ver: "2.30.1",
 		New: []string{
 			"Số kiện và cồng kềnh tách 2 dòng: \"📦 163 kiện — Bao cần rã 31\" rồi \"🧱 Cồng kềnh 132\" (danh sách xe cũng vậy)",

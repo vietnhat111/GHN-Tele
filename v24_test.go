@@ -200,7 +200,7 @@ func TestBlankDriverAndPkgDetail(t *testing.T) {
 		t.Errorf("chỉ có xe: %q", got)
 	}
 	c := plain(cargoLine(Transport{WillDropOff: WillDropOff{NumOfPkg: 8, NumOfPkgBulky: 1, NumOfPkgFwd: 5}}))
-	if c != "📦 14 kiện — Bao cần rã 8\n🧱 Cồng kềnh 1 · Chuyển tiếp 5" {
+	if c != "📦 CẦN NHẬN: 14 kiện\n   • Bao cần rã: 8\n   • Cồng kềnh: 1\n   • Bao chuyển tiếp: 5" {
 		t.Errorf("chi tiết kiện: %q", c)
 	}
 }
@@ -220,16 +220,16 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	for _, want := range []string{
 		"Trong kho: 1 xe · 217 kiện",
 		"Sắp đến: 2 xe · 3 kiện",
-		"3 kiện\n     E261126WRE4VF6I · QB_HU_DN_01\n     🧱 Cồng kềnh 1",
-		"chưa có kiện\n     E261127P0703U36",
-		"217 kiện · Đang bàn giao",
+		"     E261126WRE4VF6I · QB_HU_DN_01\n     📦 3 kiện\n        • Bao cần rã: 2\n        • Cồng kềnh: 1",
+		"     E261127P0703U36\n     📦 chưa có kiện",
+		"· Đang bàn giao\n     E261128IN",
 		"Đang bàn giao",
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("tin đầu ca thiếu %q:\n%s", want, m)
 		}
 	}
-	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "🧱 Cồng kềnh 1") {
+	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "• Cồng kềnh: 1") {
 		t.Errorf("tin gộp xe mới thiếu chi tiết:\n%s", n)
 	}
 }

@@ -288,18 +288,71 @@ func codeLine(it Transport) string {
 
 // pkgLine: "📦 15 kiện — Bao cần rã 12 · Kiện cồng kềnh 3" / "📦 chưa có kiện".
 func pkgLine(w WillDropOff) string {
+	return pkgBlock(w, "📦 CẦN NHẬN: ", "   ")
+}
+
+// pkgBlock: phần anh em cần nhất — tổng kiện rồi MỖI LOẠI MỘT DÒNG, số in đậm.
+//
+//	📦 CẦN NHẬN: 163 kiện
+//	   • Bao cần rã: 31
+//	   • Cồng kềnh: 132
+func pkgBlock(w WillDropOff, head, ind string) string {
 	n := totalPkg(w)
 	if n == 0 && w.NumOfPkgFragile == 0 {
-		return "📦 chưa có kiện"
+		return head + "chưa có kiện"
 	}
-	l := "📦 <b>" + strconv.Itoa(n) + "</b> kiện"
+	b := head + "<b>" + strconv.Itoa(n) + "</b> kiện"
+	for _, l := range pkgRows(w) {
+		b += "\n" + ind + l
+	}
+	return b
+}
+
+func pkgRows(w WillDropOff) []string {
+	var r []string
 	if w.NumOfPkg > 0 {
-		l += " — Bao cần rã <b>" + strconv.Itoa(w.NumOfPkg) + "</b>"
+		r = append(r, "• Bao cần rã: <b>"+strconv.Itoa(w.NumOfPkg)+"</b>")
 	}
-	if x := otherPkg(w); x != "" {
-		l += "\n" + x
+	if w.NumOfPkgBulky > 0 {
+		r = append(r, "• Cồng kềnh: <b>"+strconv.Itoa(w.NumOfPkgBulky)+"</b>")
 	}
-	return l
+	if w.NumOfPkgFwd > 0 {
+		r = append(r, "• Bao chuyển tiếp: <b>"+strconv.Itoa(w.NumOfPkgFwd)+"</b>")
+	}
+	if w.NumOfPkgFragile > 0 {
+		r = append(r, "• ⚠️ Dễ vỡ: <b>"+strconv.Itoa(w.NumOfPkgFragile)+"</b>")
+	}
+	return r
+}
+
+// pkgChangeRows: từng loại, loại nào đổi thì "cũ → mới".
+func pkgChangeRows(o, n WillDropOff) []string {
+	var r []string
+	row := func(label string, a, b int) {
+		switch {
+		case a == b && b == 0:
+		case a == b:
+			r = append(r, fmt.Sprintf("• %s: <b>%d</b>", label, b))
+		default:
+			r = append(r, fmt.Sprintf("• %s: %d → <b>%d</b>", label, a, b))
+		}
+	}
+	row("Bao cần rã", o.NumOfPkg, n.NumOfPkg)
+	row("Cồng kềnh", o.NumOfPkgBulky, n.NumOfPkgBulky)
+	row("Bao chuyển tiếp", o.NumOfPkgFwd, n.NumOfPkgFwd)
+	row("⚠️ Dễ vỡ", o.NumOfPkgFragile, n.NumOfPkgFragile)
+	return r
+}
+
+func changeHead(o, n WillDropOff) string {
+	a, b := totalPkg(o), totalPkg(n)
+	t := fmt.Sprintf("%d → <b>%d</b> kiện", a, b)
+	if d := b - a; d > 0 {
+		t += fmt.Sprintf(" (+%d)", d)
+	} else if d < 0 {
+		t += fmt.Sprintf(" (%d)", d)
+	}
+	return t
 }
 
 // otherPkg: dòng riêng cho cồng kềnh / chuyển tiếp / dễ vỡ (dòng thứ 2, dễ nhìn).
@@ -326,10 +379,9 @@ func upBlock(it Transport, now time.Time, note string) string {
 	if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
 		t += " · " + l
 	}
-	t += " · " + kienShort(it.WillDropOff)
-	b := t + "\n" + codeLine(it) + pkgExtra(it.WillDropOff)
+	b := t + "\n" + codeLine(it) + "\n" + pkgBlock(it.WillDropOff, "     📦 ", "        ")
 	if note != "" {
-		b += "\n   " + note
+		b += "\n     " + note
 	}
 	return b + "\n"
 }
@@ -344,13 +396,12 @@ func inBlock(it Transport, withStatus bool) string {
 			}
 		}
 	}
-	t += " · " + kienShort(it.WillDropOff)
 	if withStatus {
 		if st := statusVi(it.StopSessionStatus); st != "-" {
 			t += " · " + esc(st)
 		}
 	}
-	return t + "\n" + codeLine(it) + pkgExtra(it.WillDropOff) + "\n"
+	return t + "\n" + codeLine(it) + "\n" + pkgBlock(it.WillDropOff, "     📦 ", "        ") + "\n"
 }
 
 // kienShort: "<b>163</b> kiện" / "chưa có kiện".
@@ -509,23 +560,25 @@ func updatesMsg(list []pkgChange) string {
 	} else {
 		b.WriteString(fmt.Sprintf("🔄 <b>CẬP NHẬT SỐ KIỆN — %d CHUYẾN</b>\n", len(list)))
 	}
+	now := time.Now()
 	for i, c := range list {
 		if i >= 10 {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		o, n := totalPkg(sigToPkg(c.Old)), totalPkg(sigToPkg(c.New))
-		d := clockOf(c.It.ExpectedArrivalTime) + " <b>" + fmtTimeShort(c.It.ExpectedArrivalTime) + "</b> · " +
-			fmt.Sprintf("%d → <b>%d</b> kiện", o, n)
-		if diff := n - o; diff > 0 {
-			d += fmt.Sprintf(" (+%d)", diff)
-		} else if diff < 0 {
-			d += fmt.Sprintf(" (%d)", diff)
+		o, n := sigToPkg(c.Old), sigToPkg(c.New)
+		t := clockOf(c.It.ExpectedArrivalTime) + " <b>" + fmtTimeShort(c.It.ExpectedArrivalTime) + "</b>"
+		if l := leftShort(c.It.ExpectedArrivalTime, now); l != "" {
+			t += " · " + l
 		}
+		h := "     📦 " + changeHead(o, n)
 		if bigIncrease(c.Old, c.New) {
-			d += " ⬆️"
+			h += " ⬆️"
 		}
-		b.WriteString(d + "\n" + codeLine(c.It) + pkgExtra(sigToPkg(c.New)) + "\n")
+		b.WriteString(t + "\n" + codeLine(c.It) + "\n" + h + "\n")
+		for _, r := range pkgChangeRows(o, n) {
+			b.WriteString("        " + r + "\n")
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -533,35 +586,15 @@ func updatesMsg(list []pkgChange) string {
 // updateMsg: số kiện thay đổi (báo mỗi lần đổi, tới khi xe vào kho). Tăng mạnh → tiêu đề nổi bật.
 func updateMsg(it Transport, oldSig, newSig string) string {
 	o, nw := sigToPkg(oldSig), sigToPkg(newSig)
-	var ch []string
-	add := func(label string, a, b int) {
-		if a != b {
-			ch = append(ch, fmt.Sprintf("%s %d → <b>%d</b>", label, a, b))
-		}
-	}
-	add("Bao cần rã", o.NumOfPkg, nw.NumOfPkg)
-	add("Cồng kềnh", o.NumOfPkgBulky, nw.NumOfPkgBulky)
-	add("Chuyển tiếp", o.NumOfPkgFwd, nw.NumOfPkgFwd)
-	add("Dễ vỡ", o.NumOfPkgFragile, nw.NumOfPkgFragile)
-	diff := totalPkg(nw) - totalPkg(o)
 	head := "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n"
 	if bigIncrease(oldSig, newSig) {
-		head = fmt.Sprintf("🔄 <b>TĂNG MẠNH SỐ KIỆN (+%d)</b> — chuẩn bị người\n", diff)
+		head = fmt.Sprintf("🔄 <b>TĂNG MẠNH SỐ KIỆN (+%d)</b>\n", totalPkg(nw)-totalPkg(o))
 	}
-	tot := fmt.Sprintf("📦 %d → <b>%d</b> kiện", totalPkg(o), totalPkg(nw))
-	if diff > 0 {
-		tot += fmt.Sprintf(" (+%d)", diff)
-	} else if diff < 0 {
-		tot += fmt.Sprintf(" (%d)", diff)
+	body := "📦 CẦN NHẬN: " + changeHead(o, nw)
+	for _, r := range pkgChangeRows(o, nw) {
+		body += "\n   " + r
 	}
-	for i, c := range ch { // mỗi loại 1 dòng
-		icon := "     "
-		if i > 0 || !strings.HasPrefix(c, "Bao") {
-			icon = "🧱 "
-		}
-		tot += "\n" + icon + c
-	}
-	return head + tripHead(it) + "\n" + etaBlock(it, time.Now()) + "\n" + tot + "\n" + driverLine(it)
+	return head + tripHead(it) + "\n" + etaBlock(it, time.Now()) + "\n" + body + "\n" + driverLine(it)
 }
 
 // etaParen: " (còn 40 phút)" / " (đã trễ 45 phút)".
