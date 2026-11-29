@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.6",
+		New: []string{
+			"Bot AI trả lời cả câu hỏi ngoài chuyện kho (kiến thức, đời sống, đố vui, chơi trò chơi…), không còn từ chối kiểu \"bot chỉ biết báo xe\"",
+			"Hỏi thời tiết (mưa, tạnh, nóng, lạnh…) → bot lấy số liệu thật ở Huế (Open-Meteo, miễn phí) hiện tại + 12 giờ tới",
+			"Câu cần tin mới (giá vàng, tỷ giá, bóng đá, tin tức…) → hỏi Gemini trước và cho Gemini tra Google; không tra được thì nói rõ là không chắc",
+		},
+		Team: []string{
+			"Bot trả lời được nhiều thứ hơn: hỏi gì cũng được, hỏi mưa nắng có số liệu thật",
+		}},
 	{Ver: "2.30.5",
 		New: []string{
 			"Tin 1 xe trình bày lại có nhãn từng dòng: Chuyến · Tuyến · Dự kiến đến (kèm còn bao lâu) · Tài xế · 📞 SĐT bấm gọi được · Xe",

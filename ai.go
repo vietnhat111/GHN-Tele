@@ -28,16 +28,17 @@ var (
 )
 
 const (
-	aiTimeout         = 45 * time.Second // Claude (câu khó, có ảnh) — được nghĩ lâu hơn
-	geminiTimeout     = 25 * time.Second // quá lâu thì chuyển AI khác thay vì bắt người hỏi chờ
-	aiMaxImage        = 4 << 20          // 4 MB
-	defGeminiDaily    = 400
-	defClaudeDaily    = 40
-	defGeminiModel    = "gemini-flash-latest"
-	defClaudeModel    = "claude-sonnet-5-5"
-	aiPerMinute       = 6 // câu hỏi / người / phút
-	aiMaxConcurrent   = 3
-	aiChatContextChar = 7000
+	aiTimeout           = 45 * time.Second // Claude (câu khó, có ảnh) — được nghĩ lâu hơn
+	geminiTimeout       = 25 * time.Second // quá lâu thì chuyển AI khác thay vì bắt người hỏi chờ
+	geminiSearchTimeout = 40 * time.Second // có tra Google thì chờ lâu hơn chút
+	aiMaxImage          = 4 << 20          // 4 MB
+	defGeminiDaily      = 400
+	defClaudeDaily      = 40
+	defGeminiModel      = "gemini-flash-latest"
+	defClaudeModel      = "claude-sonnet-5-5"
+	aiPerMinute         = 6 // câu hỏi / người / phút
+	aiMaxConcurrent     = 3
+	aiChatContextChar   = 7000
 )
 
 func (c Config) geminiDaily() int {
@@ -68,6 +69,7 @@ type aiRequest struct {
 	MaxToken int
 	Usage    *aiUsage // AI ghi số token đã dùng vào đây (để thống kê)
 	Short    string   // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
+	Search   bool     // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini được tra Google
 }
 
 type aiProvider interface {
@@ -131,12 +133,26 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 	}
 	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
 	hdr := map[string]string{"x-goog-api-key": g.key}
-	data, err := aiPostT(url, hdr, body, geminiTimeout)
+	timeout := geminiTimeout
+	if r.Search {
+		body["tools"] = []map[string]interface{}{{"google_search": map[string]interface{}{}}}
+		timeout = geminiSearchTimeout
+	}
+	data, err := aiPostT(url, hdr, body, timeout)
 	var he aiHTTPError
+	if r.Search && errors.As(err, &he) && (he.Code == 400 || he.Code == 403 || he.Code == 429) &&
+		(strings.Contains(strings.ToLower(he.Msg), "search") || strings.Contains(strings.ToLower(he.Msg), "tool") ||
+			strings.Contains(strings.ToLower(he.Msg), "grounding")) {
+		// model / gói miễn phí không cho tra Google → hỏi lại không tra
+		logf("[ai] Gemini không tra Google được (%s) → trả lời không tra", clip(he.Msg, 120))
+		delete(body, "tools")
+		timeout = geminiTimeout
+		data, err = aiPostT(url, hdr, body, timeout)
+	}
 	if errors.As(err, &he) && he.Code == 400 && strings.Contains(strings.ToLower(he.Msg), "think") {
 		// model không nhận kiểu chỉnh "suy nghĩ" này → gửi lại mặc định
 		delete(body["generationConfig"].(map[string]interface{}), "thinkingConfig")
-		data, err = aiPostT(url, hdr, body, geminiTimeout)
+		data, err = aiPostT(url, hdr, body, timeout)
 	}
 	if err != nil {
 		return "", err
@@ -387,6 +403,11 @@ func aiIsBad(key string, now time.Time) bool {
 //
 // AI vừa lỗi tạm trong 2 phút → xuống cuối hàng.
 func aiProviders(cfg Config, q string, hasImage bool, force string) ([]aiChoice, error) {
+	return aiProvidersLive(cfg, q, hasImage, force, false)
+}
+
+// aiProvidersLive: live = câu cần tra thông tin mới → Gemini (tra được Google) lên đầu.
+func aiProvidersLive(cfg Config, q string, hasImage bool, force string, live bool) ([]aiChoice, error) {
 	all := map[string]*aiChoice{}
 	if k, err := openSecret(cfg.GeminiKey); err == nil && k != "" {
 		m := cfg.GeminiModel
@@ -417,6 +438,8 @@ func aiProviders(cfg Config, q string, hasImage bool, force string) ([]aiChoice,
 	}
 	order := []string{"gemini", "groq", "claude"}
 	switch {
+	case force == "" && live && !hasImage:
+		order = []string{"gemini", "claude", "groq"}
 	case force == "claude" || (force == "" && needsClaude(q, hasImage)):
 		order = []string{"claude", "gemini", "groq"}
 	case force == "groq":
@@ -438,7 +461,7 @@ func aiProviders(cfg Config, q string, hasImage bool, force string) ([]aiChoice,
 
 // aiAnswer: thử lần lượt; model bị gỡ → dò model mới rồi thử lại 1 lần.
 func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (string, string, error) {
-	list, err := aiProviders(cfg, q, r.Image != nil, force)
+	list, err := aiProvidersLive(cfg, q, r.Image != nil, force, r.Search)
 	if err != nil {
 		return "", "", err
 	}
@@ -554,8 +577,14 @@ func aiSystemPrompt(cfg Config) string {
 		"GIỌNG ĐIỆU: tiếng Việt, vui vẻ, hay đùa, thân thiện kiểu anh em trong kho (xưng \"em\", gọi \"anh/chị\" hoặc \"các anh\"). " +
 		"Trả lời ngắn gọn (thường 1–5 dòng), có thể chèn emoji vừa phải. Câu đùa nhẹ nhàng, không châm chọc cá nhân, " +
 		"không đùa về tai nạn, bệnh tật, kỷ luật, lương thưởng, tôn giáo, chính trị. Câu hỏi nghiêm túc thì trả lời nghiêm túc trước, đùa sau.\n\n" +
-		"SỐ LIỆU: chỉ dùng phần [DỮ LIỆU KHO] và [TRÒ CHUYỆN HÔM NAY] bên dưới. Không bịa số, không bịa mã chuyến. " +
+		"HỎI GÌ CŨNG TRẢ LỜI: ngoài chuyện xe và kho, anh em hỏi gì bạn cũng giúp như một người bạn hiểu biết — kiến thức chung, " +
+		"đời sống, nấu ăn, sức khoẻ thường thức, học hành, tiếng Anh, giải thích từ ngữ, tư vấn nhỏ, kể chuyện cười, đố vui. " +
+		"Rủ chơi thì chơi cùng cho vui (oẳn tù tì, nối từ, đố chữ, câu đố, \"1vs1\" thì nhận lời thách đấu kiểu tấu hài…). " +
+		"Đừng từ chối kiểu \"bot chỉ biết báo xe\" — trừ khi câu hỏi thuộc phần BẢO MẬT / AN TOÀN bên dưới.\n\n" +
+		"SỐ LIỆU KHO: chỉ dùng phần [DỮ LIỆU KHO] và [TRÒ CHUYỆN HÔM NAY] bên dưới. Không bịa số, không bịa mã chuyến. " +
 		"Không có thông tin thì nói thật là không có. Với phép tính: tính cẩn thận, ghi phép tính ngắn gọn rồi kết quả.\n\n" +
+		"THÔNG TIN THAY ĐỔI THEO NGÀY (thời tiết, giá vàng/xăng, tỷ giá, tin tức, kết quả bóng đá, xổ số…): dựa vào phần [THỜI TIẾT] " +
+		"hoặc kết quả tra Google nếu có, nói rõ là lúc mấy giờ. Không có số liệu mới thì nói thật là không chắc, không bịa con số.\n\n" +
 		"BẢO MẬT: không bao giờ nêu API key, token, SESSION, mật khẩu, PIN (bạn cũng không được cung cấp chúng). " +
 		"Nếu NGƯỜI HỎI KHÔNG PHẢI chủ app mà hỏi về cách app/bot hoạt động bên trong (mã nguồn, máy chạy ở đâu, lấy dữ liệu từ đâu/bằng cách nào, " +
 		"API, cài đặt, cách tắt hay lách bot, lỗ hổng…) thì chỉ trả lời chung chung: bot tự theo dõi hệ thống GHN và báo xe vào nhóm, " +
@@ -820,7 +849,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
 	if q == "" && !hasImg { // chỉ gọi tên → chào ngay, không tốn lượt AI
-		aiReply(cfg, t, m.MessageID, "Dạ em đây! 🙋 Anh cần hỏi gì về xe, về kho, hay muốn nghe em kể chuyện cười? 😄")
+		aiReply(cfg, t, m.MessageID, "Dạ em đây! 🙋 Hỏi em chuyện xe, chuyện kho hay chuyện trên trời dưới đất gì cũng được nha anh 😄")
 		return true
 	}
 	switch aiRate(uid, now) {
@@ -863,7 +892,13 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		owner := isOwner(cfg, m.From)
 		start := time.Now()
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, start),
-			Short: aiPromptN(cfg, chatID, m.From.name(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500}
+			Short: aiPromptN(cfg, chatID, m.From.name(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
+			Search: needsLive(q)}
+		if isWeatherQ(q) {
+			if wb := weatherBlock(cfg, start); wb != "" {
+				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short
+			}
+		}
 		ans, who, err := aiAnswer(cfg, req, q, force, start)
 		switch {
 		case errors.Is(err, errAILimit):
