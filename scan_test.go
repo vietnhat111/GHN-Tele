@@ -106,7 +106,7 @@ func TestDiffMessagesGrouping(t *testing.T) {
 		t.Fatalf("2 xe mới + 2 đổi kiện phải là 2 tin, được %d", len(msgs))
 	}
 	up := plain(msgs[1].Text)
-	for _, want := range []string{"CẬP NHẬT SỐ KIỆN — 2 CHUYẾN", "• C\n   Cần nhận: 1 → 4 kiện (+3)", "• D\n   Cần nhận: 3 → 0 kiện (-3)"} {
+	for _, want := range []string{"CẬP NHẬT SỐ KIỆN — 2 CHUYẾN", "🚚 C\n📦 1 → 4 kiện (+3)", "🚚 D\n📦 3 → 0 kiện (-3)"} {
 		if !strings.Contains(up, want) {
 			t.Errorf("thiếu %q:\n%s", want, up)
 		}

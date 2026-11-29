@@ -285,9 +285,17 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	case 0:
 	case 1:
 		c := d.Changes[0]
-		out = append(out, quiet(updateMsg(c.It, c.Old, c.New)).as("doikien"))
+		m := quiet(updateMsg(c.It, c.Old, c.New))
+		if bigIncrease(c.Old, c.New) {
+			m = loud(m.Text) // tăng mạnh → có chuông
+		}
+		out = append(out, m.as("doikien"))
 	default:
-		out = append(out, quiet(updatesMsg(d.Changes)).as("doikien"))
+		m := quiet(updatesMsg(d.Changes))
+		if anyBigIncrease(d.Changes) {
+			m = loud(m.Text)
+		}
+		out = append(out, m.as("doikien"))
 	}
 	switch len(d.Late) {
 	case 0:

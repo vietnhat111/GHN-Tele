@@ -678,22 +678,7 @@ func statusXe(cfg Config, now time.Time) string {
 	if cfg.Paused {
 		b.WriteString("⏸ <i>App đang tạm dừng — số liệu có thể đã cũ.</i>\n")
 	}
-	b.WriteString("\n" + listHead("🟠", "Đang trong kho", s.Arr))
-	for i, it := range s.Arr {
-		if i >= 8 {
-			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(s.Arr)-i))
-			break
-		}
-		b.WriteString(listItemPkg(it, inDetail(it, true)))
-	}
-	b.WriteString("\n" + listHead("🔵", "Sắp đến kho", s.Up))
-	for i, it := range s.Up {
-		if i >= 10 {
-			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(s.Up)-i))
-			break
-		}
-		b.WriteString(listItemPkg(it, upDetail(it, now)))
-	}
+	b.WriteString(xeBlocks(s.Arr, s.Up, 8, 10, now))
 	if seen := loadSeen(); seen.Day.Pending {
 		n := 0
 		for _, k := range seen.Day.Arrived {

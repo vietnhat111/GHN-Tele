@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.29.0",
+		New: []string{
+			"Tin nhiều xe (🔵 xe mới, 🟠 xe đã đến, 🔄 đổi kiện, tin đầu ca, /xe) trình bày lại: giờ đến đứng đầu kèm đồng hồ, mỗi xe 1 khối, cách nhau 1 dòng, không bị xuống dòng lửng",
+			"Xe chưa xếp hàng ghi \"chưa có kiện\" thay vì \"0 kiện\"; dòng tổng chỉ hiện khi từ 2 xe có kiện",
+			"🔄 Tăng mạnh: thêm ≥ 50 kiện hoặc ≥ 30 kiện cồng kềnh → cùng tin 🔄 nhưng CÓ CHUÔNG, tiêu đề \"TĂNG MẠNH SỐ KIỆN (+N) — chuẩn bị người\"; tăng ít vẫn im lặng",
+		},
+		Team: []string{
+			"Tin báo nhiều xe gọn, dễ đọc hơn: giờ đến đứng đầu, mỗi xe một khối",
+			"Số kiện tăng mạnh (≥ 50 kiện hoặc ≥ 30 cồng kềnh) → tin 🔄 có chuông để kịp chuẩn bị người",
+		}},
 	{Ver: "2.28.3",
 		New: []string{
 			"Tin video tròn (bấm nhầm sang nút camera) bot cũng nghe phần tiếng như tin thoại",

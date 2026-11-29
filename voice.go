@@ -18,7 +18,7 @@ import (
 const (
 	voiceMaxSec   = 60
 	voiceMaxBytes = 12 << 20 // video tròn 1 phút ~ 5–10 MB
-	voicePerHour  = 120 // chép lời tối đa / giờ (cả nhóm)
+	voicePerHour  = 120      // chép lời tối đa / giờ (cả nhóm)
 )
 
 var (

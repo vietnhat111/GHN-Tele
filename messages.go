@@ -251,6 +251,123 @@ func sumPkg(list []Transport) WillDropOff {
 	return s
 }
 
+// ---------------------------------------------------------------- khối 1 xe trong danh sách
+// Giờ đứng đầu (đồng hồ đúng giờ), mã + tuyến, kiện — các xe cách nhau 1 dòng trống.
+//
+//   🕕 06:25 · còn 1h22p
+//   🚚 E261127I33DMH8B · QB_HU_DN_01
+//   📦 2 kiện — Bao cần rã 2
+
+var clockFaces = []string{"🕛", "🕐", "🕑", "🕒", "🕓", "🕔", "🕕", "🕖", "🕗", "🕘", "🕙", "🕚"}
+var clockHalf = []string{"🕧", "🕜", "🕝", "🕞", "🕟", "🕠", "🕡", "🕢", "🕣", "🕤", "🕥", "🕦"}
+
+// clockOf: biểu tượng đồng hồ gần giờ đó nhất.
+func clockOf(iso string) string {
+	t, ok := parseISO(iso)
+	if !ok {
+		return "🕐"
+	}
+	t = t.Local()
+	h, m := t.Hour()%12, t.Minute()
+	switch {
+	case m < 15:
+		return clockFaces[h]
+	case m < 45:
+		return clockHalf[h]
+	}
+	return clockFaces[(h+1)%12]
+}
+
+// shortDur: 82 → "1h22p", 52 → "52p", 120 → "2h".
+func shortDur(min int) string {
+	if min < 60 {
+		return strconv.Itoa(min) + "p"
+	}
+	s := strconv.Itoa(min/60) + "h"
+	if min%60 > 0 {
+		s += fmt.Sprintf("%02dp", min%60)
+	}
+	return s
+}
+
+// leftShort: "còn 1h22p" / "⏰ trễ 45p" / "sắp tới".
+func leftShort(iso string, now time.Time) string {
+	eta, ok := parseISO(iso)
+	if !ok {
+		return ""
+	}
+	d := int(eta.Sub(now).Round(time.Minute).Minutes())
+	switch {
+	case d > 0:
+		return "còn " + shortDur(d)
+	case d < 0:
+		return "⏰ trễ " + shortDur(-d)
+	}
+	return "sắp tới"
+}
+
+func codeLine(it Transport) string {
+	l := "🚚 <b>" + esc(it.PartnerTransportationCode) + "</b>"
+	if !blank(it.RouteScheduleName) {
+		l += " · " + esc(it.RouteScheduleName)
+	}
+	return l
+}
+
+// pkgLine: "📦 15 kiện — Bao cần rã 12 · Kiện cồng kềnh 3" / "📦 chưa có kiện".
+func pkgLine(w WillDropOff) string {
+	n := totalPkg(w)
+	if n == 0 && w.NumOfPkgFragile == 0 {
+		return "📦 chưa có kiện"
+	}
+	l := "📦 <b>" + strconv.Itoa(n) + "</b> kiện"
+	if p := pkgInline(w); p != "" {
+		l += " — " + p
+	}
+	return l
+}
+
+// upBlock: xe sắp đến.
+func upBlock(it Transport, now time.Time, note string) string {
+	t := clockOf(it.ExpectedArrivalTime) + " <b>" + fmtTimeShort(it.ExpectedArrivalTime) + "</b>"
+	if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
+		t += " · " + l
+	}
+	b := t + "\n" + codeLine(it) + "\n" + pkgLine(it.WillDropOff) + "\n"
+	if note != "" {
+		b += note + "\n"
+	}
+	return b
+}
+
+// inBlock: xe đã vào kho (kèm trễ bao lâu, tình trạng bàn giao nếu cần).
+func inBlock(it Transport, withStatus bool) string {
+	t := "🟠 vào kho <b>" + fmtTimeShort(it.ArrivalTime) + "</b>"
+	if lt := lateText(it); strings.HasPrefix(lt, "Đến trễ") {
+		t += " · " + esc(strings.ToLower(strings.TrimPrefix(lt, "Đến ")))
+	}
+	if withStatus {
+		if st := statusVi(it.StopSessionStatus); st != "-" {
+			t += " · " + esc(st)
+		}
+	}
+	return t + "\n" + codeLine(it) + "\n" + pkgLine(it.WillDropOff) + "\n"
+}
+
+// blocksTotal: dòng tổng chỉ khi từ 2 xe có kiện trở lên (1 xe thì trùng dòng của xe đó).
+func blocksTotal(list []Transport) string {
+	with := 0
+	for _, it := range list {
+		if totalPkg(it.WillDropOff) > 0 {
+			with++
+		}
+	}
+	if with < 2 {
+		return ""
+	}
+	return totalLine(list)
+}
+
 // listHead: "🔵 Sắp đến kho: 4 xe · 21 kiện" + dòng chi tiết loại kiện.
 func listHead(icon, label string, list []Transport) string {
 	w := sumPkg(list)
@@ -327,45 +444,74 @@ func newTripsMsgNote(list []Transport, now time.Time, notes map[string]string) s
 	b.WriteString(fmt.Sprintf("🔵 <b>%d XE MỚI SẮP ĐẾN KHO</b>\n", len(list)))
 	for i, it := range list {
 		if i >= 8 {
-			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
+			b.WriteString(fmt.Sprintf("\n… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		b.WriteString(listItemPkg(it, upDetail(it, now)))
-		if n := notes[it.PartnerTransportationCode]; n != "" {
-			b.WriteString("   " + n + "\n")
-		}
+		b.WriteString("\n" + upBlock(it, now, notes[it.PartnerTransportationCode]))
 	}
-	if sumPkg(list) != (WillDropOff{}) {
-		b.WriteString(totalLine(list))
+	if t := blocksTotal(list); t != "" {
+		b.WriteString("\n" + t)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// Tăng mạnh: thêm ≥ 50 kiện, hoặc thêm ≥ 30 kiện cồng kềnh → tin 🔄 có chuông + tiêu đề nổi bật.
+const (
+	surgePkgUp   = 50
+	surgeBulkyUp = 30
+)
+
+func bigIncrease(oldSig, newSig string) bool {
+	o, n := sigToPkg(oldSig), sigToPkg(newSig)
+	return totalPkg(n)-totalPkg(o) >= surgePkgUp || n.NumOfPkgBulky-o.NumOfPkgBulky >= surgeBulkyUp
+}
+
+func anyBigIncrease(list []pkgChange) bool {
+	for _, c := range list {
+		if bigIncrease(c.Old, c.New) {
+			return true
+		}
+	}
+	return false
 }
 
 // updatesMsg: nhiều chuyến đổi số kiện trong cùng vòng quét → một tin.
 func updatesMsg(list []pkgChange) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("🔄 <b>CẬP NHẬT SỐ KIỆN — %d CHUYẾN</b>\n", len(list)))
+	if anyBigIncrease(list) {
+		b.WriteString(fmt.Sprintf("🔄 <b>TĂNG MẠNH SỐ KIỆN — %d CHUYẾN ĐỔI</b>\n", len(list)))
+	} else {
+		b.WriteString(fmt.Sprintf("🔄 <b>CẬP NHẬT SỐ KIỆN — %d CHUYẾN</b>\n", len(list)))
+	}
+	now := time.Now()
 	for i, c := range list {
 		if i >= 10 {
-			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
+			b.WriteString(fmt.Sprintf("\n… và %d chuyến khác\n", len(list)-i))
 			break
 		}
 		o, n := totalPkg(sigToPkg(c.Old)), totalPkg(sigToPkg(c.New))
-		d := fmt.Sprintf("Cần nhận: %d → <b>%d</b> kiện", o, n)
+		t := clockOf(c.It.ExpectedArrivalTime) + " <b>" + fmtTimeShort(c.It.ExpectedArrivalTime) + "</b>"
+		if l := leftShort(c.It.ExpectedArrivalTime, now); l != "" {
+			t += " · " + l
+		}
+		d := fmt.Sprintf("📦 %d → <b>%d</b> kiện", o, n)
 		if diff := n - o; diff > 0 {
 			d += fmt.Sprintf(" (+%d)", diff)
 		} else if diff < 0 {
 			d += fmt.Sprintf(" (%d)", diff)
 		}
-		b.WriteString(listItem(c.It, d))
+		if bigIncrease(c.Old, c.New) {
+			d += " ⬆️ <b>TĂNG MẠNH</b>"
+		}
+		b.WriteString("\n" + t + "\n" + codeLine(c.It) + "\n" + d + "\n")
 		if p := pkgInline(sigToPkg(c.New)); p != "" {
-			b.WriteString("   📦 " + p + "\n")
+			b.WriteString("   " + p + "\n")
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// updateMsg: số kiện thay đổi (báo mỗi lần đổi, tới khi xe vào kho).
+// updateMsg: số kiện thay đổi (báo mỗi lần đổi, tới khi xe vào kho). Tăng mạnh → tiêu đề nổi bật.
 func updateMsg(it Transport, oldSig, newSig string) string {
 	o, nw := sigToPkg(oldSig), sigToPkg(newSig)
 	line := func(label string, a, b int) string {
@@ -381,7 +527,11 @@ func updateMsg(it Transport, oldSig, newSig string) string {
 	if body == "" {
 		body = "  • Số kiện không đổi\n"
 	}
-	return "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n" +
+	head := "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n"
+	if bigIncrease(oldSig, newSig) {
+		head = fmt.Sprintf("🔄 <b>TĂNG MẠNH SỐ KIỆN (+%d)</b> — chuẩn bị người\n", totalPkg(nw)-totalPkg(o))
+	}
+	return head +
 		tripHead(it) + "\n" +
 		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + etaParen(it.ExpectedArrivalTime) + "\n" +
 		driverLine(it) + "\n" +
@@ -441,20 +591,17 @@ func resumeMsg(cfg Config, last time.Time, n int, arr, up []Transport) string {
 func arrivedListMsg(list []Transport) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("🟠 <b>%d XE ĐÃ ĐẾN KHO</b>\n", len(list)))
-	total := 0
 	for i, it := range list {
-		total += totalPkg(it.WillDropOff)
 		if i >= 15 {
-			continue
+			b.WriteString(fmt.Sprintf("\n… và %d chuyến khác\n", len(list)-15))
+			break
 		}
-		b.WriteString(listItemPkg(it, inDetail(it, false)))
+		b.WriteString("\n" + inBlock(it, false))
 	}
-	if len(list) > 15 {
-		b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-15))
+	if t := blocksTotal(list); t != "" {
+		b.WriteString("\n" + t)
 	}
-	_ = total
-	b.WriteString(totalLine(list))
-	return b.String()
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // lateBy: "45 phút" / "1 giờ 10 phút" xe đã trễ.
@@ -569,21 +716,28 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 	if sv := surgeSummary(cfg, time.Now()); sv != "" {
 		b.WriteString(sv + "\n")
 	}
-	b.WriteString(listHead("🟠", "Đang trong kho", arr))
-	for i, it := range arr {
-		if i >= 4 {
-			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(arr)-i))
-			break
-		}
-		b.WriteString(listItemPkg(it, inDetail(it, true)))
-	}
-	b.WriteString(listHead("🔵", "Sắp đến kho", up))
-	for i, it := range up {
-		if i >= 6 {
-			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(up)-i))
-			break
-		}
-		b.WriteString(listItemPkg(it, upDetail(it, time.Now())))
-	}
+	b.WriteString(xeBlocks(arr, up, 4, 6, time.Now()))
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// xeBlocks: phần "đang trong kho" + "sắp đến" dùng chung cho tin đầu ca và /xe.
+func xeBlocks(arr, up []Transport, maxArr, maxUp int, now time.Time) string {
+	var b strings.Builder
+	b.WriteString("\n" + listHead("🟠", "Đang trong kho", arr))
+	for i, it := range arr {
+		if i >= maxArr {
+			b.WriteString(fmt.Sprintf("\n… và %d xe khác\n", len(arr)-i))
+			break
+		}
+		b.WriteString("\n" + inBlock(it, true))
+	}
+	b.WriteString("\n" + listHead("🔵", "Sắp đến kho", up))
+	for i, it := range up {
+		if i >= maxUp {
+			b.WriteString(fmt.Sprintf("\n… và %d chuyến khác\n", len(up)-i))
+			break
+		}
+		b.WriteString("\n" + upBlock(it, now, ""))
+	}
+	return b.String()
 }
