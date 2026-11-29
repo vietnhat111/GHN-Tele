@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.1",
+		New: []string{
+			"Số kiện và cồng kềnh tách 2 dòng: \"📦 163 kiện — Bao cần rã 31\" rồi \"🧱 Cồng kềnh 132\" (danh sách xe cũng vậy)",
+			"Tin hỏi duyệt bản mới hiện sẵn \"tin sẽ gửi nhóm\" — bấm ✏️ Sửa tin gửi nhóm để tự viết lại, hoặc 🔕 Không báo nhóm; bản mới cài xong gửi đúng nội dung anh đã duyệt",
+			"Nội dung \"có gì mới\" lấy từ chính exe bản mới (không phải đoán), áp dụng cả khi gửi gói .ghnupd",
+		},
+		Team: []string{
+			"Số kiện và cồng kềnh tách 2 dòng cho dễ nhìn",
+		}},
 	{Ver: "2.30.0",
 		New: []string{
 			"Duyệt trước khi cài: bản mới tự tải về + chạy thử, rồi bot gửi anh nội dung \"có gì mới\" kèm nút ⚡ Cài ngay / 🌙 Cài ngoài giờ / ⏭ Bỏ qua bản này — chưa bấm thì KHÔNG cài",
@@ -340,7 +349,7 @@ func teamNotice(from, to string) string {
 
 // whatsNewTeam: /moi gõ trong nhóm.
 func whatsNewTeam() string {
-	if t := teamNotice("", version); t != "" {
+	if t := teamText(version, teamNotice("", version)); t != "" {
 		return strings.Replace(t, "BOT VỪA ĐƯỢC NÂNG CẤP", "CÓ GÌ MỚI", 1)
 	}
 	return "ℹ️ Bot đang chạy v" + version + " — bản này chỉ sửa lỗi nhỏ bên trong."
@@ -372,7 +381,7 @@ func versionNotices() (string, string, bool) {
 	case err != nil && !fileExists(seenFile()):
 		return "", "", false // cài mới tinh → tin mở đầu đã đủ
 	}
-	return updateNotice(prev, version, ""), teamNotice(prev, version), true
+	return updateNotice(prev, version, ""), teamText(version, teamNotice(prev, version)), true
 }
 
 // prevVer: bản liền trước v trong nhật ký ("" nếu không có) — để lấy riêng ghi chú của v.

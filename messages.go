@@ -293,10 +293,31 @@ func pkgLine(w WillDropOff) string {
 		return "📦 chưa có kiện"
 	}
 	l := "📦 <b>" + strconv.Itoa(n) + "</b> kiện"
-	if p := pkgInline(w); p != "" {
-		l += " — " + p
+	if w.NumOfPkg > 0 {
+		l += " — Bao cần rã <b>" + strconv.Itoa(w.NumOfPkg) + "</b>"
+	}
+	if x := otherPkg(w); x != "" {
+		l += "\n" + x
 	}
 	return l
+}
+
+// otherPkg: dòng riêng cho cồng kềnh / chuyển tiếp / dễ vỡ (dòng thứ 2, dễ nhìn).
+func otherPkg(w WillDropOff) string {
+	var p []string
+	if w.NumOfPkgBulky > 0 {
+		p = append(p, "Cồng kềnh <b>"+strconv.Itoa(w.NumOfPkgBulky)+"</b>")
+	}
+	if w.NumOfPkgFwd > 0 {
+		p = append(p, "Chuyển tiếp "+strconv.Itoa(w.NumOfPkgFwd))
+	}
+	if w.NumOfPkgFragile > 0 {
+		p = append(p, "⚠️ dễ vỡ "+strconv.Itoa(w.NumOfPkgFragile))
+	}
+	if len(p) == 0 {
+		return ""
+	}
+	return "🧱 " + strings.Join(p, " · ")
 }
 
 // upBlock: xe sắp đến.
@@ -342,10 +363,10 @@ func kienShort(w WillDropOff) string {
 
 // pkgExtra: dòng chi tiết chỉ khi có cồng kềnh / chuyển tiếp / dễ vỡ (chỉ có bao rã thì khỏi ghi).
 func pkgExtra(w WillDropOff) string {
-	if w.NumOfPkgBulky == 0 && w.NumOfPkgFwd == 0 && w.NumOfPkgFragile == 0 {
-		return ""
+	if x := otherPkg(w); x != "" {
+		return "\n     " + x
 	}
-	return "\n     " + pkgInline(w)
+	return ""
 }
 
 // blocksTotal: dòng tổng chỉ khi từ 2 xe có kiện trở lên (1 xe thì trùng dòng của xe đó).
@@ -533,8 +554,12 @@ func updateMsg(it Transport, oldSig, newSig string) string {
 	} else if diff < 0 {
 		tot += fmt.Sprintf(" (%d)", diff)
 	}
-	if len(ch) > 0 {
-		tot += "\n     " + strings.Join(ch, " · ")
+	for i, c := range ch { // mỗi loại 1 dòng
+		icon := "     "
+		if i > 0 || !strings.HasPrefix(c, "Bao") {
+			icon = "🧱 "
+		}
+		tot += "\n" + icon + c
 	}
 	return head + tripHead(it) + "\n" + etaBlock(it, time.Now()) + "\n" + tot + "\n" + driverLine(it)
 }

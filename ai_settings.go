@@ -54,6 +54,7 @@ var pendPrompt = map[string]string{
 	"pin1":   "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
 	"pin2":   "🔒 <b>Gõ lại PIN mới</b> để xác nhận. Huỷ: /huy",
 	"quanly": "👤 <b>Gõ tên người quản lý bot</b> (hiện trong /gioithieu, tin lỗi…). Huỷ: /huy",
+	"tinmoi": "✏️ <b>Gõ nội dung \"có gì mới\" gửi nhóm</b> (mỗi ý 1 dòng, bot tự thêm tiêu đề). Huỷ: /huy",
 	"hb":     "💓 <b>Dán link healthchecks</b> dạng <code>https://hc-ping.com/…</code>. Huỷ: /huy",
 }
 
@@ -117,6 +118,27 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		c.PinHash = hashPIN(text)
 		_ = saveCfg(c)
 		say("✅ Đã đổi PIN dừng app.")
+	case "tinmoi":
+		setPending(uid, pendingIn{})
+		upd.mu.Lock()
+		v := upd.prepVer
+		upd.mu.Unlock()
+		if v == "" {
+			say("ℹ️ Không có bản nào đang chờ cài.")
+			return true
+		}
+		lines := strings.Split(strings.TrimSpace(m.Text), "\n")
+		for i, l := range lines {
+			l = strings.TrimSpace(l)
+			if l != "" && !strings.HasPrefix(l, "•") && !strings.HasPrefix(l, "-") {
+				l = "• " + l
+			}
+			lines[i] = l
+		}
+		setOverride(v, noteOverride{Team: strings.Join(lines, "\n")})
+		say("✅ Đã sửa tin gửi nhóm cho bản v" + v + ". Xem lại bên dưới rồi bấm cài:")
+		sendApprove(cfg)
+		return true
 	case "hb":
 		setPending(uid, pendingIn{})
 		if !validHeartbeat(text) {

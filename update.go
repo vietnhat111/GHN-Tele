@@ -210,16 +210,19 @@ func (st updateState) skipped(v string) bool {
 // ---------------------------------------------------------------- bộ cập nhật (trong tiến trình theo dõi)
 
 type updater struct {
-	mu        sync.Mutex
-	latest    updateManifest // bản mới nhất thấy trên GitHub
-	checkedAt time.Time
-	lastErr   string
-	prepared  string // đường dẫn exe mới đã tải + kiểm tra, sẵn sàng cài
-	prepVer   string
-	notified  string // đã báo chủ app về bản này
-	force     bool   // /capnhat ngay
-	manual    bool   // chủ app gửi gói qua Telegram và chọn cài → cài ngoài giờ kể cả khi tắt tự cập nhật
-	checkNow  chan struct{}
+	mu           sync.Mutex
+	latest       updateManifest // bản mới nhất thấy trên GitHub
+	checkedAt    time.Time
+	lastErr      string
+	prepared     string // đường dẫn exe mới đã tải + kiểm tra, sẵn sàng cài
+	prepVer      string
+	notified     string   // đã báo chủ app về bản này
+	force        bool     // /capnhat ngay
+	manual       bool     // chủ app gửi gói qua Telegram và chọn cài → cài ngoài giờ kể cả khi tắt tự cập nhật
+	prepNotes    verNotes // "có gì mới" lấy từ chính exe mới
+	hasPrepNotes bool
+	prepNotesRaw string // ghi chú trong update.json (dự phòng khi exe mới không trả lời)
+	checkNow     chan struct{}
 }
 
 var upd = &updater{checkNow: make(chan struct{}, 1)}
@@ -366,22 +369,7 @@ func (u *updater) askApprove(cfg Config, m updateManifest) {
 	}
 	u.notified = m.Version
 	u.mu.Unlock()
-	t, _ := cfg.techTarget()
-	msg := "⬆️ <b>CÓ BẢN MỚI v" + esc(m.Version) + "</b> — chờ anh duyệt\n(đang chạy v" + version + ")\n"
-	if n := strings.TrimSpace(m.Notes); n != "" {
-		msg += "\n" + esc(truncate(n, 1500)) + "\n"
-	}
-	msg += "\n✅ Đã tải và chạy thử đạt. <b>Chưa duyệt thì không cài.</b>"
-	p := tgSendParams(t.chat, t.thread, msg)
-	p["reply_markup"] = kb(
-		[]btn{{"⚡ Cài ngay", "cd:upd:now"}, {"🌙 Cài ngoài giờ (" + nextInstallText(cfg, time.Now()) + ")", "cd:upd:later"}},
-		[]btn{{"⏭ Bỏ qua bản này", "cd:upd:skip"}})
-	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-		logf("[update] Gửi hỏi duyệt lỗi: %v", err)
-		u.mu.Lock()
-		u.notified = "" // lần kiểm tra sau gửi lại
-		u.mu.Unlock()
-	}
+	sendApprove(cfg)
 }
 
 // prepareUpdate: tải exe, kiểm dung lượng + SHA-256, cho bản mới tự kiểm tra.
@@ -411,6 +399,10 @@ func prepareFromBytes(m updateManifest, b []byte) (string, error) {
 	if err := runSelfTest(path, m.Version); err != nil {
 		return "", fmt.Errorf("bản mới không qua tự kiểm tra: %w", err)
 	}
+	n, ok := askNotes(path)
+	upd.mu.Lock()
+	upd.prepNotes, upd.hasPrepNotes, upd.prepNotesRaw = n, ok, m.Notes
+	upd.mu.Unlock()
 	return path, nil
 }
 
@@ -594,7 +586,7 @@ func updateOnStart(cfg Config, reason string) ([]outMsg, bool) {
 		saveUpdateState(st)
 		markVersion() // để versionNotice không báo lần nữa
 		msgs = append(msgs, quiet(updateNotice(st.From, version, st.Notes)).as("capnhat"))
-		if team := teamNotice(st.From, version); team != "" {
+		if team := teamText(version, teamNotice(st.From, version)); team != "" {
 			msgs = append(msgs, quiet(team).as("moinhom"))
 		}
 	}

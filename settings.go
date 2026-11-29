@@ -320,6 +320,9 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 			_ = tgCall(cfg.TelegramToken, "editMessageReplyMarkup", map[string]interface{}{ // bỏ nút, tránh bấm 2 lần
 				"chat_id": chatID, "message_id": cb.Message.MessageID, "reply_markup": map[string]interface{}{"inline_keyboard": [][]interface{}{}}})
 			_ = sendTelegramAt(cfg, chatTarget{chat: chatID}, r, true)
+			if parts[1] == "noteam" {
+				sendApprove(cfg) // vẫn chờ duyệt → gửi lại tin có nút cài
+			}
 		}
 		return
 	case "aistat":

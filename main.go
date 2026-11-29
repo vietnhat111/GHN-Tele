@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.30.0"
+var version = "2.30.1"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -457,6 +457,9 @@ func main() {
 			if len(os.Args) > 2 {
 				fmt.Print(htmlToPlain(notesText(notesBetween(prevVer(os.Args[2]), os.Args[2]), 6)))
 			}
+			return
+		case "--notes-json": // bản cũ hỏi trước khi cài: "có gì mới" của chính exe này
+			cmdNotesJSON(os.Args[2:])
 			return
 		case "--sign-update":
 			cmdSignUpdate(os.Args[2:])

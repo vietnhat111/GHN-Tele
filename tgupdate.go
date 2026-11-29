@@ -135,18 +135,7 @@ func handleUpdateFile(cfg Config, m *tgIncoming, now time.Time) bool {
 			saveUpdateState(st)
 		}
 		logf("[update] Gói Telegram v%s hợp lệ, chờ cài", man.Version)
-		txt := "✅ <b>Bản v" + esc(man.Version) + " hợp lệ</b> (chữ ký đúng, chạy thử đạt)\n"
-		if n := strings.TrimSpace(man.Notes); n != "" {
-			txt += esc(clip(n, 500)) + "\n"
-		}
-		txt += "\nCài lúc nào?"
-		p := tgSendParams(chatID, 0, txt)
-		p["reply_markup"] = kb(
-			[]btn{{"⚡ Cài ngay", "cd:upd:now"}, {"🌙 Cài ngoài giờ (" + nextInstallText(loadCfg(), time.Now()) + ")", "cd:upd:later"}},
-			[]btn{{"✖️ Huỷ", "cd:upd:cancel"}})
-		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-			logf("[update] Gửi hỏi cài lỗi: %v", err)
-		}
+		sendApprove(loadCfg())
 	})
 	return true
 }
@@ -166,6 +155,9 @@ func updateButton(action string) string {
 	case "later":
 		upd.force, upd.manual = false, true
 		return "🌙 Sẽ cài v" + upd.prepVer + " ngoài giờ theo dõi"
+	case "noteam":
+		setOverride(upd.prepVer, noteOverride{NoTeam: true})
+		return "🔕 Bản v" + upd.prepVer + " sẽ không báo nhóm — vẫn chờ anh bấm cài"
 	case "skip":
 		v := upd.prepVer
 		_ = os.Remove(upd.prepared)
