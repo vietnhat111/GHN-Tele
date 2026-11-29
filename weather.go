@@ -89,7 +89,9 @@ func weatherBlock(cfg Config, now time.Time) string {
 	}
 	weatherMu.Unlock()
 	url := fmt.Sprintf("%s?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m"+
-		"&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_hours=12&timezone=Asia%%2FHo_Chi_Minh",
+		"&hourly=temperature_2m,precipitation_probability,precipitation,weather_code&forecast_hours=12"+
+		"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max"+
+		"&forecast_days=7&timezone=Asia%%2FHo_Chi_Minh",
 		weatherBase, lat, lon)
 	code, data, err := httpJSONTimeout("GET", url, nil, nil, 8*time.Second)
 	if err != nil || code != 200 {
@@ -123,6 +125,15 @@ func weatherText(place string, data []byte) string {
 			Rain []float64 `json:"precipitation"`
 			Code []int     `json:"weather_code"`
 		} `json:"hourly"`
+		Daily struct {
+			Time []string  `json:"time"`
+			Code []int     `json:"weather_code"`
+			Max  []float64 `json:"temperature_2m_max"`
+			Min  []float64 `json:"temperature_2m_min"`
+			Prob []float64 `json:"precipitation_probability_max"`
+			Sum  []float64 `json:"precipitation_sum"`
+			Wind []float64 `json:"wind_speed_10m_max"`
+		} `json:"daily"`
 	}
 	if json.Unmarshal(data, &r) != nil || r.Current.Time == "" {
 		return ""
@@ -140,7 +151,41 @@ func weatherText(place string, data []byte) string {
 		}
 		b.WriteString(fmt.Sprintf("%s: %s, %.0f°C, mưa %.0f%%\n", hhmm(h.Time[i]), wmoText(h.Code[i]), h.Temp[i], h.Prob[i]))
 	}
+	d := r.Daily
+	if len(d.Time) > 0 {
+		b.WriteString("Dự báo theo ngày (ngày: trời, thấp–cao, khả năng mưa, lượng mưa, gió mạnh nhất):\n")
+		for i := range d.Time {
+			if i >= len(d.Code) || i >= len(d.Max) || i >= len(d.Min) || i >= len(d.Prob) || i >= len(d.Sum) {
+				break
+			}
+			wind := 0.0
+			if i < len(d.Wind) {
+				wind = d.Wind[i]
+			}
+			b.WriteString(fmt.Sprintf("%s: %s, %.0f–%.0f°C, mưa %.0f%%, %.1f mm, gió %.0f km/h\n",
+				dayLabel(d.Time[i], i), wmoText(d.Code[i]), d.Min[i], d.Max[i], d.Prob[i], d.Sum[i], wind))
+		}
+	}
 	return b.String()
+}
+
+// dayLabel: "Hôm nay (CN 29/11)", "Ngày mai (T2 30/11)", "T3 01/12".
+func dayLabel(iso string, i int) string {
+	t, err := time.Parse("2006-01-02", iso)
+	if err != nil {
+		return iso
+	}
+	wd := []string{"CN", "T2", "T3", "T4", "T5", "T6", "T7"}[t.Weekday()]
+	l := wd + " " + t.Format("02/01")
+	switch i {
+	case 0:
+		return "Hôm nay (" + l + ")"
+	case 1:
+		return "Ngày mai (" + l + ")"
+	case 2:
+		return "Ngày kia (" + l + ")"
+	}
+	return l
 }
 
 func hhmm(iso string) string {

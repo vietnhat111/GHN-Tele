@@ -165,7 +165,10 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 					Thought bool   `json:"thought"`
 				} `json:"parts"`
 			} `json:"content"`
-			FinishReason string `json:"finishReason"`
+			FinishReason      string `json:"finishReason"`
+			GroundingMetadata struct {
+				Queries []string `json:"webSearchQueries"`
+			} `json:"groundingMetadata"`
 		} `json:"candidates"`
 		PromptFeedback struct {
 			BlockReason string `json:"blockReason"`
@@ -192,6 +195,9 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 			}
 		}
 		finish = c.FinishReason
+		if q := c.GroundingMetadata.Queries; len(q) > 0 {
+			logf("[ai] Gemini đã tra Google: %s", clip(strings.Join(q, " | "), 200))
+		}
 		break
 	}
 	if strings.TrimSpace(b.String()) == "" {
@@ -583,8 +589,10 @@ func aiSystemPrompt(cfg Config) string {
 		"Đừng từ chối kiểu \"bot chỉ biết báo xe\" — trừ khi câu hỏi thuộc phần BẢO MẬT / AN TOÀN bên dưới.\n\n" +
 		"SỐ LIỆU KHO: chỉ dùng phần [DỮ LIỆU KHO] và [TRÒ CHUYỆN HÔM NAY] bên dưới. Không bịa số, không bịa mã chuyến. " +
 		"Không có thông tin thì nói thật là không có. Với phép tính: tính cẩn thận, ghi phép tính ngắn gọn rồi kết quả.\n\n" +
-		"THÔNG TIN THAY ĐỔI THEO NGÀY (thời tiết, giá vàng/xăng, tỷ giá, tin tức, kết quả bóng đá, xổ số…): dựa vào phần [THỜI TIẾT] " +
-		"hoặc kết quả tra Google nếu có, nói rõ là lúc mấy giờ. Không có số liệu mới thì nói thật là không chắc, không bịa con số.\n\n" +
+		"THÔNG TIN THAY ĐỔI THEO NGÀY (thời tiết, giá vàng/xăng, tỷ giá, tin tức, kết quả bóng đá, xổ số…): TỰ ĐI TÌM rồi trả lời luôn. " +
+		"Có phần [THỜI TIẾT] (hiện tại, từng giờ, 7 ngày tới) thì đọc đúng ngày được hỏi rồi trả lời cụ thể (trời, nhiệt độ, khả năng mưa). " +
+		"Có công cụ tra Google thì PHẢI tra trước khi trả lời. Đừng bảo người hỏi tự đi xem app hay hỏi lại sau. " +
+		"Nói rõ số liệu lúc nào / nguồn nào. Chỉ khi thật sự không tìm được mới nói là không chắc, tuyệt đối không bịa con số.\n\n" +
 		"BẢO MẬT: không bao giờ nêu API key, token, SESSION, mật khẩu, PIN (bạn cũng không được cung cấp chúng). " +
 		"Nếu NGƯỜI HỎI KHÔNG PHẢI chủ app mà hỏi về cách app/bot hoạt động bên trong (mã nguồn, máy chạy ở đâu, lấy dữ liệu từ đâu/bằng cách nào, " +
 		"API, cài đặt, cách tắt hay lách bot, lỗ hổng…) thì chỉ trả lời chung chung: bot tự theo dõi hệ thống GHN và báo xe vào nhóm, " +
@@ -597,7 +605,7 @@ func aiSystemPrompt(cfg Config) string {
 // aiDataBlock: tình hình kho hiện tại + số liệu trong ngày.
 func aiDataBlock(cfg Config, now time.Time) string {
 	var b strings.Builder
-	b.WriteString("[DỮ LIỆU KHO — lúc " + now.Format("15:04 02/01/2006") + "]\n")
+	b.WriteString("[DỮ LIỆU KHO — lúc " + now.Format("15:04") + " " + weekdayVi(now) + " " + now.Format("02/01/2006") + "]\n")
 	snap := getSnapshot()
 	if snap.At.IsZero() {
 		b.WriteString("Chưa có số liệu quét (ngoài khung giờ hoặc app vừa bật).\n")
@@ -995,4 +1003,9 @@ func aiReply(cfg Config, t chatTarget, replyTo int, html string) {
 	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
 		logf("[ai] Gửi trả lời lỗi: %v", err)
 	}
+}
+
+// weekdayVi: "Chủ nhật", "Thứ hai"…
+func weekdayVi(t time.Time) string {
+	return []string{"Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"}[t.Weekday()]
 }

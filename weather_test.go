@@ -31,7 +31,8 @@ func TestWeatherBlock(t *testing.T) {
 			t.Errorf("mặc định phải lấy Huế: %s", r.URL.RawQuery)
 		}
 		_, _ = w.Write([]byte(`{"current":{"time":"2026-11-29T17:45","temperature_2m":22.4,"apparent_temperature":24.1,"relative_humidity_2m":93,"precipitation":1.2,"weather_code":61,"wind_speed_10m":9},
-"hourly":{"time":["2026-11-29T18:00","2026-11-29T19:00"],"temperature_2m":[22,21.5],"precipitation_probability":[80,35],"precipitation":[1,0],"weather_code":[63,3]}}`))
+"hourly":{"time":["2026-11-29T18:00","2026-11-29T19:00"],"temperature_2m":[22,21.5],"precipitation_probability":[80,35],"precipitation":[1,0],"weather_code":[63,3]},
+"daily":{"time":["2026-11-29","2026-11-30"],"weather_code":[61,80],"temperature_2m_max":[24,25.2],"temperature_2m_min":[21,20.6],"precipitation_probability_max":[100,70],"precipitation_sum":[12.3,4],"wind_speed_10m_max":[15,12]}}`))
 	}))
 	defer srv.Close()
 	old := weatherBase
@@ -39,7 +40,7 @@ func TestWeatherBlock(t *testing.T) {
 	defer func() { weatherBase = old; weatherCache.key = "" }()
 	weatherCache.key = ""
 	b := weatherBlock(Config{}, time.Now())
-	for _, w := range []string{"THỜI TIẾT HUẾ", "lúc 17:45", "Bây giờ: mưa nhỏ, 22°C", "18:00: mưa vừa, 22°C, mưa 80%", "19:00: nhiều mây, âm u"} {
+	for _, w := range []string{"THỜI TIẾT HUẾ", "lúc 17:45", "Bây giờ: mưa nhỏ, 22°C", "18:00: mưa vừa, 22°C, mưa 80%", "19:00: nhiều mây, âm u", "Ngày mai (T2 30/11): mưa rào nhẹ, 21–25°C, mưa 70%, 4.0 mm"} {
 		if !strings.Contains(b, w) {
 			t.Errorf("thiếu %q:\n%s", w, b)
 		}

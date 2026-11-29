@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.7",
+		New: []string{
+			"Thời tiết có thêm dự báo 7 ngày (hôm nay, ngày mai, ngày kia…): trời, nhiệt độ thấp–cao, khả năng mưa, lượng mưa, gió",
+			"Bot được dặn tự đi tìm số liệu rồi trả lời luôn, không bảo anh em tự xem app; Gemini bắt buộc tra Google trước với câu cần tin mới",
+			"Nhật ký ghi lại Gemini đã tra Google những gì (để kiểm tra)",
+		},
+		Team: []string{
+			"Hỏi bot thời tiết ngày mai, mấy ngày tới cũng có số liệu",
+		}},
 	{Ver: "2.30.6",
 		New: []string{
 			"Bot AI trả lời cả câu hỏi ngoài chuyện kho (kiến thức, đời sống, đố vui, chơi trò chơi…), không còn từ chối kiểu \"bot chỉ biết báo xe\"",
