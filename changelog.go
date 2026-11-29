@@ -21,6 +21,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.29.1",
+		New: []string{
+			"Danh sách xe đã đến ghi trễ gọn (\"trễ 20p\") giống dòng \"còn 1h22p\"; /xe có dòng trống trước giờ số liệu",
+		}},
 	{Ver: "2.29.0",
 		New: []string{
 			"Tin nhiều xe (🔵 xe mới, 🟠 xe đã đến, 🔄 đổi kiện, tin đầu ca, /xe) trình bày lại: giờ đến đứng đầu kèm đồng hồ, mỗi xe 1 khối, cách nhau 1 dòng, không bị xuống dòng lửng",

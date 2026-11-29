@@ -686,7 +686,7 @@ func statusXe(cfg Config, now time.Time) string {
 		}
 		b.WriteString(fmt.Sprintf("\n📊 Từ đầu ngày: %d xe đã đến · %d kiện · %d xe trễ\n", len(seen.Day.Arrived), n, seen.Day.Late))
 	}
-	b.WriteString("🕐 Số liệu lúc " + s.At.Format("15:04") + " (lần quét gần nhất)")
+	b.WriteString("\n🕐 Số liệu lúc " + s.At.Format("15:04") + " (lần quét gần nhất)")
 	return b.String()
 }
 

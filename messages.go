@@ -343,8 +343,12 @@ func upBlock(it Transport, now time.Time, note string) string {
 // inBlock: xe đã vào kho (kèm trễ bao lâu, tình trạng bàn giao nếu cần).
 func inBlock(it Transport, withStatus bool) string {
 	t := "🟠 vào kho <b>" + fmtTimeShort(it.ArrivalTime) + "</b>"
-	if lt := lateText(it); strings.HasPrefix(lt, "Đến trễ") {
-		t += " · " + esc(strings.ToLower(strings.TrimPrefix(lt, "Đến ")))
+	if a, ok1 := parseISO(it.ArrivalTime); ok1 {
+		if e, ok2 := parseISO(it.ExpectedArrivalTime); ok2 {
+			if d := int(a.Sub(e).Round(time.Minute).Minutes()); d >= 5 {
+				t += " · trễ " + shortDur(d)
+			}
+		}
 	}
 	if withStatus {
 		if st := statusVi(it.StopSessionStatus); st != "-" {
