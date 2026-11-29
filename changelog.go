@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.31.0",
+		New: []string{
+			"Tin đầu ca và tin xe mới sắp đến quay về kiểu gọn như bản cũ: mỗi xe 2 dòng \"• MÃ — TUYẾN / Dự kiến 06:25 · 5 kiện: rã 5\", không dòng trống",
+			"Tổng kiện cạnh \"Sắp đến kho\"; \"(còn …)\" chỉ ghi cho xe tới trong 3 tiếng; chi tiết rã / kềnh / ctiếp / vỡ ngay trên dòng dự kiến",
+		},
+		Team: []string{
+			"Tin đầu ca và tin xe mới sắp đến gọn lại như trước, có thêm tổng kiện và chi tiết bao rã, cồng kềnh",
+		}},
 	{Ver: "2.30.9",
 		New: []string{
 			"Sau khi cài bản mới mà không có thay đổi gì: không gửi \"▶️ TIẾP TỤC THEO DÕI\" vào nhóm nữa (đã có tin 🆕 nâng cấp), chỉ báo chủ app 1 dòng",

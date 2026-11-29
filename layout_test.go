@@ -17,16 +17,16 @@ func TestListLayoutClean(t *testing.T) {
 	list := []Transport{mk("E261127I33DMH8B", "QB_HU_DN_01", 6, 25, 2), mk("E261128DGWCWFV4", "QB_HU_01", 13, 15, 0), mk("E2611285ZK5QHDK", "MT_HU_01", 19, 30, 0)}
 	m := plain(newTripsMsgAt(list, now))
 	for _, w := range []string{
-		"🔵 3 XE MỚI SẮP ĐẾN KHO\n🕡 06:25 · còn 1h22p · 2 kiện\n     E261127I33DMH8B · QB_HU_DN_01\n     📦 Bao rã 2\n🕜",
-		"🕜 13:15 · còn 8h12p · chưa có kiện\n     E261128DGWCWFV4 · QB_HU_01\n",
-		"🕢 19:30 · còn 14h27p",
+		"🔵 3 XE MỚI SẮP ĐẾN KHO · 2 kiện\n• E261127I33DMH8B — QB_HU_DN_01\n  Dự kiến 06:25 (còn 1h22p) · 2 kiện: rã 2\n",
+		"• E261128DGWCWFV4 — QB_HU_01\n  Dự kiến 13:15 · 0 kiện\n",
+		"• E2611285ZK5QHDK — MT_HU_01\n  Dự kiến 19:30 · 0 kiện",
 	} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
 	}
-	if strings.Contains(m, "XE MỚI SẮP ĐẾN KHO ·") || strings.Contains(m, " 0 kiện") || strings.Contains(m, "\n\n") {
-		t.Errorf("1 xe có kiện → không dòng tổng; không ghi 0 kiện:\n%s", m)
+	if strings.Contains(m, "\n\n") || strings.Contains(m, "còn 8h") {
+		t.Errorf("không dòng trống; xe xa không ghi còn bao lâu:\n%s", m)
 	}
 	list[1].WillDropOff = WillDropOff{NumOfPkg: 5}
 	if !strings.Contains(plain(newTripsMsgAt(list, now)), "3 XE MỚI SẮP ĐẾN KHO · 7 kiện") {

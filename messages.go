@@ -520,13 +520,13 @@ func newTripsMsgAt(list []Transport, now time.Time) string { return newTripsMsgN
 
 func newTripsMsgNote(list []Transport, now time.Time, notes map[string]string) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("🔵 <b>%d XE MỚI SẮP ĐẾN KHO</b>", len(list)) + headTotal(list) + "\n")
+	b.WriteString(fmt.Sprintf("🔵 <b>%d XE MỚI SẮP ĐẾN KHO</b>", len(list)) + sumKien(list) + "\n")
 	for i, it := range list {
 		if i >= 8 {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		b.WriteString(upBlock(it, now, notes[it.PartnerTransportationCode]))
+		b.WriteString(bulletUp(it, now, notes[it.PartnerTransportationCode]))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -788,7 +788,7 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 	if sv := surgeSummary(cfg, time.Now()); sv != "" {
 		b.WriteString(sv + "\n")
 	}
-	b.WriteString(xeBlocks(arr, up, 4, 6, time.Now()))
+	b.WriteString(classicBlocks(arr, up, 6, 8, time.Now()))
 	return strings.TrimRight(b.String(), "\n")
 }
 

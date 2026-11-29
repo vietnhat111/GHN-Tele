@@ -9,10 +9,10 @@ import (
 func TestFixReplyStart(t *testing.T) {
 	for in, want := range map[string]string{
 		"ạ, em đã hiểu ý rồi ạ 😄": "Dạ, em đã hiểu ý rồi ạ 😄",
-		"ạ ơi, ngủ thôi nè":        "Dạ ơi, ngủ thôi nè",
-		"hey đỗ ạ, bot chỉ…":       "Hey đỗ ạ, bot chỉ…",
-		"Dạ em đây!":               "Dạ em đây!",
-		"😄 ok anh":                 "😄 ok anh",
+		"ạ ơi, ngủ thôi nè":       "Dạ ơi, ngủ thôi nè",
+		"hey đỗ ạ, bot chỉ…":      "Hey đỗ ạ, bot chỉ…",
+		"Dạ em đây!":              "Dạ em đây!",
+		"😄 ok anh":                "😄 ok anh",
 	} {
 		if got := fixReplyStart(in); got != want {
 			t.Errorf("%q → %q, muốn %q", in, got, want)
