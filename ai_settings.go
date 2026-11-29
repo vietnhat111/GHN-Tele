@@ -257,6 +257,7 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 	}
 	return txt, kb(
 		[]btn{toggle},
+		[]btn{{"🎭 Giọng: " + cfg.toneLabel(), "cd:giong"}},
 		[]btn{{"🔑 Key Gemini", "cd:key:gemini"}, {"🗑 Xoá key Gemini", "cd:set:delkey:gemini"}},
 		[]btn{{"🔑 Key Groq", "cd:key:groq"}, {"🗑 Xoá key Groq", "cd:set:delkey:groq"}},
 		[]btn{{"🔑 Key Claude", "cd:key:claude"}, {"🗑 Xoá key Claude", "cd:set:delkey:claude"}},
@@ -293,6 +294,18 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
+	case "tone":
+		cfg.AITone = toneByKey(val).Key
+		_ = saveCfg(cfg)
+		return "🎭 Giọng: " + cfg.toneLabel()
+	case "tonelvl":
+		n, _ := strconv.Atoi(val)
+		if n < 1 || n > 3 {
+			n = 2
+		}
+		cfg.AIToneLvl = n
+		_ = saveCfg(cfg)
+		return "🎭 Giọng: " + cfg.toneLabel()
 	case "cldaily", "gmdaily", "gqdaily":
 		n, _ := strconv.Atoi(val)
 		switch key {
@@ -326,17 +339,17 @@ func aiTest(cfg Config, chatID string, now time.Time) {
 		}
 		c := list[0]
 		ans, err := askRobust(c.p, aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300,
-			Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."}, false)
+			Prompt: "Chào cả nhóm kho bằng một câu đúng giọng điệu của bạn, dưới 25 chữ."}, false)
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {
-				ans, err = p2.ask(aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300, Prompt: "Chào cả nhóm kho bằng một câu thật vui, dưới 25 chữ."})
+				ans, err = p2.ask(aiRequest{System: aiSystemPrompt(cfg), MaxToken: 300, Prompt: "Chào cả nhóm kho bằng một câu đúng giọng điệu của bạn, dưới 25 chữ."})
 			}
 		}
 		if err != nil {
 			b.WriteString("\n" + c.p.name() + ": ❌ " + esc(clip(err.Error(), 150)) + "\n")
 		} else {
 			_ = aiUse(force, c.limit, now)
-			b.WriteString("\n" + c.p.name() + ": ✅ " + esc(clip(strings.TrimSpace(ans), 300)) + "\n")
+			b.WriteString("\n" + c.p.name() + ": ✅ " + esc(clip(fixReplyStart(ans), 300)) + "\n")
 		}
 	}
 	_ = sendTelegramAt(cfg, t, b.String(), true)
@@ -347,4 +360,21 @@ func groqModelOr(cfg Config) string {
 		return cfg.GroqModel
 	}
 	return defGroqModel
+}
+
+// toneView: trang 🎭 Giọng điệu — chọn kiểu + mức.
+func toneView(cfg Config) (string, map[string]interface{}) {
+	t, l := cfg.tone()
+	var b strings.Builder
+	b.WriteString("🎭 <b>GIỌNG ĐIỆU CỦA BOT</b>\nĐang dùng: <b>" + esc(cfg.toneLabel()) + "</b>\n<i>" + esc(t.Desc[l-1]) + "</i>\n\n")
+	b.WriteString("Chọn kiểu, rồi chọn mức. Áp dụng ngay từ câu trả lời tiếp theo. Bấm 🧪 Hỏi thử để nghe giọng mới.")
+	var kinds []btn
+	for _, x := range tones {
+		kinds = append(kinds, pick(x.Label, "cd:set:tone:"+x.Key, x.Key == t.Key))
+	}
+	var lv []btn
+	for i, name := range t.Lvl {
+		lv = append(lv, pick(strconv.Itoa(i+1)+" · "+name, "cd:set:tonelvl:"+strconv.Itoa(i+1), i+1 == l))
+	}
+	return b.String(), kb(kinds, lv, []btn{{"🧪 Hỏi thử AI", "cd:aitest"}}, []btn{{"‹ Về AI", "cd:ai"}})
 }

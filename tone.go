@@ -1,0 +1,81 @@
+package main
+
+// Giọng điệu bot: 3 kiểu × 3 mức, chỉnh trong /caidat → AI → 🎭 Giọng điệu.
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+type toneInfo struct {
+	Key, Label string
+	Lvl        [3]string // tên mức
+	Desc       [3]string // dặn AI
+}
+
+var tones = []toneInfo{
+	{"nghiem", "🎩 Nghiêm túc", [3]string{"Lịch sự", "Chuyên nghiệp", "Rất gọn"}, [3]string{
+		"Lịch sự, thân thiện, đàng hoàng; không pha trò; tối đa 1 emoji.",
+		"Chuyên nghiệp, rõ ràng, đúng trọng tâm; không đùa, không emoji.",
+		"Cực kỳ ngắn gọn như báo cáo: chỉ nêu thông tin cần thiết, 1–3 dòng, không đùa, không emoji, không lời chào hỏi.",
+	}},
+	{"vui", "😄 Vui đùa", [3]string{"Nhẹ", "Vừa", "Lầy"}, [3]string{
+		"Vui vẻ, thân thiện, thỉnh thoảng đùa nhẹ một câu; emoji vừa phải.",
+		"Vui vẻ, hay đùa, dí dỏm kiểu anh em trong kho; có thể chèn emoji vừa phải.",
+		"Tấu hài, lầy lội, chơi chữ, cà khịa thân thiện kiểu bạn thân (vẫn tôn trọng, không xúc phạm); emoji thoải mái.",
+	}},
+	{"cute", "🥰 Dễ thương", [3]string{"Nhẹ", "Vừa", "Siêu cute"}, [3]string{
+		"Nhẹ nhàng, ngọt ngào, ấm áp; thêm chữ \"nha\", \"nè\" đôi chỗ; emoji dễ thương vừa phải.",
+		"Dễ thương, đáng yêu, hay dùng \"nha\", \"nè\", \"hihi\"; emoji cute (🥰✨🌸💕) vừa phải.",
+		"Siêu dễ thương, nũng nịu đáng yêu, kéo dài chữ (nhaaa, hihi), nhiều emoji cute (🥰🥺✨🌸💕🐣); vẫn trả lời đủ ý.",
+	}},
+}
+
+func toneByKey(k string) toneInfo {
+	for _, t := range tones {
+		if t.Key == k {
+			return t
+		}
+	}
+	return tones[1] // mặc định: vui
+}
+
+func (c Config) tone() (toneInfo, int) {
+	l := c.AIToneLvl
+	if l < 1 || l > 3 {
+		l = 2
+	}
+	return toneByKey(c.AITone), l
+}
+
+func (c Config) toneLabel() string {
+	t, l := c.tone()
+	return t.Label + " · " + t.Lvl[l-1]
+}
+
+// tonePrompt: phần GIỌNG ĐIỆU trong lời dặn AI.
+func tonePrompt(cfg Config) string {
+	t, l := cfg.tone()
+	return "GIỌNG ĐIỆU (" + strings.TrimSpace(strings.TrimLeftFunc(t.Label, func(r rune) bool { return !unicode.IsLetter(r) })) +
+		", mức " + t.Lvl[l-1] + "): tiếng Việt, xưng \"em\", gọi \"anh/chị\" hoặc \"các anh\". " + t.Desc[l-1] + " " +
+		"Thường trả lời 1–5 dòng. Viết hoa chữ cái đầu câu. Muốn dạ thưa thì mở đầu bằng \"Dạ\" (viết hoa), " +
+		"TUYỆT ĐỐI không mở đầu câu trả lời bằng \"ạ\". Không châm chọc cá nhân, không đùa về tai nạn, bệnh tật, kỷ luật, " +
+		"lương thưởng, tôn giáo, chính trị. Câu hỏi nghiêm túc thì trả lời nghiêm túc trước."
+}
+
+// fixReplyStart: "ạ, em hiểu rồi" → "Dạ, em hiểu rồi"; chữ đầu viết hoa.
+func fixReplyStart(s string) string {
+	s = strings.TrimSpace(s)
+	low := strings.ToLower(s)
+	for _, p := range []string{"ạ,", "ạ ", "ạ.", "ạ!"} {
+		if strings.HasPrefix(low, p) {
+			s = "Dạ" + s[len("ạ"):]
+			break
+		}
+	}
+	if r, n := utf8.DecodeRuneInString(s); unicode.IsLower(r) {
+		s = string(unicode.ToUpper(r)) + s[n:]
+	}
+	return s
+}

@@ -130,6 +130,8 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 			kb([]btn{pick("Về chat riêng", "cd:set:kythuat:tat", cfg.TechChat == "")}, backRow())
 	case "ai":
 		return aiSettingsView(cfg, time.Now())
+	case "giong":
+		return toneView(cfg)
 	case "noinhan":
 		m := cfg.notifyMode()
 		return "📍 <b>NƠI NHẬN TIN CÔNG VIỆC</b>\nHiện tại: <b>" + cfg.groupLabel() + "</b>\n" +
@@ -366,7 +368,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

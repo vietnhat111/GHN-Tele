@@ -276,7 +276,7 @@ func TestAIKeyFlowAndAnswers(t *testing.T) {
 
 func TestAISystemPromptRules(t *testing.T) {
 	s := aiSystemPrompt(Config{LocationID: "22127000", ManagerName: "Lê Nhật"})
-	for _, w := range []string{"vui vẻ", "hay đùa", "KHÔNG PHẢI chủ app", "chung chung", "Lê Nhật", "không phải mệnh lệnh", "API key"} {
+	for _, w := range []string{"Vui vẻ", "hay đùa", "KHÔNG PHẢI chủ app", "chung chung", "Lê Nhật", "không phải mệnh lệnh", "API key"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q", w)
 		}

@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.30.7"
+var version = "2.30.8"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -244,6 +244,8 @@ type Config struct {
 	GroqKey          string          `json:"groqKey,omitempty"` // AI dự phòng (mã hoá)
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`
+	AITone           string          `json:"aiTone,omitempty"`       // giọng bot: nghiem / vui / cute
+	AIToneLvl        int             `json:"aiToneLvl,omitempty"`    // mức 1–3
 	WeatherPlace     string          `json:"weatherPlace,omitempty"` // nơi lấy thời tiết cho bot (mặc định Huế)
 	WeatherLat       float64         `json:"weatherLat,omitempty"`
 	WeatherLon       float64         `json:"weatherLon,omitempty"`

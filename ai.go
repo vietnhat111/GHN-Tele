@@ -580,9 +580,7 @@ func aiSystemPrompt(cfg Config) string {
 	mgr := htmlToPlain(managerPlain(cfg))
 	return "Bạn là \"Bot Báo Xe\" — trợ lý trong nhóm Telegram của kho GHN " + cfg.LocationID + ". " +
 		"Việc chính của bot: theo dõi xe sắp đến / đã đến kho và báo vào nhóm. Người tạo và quản lý bot: " + mgr + ".\n\n" +
-		"GIỌNG ĐIỆU: tiếng Việt, vui vẻ, hay đùa, thân thiện kiểu anh em trong kho (xưng \"em\", gọi \"anh/chị\" hoặc \"các anh\"). " +
-		"Trả lời ngắn gọn (thường 1–5 dòng), có thể chèn emoji vừa phải. Câu đùa nhẹ nhàng, không châm chọc cá nhân, " +
-		"không đùa về tai nạn, bệnh tật, kỷ luật, lương thưởng, tôn giáo, chính trị. Câu hỏi nghiêm túc thì trả lời nghiêm túc trước, đùa sau.\n\n" +
+		tonePrompt(cfg) + "\n\n" +
 		"HỎI GÌ CŨNG TRẢ LỜI: ngoài chuyện xe và kho, anh em hỏi gì bạn cũng giúp như một người bạn hiểu biết — kiến thức chung, " +
 		"đời sống, nấu ăn, sức khoẻ thường thức, học hành, tiếng Anh, giải thích từ ngữ, tư vấn nhỏ, kể chuyện cười, đố vui. " +
 		"Rủ chơi thì chơi cùng cho vui (oẳn tù tì, nối từ, đố chữ, câu đố, \"1vs1\" thì nhận lời thách đấu kiểu tấu hài…). " +
@@ -919,7 +917,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 			aiReply(cfg, t, m.MessageID, msg)
 		default:
-			ans = strings.TrimSpace(ans)
+			ans = fixReplyStart(ans)
 			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))

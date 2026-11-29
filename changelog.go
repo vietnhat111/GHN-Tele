@@ -21,6 +21,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.8",
+		Fixed: []string{
+			"Bot không còn mở đầu câu bằng \"ạ,\" — tự sửa thành \"Dạ,\" và viết hoa chữ đầu",
+		},
+		New: []string{
+			"/caidat → 🤖 AI → 🎭 Giọng điệu: chọn Nghiêm túc / Vui đùa / Dễ thương, mỗi kiểu 3 mức (mặc định Vui đùa · Vừa)",
+			"🧪 Hỏi thử AI chào theo đúng giọng đang chọn",
+		},
+		Team: []string{
+			"Bot trả lời lễ phép hơn (\"Dạ\" thay vì \"ạ\")",
+		}},
 	{Ver: "2.30.7",
 		New: []string{
 			"Thời tiết có thêm dự báo 7 ngày (hôm nay, ngày mai, ngày kia…): trời, nhiệt độ thấp–cao, khả năng mưa, lượng mưa, gió",
