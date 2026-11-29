@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.9",
+		New: []string{
+			"Sau khi cài bản mới mà không có thay đổi gì: không gửi \"▶️ TIẾP TỤC THEO DÕI\" vào nhóm nữa (đã có tin 🆕 nâng cấp), chỉ báo chủ app 1 dòng",
+			"Có xe đổi / vào kho trong lúc khởi động lại, hoặc bật lại sau khi tắt máy / tạm dừng: vẫn báo nhóm như cũ",
+		},
+		Team: []string{
+			"Bớt tin thừa sau mỗi lần nâng cấp bot",
+		}},
 	{Ver: "2.30.8",
 		Fixed: []string{
 			"Bot không còn mở đầu câu bằng \"ạ,\" — tự sửa thành \"Dạ,\" và viết hoa chữ đầu",

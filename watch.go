@@ -99,7 +99,8 @@ func watch() {
 	// silent = chưa có gốc để so. Chỉ hạ cờ khi quét THÀNH CÔNG, nếu không lần
 	// quét đầu lỗi sẽ làm lần sau coi mọi chuyến là mới.
 	silent := !canResume(seen, last, time.Now())
-	opening := true // tin mở đầu (👀 hoặc ▶️) chưa gửi
+	opening := true                     // tin mở đầu (👀 hoặc ▶️) chưa gửi
+	afterUpd := justUpdated(time.Now()) // vừa khởi động lại vì cài bản mới
 	if silent {
 		logf("[watch] Chưa có dữ liệu gần đây → lần quét đầu chỉ ghi nhớ")
 	} else {
@@ -154,6 +155,9 @@ func watch() {
 					opening = false
 					if silent {
 						enqueue(quiet(startMsg(cfg, arr, up)).as("batapp"))
+					} else if afterUpd && len(msgs) == 0 {
+						// vừa cài bản mới, không có gì đổi → nhóm đã có tin 🆕 nâng cấp, khỏi báo thêm
+						enqueue(quiet(resumeQuietMsg(arr, up)).as("capnhat"))
 					} else {
 						enqueue(quiet(resumeMsg(cfg, last, len(msgs), arr, up)).as("batapp"))
 					}

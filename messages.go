@@ -657,6 +657,11 @@ func resumeMsg(cfg Config, last time.Time, n int, arr, up []Transport) string {
 	return msg
 }
 
+// resumeQuietMsg: sau khi cài bản mới mà không có thay đổi → chỉ báo chủ app 1 dòng.
+func resumeQuietMsg(arr, up []Transport) string {
+	return fmt.Sprintf("▶️ v%s đã chạy, tiếp tục theo dõi · 🟠 Trong kho: <b>%d</b> · 🔵 Sắp đến: <b>%d</b>", version, len(arr), len(up))
+}
+
 // arrivedListMsg: nhiều xe vào kho cùng vòng (thường là sáng ra, bù đêm) → 1 tin.
 func arrivedListMsg(list []Transport) string {
 	var b strings.Builder

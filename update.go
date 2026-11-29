@@ -593,6 +593,12 @@ func updateOnStart(cfg Config, reason string) ([]outMsg, bool) {
 	return msgs, false
 }
 
+// justUpdated: tiến trình này là bản vừa cài (chưa quét lần nào, trong 30 phút).
+func justUpdated(now time.Time) bool {
+	st := loadUpdateState()
+	return st.To == version && !st.Confirmed && !st.RolledBack && now.Sub(time.UnixMilli(st.At)) < 30*time.Minute
+}
+
 // confirmUpdate: lần quét thành công đầu tiên của bản mới → hết thử việc.
 func confirmUpdate() {
 	st := loadUpdateState()

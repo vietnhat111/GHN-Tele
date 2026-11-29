@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFixReplyStart(t *testing.T) {
@@ -43,5 +44,27 @@ func TestTonePromptAndSettings(t *testing.T) {
 	applyAISetting(cfg, "tone", "cute")
 	if !strings.Contains(aiSystemPrompt(loadCfg()), "Siêu dễ thương") {
 		t.Error("giữ mức 3 khi đổi kiểu")
+	}
+}
+
+func TestJustUpdatedQuietResume(t *testing.T) {
+	defer botTestDir(t)()
+	now := time.Now()
+	if justUpdated(now) {
+		t.Fatal("chưa cập nhật gì")
+	}
+	saveUpdateState(updateState{From: "2.30.7", To: version, At: now.UnixMilli()})
+	if !justUpdated(now) {
+		t.Fatal("vừa cài bản mới phải nhận ra")
+	}
+	if justUpdated(now.Add(time.Hour)) {
+		t.Error("quá 30 phút thì coi như khởi động bình thường")
+	}
+	saveUpdateState(updateState{From: "2.30.7", To: version, At: now.UnixMilli(), Confirmed: true})
+	if justUpdated(now) {
+		t.Error("đã quét xong thì không còn là vừa cài")
+	}
+	if m := resumeQuietMsg(nil, make([]Transport, 2)); !strings.Contains(m, "Sắp đến: <b>2</b>") {
+		t.Error(m)
 	}
 }
