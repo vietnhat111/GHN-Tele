@@ -104,7 +104,7 @@ func TestStuckMessages(t *testing.T) {
 	now := time.Date(2026, 11, 22, 14, 20, 0, 0, time.Local)
 	a := inWarehouse("E261122BWA53MVY", now.Add(-85*time.Minute), "TRANSFERRING")
 	m := plain(stuckMsg(a, now, 60))
-	for _, want := range []string{"XE TRONG KHO QUÁ 60 PHÚT CHƯA BÀN GIAO XONG", "(đã 1 giờ 25 phút)", "Bàn giao: Đang bàn giao", "SĐT: 0966123132"} {
+	for _, want := range []string{"XE TRONG KHO QUÁ 60 PHÚT CHƯA BÀN GIAO XONG", "(đã 1 giờ 25 phút)", "Bàn giao: Đang bàn giao", "📞 0966123132"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
 		}

@@ -59,7 +59,7 @@ func TestFirstMsg(t *testing.T) {
 	empty := it
 	empty.WillDropOff = WillDropOff{}
 	msg := plain(firstMsg(empty))
-	for _, want := range []string{"XE SẮP ĐẾN KHO", "Chuyến: " + it.PartnerTransportationCode, "Dự kiến đến:", "Cần nhận: chưa có kiện"} {
+	for _, want := range []string{"XE SẮP ĐẾN KHO", "🚚 " + it.PartnerTransportationCode, "Dự kiến", "📦 chưa có kiện"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("thiếu %q:\n%s", want, msg)
 		}
@@ -77,7 +77,7 @@ func TestUpdateMsg(t *testing.T) {
 	if !strings.Contains(msg, "CẬP NHẬT SỐ KIỆN") {
 		t.Errorf("thiếu tiêu đề:\n%s", msg)
 	}
-	if !strings.Contains(msg, "Bao cần rã: 0 → 8") || !strings.Contains(msg, "Tổng cần nhận: 0 → 14 kiện") {
+	if !strings.Contains(msg, "Bao cần rã 0 → 8") || !strings.Contains(msg, "📦 0 → 14 kiện (+14)") {
 		t.Errorf("diff sai:\n%s", msg)
 	}
 	// đổi 1 loại thì không in dòng không đổi

@@ -17,19 +17,19 @@ func TestListLayoutClean(t *testing.T) {
 	list := []Transport{mk("E261127I33DMH8B", "QB_HU_DN_01", 6, 25, 2), mk("E261128DGWCWFV4", "QB_HU_01", 13, 15, 0), mk("E2611285ZK5QHDK", "MT_HU_01", 19, 30, 0)}
 	m := plain(newTripsMsgAt(list, now))
 	for _, w := range []string{
-		"🔵 3 XE MỚI SẮP ĐẾN KHO\n\n🕡 06:25 · còn 1h22p\n🚚 E261127I33DMH8B · QB_HU_DN_01\n📦 2 kiện — Bao cần rã 2\n\n",
-		"🕜 13:15 · còn 8h12p\n🚚 E261128DGWCWFV4 · QB_HU_01\n📦 chưa có kiện",
+		"🔵 3 XE MỚI SẮP ĐẾN KHO\n🕡 06:25 · còn 1h22p · 2 kiện\n     E261127I33DMH8B · QB_HU_DN_01\n🕜",
+		"🕜 13:15 · còn 8h12p · chưa có kiện\n     E261128DGWCWFV4 · QB_HU_01",
 		"🕢 19:30 · còn 14h27p",
 	} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
 	}
-	if strings.Contains(m, "Tổng cần nhận") || strings.Contains(m, "0 kiện") {
+	if strings.Contains(m, "XE MỚI SẮP ĐẾN KHO ·") || strings.Contains(m, " 0 kiện") || strings.Contains(m, "\n\n") {
 		t.Errorf("1 xe có kiện → không dòng tổng; không ghi 0 kiện:\n%s", m)
 	}
 	list[1].WillDropOff = WillDropOff{NumOfPkg: 5}
-	if !strings.Contains(plain(newTripsMsgAt(list, now)), "Tổng cần nhận: 7 kiện") {
+	if !strings.Contains(plain(newTripsMsgAt(list, now)), "3 XE MỚI SẮP ĐẾN KHO · 7 kiện") {
 		t.Error("≥ 2 xe có kiện → có dòng tổng")
 	}
 	if shortDur(52) != "52p" || shortDur(82) != "1h22p" || shortDur(120) != "2h" || shortDur(65) != "1h05p" {
@@ -53,7 +53,7 @@ func TestBigIncreaseLoud(t *testing.T) {
 		t.Error("thêm ≥ 30 cồng kềnh → có chuông")
 	}
 	two := diffMessages(scanDiff{Changes: []pkgChange{{It: it, Old: "2 0 0 0", New: "80 0 0 0"}, {It: tripAt("X", now), Old: "1 0 0 0", New: "2 0 0 0"}}}, now)
-	if two[0].Quiet || !strings.Contains(plain(two[0].Text), "TĂNG MẠNH SỐ KIỆN — 2 CHUYẾN ĐỔI") || !strings.Contains(plain(two[0].Text), "⬆️ TĂNG MẠNH") {
+	if two[0].Quiet || !strings.Contains(plain(two[0].Text), "TĂNG MẠNH SỐ KIỆN — 2 CHUYẾN ĐỔI") || !strings.Contains(plain(two[0].Text), "(+78) ⬆️") {
 		t.Errorf("gộp nhiều chuyến có 1 chuyến tăng mạnh:\n%s", plain(two[0].Text))
 	}
 }

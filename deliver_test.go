@@ -99,7 +99,7 @@ func TestVehicleMapAndExtras(t *testing.T) {
 	it.WillDropOff.NumOfPkgFragile = 2
 	it.IncludeSortGroupCodes = []string{"HUE-01", "-", "HUE-02"}
 	m := lateMsg(it, time.Now(), u)
-	for _, want := range []string{`<a href="https://maps.google.com/?q=16.463700,107.590900">`, "Có 2 kiện dễ vỡ", "Thuộc nhóm: HUE-01, HUE-02"} {
+	for _, want := range []string{`<a href="https://maps.google.com/?q=16.463700,107.590900">`, "⚠️ dễ vỡ 2", "Thuộc nhóm: HUE-01, HUE-02"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
 		}
@@ -110,7 +110,7 @@ func TestVehicleMapAndExtras(t *testing.T) {
 	empty := it
 	empty.WillDropOff = WillDropOff{NumOfPkgFragile: 0}
 	empty.ExcludeSortGroupCodes = []string{"DN-03"}
-	if f := plain(firstMsg(empty)); !strings.Contains(f, "Cần nhận: chưa có kiện\n🏷 Ngoại trừ nhóm: DN-03") {
+	if f := plain(firstMsg(empty)); !strings.Contains(f, "📦 chưa có kiện\n🏷 Ngoại trừ nhóm: DN-03") {
 		t.Errorf("xe chưa có kiện vẫn phải hiện nhóm:\n%s", f)
 	}
 }

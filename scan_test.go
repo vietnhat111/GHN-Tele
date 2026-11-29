@@ -106,13 +106,13 @@ func TestDiffMessagesGrouping(t *testing.T) {
 		t.Fatalf("2 xe mới + 2 đổi kiện phải là 2 tin, được %d", len(msgs))
 	}
 	up := plain(msgs[1].Text)
-	for _, want := range []string{"CẬP NHẬT SỐ KIỆN — 2 CHUYẾN", "🚚 C\n📦 1 → 4 kiện (+3)", "🚚 D\n📦 3 → 0 kiện (-3)"} {
+	for _, want := range []string{"CẬP NHẬT SỐ KIỆN — 2 CHUYẾN", "1 → 4 kiện (+3)\n     C", "3 → 0 kiện (-3)\n     D"} {
 		if !strings.Contains(up, want) {
 			t.Errorf("thiếu %q:\n%s", want, up)
 		}
 	}
 	one := diffMessages(scanDiff{Changes: d.Changes[:1]}, now)
-	if len(one) != 1 || !strings.Contains(plain(one[0].Text), "Bao cần rã: 1 → 4") {
+	if len(one) != 1 || !strings.Contains(plain(one[0].Text), "Bao cần rã 1 → 4") {
 		t.Errorf("một chuyến đổi thì dùng tin chi tiết: %v", one)
 	}
 }
@@ -141,7 +141,7 @@ func TestEtaLeft(t *testing.T) {
 	}
 	it := sampleUpcoming()
 	it.ExpectedArrivalTime = at(40)
-	if !strings.Contains(plain(firstMsgAt(it, now)), "⏳ Còn 40 phút nữa") {
+	if !strings.Contains(plain(firstMsgAt(it, now)), "còn 40p") {
 		t.Errorf("tin 🔵 thiếu thời gian còn lại:\n%s", firstMsgAt(it, now))
 	}
 }

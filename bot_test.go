@@ -108,7 +108,7 @@ func TestStatusXe(t *testing.T) {
 	setSnapshot([]Transport{in}, []Transport{late, tripAt("SAP", now.Add(40*time.Minute))}, now.Add(-2*time.Minute))
 	defer setSnapshot(nil, nil, time.Time{})
 	m := plain(statusXe(cfg, now))
-	for _, want := range []string{"Đang trong kho: 1 xe", "Sắp đến kho: 2 xe", "⏰ trễ 45p", "còn 40p", "Số liệu lúc"} {
+	for _, want := range []string{"Trong kho: 1 xe", "Sắp đến: 2 xe", "⏰ trễ 45p", "còn 40p", "Số liệu lúc"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("/xe thiếu %q:\n%s", want, m)
 		}

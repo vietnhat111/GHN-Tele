@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.29.2",
+		New: []string{
+			"Rút gọn mọi tin báo: danh sách xe bỏ dòng trống, mỗi xe 2 dòng (giờ · còn/trễ · số kiện, rồi mã · tuyến); chi tiết kiện chỉ ghi khi có cồng kềnh / chuyển tiếp / dễ vỡ",
+			"Tin 1 xe gọn còn ~6 dòng: chuyến + tuyến 1 dòng, tài xế · SĐT · biển số 1 dòng, kiện 1 dòng",
+			"Tổng kiện ghi ngay trên tiêu đề (\"2 XE ĐÃ ĐẾN KHO · 208 kiện\")",
+		},
+		Team: []string{
+			"Tin báo gọn hơn nữa: mỗi xe 2 dòng, không còn khoảng trắng thừa",
+		}},
 	{Ver: "2.29.1",
 		New: []string{
 			"Danh sách xe đã đến ghi trễ gọn (\"trễ 20p\") giống dòng \"còn 1h22p\"; /xe có dòng trống trước giờ số liệu",

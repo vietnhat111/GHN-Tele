@@ -48,7 +48,7 @@ func TestLateNewTripNoDoubleMsg(t *testing.T) {
 	if len(d.NewTrips) != 1 || len(d.Late) != 0 {
 		t.Errorf("xe mới đã trễ: chỉ 1 tin 🔵: %+v", d)
 	}
-	if !strings.Contains(plain(firstMsgAt(d.NewTrips[0], now)), "Đã trễ 1 giờ so với dự kiến") {
+	if !strings.Contains(plain(firstMsgAt(d.NewTrips[0], now)), "⏰ trễ 1h") {
 		t.Error("tin 🔵 phải ghi đang trễ")
 	}
 }
@@ -71,7 +71,7 @@ func TestArrivedGrouping(t *testing.T) {
 		t.Fatalf("4 xe phải gộp 1 tin, được %d", len(msgs))
 	}
 	m := plain(msgs[0].Text)
-	if !strings.Contains(m, "4 XE ĐÃ ĐẾN KHO") || !strings.Contains(m, "Tổng cần nhận: 10 kiện") {
+	if !strings.Contains(m, "4 XE ĐÃ ĐẾN KHO · 10 kiện") {
 		t.Errorf("tin gộp sai:\n%s", m)
 	}
 }
@@ -188,7 +188,7 @@ func TestLateMsgs(t *testing.T) {
 
 func TestBlankDriverAndPkgDetail(t *testing.T) {
 	it := Transport{PartnerTransportationCode: "E1", DriverName: "-", DriverPhone: "-", VehiclePlate: "-", Capacity: "-"}
-	if got := driverLine(it); got != "👤 Tài xế, xe: chưa gán" {
+	if got := driverLine(it); got != "👤 Chưa gán tài xế, xe" {
 		t.Errorf("chưa gán phải ghi rõ, được %q", got)
 	}
 	msg := firstMsg(it)
@@ -196,11 +196,11 @@ func TestBlankDriverAndPkgDetail(t *testing.T) {
 		t.Errorf("không được in dấu '-' của GHN:\n%s", msg)
 	}
 	it.VehiclePlate = "43H-051.88"
-	if got := driverLine(it); got != "👤 Tài xế: chưa gán\n🚛 Xe: 43H-051.88" {
+	if got := driverLine(it); got != "👤 Chưa gán tài xế · 🚛 43H-051.88" {
 		t.Errorf("chỉ có xe: %q", got)
 	}
 	c := plain(cargoLine(Transport{WillDropOff: WillDropOff{NumOfPkg: 8, NumOfPkgBulky: 1, NumOfPkgFwd: 5}}))
-	if c != "📦 Cần nhận: 14 kiện\n  • Bao cần rã: 8\n  • Kiện cồng kềnh: 1\n  • Bao chuyển tiếp: 5" {
+	if c != "📦 14 kiện — Bao cần rã 8 · Cồng kềnh 1 · Chuyển tiếp 5" {
 		t.Errorf("chi tiết kiện: %q", c)
 	}
 }
@@ -218,17 +218,18 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	in.WillDropOff = WillDropOff{NumOfPkg: 198, NumOfPkgBulky: 19}
 	m := plain(shiftMsg(Config{LocationID: "1"}, "05:00-08:00", []Transport{in}, []Transport{a, z}))
 	for _, want := range []string{
-		"Đang trong kho: 1 xe · 217 kiện\n   📦 Bao cần rã 198 · Kiện cồng kềnh 19",
-		"Sắp đến kho: 2 xe · 3 kiện\n   📦 Bao cần rã 2 · Kiện cồng kềnh 1",
-		"🚚 E261126WRE4VF6I · QB_HU_DN_01\n📦 3 kiện — Bao cần rã 2 · Kiện cồng kềnh 1",
-		"🚚 E261127P0703U36\n📦 chưa có kiện",
+		"Trong kho: 1 xe · 217 kiện",
+		"Sắp đến: 2 xe · 3 kiện",
+		"3 kiện\n     E261126WRE4VF6I · QB_HU_DN_01\n     Bao cần rã 2 · Cồng kềnh 1",
+		"chưa có kiện\n     E261127P0703U36",
+		"217 kiện · Đang bàn giao",
 		"Đang bàn giao",
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("tin đầu ca thiếu %q:\n%s", want, m)
 		}
 	}
-	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "📦 3 kiện — Bao cần rã 2 · Kiện cồng kềnh 1") {
+	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "Bao cần rã 2 · Cồng kềnh 1") {
 		t.Errorf("tin gộp xe mới thiếu chi tiết:\n%s", n)
 	}
 }
