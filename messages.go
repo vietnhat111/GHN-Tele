@@ -355,18 +355,19 @@ func changeHead(o, n WillDropOff) string {
 	return t
 }
 
-// otherPkg: dòng riêng cho cồng kềnh / chuyển tiếp / dễ vỡ (dòng thứ 2, dễ nhìn).
+// otherPkg: dòng chi tiết gọn cho danh sách nhiều xe, số nào cũng in đậm:
+// "🧱 Bao rã 8 · Cồng kềnh 1 · Chuyển tiếp 5 · ⚠️ dễ vỡ 1".
 func otherPkg(w WillDropOff) string {
 	var p []string
-	if w.NumOfPkgBulky > 0 {
-		p = append(p, "Cồng kềnh <b>"+strconv.Itoa(w.NumOfPkgBulky)+"</b>")
+	add := func(label string, v int) {
+		if v > 0 {
+			p = append(p, label+" <b>"+strconv.Itoa(v)+"</b>")
+		}
 	}
-	if w.NumOfPkgFwd > 0 {
-		p = append(p, "Chuyển tiếp "+strconv.Itoa(w.NumOfPkgFwd))
-	}
-	if w.NumOfPkgFragile > 0 {
-		p = append(p, "⚠️ dễ vỡ "+strconv.Itoa(w.NumOfPkgFragile))
-	}
+	add("Bao rã", w.NumOfPkg)
+	add("Cồng kềnh", w.NumOfPkgBulky)
+	add("Chuyển tiếp", w.NumOfPkgFwd)
+	add("⚠️ dễ vỡ", w.NumOfPkgFragile)
 	if len(p) == 0 {
 		return ""
 	}
@@ -379,7 +380,8 @@ func upBlock(it Transport, now time.Time, note string) string {
 	if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
 		t += " · " + l
 	}
-	b := t + "\n" + codeLine(it) + "\n" + pkgBlock(it.WillDropOff, "     📦 ", "        ")
+	t += " · " + kienShort(it.WillDropOff)
+	b := t + "\n" + codeLine(it) + pkgExtra(it.WillDropOff)
 	if note != "" {
 		b += "\n     " + note
 	}
@@ -396,12 +398,13 @@ func inBlock(it Transport, withStatus bool) string {
 			}
 		}
 	}
+	t += " · " + kienShort(it.WillDropOff)
 	if withStatus {
 		if st := statusVi(it.StopSessionStatus); st != "-" {
 			t += " · " + esc(st)
 		}
 	}
-	return t + "\n" + codeLine(it) + "\n" + pkgBlock(it.WillDropOff, "     📦 ", "        ") + "\n"
+	return t + "\n" + codeLine(it) + pkgExtra(it.WillDropOff) + "\n"
 }
 
 // kienShort: "<b>163</b> kiện" / "chưa có kiện".
@@ -412,7 +415,7 @@ func kienShort(w WillDropOff) string {
 	return "chưa có kiện"
 }
 
-// pkgExtra: dòng chi tiết chỉ khi có cồng kềnh / chuyển tiếp / dễ vỡ (chỉ có bao rã thì khỏi ghi).
+// pkgExtra: dòng 🧱 chi tiết từng loại (danh sách nhiều xe).
 func pkgExtra(w WillDropOff) string {
 	if x := otherPkg(w); x != "" {
 		return "\n     " + x
@@ -560,25 +563,17 @@ func updatesMsg(list []pkgChange) string {
 	} else {
 		b.WriteString(fmt.Sprintf("🔄 <b>CẬP NHẬT SỐ KIỆN — %d CHUYẾN</b>\n", len(list)))
 	}
-	now := time.Now()
 	for i, c := range list {
 		if i >= 10 {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
 		o, n := sigToPkg(c.Old), sigToPkg(c.New)
-		t := clockOf(c.It.ExpectedArrivalTime) + " <b>" + fmtTimeShort(c.It.ExpectedArrivalTime) + "</b>"
-		if l := leftShort(c.It.ExpectedArrivalTime, now); l != "" {
-			t += " · " + l
-		}
-		h := "     📦 " + changeHead(o, n)
+		d := clockOf(c.It.ExpectedArrivalTime) + " <b>" + fmtTimeShort(c.It.ExpectedArrivalTime) + "</b> · " + changeHead(o, n)
 		if bigIncrease(c.Old, c.New) {
-			h += " ⬆️"
+			d += " ⬆️"
 		}
-		b.WriteString(t + "\n" + codeLine(c.It) + "\n" + h + "\n")
-		for _, r := range pkgChangeRows(o, n) {
-			b.WriteString("        " + r + "\n")
-		}
+		b.WriteString(d + "\n" + codeLine(c.It) + pkgExtra(n) + "\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

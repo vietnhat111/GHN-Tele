@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.3",
+		New: []string{
+			"Tin 1 xe giữ kiểu mỗi loại 1 dòng (CẦN NHẬN); danh sách nhiều xe quay về kiểu gọn: tổng kiện trên dòng giờ, dòng 🧱 ghi thêm số Bao rã, mọi số in đậm",
+			"Danh sách đổi kiện nhiều xe: \"14 → 21 kiện (+7)\" trên dòng giờ, dòng 🧱 ghi số mới từng loại",
+		},
+		Team: []string{
+			"Tin 1 xe: số kiện ghi rõ từng loại, mỗi loại 1 dòng",
+			"Danh sách nhiều xe: gọn lại, có thêm số bao rã",
+		}},
 	{Ver: "2.30.2",
 		New: []string{
 			"Phần kiện trình bày rõ nhất: \"📦 CẦN NHẬN: 163 kiện\" rồi mỗi loại 1 dòng (• Bao cần rã · • Cồng kềnh · • Bao chuyển tiếp · • Dễ vỡ), số in đậm — ở mọi tin và mọi danh sách",
