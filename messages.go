@@ -10,12 +10,19 @@ import (
 // ---------------------------------------------------------------- tin nhắn
 
 func tripHead(it Transport) string {
-	line := "🚚 <b>" + esc(it.PartnerTransportationCode) + "</b>"
+	line := "🚚 Chuyến: <b>" + esc(it.PartnerTransportationCode) + "</b>"
+	route := ""
 	if !blank(it.RouteScheduleName) {
-		line += " · " + esc(it.RouteScheduleName)
+		route = esc(it.RouteScheduleName)
 	}
 	if t := typeOpsVi(it.TypeOps); t != "-" {
-		line += " (" + esc(t) + ")"
+		if route != "" {
+			route += " "
+		}
+		route += "(" + esc(t) + ")"
+	}
+	if route != "" {
+		line += "\n🛣 Tuyến: " + route
 	}
 	return line
 }
@@ -26,26 +33,28 @@ func blank(s string) bool {
 	return s == "" || s == "-" || s == "--"
 }
 
-// driverLine: tài xế + xe; chưa gán thì ghi rõ thay vì in "-".
+// driverLine: mỗi thông tin 1 dòng có nhãn; SĐT để riêng sau 📞 cho Telegram tự nhận thành số bấm gọi được.
 func driverLine(it Transport) string {
 	if blank(it.DriverName) && blank(it.DriverPhone) && blank(it.VehiclePlate) {
-		return "👤 Chưa gán tài xế, xe"
+		return "👤 Tài xế, xe: chưa gán"
 	}
-	p := []string{"Chưa gán tài xế"}
+	name := "chưa gán"
 	if !blank(it.DriverName) {
-		p[0] = esc(strings.TrimSpace(it.DriverName))
+		name = esc(strings.TrimSpace(it.DriverName))
 	}
+	l := []string{"👤 Tài xế: " + name}
 	if !blank(it.DriverPhone) {
-		p = append(p, "📞 "+esc(strings.TrimSpace(it.DriverPhone)))
+		l = append(l, "📞 "+esc(strings.TrimSpace(it.DriverPhone)))
 	}
+	v := "chưa gán"
 	if !blank(it.VehiclePlate) {
-		v := "🚛 " + esc(strings.TrimSpace(it.VehiclePlate))
+		v = esc(strings.TrimSpace(it.VehiclePlate))
 		if kg := kgStr(it.Capacity); kg != "" {
 			v += " (" + kg + ")"
 		}
-		p = append(p, v)
 	}
-	return "👤 " + strings.Join(p, " · ")
+	l = append(l, "🚛 Xe: "+v)
+	return strings.Join(l, "\n")
 }
 
 // kgStr: tải trọng "1.900 kg"; trống / 0 / "-" → "".
@@ -86,6 +95,11 @@ func pkgDetail(w WillDropOff) string {
 
 func cargoLine(it Transport) string {
 	return pkgLine(it.WillDropOff) + extraLines(it)
+}
+
+// cargoUp: xe CHƯA đến kho → "📦 Số kiện: …" (CẦN NHẬN chỉ dùng khi xe đã vào kho).
+func cargoUp(it Transport) string {
+	return pkgBlock(it.WillDropOff, "📦 Số kiện: ", "   ") + extraLines(it)
 }
 
 // extraLines: dễ vỡ (GHN đếm riêng, không cộng vào tổng) + nhóm hàng.
@@ -180,13 +194,13 @@ func firstMsgNote(it Transport, now time.Time, note string) string {
 		tripHead(it) + "\n" +
 		etaBlock(it, now) + "\n" +
 		note +
-		cargoLine(it) + "\n" +
-		driverLine(it)
+		driverLine(it) + "\n" +
+		cargoUp(it)
 }
 
 // etaBlock: "🕐 Dự kiến đến: …" + dòng "⏳ Còn … / Đã trễ …".
 func etaBlock(it Transport, now time.Time) string {
-	out := "🕐 Dự kiến <b>" + fmtTime(it.ExpectedArrivalTime) + "</b>"
+	out := "🕐 Dự kiến đến: <b>" + fmtTime(it.ExpectedArrivalTime) + "</b>"
 	if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
 		out += " · " + l
 	}
@@ -325,15 +339,11 @@ func pkgRows(w WillDropOff) []string {
 	return r
 }
 
-// pkgChangeRows: từng loại, loại nào đổi thì "cũ → mới".
-func pkgChangeRows(o, n WillDropOff) []string {
+// pkgOnlyChanged: chỉ những loại có đổi số, "cũ → mới".
+func pkgOnlyChanged(o, n WillDropOff) []string {
 	var r []string
 	row := func(label string, a, b int) {
-		switch {
-		case a == b && b == 0:
-		case a == b:
-			r = append(r, fmt.Sprintf("• %s: <b>%d</b>", label, b))
-		default:
+		if a != b {
 			r = append(r, fmt.Sprintf("• %s: %d → <b>%d</b>", label, a, b))
 		}
 	}
@@ -585,11 +595,12 @@ func updateMsg(it Transport, oldSig, newSig string) string {
 	if bigIncrease(oldSig, newSig) {
 		head = fmt.Sprintf("🔄 <b>TĂNG MẠNH SỐ KIỆN (+%d)</b>\n", totalPkg(nw)-totalPkg(o))
 	}
-	body := "📦 CẦN NHẬN: " + changeHead(o, nw)
-	for _, r := range pkgChangeRows(o, nw) {
+	body := "📦 Thay đổi:"
+	for _, r := range pkgOnlyChanged(o, nw) {
 		body += "\n   " + r
 	}
-	return head + tripHead(it) + "\n" + etaBlock(it, time.Now()) + "\n" + body + "\n" + driverLine(it)
+	body += "\n📦 Tổng số kiện: " + changeHead(o, nw)
+	return head + tripHead(it) + "\n" + etaBlock(it, time.Now()) + "\n" + driverLine(it) + "\n" + body
 }
 
 // etaParen: " (còn 40 phút)" / " (đã trễ 45 phút)".
@@ -606,7 +617,7 @@ func etaParen(iso string) string {
 
 // arrivedMsg: xe đã vào kho — chốt, không báo nữa.
 func arrivedMsg(it Transport) string {
-	t := "🕐 Đến <b>" + fmtTime(it.ArrivalTime) + "</b>"
+	t := "🕐 Đến kho: <b>" + fmtTime(it.ArrivalTime) + "</b>"
 	if a, ok1 := parseISO(it.ArrivalTime); ok1 {
 		if e, ok2 := parseISO(it.ExpectedArrivalTime); ok2 {
 			switch d := int(a.Sub(e).Round(time.Minute).Minutes()); {
@@ -617,11 +628,11 @@ func arrivedMsg(it Transport) string {
 			}
 		}
 	}
-	msg := "🟠 <b>XE ĐÃ ĐẾN KHO</b>\n" + tripHead(it) + "\n" + t + "\n" + cargoLine(it)
+	msg := "🟠 <b>XE ĐÃ ĐẾN KHO</b>\n" + tripHead(it) + "\n" + t + "\n" + driverLine(it) + "\n" + cargoLine(it)
 	if st := statusVi(it.StopSessionStatus); st != "-" {
 		msg += "\n📋 " + esc(st)
 	}
-	return msg + "\n" + driverLine(it)
+	return msg
 }
 
 // startMsg: tin duy nhất khi mới bật theo dõi (chưa có dữ liệu cũ).
@@ -671,9 +682,9 @@ func lateBy(it Transport, now time.Time) string {
 func lateMsg(it Transport, now time.Time, mapURL string) string {
 	msg := "⏰ <b>XE TRỄ " + strings.ToUpper(esc(lateBy(it, now))) + " — CHƯA VÀO KHO</b>\n" +
 		tripHead(it) + "\n" +
-		"🕐 Dự kiến " + fmtTime(it.ExpectedArrivalTime) + "\n" +
-		cargoLine(it) + "\n" +
-		driverLine(it)
+		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + "\n" +
+		driverLine(it) + "\n" +
+		cargoUp(it)
 	if mapURL != "" {
 		msg += "\n📍 <a href=\"" + esc(mapURL) + "\">Xem xe đang ở đâu</a>"
 	}

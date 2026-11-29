@@ -188,7 +188,7 @@ func TestLateMsgs(t *testing.T) {
 
 func TestBlankDriverAndPkgDetail(t *testing.T) {
 	it := Transport{PartnerTransportationCode: "E1", DriverName: "-", DriverPhone: "-", VehiclePlate: "-", Capacity: "-"}
-	if got := driverLine(it); got != "👤 Chưa gán tài xế, xe" {
+	if got := driverLine(it); got != "👤 Tài xế, xe: chưa gán" {
 		t.Errorf("chưa gán phải ghi rõ, được %q", got)
 	}
 	msg := firstMsg(it)
@@ -196,7 +196,7 @@ func TestBlankDriverAndPkgDetail(t *testing.T) {
 		t.Errorf("không được in dấu '-' của GHN:\n%s", msg)
 	}
 	it.VehiclePlate = "43H-051.88"
-	if got := driverLine(it); got != "👤 Chưa gán tài xế · 🚛 43H-051.88" {
+	if got := driverLine(it); got != "👤 Tài xế: chưa gán\n🚛 Xe: 43H-051.88" {
 		t.Errorf("chỉ có xe: %q", got)
 	}
 	c := plain(cargoLine(Transport{WillDropOff: WillDropOff{NumOfPkg: 8, NumOfPkgBulky: 1, NumOfPkgFwd: 5}}))

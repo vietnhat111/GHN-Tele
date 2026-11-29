@@ -110,7 +110,7 @@ func TestVehicleMapAndExtras(t *testing.T) {
 	empty := it
 	empty.WillDropOff = WillDropOff{NumOfPkgFragile: 0}
 	empty.ExcludeSortGroupCodes = []string{"DN-03"}
-	if f := plain(firstMsg(empty)); !strings.Contains(f, "📦 CẦN NHẬN: chưa có kiện\n🏷 Ngoại trừ nhóm: DN-03") {
+	if f := plain(firstMsg(empty)); !strings.Contains(f, "📦 Số kiện: chưa có kiện\n🏷 Ngoại trừ nhóm: DN-03") {
 		t.Errorf("xe chưa có kiện vẫn phải hiện nhóm:\n%s", f)
 	}
 }

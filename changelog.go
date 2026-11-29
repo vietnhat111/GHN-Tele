@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.5",
+		New: []string{
+			"Tin 1 xe trình bày lại có nhãn từng dòng: Chuyến · Tuyến · Dự kiến đến (kèm còn bao lâu) · Tài xế · 📞 SĐT bấm gọi được · Xe",
+			"Xe chưa đến kho ghi \"📦 Số kiện\"; chỉ xe đã vào kho mới ghi \"📦 CẦN NHẬN\"",
+			"Tin cập nhật số kiện: \"📦 Thay đổi:\" chỉ liệt kê loại có đổi, rồi \"📦 Tổng số kiện: cũ → mới\"",
+		},
+		Team: []string{
+			"Tin từng xe ghi rõ nhãn từng dòng (Chuyến, Tuyến, Tài xế, Xe), SĐT tài xế bấm gọi được",
+			"Tin cập nhật số kiện chỉ ghi loại có thay đổi + tổng",
+		}},
 	{Ver: "2.30.4",
 		New: []string{
 			"Danh sách nhiều xe: dòng chi tiết kiện đổi icon 🧱 → 📦",
