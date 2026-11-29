@@ -101,16 +101,22 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		if latest.Version != "" && verLess(version, latest.Version) {
 			txt += "Bản mới nhất: <b>v" + esc(latest.Version) + "</b>"
 			if prepVer != "" {
-				txt += " (đã tải, chờ giờ cài)"
+				if cfg.approveOn() && !upd.isApproved() {
+					txt += " (đã tải, <b>chờ anh duyệt</b>)"
+				} else {
+					txt += " (đã tải, chờ giờ cài)"
+				}
 			}
 			txt += "\n"
 		} else if !checked.IsZero() {
 			txt += "Đã là bản mới nhất (kiểm tra lúc " + checked.Format("15:04") + ").\n"
 		}
 		txt += "Tự cập nhật: <b>" + map[bool]string{true: "BẬT", false: "TẮT"}[cfg.autoUpdateOn()] + "</b> (cài ngoài giờ theo dõi)\n" +
+			"Duyệt trước khi cài: <b>" + map[bool]string{true: "BẬT", false: "TẮT"}[cfg.approveOn()] + "</b> (bot gửi nội dung bản mới, anh bấm mới cài)\n" +
 			"📦 Hoặc gửi tệp <code>ghn-tele-x.y.z.ghnupd</code> vào chat riêng với bot để cài (chỉ nhận gói có chữ ký đúng)"
 		return txt, kb(
 			[]btn{pick("Tự cập nhật: bật", "cd:set:capnhat:bat", cfg.autoUpdateOn()), pick("tắt", "cd:set:capnhat:tat", !cfg.autoUpdateOn())},
+			[]btn{pick("Duyệt trước: bật", "cd:set:duyet:1", cfg.approveOn()), pick("tắt", "cd:set:duyet:0", !cfg.approveOn())},
 			[]btn{{"🔎 Kiểm tra & cài ngay", "cd:set:capnhat:ngay"}},
 			[]btn{{"🆕 Bản này có gì mới", "cd:moi"}},
 			backRow())
@@ -246,6 +252,14 @@ func applySetting(cfg Config, key, val string, from *tgUser, now time.Time) (str
 		cfg.TechChat, cfg.TechThread = "", 0
 		_ = saveCfg(cfg)
 		return "✅ Tin kỹ thuật gửi về chat riêng", ""
+	case "duyet":
+		v := val == "1"
+		cfg.UpdateApprove = &v
+		_ = saveCfg(cfg)
+		if v {
+			return "✅ Bản mới phải chờ anh duyệt mới cài", ""
+		}
+		return "⚡ Bản mới tự cài ngoài giờ, không cần duyệt", ""
 	case "hb":
 		cfg.HeartbeatURL = ""
 		_ = saveCfg(cfg)
@@ -349,7 +363,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "noinhan": "noinhan", "hb": "hb"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

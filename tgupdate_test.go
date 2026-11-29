@@ -105,3 +105,39 @@ func TestUpdateButtons(t *testing.T) {
 		t.Error(r)
 	}
 }
+
+func TestUpdateNeedsApproval(t *testing.T) {
+	old := exeDir
+	exeDir = t.TempDir()
+	defer func() { exeDir = old }()
+	p := filepath.Join(exeDir, "x.exe")
+	_ = os.WriteFile(p, []byte("x"), 0600)
+	cfg := Config{TelegramPersonal: "42", WatchFrom: "05:00", WatchTo: "21:00"}
+	night := time.Date(2026, 11, 29, 23, 0, 0, 0, time.Local)
+	upd.mu.Lock()
+	upd.prepared, upd.prepVer, upd.force, upd.manual = p, "9.9.9", false, false
+	upd.mu.Unlock()
+	if _, _, ok := upd.takePrepared(cfg, night); ok {
+		t.Fatal("bật duyệt: chưa bấm thì không cài, kể cả ngoài giờ")
+	}
+	off := false
+	if _, _, ok := upd.takePrepared(Config{TelegramPersonal: "42", UpdateApprove: &off}, night); !ok {
+		t.Fatal("tắt duyệt: tự cài ngoài giờ như cũ")
+	}
+	upd.mu.Lock()
+	upd.prepared, upd.prepVer = p, "9.9.9"
+	upd.mu.Unlock()
+	updateButton("later") // anh bấm "Cài ngoài giờ"
+	if _, v, ok := upd.takePrepared(cfg, night); !ok || v != "9.9.9" {
+		t.Fatal("đã duyệt → cài ngoài giờ")
+	}
+	upd.mu.Lock()
+	upd.prepared, upd.prepVer = p, "9.9.8"
+	upd.mu.Unlock()
+	if r := updateButton("skip"); !strings.Contains(r, "Bỏ qua bản v9.9.8") || !loadUpdateState().skipped("9.9.8") {
+		t.Errorf("bỏ qua bản này: %q", r)
+	}
+	if (Config{}).approveOn() {
+		t.Error("không có chat riêng chủ app → không bắt duyệt (không ai bấm được)")
+	}
+}

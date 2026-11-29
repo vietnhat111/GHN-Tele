@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.29.2"
+var version = "2.30.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -222,16 +222,17 @@ type Config struct {
 	WatchSet         bool            `json:"watchSet,omitempty"` // khung giờ do chủ app tự đặt (22:00 là giờ thật, không phải mặc định cũ)
 	Shifts           string          `json:"shifts"`
 	AutoSession      *bool           `json:"autoSession"`
-	PinHash          string          `json:"pinHash,omitempty"`     // PIN dừng/sửa (trống = mặc định 1234)
-	Paused           bool            `json:"paused,omitempty"`      // tạm dừng báo (lệnh /tat)
-	HandoverMin      *int            `json:"handoverMin,omitempty"` // báo xe kẹt bàn giao quá N phút (0 = tắt)
-	Handover90       bool            `json:"handover90,omitempty"`  // đã chuyển 60 → 90 phút (1 lần, theo ý chủ app)
-	UpdateRepo       string          `json:"updateRepo,omitempty"`  // GitHub owner/repo chứa bản phát hành
-	AutoUpdate       *bool           `json:"autoUpdate,omitempty"`  // tự cài bản mới ngoài giờ (mặc định bật)
-	ManagerName      string          `json:"managerName,omitempty"` // tên hiển thị người quản lý (/quanly)
-	ManagerUser      string          `json:"managerUser,omitempty"` // @username Telegram của chủ app (tự lấy)
-	GroupMsg         map[string]bool `json:"groupMsg,omitempty"`    // loại tin → có đăng vào nhóm không (thiếu = mặc định)
-	TechChat         string          `json:"techChat,omitempty"`    // nơi nhận tin kỹ thuật (trống = chat riêng chủ app)
+	PinHash          string          `json:"pinHash,omitempty"`       // PIN dừng/sửa (trống = mặc định 1234)
+	Paused           bool            `json:"paused,omitempty"`        // tạm dừng báo (lệnh /tat)
+	HandoverMin      *int            `json:"handoverMin,omitempty"`   // báo xe kẹt bàn giao quá N phút (0 = tắt)
+	Handover90       bool            `json:"handover90,omitempty"`    // đã chuyển 60 → 90 phút (1 lần, theo ý chủ app)
+	UpdateRepo       string          `json:"updateRepo,omitempty"`    // GitHub owner/repo chứa bản phát hành
+	AutoUpdate       *bool           `json:"autoUpdate,omitempty"`    // tự cài bản mới ngoài giờ (mặc định bật)
+	UpdateApprove    *bool           `json:"updateApprove,omitempty"` // bản mới phải được chủ app duyệt (xem có gì mới) mới cài — mặc định bật
+	ManagerName      string          `json:"managerName,omitempty"`   // tên hiển thị người quản lý (/quanly)
+	ManagerUser      string          `json:"managerUser,omitempty"`   // @username Telegram của chủ app (tự lấy)
+	GroupMsg         map[string]bool `json:"groupMsg,omitempty"`      // loại tin → có đăng vào nhóm không (thiếu = mặc định)
+	TechChat         string          `json:"techChat,omitempty"`      // nơi nhận tin kỹ thuật (trống = chat riêng chủ app)
 	TechThread       int             `json:"techThread,omitempty"`
 	AIEnabled        bool            `json:"aiEnabled,omitempty"`   // trợ lý AI trả lời trong nhóm
 	GeminiKey        string          `json:"geminiKey,omitempty"`   // đã mã hoá (DPAPI) — không phải key gốc

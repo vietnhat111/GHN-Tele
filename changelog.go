@@ -21,6 +21,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.0",
+		New: []string{
+			"Duyệt trước khi cài: bản mới tự tải về + chạy thử, rồi bot gửi anh nội dung \"có gì mới\" kèm nút ⚡ Cài ngay / 🌙 Cài ngoài giờ / ⏭ Bỏ qua bản này — chưa bấm thì KHÔNG cài",
+			"Bật/tắt trong /caidat → ⬆️ Cập nhật → Duyệt trước (mặc định bật)",
+		}},
 	{Ver: "2.29.2",
 		New: []string{
 			"Rút gọn mọi tin báo: danh sách xe bỏ dòng trống, mỗi xe 2 dòng (giờ · còn/trễ · số kiện, rồi mã · tuyến); chi tiết kiện chỉ ghi khi có cồng kềnh / chuyển tiếp / dễ vỡ",

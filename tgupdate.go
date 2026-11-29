@@ -166,6 +166,16 @@ func updateButton(action string) string {
 	case "later":
 		upd.force, upd.manual = false, true
 		return "🌙 Sẽ cài v" + upd.prepVer + " ngoài giờ theo dõi"
+	case "skip":
+		v := upd.prepVer
+		_ = os.Remove(upd.prepared)
+		upd.prepared, upd.prepVer, upd.force, upd.manual = "", "", false, false
+		st := loadUpdateState()
+		if !st.skipped(v) {
+			st.Skip = append(st.Skip, v)
+			saveUpdateState(st)
+		}
+		return "⏭ Bỏ qua bản v" + v + " — sẽ không hỏi lại bản này (bản sau vẫn báo)"
 	case "cancel":
 		_ = os.Remove(upd.prepared)
 		v := upd.prepVer

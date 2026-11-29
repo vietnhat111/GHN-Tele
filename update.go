@@ -59,6 +59,14 @@ func (c Config) updateRepo() string {
 
 func (c Config) autoUpdateOn() bool { return c.AutoUpdate == nil || *c.AutoUpdate }
 
+// approveOn: bản mới tải về phải chờ chủ app bấm duyệt. Không có chat riêng chủ app → không bắt duyệt (không ai bấm được).
+func (c Config) approveOn() bool {
+	if _, ok := c.techTarget(); !ok {
+		return false
+	}
+	return c.UpdateApprove == nil || *c.UpdateApprove
+}
+
 // ---------------------------------------------------------------- manifest + chữ ký
 
 type updateManifest struct {
@@ -305,8 +313,19 @@ func (u *updater) checkOnce(cfg Config) {
 	u.prepared, u.prepVer = path, m.Version
 	u.mu.Unlock()
 	logf("[update] Đã tải + kiểm tra v%s, chờ giờ cài", m.Version)
+	if cfg.approveOn() {
+		u.askApprove(cfg, m)
+		return
+	}
 	u.notifyOnce(cfg, m, "Sẽ tự cài lúc "+nextInstallText(cfg, time.Now())+" (ngoài giờ theo dõi).\n"+
 		"<code>/capnhat ngay</code> cài luôn · <code>/capnhat bo</code> bỏ qua bản này")
+}
+
+// isApproved: chủ app đã bấm cài (ngay / ngoài giờ) cho bản đang chờ.
+func (u *updater) isApproved() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.manual || u.force
 }
 
 func (u *updater) preparedAtLeast(v string) bool {
@@ -336,6 +355,33 @@ func (u *updater) notifyOnce(cfg Config, m updateManifest, tail string) {
 	}
 	msg += tail
 	enqueue(quiet(msg).as("capnhat"))
+}
+
+// askApprove: gửi chủ app nội dung bản mới + nút duyệt. Chưa bấm thì không cài.
+func (u *updater) askApprove(cfg Config, m updateManifest) {
+	u.mu.Lock()
+	if u.notified == m.Version {
+		u.mu.Unlock()
+		return
+	}
+	u.notified = m.Version
+	u.mu.Unlock()
+	t, _ := cfg.techTarget()
+	msg := "⬆️ <b>CÓ BẢN MỚI v" + esc(m.Version) + "</b> — chờ anh duyệt\n(đang chạy v" + version + ")\n"
+	if n := strings.TrimSpace(m.Notes); n != "" {
+		msg += "\n" + esc(truncate(n, 1500)) + "\n"
+	}
+	msg += "\n✅ Đã tải và chạy thử đạt. <b>Chưa duyệt thì không cài.</b>"
+	p := tgSendParams(t.chat, t.thread, msg)
+	p["reply_markup"] = kb(
+		[]btn{{"⚡ Cài ngay", "cd:upd:now"}, {"🌙 Cài ngoài giờ (" + nextInstallText(cfg, time.Now()) + ")", "cd:upd:later"}},
+		[]btn{{"⏭ Bỏ qua bản này", "cd:upd:skip"}})
+	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+		logf("[update] Gửi hỏi duyệt lỗi: %v", err)
+		u.mu.Lock()
+		u.notified = "" // lần kiểm tra sau gửi lại
+		u.mu.Unlock()
+	}
 }
 
 // prepareUpdate: tải exe, kiểm dung lượng + SHA-256, cho bản mới tự kiểm tra.
@@ -468,6 +514,9 @@ func (u *updater) takePrepared(cfg Config, now time.Time) (string, string, bool)
 	defer u.mu.Unlock()
 	if u.prepared == "" || !(installDue(cfg, now, u.force) || (u.manual && installWindow(cfg, now))) {
 		return "", "", false
+	}
+	if cfg.approveOn() && !u.manual && !u.force {
+		return "", "", false // chờ chủ app duyệt
 	}
 	p, v := u.prepared, u.prepVer
 	u.prepared, u.prepVer, u.force, u.manual = "", "", false, false
