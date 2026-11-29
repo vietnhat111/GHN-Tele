@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.30.4",
+		New: []string{
+			"Danh sách nhiều xe: dòng chi tiết kiện đổi icon 🧱 → 📦",
+		},
+		Team: []string{
+			"Danh sách nhiều xe: dòng chi tiết kiện dùng icon 📦",
+		}},
 	{Ver: "2.30.3",
 		New: []string{
 			"Tin 1 xe giữ kiểu mỗi loại 1 dòng (CẦN NHẬN); danh sách nhiều xe quay về kiểu gọn: tổng kiện trên dòng giờ, dòng 🧱 ghi thêm số Bao rã, mọi số in đậm",

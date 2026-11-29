@@ -356,7 +356,7 @@ func changeHead(o, n WillDropOff) string {
 }
 
 // otherPkg: dòng chi tiết gọn cho danh sách nhiều xe, số nào cũng in đậm:
-// "🧱 Bao rã 8 · Cồng kềnh 1 · Chuyển tiếp 5 · ⚠️ dễ vỡ 1".
+// "📦 Bao rã 8 · Cồng kềnh 1 · Chuyển tiếp 5 · ⚠️ dễ vỡ 1".
 func otherPkg(w WillDropOff) string {
 	var p []string
 	add := func(label string, v int) {
@@ -371,7 +371,7 @@ func otherPkg(w WillDropOff) string {
 	if len(p) == 0 {
 		return ""
 	}
-	return "🧱 " + strings.Join(p, " · ")
+	return "📦 " + strings.Join(p, " · ")
 }
 
 // upBlock: xe sắp đến.
@@ -415,7 +415,7 @@ func kienShort(w WillDropOff) string {
 	return "chưa có kiện"
 }
 
-// pkgExtra: dòng 🧱 chi tiết từng loại (danh sách nhiều xe).
+// pkgExtra: dòng 📦 chi tiết từng loại (danh sách nhiều xe).
 func pkgExtra(w WillDropOff) string {
 	if x := otherPkg(w); x != "" {
 		return "\n     " + x
