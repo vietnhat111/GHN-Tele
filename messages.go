@@ -578,12 +578,7 @@ func updatesMsg(list []pkgChange) string {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		o, n := sigToPkg(c.Old), sigToPkg(c.New)
-		d := clockOf(c.It.ExpectedArrivalTime) + " <b>" + fmtTimeShort(c.It.ExpectedArrivalTime) + "</b> · " + changeHead(o, n)
-		if bigIncrease(c.Old, c.New) {
-			d += " ⬆️"
-		}
-		b.WriteString(d + "\n" + codeLine(c.It) + pkgExtra(n) + "\n")
+		b.WriteString(bulletChange(c.It, sigToPkg(c.Old), sigToPkg(c.New), bigIncrease(c.Old, c.New)))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -665,13 +660,13 @@ func resumeQuietMsg(arr, up []Transport) string {
 // arrivedListMsg: nhiều xe vào kho cùng vòng (thường là sáng ra, bù đêm) → 1 tin.
 func arrivedListMsg(list []Transport) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("🟠 <b>%d XE ĐÃ ĐẾN KHO</b>", len(list)) + headTotal(list) + "\n")
+	b.WriteString(fmt.Sprintf("🟠 <b>%d XE ĐÃ ĐẾN KHO</b>", len(list)) + sumKien(list) + "\n")
 	for i, it := range list {
 		if i >= 15 {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-15))
 			break
 		}
-		b.WriteString(inBlock(it, false))
+		b.WriteString(bulletInS(it, false))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

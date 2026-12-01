@@ -375,6 +375,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên
 		return
 	}
+	if (allowedChat(cfg, chatID) || owner) && handleBackupFile(cfg, m, now) { // tệp sao lưu .ghnbak → khôi phục
+		return
+	}
 	if allowedChat(cfg, chatID) && handleUpdateFile(cfg, m, now) { // gói cập nhật gửi qua Telegram
 		return
 	}
@@ -405,6 +408,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			txt = whatsNew()
 		}
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, txt, true)
+		return
+	}
+	if cmd == "saoluu" {
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdBackup(cfg, m, now), true)
 		return
 	}
 	if owner && cmd == "kythuat" {
@@ -660,6 +667,7 @@ func helpText() string {
 		"/app — bot có đang chạy không\n" +
 		"\n<b>Chủ app:</b>\n" +
 		"/caidat — mọi cài đặt bằng nút bấm\n" +
+		"/saoluu — gửi tệp sao lưu (khoá bằng PIN); khôi phục: chuyển tiếp tệp đó cho bot\n" +
 		"/tat &lt;PIN&gt; — tạm dừng báo · /bat — báo lại\n" +
 		"/capnhat — xem / cài bản mới\n" +
 		"<i>Lệnh gõ tay vẫn dùng được: /gio /ca /tre /quet /bangiao /quanly /kythuat</i>"
@@ -678,15 +686,15 @@ func statusXe(cfg Config, now time.Time) string {
 	if cfg.Paused {
 		b.WriteString("⏸ <i>App đang tạm dừng — số liệu có thể đã cũ.</i>\n")
 	}
-	b.WriteString(xeBlocks(s.Arr, s.Up, 8, 10, now))
+	b.WriteString(classicBlocks(s.Arr, s.Up, 8, 10, now))
 	if seen := loadSeen(); seen.Day.Pending {
 		n := 0
 		for _, k := range seen.Day.Arrived {
 			n += k
 		}
-		b.WriteString(fmt.Sprintf("\n📊 Từ đầu ngày: %d xe đã đến · %d kiện · %d xe trễ\n", len(seen.Day.Arrived), n, seen.Day.Late))
+		b.WriteString(fmt.Sprintf("📊 Từ đầu ngày: %d xe đã đến · %d kiện · %d xe trễ\n", len(seen.Day.Arrived), n, seen.Day.Late))
 	}
-	b.WriteString("\n🕐 Số liệu lúc " + s.At.Format("15:04") + " (lần quét gần nhất)")
+	b.WriteString("🕐 Số liệu lúc " + s.At.Format("15:04"))
 	return b.String()
 }
 

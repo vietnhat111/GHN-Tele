@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.32.0",
+		New: []string{
+			"💾 /saoluu (chat riêng): gõ PIN → bot gửi tệp .ghnbak gồm cài đặt, key AI, PIN, lịch sử xe tăng cường, sổ tay /nho; khoá bằng PIN (AES-256), không chứa phiên GHN",
+			"♻️ Khôi phục: chuyển tiếp tệp .ghnbak cho bot, gõ PIN → mọi cài đặt trở lại (giữ token bot + phiên GHN của máy đang chạy)",
+			"Tự sao lưu 1 lần khi chưa có bản sao lưu nào (PIN đã đặt trước bản này: bot nhắc gõ /saoluu)",
+			"/xe, tin nhiều xe vào kho, tin nhiều xe đổi kiện chuyển sang kiểu gọn như tin đầu ca (• mã — tuyến, 2 dòng/xe, không dòng trống); xe đến sớm ghi \"sớm …p\"",
+		},
+		Team: []string{
+			"Danh sách xe (/xe, nhiều xe vào kho, đổi kiện) gọn lại giống tin đầu ca",
+		}},
 	{Ver: "2.31.1",
 		Fixed: []string{
 			"Đầu ca không còn gửi 2 tin gần giống nhau (\"XE MỚI SẮP ĐẾN\" + \"BẮT ĐẦU CA\") — tin đầu ca đã liệt kê đủ xe nên bỏ tin xe mới cùng vòng quét",

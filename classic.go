@@ -60,21 +60,52 @@ func bulletUp(it Transport, now time.Time, note string) string {
 	return b
 }
 
-// bulletIn: xe đang trong kho.
-func bulletIn(it Transport) string {
+// bulletIn: xe đã vào kho. withStatus: kèm trạng thái bàn giao (tin đầu ca, /xe).
+func bulletIn(it Transport) string { return bulletInS(it, true) }
+
+func bulletInS(it Transport, withStatus bool) string {
 	t := "  Đến " + fmtTimeShort(it.ArrivalTime)
 	if a, ok1 := parseISO(it.ArrivalTime); ok1 {
 		if e, ok2 := parseISO(it.ExpectedArrivalTime); ok2 {
-			if d := int(a.Sub(e).Round(time.Minute).Minutes()); d >= 5 {
+			switch d := int(a.Sub(e).Round(time.Minute).Minutes()); {
+			case d >= 5:
 				t += " (trễ " + shortDur(d) + ")"
+			case d <= -5:
+				t += " (sớm " + shortDur(-d) + ")"
 			}
 		}
 	}
 	t += " · " + pkgMini(it.WillDropOff)
-	if st := statusVi(it.StopSessionStatus); st != "-" {
-		t += " · " + esc(st)
+	if withStatus {
+		if st := statusVi(it.StopSessionStatus); st != "-" {
+			t += " · " + esc(st)
+		}
 	}
 	return bulletHead(it) + "\n" + t + "\n"
+}
+
+// bulletChange: xe đổi số kiện (tin gộp nhiều chuyến).
+func bulletChange(it Transport, o, n WillDropOff, big bool) string {
+	t := "  Dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + " · " + changeHead(o, n)
+	if big {
+		t += " ⬆️"
+	}
+	if d := pkgMiniDetail(n); d != "" {
+		t += ": " + d
+	}
+	return bulletHead(it) + "\n" + t + "\n"
+}
+
+// pkgMiniDetail: "rã 26 · kềnh 129" (không có tổng).
+func pkgMiniDetail(w WillDropOff) string {
+	if totalPkg(w) == 0 {
+		return ""
+	}
+	full := pkgMini(w)
+	if i := strings.Index(full, ": "); i >= 0 {
+		return full[i+2:]
+	}
+	return ""
 }
 
 func sumKien(list []Transport) string {

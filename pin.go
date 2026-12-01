@@ -132,6 +132,8 @@ func changePIN(cfg *Config) bool {
 		return false
 	}
 	cfg.PinHash = hashPIN(p1)
+	rememberBackupKey(cfg, p1)
+	cfg.BackupPin = cfg.PinHash
 	fmt.Println("✅ Đã đổi PIN.")
 	return true
 }

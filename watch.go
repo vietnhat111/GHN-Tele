@@ -131,9 +131,10 @@ func watch() {
 			seen.Day = newDay()
 			saveSeen(seen)
 		}
-		outboxFlush(now)    // tin chưa gửi được lúc mất mạng → gửi bù
-		heartbeat(cfg, now) // 💓 báo "còn sống" cho healthchecks.io
-		if botStale(now) {  // vòng nghe lệnh im quá 5 phút (báo xe vẫn chạy, nhưng lệnh /xe, AI… không nhận)
+		outboxFlush(now)     // tin chưa gửi được lúc mất mạng → gửi bù
+		heartbeat(cfg, now)  // 💓 báo "còn sống" cho healthchecks.io
+		autoBackup(cfg, now) // 💾 chưa có bản sao lưu nào → tự gửi 1 bản cho chủ app
+		if botStale(now) {   // vòng nghe lệnh im quá 5 phút (báo xe vẫn chạy, nhưng lệnh /xe, AI… không nhận)
 			alert(cfg, "botdead", "⚠️ <b>Bot không nhận lệnh</b> (quá 5 phút)\nTin báo xe vẫn gửi bình thường; lệnh /xe, /caidat, AI tạm không trả lời. "+
 				"Nếu kéo dài: tắt / bật lại app trên máy kho.")
 		}

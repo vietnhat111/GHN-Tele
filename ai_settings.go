@@ -51,11 +51,13 @@ var pendPrompt = map[string]string{
 		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
 	"claude": "🔑 <b>Dán API key Claude vào đây.</b>\nLấy key: console.anthropic.com → API keys (cần nạp tiền)\n" +
 		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
-	"pin1":   "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
-	"pin2":   "🔒 <b>Gõ lại PIN mới</b> để xác nhận. Huỷ: /huy",
-	"quanly": "👤 <b>Gõ tên người quản lý bot</b> (hiện trong /gioithieu, tin lỗi…). Huỷ: /huy",
-	"tinmoi": "✏️ <b>Gõ nội dung \"có gì mới\" gửi nhóm</b> (mỗi ý 1 dòng, bot tự thêm tiêu đề). Huỷ: /huy",
-	"hb":     "💓 <b>Dán link healthchecks</b> dạng <code>https://hc-ping.com/…</code>. Huỷ: /huy",
+	"pin1":     "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
+	"pin2":     "🔒 <b>Gõ lại PIN mới</b> để xác nhận. Huỷ: /huy",
+	"quanly":   "👤 <b>Gõ tên người quản lý bot</b> (hiện trong /gioithieu, tin lỗi…). Huỷ: /huy",
+	"tinmoi":   "✏️ <b>Gõ nội dung \"có gì mới\" gửi nhóm</b> (mỗi ý 1 dòng, bot tự thêm tiêu đề). Huỷ: /huy",
+	"saoluu":   "💾 <b>Gõ PIN dừng app</b> để tạo bản sao lưu (tin chứa PIN sẽ bị xoá ngay). Huỷ: /huy",
+	"khoiphuc": "♻️ <b>Gõ PIN của bản sao lưu</b> để khôi phục (tin chứa PIN sẽ bị xoá ngay). Huỷ: /huy",
+	"hb":       "💓 <b>Dán link healthchecks</b> dạng <code>https://hc-ping.com/…</code>. Huỷ: /huy",
 }
 
 // startPending: bấm nút cần gõ chữ. Chỉ chat riêng — không ai được dán key/PIN vào nhóm.
@@ -116,8 +118,22 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		}
 		c := loadCfg()
 		c.PinHash = hashPIN(text)
+		rememberBackupKey(&c, text)
+		c.BackupPin = c.PinHash
 		_ = saveCfg(c)
 		say("✅ Đã đổi PIN dừng app.")
+	case "saoluu":
+		setPending(uid, pendingIn{})
+		say("⏳ Đang tạo bản sao lưu…")
+		safeGo("sao lưu", func() {
+			if r := doBackupWithPIN(cfg, text, time.Now()); r != "" {
+				say(r)
+			}
+		})
+	case "khoiphuc":
+		setPending(uid, pendingIn{})
+		say("⏳ Đang giải mã…")
+		safeGo("khôi phục", func() { say(restoreWithPIN(uid, text, time.Now())) })
 	case "tinmoi":
 		setPending(uid, pendingIn{})
 		upd.mu.Lock()
