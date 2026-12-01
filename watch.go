@@ -166,13 +166,14 @@ func watch() {
 					}
 				}
 				silent = false
-				for _, m := range msgs {
+				shiftDue := hasShift && sh.Name != curShift
+				for _, m := range dropNewIfShift(msgs, shiftDue) {
 					enqueue(m)
 				}
 				switch {
 				case !hasShift:
 					curShift = "" // ra khỏi ca → ca sau lại báo đầu ca
-				case sh.Name != curShift:
+				case shiftDue:
 					curShift = sh.Name
 					enqueue(quiet(shiftMsg(cfg, sh.Name, arr, up)).as("ca")) // qua hàng đợi để đúng thứ tự
 				}
@@ -431,4 +432,20 @@ func makeStopShortcut() {
 	fmt.Println("✅ Đã tạo shortcut ngoài Desktop: Dung GHN Tele")
 	fmt.Println("   Ctrl+Alt+S ở bất kỳ đâu = mở cửa sổ hỏi PIN để dừng (có báo vào nhóm).")
 	waitEnter()
+}
+
+// dropNewIfShift: cùng vòng quét có tin đầu ca (đã liệt kê đủ xe sắp đến) → bỏ tin
+// "XE MỚI SẮP ĐẾN" để nhóm không nhận 2 tin gần như giống hệt.
+func dropNewIfShift(msgs []outMsg, shiftDue bool) []outMsg {
+	if !shiftDue {
+		return msgs
+	}
+	out := msgs[:0:0]
+	for _, m := range msgs {
+		if m.Kind == "moi" {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }

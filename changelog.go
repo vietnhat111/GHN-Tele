@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.31.1",
+		Fixed: []string{
+			"Đầu ca không còn gửi 2 tin gần giống nhau (\"XE MỚI SẮP ĐẾN\" + \"BẮT ĐẦU CA\") — tin đầu ca đã liệt kê đủ xe nên bỏ tin xe mới cùng vòng quét",
+		},
+		Team: []string{
+			"Đầu ca chỉ còn 1 tin, không bị lặp danh sách xe",
+		}},
 	{Ver: "2.31.0",
 		New: []string{
 			"Tin đầu ca và tin xe mới sắp đến quay về kiểu gọn như bản cũ: mỗi xe 2 dòng \"• MÃ — TUYẾN / Dự kiến 06:25 · 5 kiện: rã 5\", không dòng trống",

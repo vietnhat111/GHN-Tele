@@ -68,3 +68,13 @@ func TestJustUpdatedQuietResume(t *testing.T) {
 		t.Error(m)
 	}
 }
+
+func TestNoDuplicateNewListAtShiftStart(t *testing.T) {
+	msgs := []outMsg{loud("4 XE MỚI").as("moi"), loud("TĂNG").as("doikien")}
+	if got := dropNewIfShift(msgs, true); len(got) != 1 || got[0].Kind != "doikien" {
+		t.Fatalf("đầu ca phải bỏ tin xe mới trùng: %+v", got)
+	}
+	if got := dropNewIfShift(msgs, false); len(got) != 2 {
+		t.Fatal("không phải đầu ca thì giữ nguyên")
+	}
+}
