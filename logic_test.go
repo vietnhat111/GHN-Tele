@@ -51,7 +51,16 @@ func TestHasCargo(t *testing.T) {
 
 func plain(s string) string {
 	s = strings.ReplaceAll(s, "<b>", "")
-	return strings.ReplaceAll(s, "</b>", "")
+	s = strings.ReplaceAll(s, "</b>", "")
+	s = strings.ReplaceAll(s, "</a>", "")
+	for {
+		i := strings.Index(s, "<a href=")
+		if i < 0 {
+			return s
+		}
+		j := strings.Index(s[i:], ">")
+		s = s[:i] + s[i+j+1:]
+	}
 }
 
 func TestFirstMsg(t *testing.T) {

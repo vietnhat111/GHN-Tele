@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -85,7 +86,36 @@ func fetchTransports(c Config, kind string) (*ArrivedResp, error) {
 		}
 		offset += limit
 	}
+	if out != nil && len(out.Data) > 0 {
+		fillRoutes(out.Data[0].List)
+	}
 	return out, nil
+}
+
+// Tuyến của chuyến: GHN đôi khi trả tuyến trống ở danh sách "đã đến" dù danh sách "sắp đến" có
+// → nhớ tuyến theo mã chuyến, điền lại khi thiếu.
+var (
+	routeMu   sync.Mutex
+	routeMemo = map[string]string{}
+)
+
+func fillRoutes(list []Transport) {
+	routeMu.Lock()
+	defer routeMu.Unlock()
+	if len(routeMemo) > 3000 {
+		routeMemo = map[string]string{}
+	}
+	for i := range list {
+		code := list[i].PartnerTransportationCode
+		if code == "" {
+			continue
+		}
+		if r := strings.TrimSpace(list[i].RouteScheduleName); r != "" && !blank(r) {
+			routeMemo[code] = r
+		} else if r, ok := routeMemo[code]; ok {
+			list[i].RouteScheduleName = r
+		}
+	}
 }
 
 func fetchArrived(c Config) (*ArrivedResp, error) {

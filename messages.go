@@ -11,7 +11,7 @@ import (
 
 func tripHead(it Transport) string {
 	line := "🚚 Chuyến: <b>" + esc(it.PartnerTransportationCode) + "</b>"
-	route := ""
+	route := "chưa có tên"
 	if !blank(it.RouteScheduleName) {
 		route = esc(it.RouteScheduleName)
 	}
@@ -44,7 +44,7 @@ func driverLine(it Transport) string {
 	}
 	l := []string{"👤 Tài xế: " + name}
 	if !blank(it.DriverPhone) {
-		l = append(l, "📞 "+esc(strings.TrimSpace(it.DriverPhone)))
+		l = append(l, "📞 "+phoneLink(it.DriverPhone))
 	}
 	v := "chưa gán"
 	if !blank(it.VehiclePlate) {
@@ -814,4 +814,27 @@ func sumText(list []Transport) string {
 		return " · " + strconv.Itoa(n) + " kiện"
 	}
 	return ""
+}
+
+// phoneLink: SĐT bấm gọi được trên mọi máy (thẻ tel:, Telegram hiện thành liên kết gọi điện).
+func phoneLink(p string) string {
+	p = strings.TrimSpace(p)
+	var d strings.Builder
+	for _, r := range p {
+		if r >= '0' && r <= '9' {
+			d.WriteRune(r)
+		}
+	}
+	n := d.String()
+	switch {
+	case len(n) < 8 || len(n) > 13:
+		return esc(p)
+	case strings.HasPrefix(p, "+"):
+		n = "+" + n
+	case strings.HasPrefix(n, "84") && len(n) >= 11:
+		n = "+" + n
+	case strings.HasPrefix(n, "0"):
+		n = "+84" + n[1:]
+	}
+	return `<a href="tel:` + n + `">` + esc(p) + `</a>`
 }

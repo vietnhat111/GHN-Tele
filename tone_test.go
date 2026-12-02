@@ -78,3 +78,26 @@ func TestNoDuplicateNewListAtShiftStart(t *testing.T) {
 		t.Fatal("không phải đầu ca thì giữ nguyên")
 	}
 }
+
+func TestPhoneLinkAndRouteMemo(t *testing.T) {
+	for in, want := range map[string]string{
+		"0334142566":   `<a href="tel:+84334142566">0334142566</a>`,
+		"84966123132":  `<a href="tel:+84966123132">84966123132</a>`,
+		"+84912345678": `<a href="tel:+84912345678">+84912345678</a>`,
+		"12":           "12",
+	} {
+		if got := phoneLink(in); got != want {
+			t.Errorf("%q → %q", in, got)
+		}
+	}
+	up := []Transport{{PartnerTransportationCode: "X1", RouteScheduleName: "QB_HU_01"}}
+	fillRoutes(up)
+	arr := []Transport{{PartnerTransportationCode: "X1"}, {PartnerTransportationCode: "X2"}}
+	fillRoutes(arr)
+	if arr[0].RouteScheduleName != "QB_HU_01" || arr[1].RouteScheduleName != "" {
+		t.Errorf("phải điền tuyến nhớ từ danh sách sắp đến: %+v", arr)
+	}
+	if h := tripHead(Transport{PartnerTransportationCode: "X2", TypeOps: "DELIVER"}); strings.Contains(h, "Tuyến: (") {
+		t.Errorf("tuyến trống không được ra Tuyến: (Giao): %s", h)
+	}
+}

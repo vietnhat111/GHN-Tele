@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.32.1",
+		Fixed: []string{
+			"SĐT tài xế luôn bấm gọi được (gắn liên kết gọi điện), không còn lúc xanh lúc trắng",
+			"Tin xe đến kho không còn ghi \"Tuyến: (Giao)\" trống: GHN thiếu tên tuyến thì lấy tuyến đã thấy lúc xe sắp đến; không có thì ghi \"chưa có tên\"",
+		},
+		Team: []string{
+			"Số điện thoại tài xế trong mọi tin đều bấm gọi được",
+		}},
 	{Ver: "2.32.0",
 		New: []string{
 			"💾 /saoluu (chat riêng): gõ PIN → bot gửi tệp .ghnbak gồm cài đặt, key AI, PIN, lịch sử xe tăng cường, sổ tay /nho; khoá bằng PIN (AES-256), không chứa phiên GHN",
