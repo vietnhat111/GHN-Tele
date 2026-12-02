@@ -51,6 +51,8 @@ var pendPrompt = map[string]string{
 		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
 	"claude": "🔑 <b>Dán API key Claude vào đây.</b>\nLấy key: console.anthropic.com → API keys (cần nạp tiền)\n" +
 		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
+	"tavily": "🔎 <b>Dán API key Tavily vào đây</b> (dạng tvly-…).\nLấy key (miễn phí 1.000 lượt/tháng, không cần thẻ): app.tavily.com\n" +
+		"Tin chứa key sẽ bị xoá ngay sau khi em đọc. Huỷ: /huy",
 	"pin1":     "🔒 <b>Gõ PIN mới</b> (4–8 chữ số). Tin sẽ bị xoá ngay. Huỷ: /huy",
 	"pin2":     "🔒 <b>Gõ lại PIN mới</b> để xác nhận. Huỷ: /huy",
 	"quanly":   "👤 <b>Gõ tên người quản lý bot</b> (hiện trong /gioithieu, tin lỗi…). Huỷ: /huy",
@@ -102,6 +104,11 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		key := strings.Join(strings.Fields(text), "")
 		say("⏳ Đang thử key " + maskKey(key) + "…")
 		safeGo("nhập key", func() { say(saveAIKey(p.What, key)) })
+	case "tavily":
+		setPending(uid, pendingIn{})
+		key := strings.Join(strings.Fields(text), "")
+		say("⏳ Đang thử key " + maskKey(key) + "…")
+		safeGo("nhập key", func() { say(saveSearchKey(key)) })
 	case "pin1":
 		if !validNewPIN(text) {
 			say("❌ PIN phải là 4–8 chữ số. Gõ lại, hoặc /huy")
@@ -255,6 +262,7 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 		aiStatusLine("💬 Câu dễ → Gemini", cfg.GeminiKey, gm, aiUsed("gemini", now), cfg.geminiDaily()) + "\n" +
 		aiStatusLine("⚡ Dự phòng → Groq", cfg.GroqKey, groqModelOr(cfg), aiUsed("groq", now), cfg.groqDaily()) + "\n" +
 		aiStatusLine("🧠 Câu khó, ảnh → Claude", cfg.ClaudeKey, cm, aiUsed("claude", now), cfg.claudeDaily()) + "\n" +
+		webStatusLine(cfg) + "\n" +
 		"<i>Thứ tự: câu dễ Gemini → Groq → Claude · câu khó Claude → Gemini → Groq. AI nào quá tải thì tự chuyển ngay.</i>\n\n" +
 		"Gọi bot: nhắc " + mention + ", trả lời tin của bot, hoặc bắt đầu bằng <i>bot ơi</i>. Ép dùng: /gemini … hoặc /claude …\n" +
 		"Bot đọc trò chuyện trong ngày để hiểu ngữ cảnh (sang ngày mới tự xoá). Muốn bot đọc được mọi tin trong nhóm: cho bot làm <b>quản trị nhóm</b>.\n" +
@@ -277,6 +285,7 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 		[]btn{{"🔑 Key Gemini", "cd:key:gemini"}, {"🗑 Xoá key Gemini", "cd:set:delkey:gemini"}},
 		[]btn{{"🔑 Key Groq", "cd:key:groq"}, {"🗑 Xoá key Groq", "cd:set:delkey:groq"}},
 		[]btn{{"🔑 Key Claude", "cd:key:claude"}, {"🗑 Xoá key Claude", "cd:set:delkey:claude"}},
+		[]btn{{"🔎 Key tra web (Tavily)", "cd:key:tavily"}, {"🗑 Xoá key tra web", "cd:set:delkey:tavily"}},
 		lim("Claude/ngày: ", "cldaily", cfg.claudeDaily(), []int{20, 40, 100}),
 		lim("Gemini/ngày: ", "gmdaily", cfg.geminiDaily(), []int{200, 400, 1000}),
 		lim("Groq/ngày: ", "gqdaily", cfg.groqDaily(), []int{300, 1000, 3000}),
@@ -298,6 +307,10 @@ func applyAISetting(cfg Config, key, val string) string {
 		return "⏸ Đã tắt trợ lý AI"
 	case "delkey":
 		switch val {
+		case "tavily":
+			cfg.TavilyKey = ""
+			_ = saveCfg(cfg)
+			return "🗑 Đã xoá key tra web"
 		case "gemini":
 			cfg.GeminiKey, cfg.GeminiModel = "", ""
 		case "groq":
@@ -393,4 +406,19 @@ func toneView(cfg Config) (string, map[string]interface{}) {
 		lv = append(lv, pick(strconv.Itoa(i+1)+" · "+name, "cd:set:tonelvl:"+strconv.Itoa(i+1), i+1 == l))
 	}
 	return b.String(), kb(kinds, lv, []btn{{"🧪 Hỏi thử AI", "cd:aitest"}}, []btn{{"‹ Về AI", "cd:ai"}})
+}
+
+func webStatusLine(cfg Config) string {
+	if cfg.TavilyKey == "" {
+		return "🔎 Tra web → Tavily: ⬜ chưa có key (thiếu thì bot không tra được giá vàng, tin tức…)"
+	}
+	k, err := openSecret(cfg.TavilyKey)
+	if err != nil {
+		return "🔎 Tra web → Tavily: ⚠️ key không đọc được trên máy này — nhập lại"
+	}
+	st := "✅"
+	if webOff("tavily", time.Now()) {
+		st = "⏳ hết lượt tháng này"
+	}
+	return "🔎 Tra web → Tavily: " + st + " <code>" + maskKey(k) + "</code> · miễn phí 1.000 lượt/tháng"
 }

@@ -71,6 +71,7 @@ type aiRequest struct {
 	Short    string    // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
 	Search   bool      // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
 	MustWeb  bool      // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
+	PreNote  string    // lý do bot tự tra web (Tavily) không được — đưa vào báo cáo cho chủ app
 	Diag     *[]string // ghi chú chẩn đoán tra web (báo chủ app khi không AI nào tra được)
 }
 
@@ -500,6 +501,9 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 	limited := 0
 	fallback, fbName := "", "" // câu trả lời không tra web (dùng khi AI tra web được đều hỏng)
 	var diag []string
+	if r.MustWeb && r.PreNote != "" {
+		diag = append(diag, r.PreNote)
+	}
 	if r.MustWeb {
 		r.Diag = &diag
 		defer func() {
@@ -638,6 +642,7 @@ func aiSystemPrompt(cfg Config) string {
 		"Không có thông tin thì nói thật là không có. Với phép tính: tính cẩn thận, ghi phép tính ngắn gọn rồi kết quả.\n\n" +
 		"THÔNG TIN THAY ĐỔI THEO NGÀY (thời tiết, giá vàng/xăng, tỷ giá, tin tức, kết quả bóng đá, xổ số…): TỰ ĐI TÌM rồi trả lời luôn. " +
 		"Có phần [THỜI TIẾT] (hiện tại, từng giờ, 7 ngày tới) thì đọc đúng ngày được hỏi rồi trả lời cụ thể (trời, nhiệt độ, khả năng mưa). " +
+		"Có phần [KẾT QUẢ TRA WEB] thì trả lời dựa trên đó: nêu con số, tên trang nguồn và ngày của số liệu; không thêm số ngoài kết quả. " +
 		"Có công cụ tra Google thì PHẢI tra trước khi trả lời. Đừng bảo người hỏi tự đi xem app hay hỏi lại sau. " +
 		"Nói rõ số liệu lúc nào / nguồn nào. Chỉ khi thật sự không tìm được mới nói là không chắc, tuyệt đối không bịa con số.\n\n" +
 		"BẢO MẬT: không bao giờ nêu API key, token, SESSION, mật khẩu, PIN (bạn cũng không được cung cấp chúng). " +
@@ -954,6 +959,16 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short
 			}
 		}
+		if req.Search && !isWeatherQ(q) || req.MustWeb {
+			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra
+			wb, note := webLookup(cfg, q, start)
+			if wb != "" {
+				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short
+				req.Search, req.MustWeb = false, false
+			} else if note != "" {
+				req.PreNote = note
+			}
+		}
 		ans, who, err := aiAnswer(cfg, req, q, force, start)
 		switch {
 		case errors.Is(err, errAILimit):
@@ -1080,7 +1095,10 @@ func webDiagReport(cfg Config, q string, notes []string, now time.Time) {
 	webDiagLast = now
 	webDiagMu.Unlock()
 	if len(notes) == 0 {
-		notes = []string{"không có AI nào tra web được (cần key Gemini trả phí, Groq, hoặc Claude)"}
+		notes = []string{"không có AI nào tra web được"}
+	}
+	if cfg.TavilyKey == "" {
+		notes = append(notes, "Cách sửa: thêm key tra web miễn phí trong /caidat → 🤖 Trợ lý AI → 🔎 Key tra web (Tavily)")
 	}
 	_ = sendKind(cfg, "kythuat", "🔎 <b>Bot chưa tra web được</b> cho câu: <i>"+esc(clip(q, 80))+"</i>\n• "+esc(strings.Join(notes, "\n• ")))
 }

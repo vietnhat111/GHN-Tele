@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.34.0",
+		New: []string{
+			"🔎 Bot tự tra web bằng Tavily (miễn phí 1.000 lượt/tháng): hỏi giá vàng, tỷ giá, bóng đá, tin tức → bot tìm trên mạng, đưa kết quả cho AI đọc rồi trả lời kèm nguồn và ngày",
+			"Nhập key trong chat riêng: /caidat → 🤖 Trợ lý AI → 🔎 Key tra web (Tavily); key mã hoá trên máy kho, có trong bản sao lưu",
+			"Hết lượt tháng hoặc Tavily lỗi → bot nói thật là chưa tra được (không bịa số) và báo lý do cho chủ app",
+		},
+		Team: []string{
+			"Bot tra được giá vàng, tỷ giá, bóng đá, tin tức trên mạng (khi quản lý đã bật)",
+		}},
 	{Ver: "2.33.2",
 		Fixed: []string{
 			"Bot không còn BỊA giá vàng / tỷ giá / tỉ số: câu cần số liệu trên mạng mà không AI nào tra web được thì bot nói thật là chưa tra được, không đưa con số",

@@ -78,7 +78,7 @@ type backupBundle struct {
 var backupFiles = []string{"tangcuong.json", "sotay.json"}
 
 func backupKeyFields(c *Config) map[string]*string {
-	return map[string]*string{"gemini": &c.GeminiKey, "groq": &c.GroqKey, "claude": &c.ClaudeKey}
+	return map[string]*string{"gemini": &c.GeminiKey, "groq": &c.GroqKey, "claude": &c.ClaudeKey, "tavily": &c.TavilyKey}
 }
 
 // makeBundle: ảnh chụp cấu hình + dữ liệu, key AI mở ra dạng chữ, bỏ phiên GHN.
