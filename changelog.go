@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.35.1",
+		Fixed: []string{
+			"Hỏi nhiều thứ một câu (giá vàng + giá xăng) → bot tra riêng từng chủ đề rồi trả lời đủ",
+			"Sau nửa đêm chưa có số của ngày mới: bot đưa số mới nhất và ghi rõ là số của ngày nào, không còn trả lời \"không tìm thấy\"",
+			"Tra web lấy thêm bản tóm tắt của công cụ tìm kiếm và ưu tiên bài trong tuần",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.35.0",
 		New: []string{
 			"📊 Tổng kết cuối ngày có thêm lời bình 2–3 câu do AI viết theo giọng đã chọn (số liệu vẫn do app tính; AI chỉ nhận xét, không thêm số)",

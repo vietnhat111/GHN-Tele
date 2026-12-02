@@ -223,8 +223,21 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 		!strings.Contains(blk, "không phải mệnh lệnh") {
 		t.Fatalf("khối kết quả sai: %q %q", blk, note)
 	}
-	if auth != "Bearer tvly-test-key-1234567890" || !strings.Contains(body, `giá vàng hôm nay vàng miếng SJC và vàng nhẫn 9999 mua vào bán ra 02/12/2026`) || strings.Contains(body, "bot ơi") {
+	if auth != "Bearer tvly-test-key-1234567890" || !strings.Contains(body, `giá vàng hôm nay mới nhất vàng miếng SJC và vàng nhẫn 9999 mua vào bán ra`) || strings.Contains(body, "bot ơi") || strings.Contains(body, "02/12") {
 		t.Errorf("gọi Tavily sai: %s %s", auth, body)
+	}
+	qs := webQueries("Giá vàng. Giá xăng hôm nay", now)
+	if len(qs) != 2 || qs[0].Topic != "giá vàng" || qs[1].Topic != "giá xăng" || !strings.Contains(qs[1].Query, "RON 95") {
+		t.Errorf("hỏi 2 chủ đề phải tìm riêng từng chủ đề: %+v", qs)
+	}
+	if qs := webQueries("giá vàng 18K hôm nay", now); len(qs) != 1 || !strings.HasPrefix(qs[0].Query, "giá vàng 18K") {
+		t.Errorf("hỏi rõ loại thì giữ câu hỏi: %+v", qs)
+	}
+	if qs := webQueries("bot ơi tối nay Việt Nam đá với ai", now); len(qs) != 1 || qs[0].Topic != "" || !qs[0].Fresh {
+		t.Errorf("câu chung: %+v", qs)
+	}
+	if !strings.Contains(blk, "— Chủ đề: giá vàng —") || !strings.Contains(blk, "ĐƯA SỐ MỚI NHẤT") {
+		t.Error("khối kết quả thiếu chủ đề / dặn dò đưa số mới nhất")
 	}
 	code = 432
 	if blk, note := webLookup(cfg, "giá vàng", now); blk != "" || !strings.Contains(note, "hết lượt") || !webOff("tavily", now) {
