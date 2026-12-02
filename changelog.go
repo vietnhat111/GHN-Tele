@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.32.3",
+		New: []string{
+			"Danh sách nhiều xe chỉ ghi tổng kiện mỗi xe; mục chỉ có 1 xe thì ghi thêm chi tiết (cồng kềnh / chuyển tiếp / dễ vỡ)",
+		},
+		Team: []string{
+			"Nhiều xe: mỗi xe chỉ ghi tổng kiện; 1 xe: ghi chi tiết",
+		}},
 	{Ver: "2.32.2",
 		New: []string{
 			"Danh sách xe (đầu ca, xe mới, /xe, nhiều xe vào kho / đổi kiện) bỏ số bao rã, chỉ ghi tổng kiện + cồng kềnh / chuyển tiếp / dễ vỡ — dòng ngắn, không bị ngắt trong nhóm",

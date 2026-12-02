@@ -13,10 +13,13 @@ import (
 
 const classicSoonMin = 180 // "(còn …)" chỉ ghi cho xe tới trong 3 tiếng
 
-// pkgMini: "<b>5</b> kiện: kềnh 2 · ctiếp 3 · ⚠️ vỡ 1" / "0 kiện" (bỏ số bao rã cho gọn — anh em không cần).
-func pkgMini(w WillDropOff) string {
+// pkgMini: nhiều xe → chỉ tổng "<b>155</b> kiện"; 1 xe (detail) → "<b>155</b> kiện: kềnh 129 · ctiếp 3 · ⚠️ vỡ 1" (không ghi bao rã).
+func pkgMini(w WillDropOff, detail bool) string {
 	n := totalPkg(w)
 	s := "<b>" + strconv.Itoa(n) + "</b> kiện"
+	if !detail {
+		return s
+	}
 	var p []string
 	add := func(label string, v int) {
 		if v > 0 {
@@ -41,7 +44,7 @@ func bulletHead(it Transport) string {
 }
 
 // bulletUp: xe sắp đến.
-func bulletUp(it Transport, now time.Time, note string) string {
+func bulletUp(it Transport, now time.Time, note string, detail bool) string {
 	t := "  Dự kiến " + fmtTimeShort(it.ExpectedArrivalTime)
 	if eta, ok := parseISO(it.ExpectedArrivalTime); ok {
 		d := int(eta.Sub(now).Round(time.Minute).Minutes())
@@ -52,7 +55,7 @@ func bulletUp(it Transport, now time.Time, note string) string {
 			t += " (còn " + shortDur(d) + ")"
 		}
 	}
-	b := bulletHead(it) + "\n" + t + " · " + pkgMini(it.WillDropOff) + "\n"
+	b := bulletHead(it) + "\n" + t + " · " + pkgMini(it.WillDropOff, detail) + "\n"
 	if note != "" {
 		b += "  " + note + "\n"
 	}
@@ -60,9 +63,9 @@ func bulletUp(it Transport, now time.Time, note string) string {
 }
 
 // bulletIn: xe đã vào kho. withStatus: kèm trạng thái bàn giao (tin đầu ca, /xe).
-func bulletIn(it Transport) string { return bulletInS(it, true) }
+func bulletIn(it Transport, detail bool) string { return bulletInS(it, true, detail) }
 
-func bulletInS(it Transport, withStatus bool) string {
+func bulletInS(it Transport, withStatus, detail bool) string {
 	t := "  Đến " + fmtTimeShort(it.ArrivalTime)
 	if a, ok1 := parseISO(it.ArrivalTime); ok1 {
 		if e, ok2 := parseISO(it.ExpectedArrivalTime); ok2 {
@@ -74,7 +77,7 @@ func bulletInS(it Transport, withStatus bool) string {
 			}
 		}
 	}
-	t += " · " + pkgMini(it.WillDropOff)
+	t += " · " + pkgMini(it.WillDropOff, detail)
 	if withStatus {
 		if st := statusVi(it.StopSessionStatus); st != "-" {
 			t += " · " + esc(st)
@@ -84,12 +87,12 @@ func bulletInS(it Transport, withStatus bool) string {
 }
 
 // bulletChange: xe đổi số kiện (tin gộp nhiều chuyến).
-func bulletChange(it Transport, o, n WillDropOff, big bool) string {
+func bulletChange(it Transport, o, n WillDropOff, big, detail bool) string {
 	t := "  Dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + " · " + changeHead(o, n)
 	if big {
 		t += " ⬆️"
 	}
-	if d := pkgMiniDetail(n); d != "" {
+	if d := pkgMiniDetail(n); detail && d != "" {
 		t += ": " + d
 	}
 	return bulletHead(it) + "\n" + t + "\n"
@@ -100,7 +103,7 @@ func pkgMiniDetail(w WillDropOff) string {
 	if totalPkg(w) == 0 {
 		return ""
 	}
-	full := pkgMini(w)
+	full := pkgMini(w, true)
 	if i := strings.Index(full, ": "); i >= 0 {
 		return full[i+2:]
 	}
@@ -123,7 +126,7 @@ func classicBlocks(arr, up []Transport, maxArr, maxUp int, now time.Time) string
 			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(arr)-i))
 			break
 		}
-		b.WriteString(bulletIn(it))
+		b.WriteString(bulletIn(it, len(arr) == 1))
 	}
 	b.WriteString(fmt.Sprintf("🔵 Sắp đến kho: <b>%d</b> xe", len(up)) + sumKien(up) + "\n")
 	for i, it := range up {
@@ -131,7 +134,7 @@ func classicBlocks(arr, up []Transport, maxArr, maxUp int, now time.Time) string
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(up)-i))
 			break
 		}
-		b.WriteString(bulletUp(it, now, ""))
+		b.WriteString(bulletUp(it, now, "", len(up) == 1))
 	}
 	return b.String()
 }

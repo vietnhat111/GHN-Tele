@@ -526,7 +526,7 @@ func newTripsMsgNote(list []Transport, now time.Time, notes map[string]string) s
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		b.WriteString(bulletUp(it, now, notes[it.PartnerTransportationCode]))
+		b.WriteString(bulletUp(it, now, notes[it.PartnerTransportationCode], len(list) == 1))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -578,7 +578,7 @@ func updatesMsg(list []pkgChange) string {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		b.WriteString(bulletChange(c.It, sigToPkg(c.Old), sigToPkg(c.New), bigIncrease(c.Old, c.New)))
+		b.WriteString(bulletChange(c.It, sigToPkg(c.Old), sigToPkg(c.New), bigIncrease(c.Old, c.New), len(list) == 1))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -666,7 +666,7 @@ func arrivedListMsg(list []Transport) string {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-15))
 			break
 		}
-		b.WriteString(bulletInS(it, false))
+		b.WriteString(bulletInS(it, false, len(list) == 1))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
