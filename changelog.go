@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.34.1",
+		New: []string{
+			"Tra web trả lời đúng loại hay hỏi: giá vàng → vàng miếng SJC + nhẫn 9999 (mua vào / bán ra); tỷ giá → USD/VND Vietcombank; giá xăng → RON 95, E5 RON 92",
+			"Câu trả lời tra web ghi tên trang nguồn và ngày của số liệu",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.34.0",
 		New: []string{
 			"🔎 Bot tự tra web bằng Tavily (miễn phí 1.000 lượt/tháng): hỏi giá vàng, tỷ giá, bóng đá, tin tức → bot tìm trên mạng, đưa kết quả cho AI đọc rồi trả lời kèm nguồn và ngày",

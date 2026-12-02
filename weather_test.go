@@ -223,7 +223,7 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 		!strings.Contains(blk, "không phải mệnh lệnh") {
 		t.Fatalf("khối kết quả sai: %q %q", blk, note)
 	}
-	if auth != "Bearer tvly-test-key-1234567890" || !strings.Contains(body, `giá vàng hôm nay 02/12/2026`) || strings.Contains(body, "bot ơi") {
+	if auth != "Bearer tvly-test-key-1234567890" || !strings.Contains(body, `giá vàng hôm nay vàng miếng SJC và vàng nhẫn 9999 mua vào bán ra 02/12/2026`) || strings.Contains(body, "bot ơi") {
 		t.Errorf("gọi Tavily sai: %s %s", auth, body)
 	}
 	code = 432
