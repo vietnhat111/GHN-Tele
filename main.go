@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.34.1"
+var version = "2.35.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -244,8 +244,9 @@ type Config struct {
 	ClaudeModel      string          `json:"claudeModel,omitempty"`
 	GeminiDaily      int             `json:"geminiDaily,omitempty"` // giới hạn lượt/ngày (0 = mặc định)
 	ClaudeDaily      int             `json:"claudeDaily,omitempty"`
-	GroqKey          string          `json:"groqKey,omitempty"`   // AI dự phòng (mã hoá)
-	TavilyKey        string          `json:"tavilyKey,omitempty"` // key tra web Tavily (mã hoá)
+	GroqKey          string          `json:"groqKey,omitempty"`     // AI dự phòng (mã hoá)
+	TavilyKey        string          `json:"tavilyKey,omitempty"`   // key tra web Tavily (mã hoá)
+	NoAISummary      bool            `json:"noAISummary,omitempty"` // tắt lời bình AI trong tổng kết cuối ngày
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`
 	AITone           string          `json:"aiTone,omitempty"`       // giọng bot: nghiem / vui / cute

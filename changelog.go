@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.35.0",
+		New: []string{
+			"📊 Tổng kết cuối ngày có thêm lời bình 2–3 câu do AI viết theo giọng đã chọn (số liệu vẫn do app tính; AI chỉ nhận xét, không thêm số)",
+			"AI lỗi hoặc quá 25 giây → gửi tổng kết như cũ. Tắt / bật: /caidat → 🤖 Trợ lý AI → 📊 Tổng kết có lời bình AI",
+		},
+		Team: []string{
+			"Tổng kết cuối ngày có thêm lời bình của bot",
+		}},
 	{Ver: "2.34.1",
 		New: []string{
 			"Tra web trả lời đúng loại hay hỏi: giá vàng → vàng miếng SJC + nhẫn 9999 (mua vào / bán ra); tỷ giá → USD/VND Vietcombank; giá xăng → RON 95, E5 RON 92",

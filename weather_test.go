@@ -238,3 +238,44 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 		t.Errorf("dòng trạng thái phải che key: %s", s)
 	}
 }
+
+func TestSummaryWithAIRemark(t *testing.T) {
+	defer botTestDir(t)()
+	var got string
+	fail := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = string(b)
+		if fail {
+			w.WriteHeader(400)
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"Hôm nay 4 xe, **515 kiện** <ngon>\nAnh em nghỉ ngơi nha!"}]}}]}`))
+	}))
+	defer srv.Close()
+	old := geminiBase
+	geminiBase = srv.URL
+	defer func() { geminiBase = old }()
+	g, _ := sealSecret("AIza-gemini-key-123456789")
+	cfg := Config{LocationID: "22127000", GeminiKey: g, GeminiModel: "gemini-2.5-flash", AIEnabled: true}
+	d := DayStats{Arrived: map[string]int{"A": 155, "B": 360}, Done: map[string]int{"A": 40, "B": 64}, From: time.Now().Add(-10 * time.Hour).UnixMilli()}
+	m := summaryWithAI(cfg, d, time.Now())
+	if !strings.Contains(m, "TỔNG KẾT") || !strings.HasSuffix(m, "\n\n💬 <i>Hôm nay 4 xe, 515 kiện &lt;ngon&gt; Anh em nghỉ ngơi nha!</i>") {
+		t.Fatalf("tổng kết + lời bình sai:\n%s", m)
+	}
+	for _, w := range []string{"Xe vào kho: 2", "Tổng kiện: 515", "Bàn giao trung bình: 52 phút", "không thêm số"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("AI thiếu dữ kiện %q", w)
+		}
+	}
+	base := summaryMsg(cfg, d, time.Now())
+	fail = true
+	if m := summaryWithAI(cfg, d, time.Now()); m != base {
+		t.Error("AI lỗi → tổng kết như cũ")
+	}
+	cfg.NoAISummary = true
+	fail = false
+	if m := summaryWithAI(cfg, d, time.Now()); m != base {
+		t.Error("tắt lời bình → tổng kết như cũ")
+	}
+}

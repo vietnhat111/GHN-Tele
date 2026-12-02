@@ -282,6 +282,7 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 	return txt, kb(
 		[]btn{toggle},
 		[]btn{{"🎭 Giọng: " + cfg.toneLabel(), "cd:giong"}},
+		[]btn{pick("📊 Tổng kết có lời bình AI", "cd:set:aitk:"+map[bool]string{true: "1", false: "0"}[cfg.NoAISummary], !cfg.NoAISummary)},
 		[]btn{{"🔑 Key Gemini", "cd:key:gemini"}, {"🗑 Xoá key Gemini", "cd:set:delkey:gemini"}},
 		[]btn{{"🔑 Key Groq", "cd:key:groq"}, {"🗑 Xoá key Groq", "cd:set:delkey:groq"}},
 		[]btn{{"🔑 Key Claude", "cd:key:claude"}, {"🗑 Xoá key Claude", "cd:set:delkey:claude"}},
@@ -323,6 +324,13 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
+	case "aitk":
+		cfg.NoAISummary = val != "1"
+		_ = saveCfg(cfg)
+		if cfg.NoAISummary {
+			return "📊 Tổng kết: không có lời bình AI"
+		}
+		return "📊 Tổng kết: có lời bình AI"
 	case "tone":
 		cfg.AITone = toneByKey(val).Key
 		_ = saveCfg(cfg)
