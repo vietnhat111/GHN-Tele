@@ -13,7 +13,7 @@ import (
 
 const classicSoonMin = 180 // "(còn …)" chỉ ghi cho xe tới trong 3 tiếng
 
-// pkgMini: "<b>5</b> kiện: rã 5 · kềnh 2 · ctiếp 3 · ⚠️ vỡ 1" / "0 kiện".
+// pkgMini: "<b>5</b> kiện: kềnh 2 · ctiếp 3 · ⚠️ vỡ 1" / "0 kiện" (bỏ số bao rã cho gọn — anh em không cần).
 func pkgMini(w WillDropOff) string {
 	n := totalPkg(w)
 	s := "<b>" + strconv.Itoa(n) + "</b> kiện"
@@ -23,7 +23,6 @@ func pkgMini(w WillDropOff) string {
 			p = append(p, label+" "+strconv.Itoa(v))
 		}
 	}
-	add("rã", w.NumOfPkg)
 	add("kềnh", w.NumOfPkgBulky)
 	add("ctiếp", w.NumOfPkgFwd)
 	add("⚠️ vỡ", w.NumOfPkgFragile)
@@ -96,7 +95,7 @@ func bulletChange(it Transport, o, n WillDropOff, big bool) string {
 	return bulletHead(it) + "\n" + t + "\n"
 }
 
-// pkgMiniDetail: "rã 26 · kềnh 129" (không có tổng).
+// pkgMiniDetail: "kềnh 129 · ctiếp 3" (không có tổng).
 func pkgMiniDetail(w WillDropOff) string {
 	if totalPkg(w) == 0 {
 		return ""

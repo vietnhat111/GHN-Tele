@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.32.2",
+		New: []string{
+			"Danh sách xe (đầu ca, xe mới, /xe, nhiều xe vào kho / đổi kiện) bỏ số bao rã, chỉ ghi tổng kiện + cồng kềnh / chuyển tiếp / dễ vỡ — dòng ngắn, không bị ngắt trong nhóm",
+		},
+		Team: []string{
+			"Danh sách xe gọn hơn: chỉ tổng kiện và cồng kềnh",
+		}},
 	{Ver: "2.32.1",
 		Fixed: []string{
 			"SĐT tài xế luôn bấm gọi được (gắn liên kết gọi điện), không còn lúc xanh lúc trắng",

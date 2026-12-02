@@ -219,16 +219,16 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	m := plain(shiftMsg(Config{LocationID: "1"}, "05:00-08:00", []Transport{in}, []Transport{a, z}))
 	for _, want := range []string{
 		"🟠 Đang trong kho: 1 xe · 217 kiện\n• E261128IN\n  Đến ",
-		" · 217 kiện: rã 198 · kềnh 19 · Đang bàn giao\n",
+		" · 217 kiện: kềnh 19 · Đang bàn giao\n",
 		"🔵 Sắp đến kho: 2 xe · 3 kiện\n• E261126WRE4VF6I — QB_HU_DN_01\n  Dự kiến ",
-		"(còn 1h) · 3 kiện: rã 2 · kềnh 1\n• E261127P0703U36\n  Dự kiến ",
+		"(còn 1h) · 3 kiện: kềnh 1\n• E261127P0703U36\n  Dự kiến ",
 		" · 0 kiện",
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("tin đầu ca thiếu %q:\n%s", want, m)
 		}
 	}
-	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "3 kiện: rã 2 · kềnh 1") {
+	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "3 kiện: kềnh 1") {
 		t.Errorf("tin gộp xe mới thiếu chi tiết:\n%s", n)
 	}
 }
