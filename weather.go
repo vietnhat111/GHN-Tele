@@ -51,8 +51,23 @@ func hasAny(q string, words []string) bool {
 
 func isWeatherQ(q string) bool { return hasAny(q, weatherWords) }
 
-// needsLive: câu hỏi cần thông tin đang thay đổi → cho Gemini tra Google.
-func needsLive(q string) bool { return isWeatherQ(q) || hasAny(q, liveWords) }
+// khoWords: câu về xe / kho → dùng dữ liệu kho, không tra web.
+var khoWords = []string{"xe", "kiện", "chuyến", "kho", "tài xế", "bàn giao", "tuyến", "ca ", "cồng kềnh", "bao rã", "trễ"}
+
+// mustWebWords: chủ đề chắc chắn cần tin trên mạng.
+var mustWebWords = []string{"giá vàng", "giá xăng", "giá dầu", "tỷ giá", "tỉ giá", "đô la", "usd", "chứng khoán", "bitcoin",
+	"bóng đá", "tỉ số", "tỷ số", "lịch thi đấu", "ai thắng", "vô địch", "xổ số", "xsmt", "xsmb", "tin tức", "tin mới", "giá "}
+
+// needsLive: câu hỏi cần thông tin đang thay đổi → cho AI tra web.
+func needsLive(q string) bool {
+	if hasAny(q, khoWords) && !hasAny(q, mustWebWords) {
+		return false
+	}
+	return isWeatherQ(q) || hasAny(q, liveWords)
+}
+
+// needsWeb: bắt buộc phải có kết quả tra web (không thì đổi AI).
+func needsWeb(q string) bool { return hasAny(q, mustWebWords) }
 
 var (
 	weatherMu    sync.Mutex

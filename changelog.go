@@ -21,6 +21,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.33.0",
+		Fixed: []string{
+			"Hỏi giá vàng / tỷ giá / bóng đá / tin tức: Gemini không tra được Google thì bot chuyển sang Groq Compound (tự tra web, miễn phí trong hạn mức) thay vì trả lời \"không truy cập được\"",
+			"Câu hỏi về xe / kho có chữ \"hôm nay\" không còn bị coi là câu cần tra web",
+		},
+		New: []string{
+			"Nhật ký ghi rõ AI nào đã tra web, AI nào trả lời không tra",
+		},
+		Team: []string{
+			"Bot tự tra web khi hỏi giá vàng, tỷ giá, bóng đá, tin tức",
+		}},
 	{Ver: "2.32.3",
 		New: []string{
 			"Danh sách nhiều xe chỉ ghi tổng kiện mỗi xe; mục chỉ có 1 xe thì ghi thêm chi tiết (cồng kềnh / chuyển tiếp / dễ vỡ)",

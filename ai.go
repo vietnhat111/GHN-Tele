@@ -69,7 +69,8 @@ type aiRequest struct {
 	MaxToken int
 	Usage    *aiUsage // AI ghi số token đã dùng vào đây (để thống kê)
 	Short    string   // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
-	Search   bool     // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini được tra Google
+	Search   bool     // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
+	MustWeb  bool     // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
 }
 
 type aiProvider interface {
@@ -197,6 +198,9 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		finish = c.FinishReason
 		if q := c.GroundingMetadata.Queries; len(q) > 0 {
 			logf("[ai] Gemini đã tra Google: %s", clip(strings.Join(q, " | "), 200))
+			if r.Usage != nil {
+				r.Usage.Searched = true
+			}
 		}
 		break
 	}
@@ -445,7 +449,7 @@ func aiProvidersLive(cfg Config, q string, hasImage bool, force string, live boo
 	order := []string{"gemini", "groq", "claude"}
 	switch {
 	case force == "" && live && !hasImage:
-		order = []string{"gemini", "claude", "groq"}
+		order = []string{"gemini", "groq", "claude"} // 2 AI tra web được lên trước
 	case force == "claude" || (force == "" && needsClaude(q, hasImage)):
 		order = []string{"claude", "gemini", "groq"}
 	case force == "groq":
@@ -473,6 +477,7 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 	}
 	var last error
 	limited := 0
+	fallback, fbName := "", "" // câu trả lời không tra web (dùng khi AI tra web được đều hỏng)
 	for i, c := range list {
 		pname := c.key
 		if !aiUse(pname, c.limit, now) {
@@ -490,7 +495,18 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 			}
 		}
 		aiRecordCall(pname, *u, err == nil, now)
+		if err == nil && r.MustWeb && !u.Searched && i < len(list)-1 {
+			// cần tin mới mà AI này không tra web → thử AI sau (Groq Compound tra web được)
+			logf("[ai] %s trả lời mà không tra web → thử AI khác", c.p.name())
+			if fallback == "" {
+				fallback, fbName = ans, c.p.name()
+			}
+			continue
+		}
 		if err == nil {
+			if r.MustWeb && !u.Searched && fallback != "" {
+				return fallback, fbName, nil
+			}
 			return ans, c.p.name(), nil
 		}
 		if transient(err) {
@@ -498,6 +514,9 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 		}
 		logf("[ai] %s lỗi sau %v: %v", c.p.name(), time.Since(t0).Round(100*time.Millisecond), err)
 		last = fmt.Errorf("%s: %w", c.p.name(), err)
+	}
+	if fallback != "" {
+		return fallback, fbName, nil
 	}
 	if limited == len(list) {
 		return "", "", errAILimit
@@ -899,7 +918,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		start := time.Now()
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.name(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
-			Search: needsLive(q)}
+			Search: needsLive(q), MustWeb: needsWeb(q)}
 		if isWeatherQ(q) {
 			if wb := weatherBlock(cfg, start); wb != "" {
 				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short

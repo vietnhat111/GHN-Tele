@@ -14,7 +14,10 @@ import (
 	"time"
 )
 
-type aiUsage struct{ In, Out int64 }
+type aiUsage struct {
+	In, Out  int64
+	Searched bool // câu trả lời có tra web thật (Gemini Google / Groq Compound)
+}
 
 type aiProvStat struct {
 	Calls int   `json:"calls"`

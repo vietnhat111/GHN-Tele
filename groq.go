@@ -52,6 +52,21 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 	if strings.Contains(g.model, "gpt-oss") {
 		body["reasoning_effort"] = "low" // nghĩ ít → trả lời nhanh
 	}
+	if r.Search {
+		// Groq Compound: tự tra web (miễn phí trong hạn mức gói free)
+		cb := map[string]interface{}{"model": groqSearchModel, "messages": body["messages"], "max_tokens": 2048, "temperature": 0.6}
+		data, err := aiPostT(groqBase+"/chat/completions", groqHeaders(g.key), cb, groqSearchTimeout)
+		if err == nil {
+			if ans, searched, e := groqParse(data, r); e == nil {
+				if searched && r.Usage != nil {
+					r.Usage.Searched = true
+				}
+				logf("[ai] Groq Compound trả lời (tra web: %v)", searched)
+				return ans, nil
+			}
+		}
+		logf("[ai] Groq Compound không dùng được (%v) → trả lời không tra web", err)
+	}
 	data, err := aiPostT(groqBase+"/chat/completions", groqHeaders(g.key), body, groqTimeout)
 	var he aiHTTPError
 	if errors.As(err, &he) && he.Code == 400 && strings.Contains(strings.ToLower(he.Msg), "reasoning") {
@@ -64,10 +79,22 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	ans, _, err := groqParse(data, r)
+	return ans, err
+}
+
+var (
+	groqSearchModel   = "groq/compound-mini"
+	groqSearchTimeout = 45 * time.Second
+)
+
+// groqParse: đọc câu trả lời; searched = Compound đã chạy công cụ tra web.
+func groqParse(data []byte, r aiRequest) (string, bool, error) {
 	var resp struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content       string            `json:"content"`
+				ExecutedTools []json.RawMessage `json:"executed_tools"`
 			} `json:"message"`
 		} `json:"choices"`
 		Usage struct {
@@ -76,16 +103,17 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if r.Usage != nil {
 		r.Usage.In += resp.Usage.In
 		r.Usage.Out += resp.Usage.Out
 	}
 	if len(resp.Choices) == 0 || strings.TrimSpace(resp.Choices[0].Message.Content) == "" {
-		return "", errors.New("Groq trả về rỗng")
+		return "", false, errors.New("Groq trả về rỗng")
 	}
-	return resp.Choices[0].Message.Content, nil
+	m := resp.Choices[0].Message
+	return m.Content, len(m.ExecutedTools) > 0, nil
 }
 
 // groqPrefer: thứ tự ưu tiên model chat (giỏi tiếng Việt, đủ nhanh). Không có thì lấy model chat có ngữ cảnh lớn nhất.

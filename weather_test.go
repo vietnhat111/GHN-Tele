@@ -90,3 +90,39 @@ func TestSystemPromptAnswersAnything(t *testing.T) {
 		t.Error("prompt phải cho trả lời ngoài chuyện kho + dùng số liệu thời tiết")
 	}
 }
+
+func TestLiveFallsThroughToGroqCompound(t *testing.T) {
+	defer botTestDir(t)()
+	var gemCalls, groqModels []string
+	gsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gemCalls = append(gemCalls, r.URL.Path)
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"em chưa truy cập được giá vàng"}]}}]}`))
+	}))
+	defer gsrv.Close()
+	qsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "groq/compound-mini") {
+			groqModels = append(groqModels, "compound")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Vàng SJC 152 triệu/lượng","executed_tools":[{"type":"search"}]}}]}`))
+			return
+		}
+		groqModels = append(groqModels, "thuong")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"không biết"}}]}`))
+	}))
+	defer qsrv.Close()
+	og, oq := geminiBase, groqBase
+	geminiBase, groqBase = gsrv.URL, qsrv.URL
+	defer func() { geminiBase, groqBase = og, oq }()
+	g, _ := sealSecret("AIza-gemini-key-123456789")
+	k, _ := sealSecret("gsk_groq-key-123456789")
+	cfg := Config{GeminiKey: g, GroqKey: k, GeminiModel: "gemini-2.5-flash", GroqModel: "openai/gpt-oss-120b"}
+	q := "Giá vàng hôm nay"
+	ans, who, err := aiAnswer(cfg, aiRequest{Prompt: q, Search: needsLive(q), MustWeb: needsWeb(q)}, q, "", time.Now())
+	if err != nil || !strings.Contains(ans, "152 triệu") || who != "Groq" || len(gemCalls) != 1 || len(groqModels) != 1 || groqModels[0] != "compound" {
+		t.Fatalf("Gemini không tra web → phải sang Groq Compound: %q %s %v gem=%v groq=%v", ans, who, err, gemCalls, groqModels)
+	}
+	// câu về kho có "hôm nay" thì không tra web
+	if needsLive("hôm nay mấy xe vào kho") || needsWeb("hôm nay mấy xe") {
+		t.Error("câu về kho không cần tra web")
+	}
+}
