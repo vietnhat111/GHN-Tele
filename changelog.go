@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.35.2",
+		New: []string{
+			"/traweb <câu> (chủ app, chat riêng): bot gửi nguyên kết quả tìm kiếm để kiểm tra bot đọc được gì",
+			"Tra web kiểu kỹ hơn (lấy đúng đoạn có con số, 2 lượt/lần tìm); các chủ đề tìm song song cho nhanh",
+		},
+		Fixed: []string{
+			"Gõ thiếu / sai dấu (\"gia xẮng\") vẫn nhận ra chủ đề cần tra",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.35.1",
 		Fixed: []string{
 			"Hỏi nhiều thứ một câu (giá vàng + giá xăng) → bot tra riêng từng chủ đề rồi trả lời đủ",

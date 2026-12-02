@@ -60,14 +60,28 @@ var mustWebWords = []string{"giá vàng", "giá xăng", "giá dầu", "tỷ giá
 
 // needsLive: câu hỏi cần thông tin đang thay đổi → cho AI tra web.
 func needsLive(q string) bool {
-	if hasAny(q, khoWords) && !hasAny(q, mustWebWords) {
+	if needsWeb(q) {
+		return true
+	}
+	if hasAny(q, khoWords) {
 		return false
 	}
 	return isWeatherQ(q) || hasAny(q, liveWords)
 }
 
 // needsWeb: bắt buộc phải có kết quả tra web (không thì đổi AI).
-func needsWeb(q string) bool { return hasAny(q, mustWebWords) }
+func needsWeb(q string) bool {
+	if hasAny(q, mustWebWords) {
+		return true
+	}
+	f := foldVi(q) // gõ thiếu / sai dấu: "gia xẮng", "ty gia"
+	for _, w := range mustWebWords {
+		if len([]rune(w)) >= 6 && strings.Contains(w, " ") && strings.Contains(f, foldVi(w)) {
+			return true
+		}
+	}
+	return false
+}
 
 var (
 	weatherMu    sync.Mutex

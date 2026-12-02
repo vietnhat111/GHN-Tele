@@ -410,6 +410,20 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, txt, true)
 		return
 	}
+	if cmd == "traweb" {
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if !owner || chatID != cfg.TelegramPersonal {
+			_ = sendTelegramAt(cfg, t, "🔒 Lệnh này chỉ chủ app dùng trong chat riêng.", true)
+			return
+		}
+		_, args := cmdArgs(m.Text)
+		safeGo("traweb", func() {
+			for _, s := range cmdWebTest(cfg, strings.Join(args, " "), time.Now()) {
+				_ = sendTelegramAt(cfg, t, s, true)
+			}
+		})
+		return
+	}
 	if cmd == "saoluu" {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdBackup(cfg, m, now), true)
 		return

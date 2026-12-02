@@ -239,6 +239,12 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 	if !strings.Contains(blk, "— Chủ đề: giá vàng —") || !strings.Contains(blk, "ĐƯA SỐ MỚI NHẤT") {
 		t.Error("khối kết quả thiếu chủ đề / dặn dò đưa số mới nhất")
 	}
+	if qs := webQueries("Gia xẮng giá vàng hôm nay", now); len(qs) != 2 || !needsWeb("gia xẮng hom nay") || needsWeb("gia đình anh khoẻ không") {
+		t.Errorf("gõ sai dấu vẫn phải nhận ra chủ đề: %+v", qs)
+	}
+	if out := cmdWebTest(cfg, "giá vàng", now); len(out) != 1 || !strings.Contains(out[0], "Câu tìm:") || !strings.Contains(out[0], "152,5 triệu") {
+		t.Errorf("/traweb: %v", out)
+	}
 	code = 432
 	if blk, note := webLookup(cfg, "giá vàng", now); blk != "" || !strings.Contains(note, "hết lượt") || !webOff("tavily", now) {
 		t.Errorf("hết lượt phải báo + nghỉ: %q %q", blk, note)

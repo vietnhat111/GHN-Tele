@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,7 +28,8 @@ var errSearchQuota = errors.New("hết lượt tra web tháng này")
 
 // tavilySearch: tìm trên web, kèm câu tóm tắt của Tavily. country trống → không giới hạn nước; fresh → chỉ lấy bài trong tuần.
 func tavilySearch(key, query, country string, fresh bool) ([]webHit, string, error) {
-	body := map[string]interface{}{"query": query, "search_depth": "basic", "max_results": 6, "topic": "general", "include_answer": "basic"}
+	// advanced (2 lượt/lần): lấy đúng đoạn có con số trong trang thay vì đoạn giới thiệu chung
+	body := map[string]interface{}{"query": query, "search_depth": "advanced", "max_results": 5, "topic": "general", "include_answer": "basic"}
 	if country != "" {
 		body["country"] = country
 	}
@@ -95,11 +97,11 @@ type webQ struct {
 // Không gắn ngày cụ thể vào câu tìm (sau nửa đêm chưa có số của ngày mới) — tìm "mới nhất", AI ghi ngày của số liệu.
 func webQueries(q string, now time.Time) []webQ {
 	q = cleanQ(q)
-	low := strings.ToLower(q)
+	low := foldVi(q)
 	var out []webQ
 	seen := map[string]bool{}
 	for _, h := range webHints {
-		if !strings.Contains(low, h[0]) || seen[h[1]] || len(out) >= 3 {
+		if !strings.Contains(low, foldVi(h[0])) || seen[h[1]] || len(out) >= 3 {
 			continue
 		}
 		seen[h[1]] = true
@@ -177,8 +179,29 @@ func webLookup(cfg Config, q string, now time.Time) (block string, note string) 
 		return "", "Tavily: đã hết lượt tra web miễn phí tháng này"
 	}
 	var found []webFound
-	for _, wq := range webQueries(q, now) {
-		hits, ans, err := tavilySearch(key, wq.Query, "vietnam", wq.Fresh)
+	qs := webQueries(q, now)
+	type res struct {
+		hits []webHit
+		ans  string
+		err  error
+	}
+	rs := make([]res, len(qs))
+	var wg sync.WaitGroup
+	for i, wq := range qs { // các chủ đề tìm song song cho nhanh
+		wg.Add(1)
+		go func(i int, wq webQ) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					rs[i].err = fmt.Errorf("lỗi nội bộ: %v", r)
+				}
+			}()
+			rs[i].hits, rs[i].ans, rs[i].err = tavilySearch(key, wq.Query, "vietnam", wq.Fresh)
+		}(i, wq)
+	}
+	wg.Wait()
+	for i, wq := range qs {
+		hits, ans, err := rs[i].hits, rs[i].ans, rs[i].err
 		switch {
 		case errors.Is(err, errSearchQuota):
 			setWebOff("tavily", now)
@@ -191,9 +214,6 @@ func webLookup(cfg Config, q string, now time.Time) (block string, note string) 
 		default:
 			logf("[web] Tavily: %d kết quả cho %q", len(hits), clip(wq.Query, 80))
 			found = append(found, webFound{Topic: wq.Topic, Answer: ans, Hits: hits})
-		}
-		if errors.Is(err, errSearchQuota) {
-			break
 		}
 	}
 	if len(found) == 0 {
@@ -228,4 +248,56 @@ func saveSearchKey(key string) string {
 	webOffMu.Unlock()
 	return "✅ Đã lưu key Tavily <code>" + maskKey(key) + "</code> (mã hoá trên máy kho)\n" +
 		"🔎 Từ giờ hỏi giá vàng, tỷ giá, bóng đá, tin tức… bot tự tra web rồi trả lời kèm nguồn. Thử: <i>bot ơi giá vàng hôm nay</i>"
+}
+
+// foldVi: chữ thường, bỏ dấu tiếng Việt — để nhận ra chủ đề khi gõ thiếu / sai dấu ("gia xẮng").
+func foldVi(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if i := strings.IndexRune(viFrom, r); i >= 0 {
+			b.WriteByte(viTo[len([]rune(viFrom[:i]))])
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+const (
+	viFrom = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+	viTo   = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd"
+)
+
+// cmdWebTest: /traweb <câu> — chủ app xem nguyên kết quả tìm kiếm (để biết bot đọc được gì).
+func cmdWebTest(cfg Config, q string, now time.Time) []string {
+	if strings.TrimSpace(q) == "" {
+		return []string{"Gõ: /traweb giá vàng hôm nay — bot gửi nguyên kết quả tìm kiếm (tốn lượt Tavily)."}
+	}
+	key, err := openSecret(cfg.TavilyKey)
+	if err != nil || key == "" {
+		return []string{"⬜ Chưa có key tra web. Nhập trong /caidat → 🤖 Trợ lý AI → 🔎 Key tra web (Tavily)."}
+	}
+	var out []string
+	for _, wq := range webQueries(q, now) {
+		t0 := time.Now()
+		hits, ans, err := tavilySearch(key, wq.Query, "vietnam", wq.Fresh)
+		var b strings.Builder
+		b.WriteString("🔎 <b>Câu tìm:</b> " + esc(wq.Query) + fmt.Sprintf("\n⏱ %.1fs · %d kết quả", time.Since(t0).Seconds(), len(hits)))
+		if err != nil {
+			b.WriteString("\n❌ " + esc(clip(err.Error(), 200)))
+		}
+		if ans != "" {
+			b.WriteString("\n<b>Tóm tắt:</b> " + esc(clip(ans, 500)))
+		}
+		for i, h := range hits {
+			d := ""
+			if len(h.Date) >= 10 {
+				d = ", " + h.Date[:10]
+			}
+			b.WriteString(fmt.Sprintf("\n\n<b>%d. %s</b> (%s%s)\n%s", i+1, esc(clip(h.Title, 100)), esc(hostOf(h.URL)), d,
+				esc(clip(strings.Join(strings.Fields(h.Content), " "), 450))))
+		}
+		out = append(out, clip(b.String(), 3900))
+	}
+	return out
 }
