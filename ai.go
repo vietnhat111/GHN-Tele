@@ -136,20 +136,24 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
 	hdr := map[string]string{"x-goog-api-key": g.key}
 	timeout := geminiTimeout
-	if r.Search {
+	useSearch := r.Search && !webOff("gemini", time.Now())
+	if useSearch {
 		body["tools"] = []map[string]interface{}{{"google_search": map[string]interface{}{}}}
 		timeout = geminiSearchTimeout
 	}
 	data, err := aiPostT(url, hdr, body, timeout)
 	var he aiHTTPError
-	if r.Search && errors.As(err, &he) && (he.Code == 400 || he.Code == 403 || he.Code == 429) &&
-		(strings.Contains(strings.ToLower(he.Msg), "search") || strings.Contains(strings.ToLower(he.Msg), "tool") ||
-			strings.Contains(strings.ToLower(he.Msg), "grounding")) {
-		// model / gói miễn phí không cho tra Google → hỏi lại không tra
-		r.note("Gemini không tra Google được: %s", clip(he.Msg, 160))
+	if useSearch && errors.As(err, &he) && (he.Code == 400 || he.Code == 403 || he.Code == 429) {
+		// gói miễn phí không cho tra Google (thường báo 429 hết hạn mức) → hỏi lại không tra
+		msg := he.Msg
 		delete(body, "tools")
 		timeout = geminiTimeout
 		data, err = aiPostT(url, hdr, body, timeout)
+		if err == nil {
+			// không tra thì chạy được → lỗi là do công cụ tra Google: tạm nghỉ tra 6 tiếng
+			r.note("Gemini: key này không tra Google được (http %d: %s)", he.Code, clip(msg, 100))
+			setWebOff("gemini", time.Now())
+		}
 	}
 	if errors.As(err, &he) && he.Code == 400 && strings.Contains(strings.ToLower(he.Msg), "think") {
 		// model không nhận kiểu chỉnh "suy nghĩ" này → gửi lại mặc định
@@ -521,18 +525,15 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 			}
 		}
 		aiRecordCall(pname, *u, err == nil, now)
-		if err == nil && r.MustWeb && !u.Searched && i < len(list)-1 {
-			// cần tin mới mà AI này không tra web → thử AI sau (Groq Compound tra web được)
+		if err == nil && r.MustWeb && !u.Searched {
+			// cần tin mới mà AI này không tra web → không tin câu trả lời (dễ bịa số), thử AI sau
 			r.note("%s trả lời nhưng không tra web", c.p.name())
 			if fallback == "" {
-				fallback, fbName = ans, c.p.name()
+				fallback, fbName = noWebAnswer, c.p.name()
 			}
 			continue
 		}
 		if err == nil {
-			if r.MustWeb && !u.Searched && fallback != "" {
-				return fallback, fbName, nil
-			}
 			return ans, c.p.name(), nil
 		}
 		if transient(err) {
@@ -965,7 +966,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 			aiReply(cfg, t, m.MessageID, msg)
 		default:
-			ans = fixReplyStart(ans)
+			ans = fixReplyStart(strings.ReplaceAll(ans, "**", "")) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))
@@ -1082,4 +1083,25 @@ func webDiagReport(cfg Config, q string, notes []string, now time.Time) {
 		notes = []string{"không có AI nào tra web được (cần key Gemini trả phí, Groq, hoặc Claude)"}
 	}
 	_ = sendKind(cfg, "kythuat", "🔎 <b>Bot chưa tra web được</b> cho câu: <i>"+esc(clip(q, 80))+"</i>\n• "+esc(strings.Join(notes, "\n• ")))
+}
+
+// noWebAnswer: câu cần số liệu trên mạng mà không AI nào tra được → nói thật, KHÔNG đưa con số (AI không tra web hay bịa số + bịa nguồn).
+const noWebAnswer = "Dạ, câu này cần số liệu mới trên mạng mà hiện em chưa tra web được, nên em không dám đưa con số kẻo sai 😅 Anh xem giúp trên trang chính thức (giá vàng: sjc.com.vn, tỷ giá: app ngân hàng) nha."
+
+// AI nào không tra web được (gói miễn phí, tài khoản không có model) → nghỉ thử 6 tiếng cho đỡ tốn lượt.
+var (
+	webOffMu    sync.Mutex
+	webOffUntil = map[string]time.Time{}
+)
+
+func webOff(key string, now time.Time) bool {
+	webOffMu.Lock()
+	defer webOffMu.Unlock()
+	return now.Before(webOffUntil[key])
+}
+
+func setWebOff(key string, now time.Time) {
+	webOffMu.Lock()
+	webOffUntil[key] = now.Add(6 * time.Hour)
+	webOffMu.Unlock()
 }

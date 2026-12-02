@@ -144,3 +144,55 @@ func TestClaudeWebSearchTool(t *testing.T) {
 		t.Fatalf("Claude tra web: %q %v searched=%v", ans, err, u.Searched)
 	}
 }
+
+func TestNoWebNoFabricatedNumbers(t *testing.T) {
+	defer botTestDir(t)()
+	webOffUntil = map[string]time.Time{}
+	defer func() { webOffUntil = map[string]time.Time{} }()
+	gemSearch, groqCompound := 0, 0
+	gsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "google_search") {
+			gemSearch++
+			w.WriteHeader(429)
+			_, _ = w.Write([]byte(`{"error":{"message":"You exceeded your current quota"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"Giá vàng 1.415.000 đồng/gram"}]}}]}`))
+	}))
+	defer gsrv.Close()
+	qsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "groq/compound") {
+			groqCompound++
+			w.WriteHeader(404)
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"em đã tra cứu: 1.425.000 đồng/gram, nguồn sjc"}}]}`))
+	}))
+	defer qsrv.Close()
+	og, oq := geminiBase, groqBase
+	geminiBase, groqBase = gsrv.URL, qsrv.URL
+	defer func() { geminiBase, groqBase = og, oq }()
+	g, _ := sealSecret("AIza-gemini-key-123456789")
+	k, _ := sealSecret("gsk_groq-key-123456789")
+	cfg := Config{GeminiKey: g, GroqKey: k, GeminiModel: "gemini-2.5-flash", GroqModel: "openai/gpt-oss-120b"}
+	q := "Giá vàng hôm nay"
+	ask := func() string {
+		ans, _, err := aiAnswer(cfg, aiRequest{Prompt: q, Search: true, MustWeb: true}, q, "", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ans
+	}
+	if ans := ask(); ans != noWebAnswer || strings.Contains(ans, "1.4") {
+		t.Fatalf("không AI nào tra web → phải nói thật, không đưa số bịa: %q", ans)
+	}
+	if aiIsBad("gemini", time.Now()) {
+		t.Error("429 do công cụ tra Google không được làm Gemini bị coi là hỏng")
+	}
+	_ = ask()
+	if gemSearch != 1 || groqCompound != 2 {
+		t.Errorf("đã biết không tra được thì nghỉ thử 6 tiếng: gemini=%d groq=%d", gemSearch, groqCompound)
+	}
+}

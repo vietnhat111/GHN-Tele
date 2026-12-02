@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.33.2",
+		Fixed: []string{
+			"Bot không còn BỊA giá vàng / tỷ giá / tỉ số: câu cần số liệu trên mạng mà không AI nào tra web được thì bot nói thật là chưa tra được, không đưa con số",
+			"Gemini báo 429 khi bật tra Google (gói miễn phí) không còn làm Gemini bị coi là hỏng 2 phút; bot nghỉ thử tra web 6 tiếng với AI không tra được để đỡ tốn lượt",
+			"Bỏ dấu ** thừa trong câu trả lời của bot",
+		},
+		Team: []string{
+			"Bot không đưa số liệu giá cả khi chưa tra được trên mạng",
+		}},
 	{Ver: "2.33.1",
 		New: []string{
 			"Claude tra web được (công cụ web search của Anthropic) — có key Claude là câu giá vàng, tỷ giá, tin tức trả lời bằng số liệu thật",

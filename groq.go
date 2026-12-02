@@ -52,11 +52,24 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 	if strings.Contains(g.model, "gpt-oss") {
 		body["reasoning_effort"] = "low" // nghĩ ít → trả lời nhanh
 	}
-	if r.Search {
+	if r.Search && webOff("groq", time.Now()) {
+		r.note("Groq: tài khoản không dùng được model tra web (compound)")
+	} else if r.Search {
 		// Groq Compound: tự tra web (miễn phí trong hạn mức gói free)
+		gone := 0
+		defer func() {
+			if gone == len(groqSearchModels) {
+				setWebOff("groq", time.Now())
+			}
+		}()
 		for _, m := range groqSearchModels {
 			cb := map[string]interface{}{"model": m, "messages": body["messages"], "max_tokens": 2048, "temperature": 0.6}
 			data, err := aiPostT(groqBase+"/chat/completions", groqHeaders(g.key), cb, groqSearchTimeout)
+			if errors.Is(err, errModelGone) {
+				gone++
+				r.note("Groq %s: tài khoản không có / không được dùng model này", m)
+				continue
+			}
 			if err != nil {
 				r.note("Groq %s lỗi: %s", m, clip(err.Error(), 160))
 				continue
