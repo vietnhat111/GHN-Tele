@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.33.1",
+		New: []string{
+			"Claude tra web được (công cụ web search của Anthropic) — có key Claude là câu giá vàng, tỷ giá, tin tức trả lời bằng số liệu thật",
+			"Groq thử cả compound-mini lẫn compound; AI nào trả lời mà không tra web thì bot chuyển AI kế tiếp",
+			"Không AI nào tra web được → bot gửi riêng cho chủ app lý do của từng AI (tối đa 10 phút/lần) để biết chỗ hỏng",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.33.0",
 		Fixed: []string{
 			"Hỏi giá vàng / tỷ giá / bóng đá / tin tức: Gemini không tra được Google thì bot chuyển sang Groq Compound (tự tra web, miễn phí trong hạn mức) thay vì trả lời \"không truy cập được\"",

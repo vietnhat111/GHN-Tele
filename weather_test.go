@@ -126,3 +126,21 @@ func TestLiveFallsThroughToGroqCompound(t *testing.T) {
 		t.Error("câu về kho không cần tra web")
 	}
 }
+
+func TestClaudeWebSearchTool(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		_, _ = w.Write([]byte(`{"content":[{"type":"server_tool_use","id":"s1","name":"web_search"},{"type":"web_search_tool_result"},{"type":"text","text":"Vàng SJC "},{"type":"text","text":"152 triệu"}]}`))
+	}))
+	defer srv.Close()
+	old := claudeBase
+	claudeBase = srv.URL
+	defer func() { claudeBase = old }()
+	u := &aiUsage{}
+	ans, err := claudeAI{"k", "claude-sonnet-5-5"}.ask(aiRequest{Prompt: "giá vàng", Search: true, MaxToken: 500, Usage: u})
+	if err != nil || ans != "Vàng SJC 152 triệu" || !u.Searched || !strings.Contains(body, "web_search_20250305") {
+		t.Fatalf("Claude tra web: %q %v searched=%v", ans, err, u.Searched)
+	}
+}

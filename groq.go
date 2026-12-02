@@ -54,18 +54,28 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 	}
 	if r.Search {
 		// Groq Compound: tự tra web (miễn phí trong hạn mức gói free)
-		cb := map[string]interface{}{"model": groqSearchModel, "messages": body["messages"], "max_tokens": 2048, "temperature": 0.6}
-		data, err := aiPostT(groqBase+"/chat/completions", groqHeaders(g.key), cb, groqSearchTimeout)
-		if err == nil {
-			if ans, searched, e := groqParse(data, r); e == nil {
-				if searched && r.Usage != nil {
-					r.Usage.Searched = true
-				}
-				logf("[ai] Groq Compound trả lời (tra web: %v)", searched)
-				return ans, nil
+		for _, m := range groqSearchModels {
+			cb := map[string]interface{}{"model": m, "messages": body["messages"], "max_tokens": 2048, "temperature": 0.6}
+			data, err := aiPostT(groqBase+"/chat/completions", groqHeaders(g.key), cb, groqSearchTimeout)
+			if err != nil {
+				r.note("Groq %s lỗi: %s", m, clip(err.Error(), 160))
+				continue
 			}
+			ans, searched, e := groqParse(data, r)
+			if e != nil {
+				r.note("Groq %s: %v", m, e)
+				continue
+			}
+			if !searched {
+				r.note("Groq %s trả lời nhưng không tra web", m)
+				continue
+			}
+			if r.Usage != nil {
+				r.Usage.Searched = true
+			}
+			logf("[ai] Groq %s đã tra web", m)
+			return ans, nil
 		}
-		logf("[ai] Groq Compound không dùng được (%v) → trả lời không tra web", err)
 	}
 	data, err := aiPostT(groqBase+"/chat/completions", groqHeaders(g.key), body, groqTimeout)
 	var he aiHTTPError
@@ -84,7 +94,7 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 }
 
 var (
-	groqSearchModel   = "groq/compound-mini"
+	groqSearchModels  = []string{"groq/compound-mini", "groq/compound"}
 	groqSearchTimeout = 45 * time.Second
 )
 

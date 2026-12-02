@@ -67,10 +67,11 @@ type aiRequest struct {
 	Prompt   string
 	Image    *aiImage
 	MaxToken int
-	Usage    *aiUsage // AI ghi số token đã dùng vào đây (để thống kê)
-	Short    string   // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
-	Search   bool     // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
-	MustWeb  bool     // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
+	Usage    *aiUsage  // AI ghi số token đã dùng vào đây (để thống kê)
+	Short    string    // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
+	Search   bool      // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
+	MustWeb  bool      // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
+	Diag     *[]string // ghi chú chẩn đoán tra web (báo chủ app khi không AI nào tra được)
 }
 
 type aiProvider interface {
@@ -145,7 +146,7 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		(strings.Contains(strings.ToLower(he.Msg), "search") || strings.Contains(strings.ToLower(he.Msg), "tool") ||
 			strings.Contains(strings.ToLower(he.Msg), "grounding")) {
 		// model / gói miễn phí không cho tra Google → hỏi lại không tra
-		logf("[ai] Gemini không tra Google được (%s) → trả lời không tra", clip(he.Msg, 120))
+		r.note("Gemini không tra Google được: %s", clip(he.Msg, 160))
 		delete(body, "tools")
 		timeout = geminiTimeout
 		data, err = aiPostT(url, hdr, body, timeout)
@@ -293,7 +294,18 @@ func (c claudeAI) ask(r aiRequest) (string, error) {
 		"model": c.model, "max_tokens": r.MaxToken, "system": r.System,
 		"messages": []map[string]interface{}{{"role": "user", "content": content}},
 	}
+	if r.Search {
+		// công cụ tra web chạy phía Anthropic (tính vào tín dụng API)
+		body["tools"] = []map[string]interface{}{{"type": "web_search_20250305", "name": "web_search", "max_uses": 3,
+			"user_location": map[string]string{"type": "approximate", "country": "VN", "timezone": "Asia/Ho_Chi_Minh"}}}
+	}
 	data, err := aiPost(claudeBase+"/v1/messages", claudeHeaders(c.key), body)
+	var he aiHTTPError
+	if r.Search && errors.As(err, &he) && he.Code == 400 {
+		r.note("Claude không tra web được: %s", clip(he.Msg, 160))
+		delete(body, "tools")
+		data, err = aiPost(claudeBase+"/v1/messages", claudeHeaders(c.key), body)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -316,8 +328,13 @@ func (c claudeAI) ask(r aiRequest) (string, error) {
 	}
 	var b strings.Builder
 	for _, p := range resp.Content {
-		if p.Type == "text" {
+		switch p.Type {
+		case "text":
 			b.WriteString(p.Text)
+		case "server_tool_use":
+			if r.Usage != nil {
+				r.Usage.Searched = true
+			}
 		}
 	}
 	if strings.TrimSpace(b.String()) == "" {
@@ -478,6 +495,15 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 	var last error
 	limited := 0
 	fallback, fbName := "", "" // câu trả lời không tra web (dùng khi AI tra web được đều hỏng)
+	var diag []string
+	if r.MustWeb {
+		r.Diag = &diag
+		defer func() {
+			if r.Usage == nil || !r.Usage.Searched {
+				webDiagReport(cfg, q, diag, now)
+			}
+		}()
+	}
 	for i, c := range list {
 		pname := c.key
 		if !aiUse(pname, c.limit, now) {
@@ -497,7 +523,7 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 		aiRecordCall(pname, *u, err == nil, now)
 		if err == nil && r.MustWeb && !u.Searched && i < len(list)-1 {
 			// cần tin mới mà AI này không tra web → thử AI sau (Groq Compound tra web được)
-			logf("[ai] %s trả lời mà không tra web → thử AI khác", c.p.name())
+			r.note("%s trả lời nhưng không tra web", c.p.name())
 			if fallback == "" {
 				fallback, fbName = ans, c.p.name()
 			}
@@ -513,6 +539,9 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 			aiMarkBad(c.key, time.Now())
 		}
 		logf("[ai] %s lỗi sau %v: %v", c.p.name(), time.Since(t0).Round(100*time.Millisecond), err)
+		if r.Diag != nil {
+			diag = append(diag, c.p.name()+" lỗi: "+clip(err.Error(), 160))
+		}
 		last = fmt.Errorf("%s: %w", c.p.name(), err)
 	}
 	if fallback != "" {
@@ -1025,4 +1054,32 @@ func aiReply(cfg Config, t chatTarget, replyTo int, html string) {
 // weekdayVi: "Chủ nhật", "Thứ hai"…
 func weekdayVi(t time.Time) string {
 	return []string{"Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"}[t.Weekday()]
+}
+
+func (r aiRequest) note(format string, a ...interface{}) {
+	msg := fmt.Sprintf(format, a...)
+	logf("[ai] %s", msg)
+	if r.Diag != nil {
+		*r.Diag = append(*r.Diag, msg)
+	}
+}
+
+var (
+	webDiagMu   sync.Mutex
+	webDiagLast time.Time
+)
+
+// webDiagReport: câu cần tra web mà không AI nào tra được → báo chủ app lý do (tối đa 10 phút/lần).
+func webDiagReport(cfg Config, q string, notes []string, now time.Time) {
+	webDiagMu.Lock()
+	if now.Sub(webDiagLast) < 10*time.Minute {
+		webDiagMu.Unlock()
+		return
+	}
+	webDiagLast = now
+	webDiagMu.Unlock()
+	if len(notes) == 0 {
+		notes = []string{"không có AI nào tra web được (cần key Gemini trả phí, Groq, hoặc Claude)"}
+	}
+	_ = sendKind(cfg, "kythuat", "🔎 <b>Bot chưa tra web được</b> cho câu: <i>"+esc(clip(q, 80))+"</i>\n• "+esc(strings.Join(notes, "\n• ")))
 }
