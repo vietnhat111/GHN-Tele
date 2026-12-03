@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.35.3",
+		Fixed: []string{
+			"Bot gọi đúng tên người hỏi: tên Telegram kiểu \"3041592 - DUY - NVPTTT-306 Lê Duẩn\" → gọi \"Duy\", không gọi bằng mã số nhân viên hay nhầm sang người khác; tên 3 chữ gọi bằng tên riêng (Đỗ Tiến Thành → Thành)",
+		},
+		Team: []string{
+			"Bot gọi đúng tên anh em, không gọi bằng mã số",
+		}},
 	{Ver: "2.35.2",
 		New: []string{
 			"/traweb <câu> (chủ app, chat riêng): bot gửi nguyên kết quả tìm kiếm để kiểm tra bot đọc được gì",

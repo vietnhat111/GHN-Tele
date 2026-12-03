@@ -79,3 +79,59 @@ func fixReplyStart(s string) string {
 	}
 	return s
 }
+
+// friendlyName: tên hiển thị Telegram kiểu "3041592 - DUY - NVPTTT-306 Lê Duẩn" → "Duy";
+// "3022131_ Nhật Lê" → "Nhật Lê". Bỏ mã nhân viên, chức danh, địa chỉ bưu cục.
+func friendlyName(full string) string {
+	full = strings.TrimSpace(full)
+	if full == "" || full == "?" || strings.HasPrefix(full, "@") {
+		return full
+	}
+	parts := strings.FieldsFunc(full, func(r rune) bool { return r == '-' || r == '_' || r == '|' || r == '/' || r == '(' || r == ')' })
+	hasDigit := strings.ContainsAny(full, "0123456789")
+	best := ""
+	for i, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || strings.ContainsAny(p, "0123456789") {
+			continue
+		}
+		// mảnh ngay sau mã chức danh ("NVPTTT-306 Lê Duẩn") là tên bưu cục, không phải tên người
+		if i > 0 && hasDigit && best != "" {
+			continue
+		}
+		if best == "" {
+			best = p
+		}
+	}
+	if best == "" { // không tách được → bỏ các từ có số
+		var w []string
+		for _, f := range strings.Fields(full) {
+			if !strings.ContainsAny(f, "0123456789") {
+				w = append(w, strings.Trim(f, "-_|"))
+			}
+		}
+		best = strings.Join(w, " ")
+	}
+	if best == "" {
+		return full
+	}
+	words := strings.Fields(best)
+	for i, w := range words { // "DUY" → "Duy"
+		r := []rune(strings.ToLower(w))
+		r[0] = unicode.ToUpper(r[0])
+		words[i] = string(r)
+	}
+	return strings.Join(words, " ")
+}
+
+// callName: cách gọi — tên riêng (từ cuối) với tên 3 chữ trở lên: "Đỗ Tiến Thành" → "anh/chị Thành".
+func callName(full string) string {
+	n := friendlyName(full)
+	if n == "" || n == "?" || strings.HasPrefix(n, "@") {
+		return "anh/chị"
+	}
+	if w := strings.Fields(n); len(w) >= 3 {
+		n = w[len(w)-1]
+	}
+	return "anh/chị " + n + " (biết chắc là nam thì gọi anh " + n + ", nữ thì chị " + n + ")"
+}

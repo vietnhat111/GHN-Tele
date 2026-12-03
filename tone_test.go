@@ -101,3 +101,24 @@ func TestPhoneLinkAndRouteMemo(t *testing.T) {
 		t.Errorf("tuyến trống không được ra Tuyến: (Giao): %s", h)
 	}
 }
+
+func TestFriendlyName(t *testing.T) {
+	for in, want := range map[string]string{
+		"3041592 - DUY - NVPTTT-306 Lê Duẩn": "Duy",
+		"3022131_ Nhật Lê":                   "Nhật Lê",
+		"Đỗ tiến Thành":                      "Đỗ Tiến Thành",
+		"Cuu Ghn":                            "Cuu Ghn",
+		"@abc":                               "@abc",
+		"3093905":                            "3093905",
+	} {
+		if got := friendlyName(in); got != want {
+			t.Errorf("%q → %q, muốn %q", in, got, want)
+		}
+	}
+	if c := callName("Đỗ tiến Thành"); !strings.HasPrefix(c, "anh/chị Thành") {
+		t.Error(c)
+	}
+	if c := callName("3041592 - DUY - NVPTTT-306 Lê Duẩn"); !strings.HasPrefix(c, "anh/chị Duy") || strings.Contains(c, "3041592") {
+		t.Error(c)
+	}
+}

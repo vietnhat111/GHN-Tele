@@ -715,7 +715,7 @@ func aiChatBlockN(chatID string, now time.Time, maxChars int) string {
 		if l.Photo {
 			t = "[ảnh] " + t
 		}
-		b.WriteString(time.UnixMilli(l.At).Format("15:04") + " " + l.Name + ": " + t + "\n")
+		b.WriteString(time.UnixMilli(l.At).Format("15:04") + " " + friendlyName(l.Name) + ": " + t + "\n")
 	}
 	return b.String()
 }
@@ -730,7 +730,8 @@ func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.
 		role = "CHỦ APP"
 	}
 	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) +
-		"\n[CÂU HỎI]\nNgười hỏi: " + asker + " (" + role + ")\n" + q
+		"\n[CÂU HỎI]\nNgười hỏi: " + friendlyName(asker) + " (" + role + "). Xưng hô với người này: \"" + callName(asker) +
+		"\" — dùng đúng tên này, không gọi bằng mã số nhân viên hay tên người khác.\n" + q
 }
 
 // ---------------------------------------------------------------- nhận tin & trả lời
