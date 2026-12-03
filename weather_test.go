@@ -200,6 +200,7 @@ func TestNoWebNoFabricatedNumbers(t *testing.T) {
 func TestTavilyLookupFeedsAI(t *testing.T) {
 	defer botTestDir(t)()
 	webOffUntil = map[string]time.Time{}
+	webCache = map[string]webCached{}
 	var auth, body string
 	code := 200
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +246,15 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 	if out := cmdWebTest(cfg, "giá vàng", now); len(out) != 1 || !strings.Contains(out[0], "Câu tìm:") || !strings.Contains(out[0], "152,5 triệu") {
 		t.Errorf("/traweb: %v", out)
 	}
+	calls := 0
+	old2 := tavilyTimeout
+	_ = old2
+	before := body
+	body = ""
+	if blk2, _ := webLookup(cfg, "giá vàng hôm nay", now.Add(5*time.Minute)); blk2 == "" || body != "" {
+		t.Errorf("hỏi lại trong 15 phút phải dùng kết quả đã nhớ, không gọi Tavily (calls=%d, trước=%d)", calls, len(before))
+	}
+	webCache = map[string]webCached{}
 	code = 432
 	if blk, note := webLookup(cfg, "giá vàng", now); blk != "" || !strings.Contains(note, "hết lượt") || !webOff("tavily", now) {
 		t.Errorf("hết lượt phải báo + nghỉ: %q %q", blk, note)

@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.35.4",
+		New: []string{
+			"Tra web nhanh hơn: bỏ bước chờ công cụ tìm kiếm viết tóm tắt, AI chỉ đọc kết quả tìm + câu hỏi (không kèm dữ liệu kho, lịch sử chat), ưu tiên Groq là AI nhanh nhất",
+			"Nhớ kết quả tìm 15 phút: hỏi lại cùng chủ đề trả lời ngay, không tốn lượt Tavily",
+			"Giá vàng ghi theo triệu đồng/lượng",
+		},
+		Team: []string{
+			"Bot tra giá vàng, tỷ giá, tin tức nhanh hơn",
+		}},
 	{Ver: "2.35.3",
 		Fixed: []string{
 			"Bot gọi đúng tên người hỏi: tên Telegram kiểu \"3041592 - DUY - NVPTTT-306 Lê Duẩn\" → gọi \"Duy\", không gọi bằng mã số nhân viên hay nhầm sang người khác; tên 3 chữ gọi bằng tên riêng (Đỗ Tiến Thành → Thành)",

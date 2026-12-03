@@ -15,7 +15,7 @@ import (
 
 var tavilyBase = "https://api.tavily.com"
 
-const tavilyTimeout = 15 * time.Second
+const tavilyTimeout = 9 * time.Second
 
 type webHit struct {
 	Title   string `json:"title"`
@@ -29,7 +29,7 @@ var errSearchQuota = errors.New("hết lượt tra web tháng này")
 // tavilySearch: tìm trên web, kèm câu tóm tắt của Tavily. country trống → không giới hạn nước; fresh → chỉ lấy bài trong tuần.
 func tavilySearch(key, query, country string, fresh bool) ([]webHit, string, error) {
 	// advanced (2 lượt/lần): lấy đúng đoạn có con số trong trang thay vì đoạn giới thiệu chung
-	body := map[string]interface{}{"query": query, "search_depth": "advanced", "max_results": 5, "topic": "general", "include_answer": "basic"}
+	body := map[string]interface{}{"query": query, "search_depth": "advanced", "max_results": 4, "topic": "general"}
 	if country != "" {
 		body["country"] = country
 	}
@@ -149,7 +149,8 @@ func webBlock(found []webFound, now time.Time) string {
 		"Chưa có số của đúng hôm nay thì ĐƯA SỐ MỚI NHẤT có trong kết quả và ghi rõ là số của ngày nào — đừng từ chối chỉ vì khác ngày. " +
 		"Chỉ khi kết quả hoàn toàn không có con số cần tìm mới nói là chưa tìm thấy. Trả lời đúng loại phổ biến mà người hỏi cần " +
 		"(giá vàng → vàng miếng SJC và vàng nhẫn 9999, cả giá MUA VÀO lẫn BÁN RA; tỷ giá → USD/VND mua–bán; giá xăng → RON 95, E5 RON 92). " +
-		"Hỏi mấy chủ đề thì trả lời đủ từng chủ đề, mỗi chủ đề 1–2 dòng.]\n")
+		"Giá vàng ghi theo triệu đồng/lượng (1 lượng = 10 chỉ; 13.530.000 đồng/chỉ = 135,3 triệu/lượng). " +
+		"Hỏi mấy chủ đề thì trả lời đủ từng chủ đề, mỗi chủ đề 1–2 dòng. Trả lời ngắn gọn, vào thẳng con số.]\n")
 	for _, f := range found {
 		if f.Topic != "" {
 			b.WriteString("— Chủ đề: " + f.Topic + " —\n")
@@ -196,7 +197,14 @@ func webLookup(cfg Config, q string, now time.Time) (block string, note string) 
 					rs[i].err = fmt.Errorf("lỗi nội bộ: %v", r)
 				}
 			}()
+			if h, ok := webCacheGet(wq.Query, now); ok {
+				rs[i].hits = h
+				return
+			}
 			rs[i].hits, rs[i].ans, rs[i].err = tavilySearch(key, wq.Query, "vietnam", wq.Fresh)
+			if rs[i].err == nil && len(rs[i].hits) > 0 {
+				webCachePut(wq.Query, rs[i].hits, now)
+			}
 		}(i, wq)
 	}
 	wg.Wait()
@@ -300,4 +308,36 @@ func cmdWebTest(cfg Config, q string, now time.Time) []string {
 		out = append(out, clip(b.String(), 3900))
 	}
 	return out
+}
+
+// Nhớ kết quả tìm 15 phút: hỏi lại cùng chủ đề thì trả lời ngay, không tốn lượt Tavily.
+const webCacheTTL = 15 * time.Minute
+
+var (
+	webCacheMu sync.Mutex
+	webCache   = map[string]webCached{}
+)
+
+type webCached struct {
+	at   time.Time
+	hits []webHit
+}
+
+func webCacheGet(q string, now time.Time) ([]webHit, bool) {
+	webCacheMu.Lock()
+	defer webCacheMu.Unlock()
+	c, ok := webCache[foldVi(q)]
+	if !ok || now.Sub(c.at) > webCacheTTL {
+		return nil, false
+	}
+	return c.hits, true
+}
+
+func webCachePut(q string, hits []webHit, now time.Time) {
+	webCacheMu.Lock()
+	defer webCacheMu.Unlock()
+	if len(webCache) > 100 {
+		webCache = map[string]webCached{}
+	}
+	webCache[foldVi(q)] = webCached{now, hits}
 }

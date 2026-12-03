@@ -71,6 +71,7 @@ type aiRequest struct {
 	Short    string    // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
 	Search   bool      // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
 	MustWeb  bool      // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
+	Fast     bool      // ưu tiên AI nhanh nhất (Groq) — dùng cho câu đã có sẵn kết quả tra web
 	PreNote  string    // lý do bot tự tra web (Tavily) không được — đưa vào báo cáo cho chủ app
 	Diag     *[]string // ghi chú chẩn đoán tra web (báo chủ app khi không AI nào tra được)
 }
@@ -497,6 +498,14 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 	if err != nil {
 		return "", "", err
 	}
+	if r.Fast && force == "" {
+		for i, c := range list {
+			if c.key == "groq" && i > 0 {
+				list = append([]aiChoice{c}, append(append([]aiChoice{}, list[:i]...), list[i+1:]...)...)
+				break
+			}
+		}
+	}
 	var last error
 	limited := 0
 	fallback, fbName := "", "" // câu trả lời không tra web (dùng khi AI tra web được đều hỏng)
@@ -725,12 +734,16 @@ func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.T
 }
 
 func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.Time, chatChars int) string {
+	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
+}
+
+// aiAskLine: phần [CÂU HỎI] (ai hỏi, xưng hô thế nào, hỏi gì).
+func aiAskLine(asker string, owner bool, q string) string {
 	role := "không phải chủ app"
 	if owner {
 		role = "CHỦ APP"
 	}
-	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) +
-		"\n[CÂU HỎI]\nNgười hỏi: " + friendlyName(asker) + " (" + role + "). Xưng hô với người này: \"" + callName(asker) +
+	return "\n[CÂU HỎI]\nNgười hỏi: " + friendlyName(asker) + " (" + role + "). Xưng hô với người này: \"" + callName(asker) +
 		"\" — dùng đúng tên này, không gọi bằng mã số nhân viên hay tên người khác.\n" + q
 }
 
@@ -964,8 +977,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra
 			wb, note := webLookup(cfg, q, start)
 			if wb != "" {
-				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short
-				req.Search, req.MustWeb = false, false
+				// câu tra web: chỉ đưa kết quả tìm + câu hỏi (bỏ dữ liệu kho, lịch sử chat) → AI đọc ít, trả lời nhanh
+				lean := "[Bây giờ: " + start.Format("15:04") + " " + weekdayVi(start) + " " + start.Format("02/01/2006") + "]\n" + wb +
+					aiAskLine(m.From.name(), owner, q)
+				req.Prompt, req.Short = lean, lean
+				req.Search, req.MustWeb, req.Fast = false, false, true
 			} else if note != "" {
 				req.PreNote = note
 			}
