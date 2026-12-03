@@ -274,6 +274,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 			out = append(out, m)
 		}
 	}
+	if len(d.Arrived) > 0 {
+		out = append(out, stickerMsg()) // 1 sticker xe tải động / lần quét có xe đến
+	}
 	for _, h := range d.Departed {
 		out = append(out, loud(departedMsg(h)).as("den"))
 	}

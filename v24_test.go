@@ -61,12 +61,25 @@ func TestLateOff(t *testing.T) {
 
 func TestArrivedGrouping(t *testing.T) {
 	now := time.Now()
-	three := diffMessages(scanDiff{Arrived: []Transport{trip("A", 1), trip("B", 2), trip("C", 3)}}, now)
+	noSticker := func(l []outMsg) []outMsg {
+		var o []outMsg
+		for _, m := range l {
+			if !m.Sticker {
+				o = append(o, m)
+			}
+		}
+		return o
+	}
+	all3 := diffMessages(scanDiff{Arrived: []Transport{trip("A", 1), trip("B", 2), trip("C", 3)}}, now)
+	three := noSticker(all3)
+	if len(all3) != 4 || !all3[3].Sticker {
+		t.Errorf("3 xe đến cùng lúc chỉ 1 sticker, ở cuối: %d tin", len(all3))
+	}
 	if len(three) != 3 {
 		t.Errorf("3 xe vẫn báo chi tiết từng xe, được %d tin", len(three))
 	}
 	many := []Transport{trip("A", 1), trip("B", 2), trip("C", 3), trip("D", 4)}
-	msgs := diffMessages(scanDiff{Arrived: many}, now)
+	msgs := noSticker(diffMessages(scanDiff{Arrived: many}, now))
 	if len(msgs) != 1 {
 		t.Fatalf("4 xe phải gộp 1 tin, được %d", len(msgs))
 	}

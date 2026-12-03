@@ -10,13 +10,14 @@ import (
 // outMsg: một tin cần gửi. Quiet = tin phụ (🔄 🕐 📊 ▶️ ✅): vẫn hiện trong nhóm
 // nhưng không rung/chuông, để điện thoại chỉ kêu khi xe đến / xe trễ / có lỗi.
 type outMsg struct {
-	Text  string
-	Quiet bool
-	Kind  string       // loại tin (notify.go) — quyết định nơi nhận
-	To    []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
-	At    int64        // ms lúc tạo tin gốc (tin gửi bù)
-	Ref   string       `json:",omitempty"` // mã chuyến của tin "xe đã đến kho" → nhớ để sửa khi bàn giao xong
-	Done  []doneHit    `json:",omitempty"` // không gửi tin mới: sửa các tin xe đến kho thành ✅ đã bàn giao xong
+	Text    string
+	Quiet   bool
+	Kind    string       // loại tin (notify.go) — quyết định nơi nhận
+	To      []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
+	At      int64        // ms lúc tạo tin gốc (tin gửi bù)
+	Ref     string       `json:",omitempty"` // mã chuyến của tin "xe đã đến kho" → nhớ để sửa khi bàn giao xong
+	Sticker bool         `json:",omitempty"` // tin là sticker xe tải động (gửi kèm tin xe đến kho)
+	Done    []doneHit    `json:",omitempty"` // không gửi tin mới: sửa các tin xe đến kho thành ✅ đã bàn giao xong
 }
 
 func loud(t string) outMsg  { return outMsg{Text: t} }
@@ -34,6 +35,10 @@ var sendBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.S
 func deliver(c Config, m outMsg) {
 	if len(m.Done) > 0 {
 		editDone(c, m.Done)
+		return
+	}
+	if m.Sticker {
+		sendArrivalSticker(c, m)
 		return
 	}
 	targets := m.To

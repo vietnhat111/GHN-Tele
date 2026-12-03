@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.37.0",
+		New: []string{
+			"🚚 Xe đến kho: bot gửi kèm 1 sticker xe tải động (không chuông) ngay sau tin XE ĐÃ ĐẾN KHO; nhiều xe đến cùng lúc chỉ 1 sticker",
+			"Đổi sticker: gửi sticker bất kỳ vào chat riêng với bot. Tắt: /caidat → 📣 Tin vào nhóm → 🚚 Sticker xe tải động",
+		},
+		Team: []string{
+			"Xe đến kho có thêm sticker xe tải động 🚚",
+		}},
 	{Ver: "2.36.0",
 		New: []string{
 			"✅ Xe bàn giao xong: bot SỬA tin \"XE ĐÃ ĐẾN KHO\" của chuyến đó trong nhóm (dòng 📋 Chưa bàn giao → ✅ Đã bàn giao xong 13:20 · 49p) — không tin mới, không chuông",

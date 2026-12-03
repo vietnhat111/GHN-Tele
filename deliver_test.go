@@ -62,6 +62,12 @@ func TestMessagePriority(t *testing.T) {
 		Changes:  []pkgChange{{It: trip("C", 2), Old: "1 0 0 0", New: "2 0 0 0"}},
 	}
 	for _, m := range diffMessages(d, timeNow()) {
+		if m.Sticker {
+			if !m.Quiet || m.Kind != "xetai" {
+				t.Error("sticker xe tải phải không chuông")
+			}
+			continue
+		}
 		isUpd := m.Text[:len("🔄")] == "🔄"
 		if isUpd != m.Quiet {
 			t.Errorf("chỉ 🔄 im lặng: quiet=%v\n%s", m.Quiet, m.Text)
