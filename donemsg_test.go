@@ -64,7 +64,7 @@ func TestDoneEditsArrivedMessage(t *testing.T) {
 		t.Fatalf("phải sửa đúng tin đã gửi: %v %v", methods, calls)
 	}
 	txt := calls[0]["text"].(string)
-	if strings.Contains(txt, "Chưa bàn giao") || !strings.HasSuffix(txt, "\n✅ Đã bàn giao xong 13:20 · 49p") || !strings.Contains(txt, "XE ĐÃ ĐẾN KHO") {
+	if strings.Contains(txt, "Chưa bàn giao") || !strings.HasSuffix(txt, "\n✅ Đã bàn giao xong 13:20 · 49p") || !strings.Contains(txt, "XE ĐÃ ĐẾN KHO · 10 KIỆN</b>") {
 		t.Errorf("nội dung sửa sai:\n%s", txt)
 	}
 	// 4) không sửa 2 lần; lần quét gốc không báo

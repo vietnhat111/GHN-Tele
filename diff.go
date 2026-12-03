@@ -222,7 +222,7 @@ func findVanished(seen *SeenStore, arr, up []Transport, now time.Time) []Transpo
 // departedMsg: xe đã vào rồi rời kho giữa 2 lần quét — vẫn là tin 🟠 (có chuông).
 func departedMsg(h departedHit) string {
 	it := h.It
-	msg := "🟠 <b>XE ĐÃ ĐẾN KHO</b>\n" +
+	msg := "🟠 <b>XE ĐÃ ĐẾN KHO" + titleKien(it.WillDropOff) + "</b>\n" +
 		"<i>(xe vào rồi rời kho nhanh giữa 2 lần quét)</i>\n" +
 		tripHead(it) + "\n"
 	if t := string(h.Dep.ArrivalTime); t != "" {

@@ -623,7 +623,7 @@ func arrivedMsg(it Transport) string {
 			}
 		}
 	}
-	msg := "🟠 <b>XE ĐÃ ĐẾN KHO</b>\n" + tripHead(it) + "\n" + t + "\n" + driverLine(it) + "\n" + cargoLine(it)
+	msg := "🟠 <b>XE ĐÃ ĐẾN KHO" + titleKien(it.WillDropOff) + "</b>\n" + tripHead(it) + "\n" + t + "\n" + driverLine(it) + "\n" + cargoLine(it)
 	if st := statusVi(it.StopSessionStatus); st != "-" {
 		msg += "\n📋 " + esc(st)
 	}
@@ -837,4 +837,12 @@ func phoneLink(p string) string {
 		n = "+84" + n[1:]
 	}
 	return `<a href="tel:` + n + `">` + esc(p) + `</a>`
+}
+
+// titleKien: " · 155 kiện" trên dòng tiêu đề (xe chưa có kiện thì thôi).
+func titleKien(w WillDropOff) string {
+	if n := totalPkg(w); n > 0 {
+		return fmt.Sprintf(" · %d KIỆN", n)
+	}
+	return ""
 }

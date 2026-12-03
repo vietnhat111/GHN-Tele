@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.37.1",
+		New: []string{
+			"Tin xe đến kho ghi số kiện ngay trên dòng tiêu đề: 🟠 XE ĐÃ ĐẾN KHO · 155 KIỆN",
+		},
+		Team: []string{
+			"Tin xe đến kho ghi số kiện ngay dòng đầu",
+		}},
 	{Ver: "2.37.0",
 		New: []string{
 			"🚚 Xe đến kho: bot gửi kèm 1 sticker xe tải động (không chuông) ngay sau tin XE ĐÃ ĐẾN KHO; nhiều xe đến cùng lúc chỉ 1 sticker",
