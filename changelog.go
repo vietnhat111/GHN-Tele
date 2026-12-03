@@ -21,6 +21,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.37.2",
+		Fixed: []string{
+			"Bot gọi đúng tên khi tên Telegram có chữ viết tắt ở cuối (\"Hoàng phú thịnh Ggh\" → gọi Thịnh, không gọi \"Ggh\" hay chữ lạ); dặn AI viết đúng nguyên tên, không viết tắt",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.37.1",
 		New: []string{
 			"Tin xe đến kho ghi số kiện ngay trên dòng tiêu đề: 🟠 XE ĐÃ ĐẾN KHO · 155 KIỆN",

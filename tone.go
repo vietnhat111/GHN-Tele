@@ -115,7 +115,15 @@ func friendlyName(full string) string {
 	if best == "" {
 		return full
 	}
-	words := strings.Fields(best)
+	var words []string
+	for _, w := range strings.Fields(best) { // bỏ chữ viết tắt không có nguyên âm: "Ggh", "GHN", "BC"
+		if hasVowel(w) {
+			words = append(words, w)
+		}
+	}
+	if len(words) == 0 {
+		return full
+	}
 	for i, w := range words { // "DUY" → "Duy"
 		r := []rune(strings.ToLower(w))
 		r[0] = unicode.ToUpper(r[0])
@@ -133,5 +141,9 @@ func callName(full string) string {
 	if w := strings.Fields(n); len(w) >= 3 {
 		n = w[len(w)-1]
 	}
-	return "anh/chị " + n + " (biết chắc là nam thì gọi anh " + n + ", nữ thì chị " + n + ")"
+	return "anh/chị " + n + " (viết ĐÚNG NGUYÊN chữ \"" + n + "\", không viết tắt, không đổi chữ; biết chắc là nam thì gọi anh " + n + ", nữ thì chị " + n + ")"
+}
+
+func hasVowel(w string) bool {
+	return strings.ContainsAny(foldVi(w), "aeiouy")
 }

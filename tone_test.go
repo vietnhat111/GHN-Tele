@@ -107,13 +107,17 @@ func TestFriendlyName(t *testing.T) {
 		"3041592 - DUY - NVPTTT-306 Lê Duẩn": "Duy",
 		"3022131_ Nhật Lê":                   "Nhật Lê",
 		"Đỗ tiến Thành":                      "Đỗ Tiến Thành",
-		"Cuu Ghn":                            "Cuu Ghn",
+		"Cuu Ghn":                            "Cuu",
+		"Hoàng phú thịnh Ggh":                "Hoàng Phú Thịnh",
 		"@abc":                               "@abc",
 		"3093905":                            "3093905",
 	} {
 		if got := friendlyName(in); got != want {
 			t.Errorf("%q → %q, muốn %q", in, got, want)
 		}
+	}
+	if c := callName("Hoàng phú thịnh Ggh"); !strings.HasPrefix(c, "anh/chị Thịnh") {
+		t.Error(c)
 	}
 	if c := callName("Đỗ tiến Thành"); !strings.HasPrefix(c, "anh/chị Thành") {
 		t.Error(c)
