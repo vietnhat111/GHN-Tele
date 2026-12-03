@@ -22,6 +22,7 @@ var msgKinds = []msgKind{
 	{"tre", "⏰ Xe trễ", true, false, false},
 	{"den", "🟠 Xe đã đến kho", true, false, false},
 	{"bangiao", "⏳ Kẹt bàn giao", true, false, false},
+	{"xong", "✅ Bàn giao xong (1 dòng, không chuông)", false, true, false},
 	{"mat", "❔ Chuyến biến mất", true, false, false},
 	{"ca", "🕐 Tin đầu ca", true, false, false},
 	{"tongket", "📊 Tổng kết ngày", true, false, false},

@@ -20,6 +20,8 @@ type SeenStore struct {
 	Gone    map[string]int64     `json:"gone"`    // chuyến đã báo ❔ (biến mất) — vẫn báo 🟠 nếu sau đó vào kho
 	Visit   map[string]int64     `json:"visit"`   // mã chuyến quay lại lượt mới → lần cuối ở kho của lượt trước
 
+	JustDone []doneHit `json:"-"` // xe vừa bàn giao xong ở lần quét này (chỉ trong RAM)
+
 	// số liệu cho 📊 tổng kết — cộng dồn trong khung giờ, xoá khi đã gửi
 	Day DayStats `json:"day"`
 }

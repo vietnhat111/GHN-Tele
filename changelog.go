@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.36.0",
+		New: []string{
+			"✅ Xe bàn giao xong: bot SỬA tin \"XE ĐÃ ĐẾN KHO\" của chuyến đó trong nhóm (dòng 📋 Chưa bàn giao → ✅ Đã bàn giao xong 13:20 · 49p) — không tin mới, không chuông",
+			"Chủ app nhận thêm 1 dòng không chuông \"✅ MÃ · TUYẾN bàn giao xong 13:20 · 49p\"; muốn đăng cả vào nhóm: /caidat → 📨 Loại tin → ✅ Bàn giao xong",
+		},
+		Team: []string{
+			"Tin xe đến kho tự cập nhật ✅ khi bàn giao xong",
+		}},
 	{Ver: "2.35.4",
 		New: []string{
 			"Tra web nhanh hơn: bỏ bước chờ công cụ tìm kiếm viết tóm tắt, AI chỉ đọc kết quả tìm + câu hỏi (không kèm dữ liệu kho, lịch sử chat), ưu tiên Groq là AI nhanh nhất",

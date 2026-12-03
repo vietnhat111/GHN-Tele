@@ -1,0 +1,153 @@
+package main
+
+// ✅ Bàn giao xong: không gửi tin mới vào nhóm — sửa luôn tin "XE ĐÃ ĐẾN KHO" của chuyến đó
+// (dòng 📋 trạng thái → "✅ Đã bàn giao xong 13:20 · 49 phút"); chủ app nhận thêm 1 dòng không chuông.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type doneHit struct {
+	Code  string `json:"code"`
+	At    int64  `json:"at"`   // ms lúc thấy xong
+	Mins  int    `json:"mins"` // phút từ lúc đến kho (-1 = không rõ)
+	Route string `json:"route,omitempty"`
+}
+
+func newDoneHit(it Transport, k inKho) doneHit {
+	mins := -1
+	if k.DoneAt > 0 && k.ArrivedAt > 0 && k.DoneAt >= k.ArrivedAt {
+		mins = int((k.DoneAt - k.ArrivedAt) / 60000)
+	}
+	r := ""
+	if !blank(it.RouteScheduleName) {
+		r = it.RouteScheduleName
+	}
+	return doneHit{Code: it.PartnerTransportationCode, At: k.DoneAt, Mins: mins, Route: r}
+}
+
+func doneLine(h doneHit) string {
+	s := "✅ Đã bàn giao xong " + time.UnixMilli(h.At).Format("15:04")
+	if h.Mins >= 0 {
+		s += " · " + shortDur(h.Mins)
+	}
+	return s
+}
+
+// doneMsg: 1 dòng cho chủ app.
+func doneMsg(list []doneHit) string {
+	var l []string
+	for _, h := range list {
+		s := "✅ <b>" + esc(h.Code) + "</b>"
+		if h.Route != "" {
+			s += " · " + esc(h.Route)
+		}
+		s += " bàn giao xong " + time.UnixMilli(h.At).Format("15:04")
+		if h.Mins >= 0 {
+			s += " · " + shortDur(h.Mins)
+		}
+		l = append(l, s)
+	}
+	return strings.Join(l, "\n")
+}
+
+// ---- nhớ tin "xe đã đến kho" đã gửi ----
+
+type sentRef struct {
+	Chat   string `json:"chat"`
+	Thread int    `json:"thread,omitempty"`
+	ID     int64  `json:"id"`
+	Text   string `json:"text"`
+	At     int64  `json:"at"`
+}
+
+const sentKeep = 47 * time.Hour // Telegram cho bot sửa tin trong 48 giờ
+
+var (
+	sentMu   sync.Mutex
+	sentRefs map[string][]sentRef
+)
+
+func sentPath() string { return filepath.Join(exeDir, "tinden.json") }
+
+func loadSentLocked() {
+	if sentRefs != nil {
+		return
+	}
+	sentRefs = map[string][]sentRef{}
+	if b, err := os.ReadFile(sentPath()); err == nil {
+		_ = json.Unmarshal(b, &sentRefs)
+	}
+}
+
+func saveSentLocked(now time.Time) {
+	for k, l := range sentRefs {
+		var keep []sentRef
+		for _, r := range l {
+			if now.Sub(time.UnixMilli(r.At)) < sentKeep {
+				keep = append(keep, r)
+			}
+		}
+		if len(keep) == 0 {
+			delete(sentRefs, k)
+		} else {
+			sentRefs[k] = keep
+		}
+	}
+	b, _ := json.Marshal(sentRefs)
+	_ = writeFileAtomic(sentPath(), b)
+}
+
+func rememberSent(code string, t chatTarget, id int64, text string, now time.Time) {
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	loadSentLocked()
+	sentRefs[code] = append(sentRefs[code], sentRef{Chat: t.chat, Thread: t.thread, ID: id, Text: text, At: now.UnixMilli()})
+	saveSentLocked(now)
+}
+
+func takeSent(code string, now time.Time) []sentRef {
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	loadSentLocked()
+	l := sentRefs[code]
+	delete(sentRefs, code)
+	saveSentLocked(now)
+	return l
+}
+
+// withDone: thay dòng "📋 trạng thái" cuối tin bằng dòng ✅ (không có thì thêm vào cuối).
+func withDone(text string, h doneHit) string {
+	if i := strings.LastIndex(text, "\n📋 "); i >= 0 && !strings.Contains(text[i+1:], "\n") {
+		text = text[:i]
+	}
+	return text + "\n" + doneLine(h)
+}
+
+var editDelay = 1100 * time.Millisecond
+
+// editDone: sửa các tin xe đến kho của những chuyến vừa bàn giao xong. Lỗi thì bỏ qua (tin cũ vẫn đúng tới lúc đó).
+func editDone(c Config, list []doneHit) {
+	now := time.Now()
+	n := 0
+	for _, h := range list {
+		for _, r := range takeSent(h.Code, now) {
+			if n > 0 {
+				time.Sleep(editDelay)
+			}
+			n++
+			p := map[string]interface{}{"chat_id": r.Chat, "message_id": r.ID, "text": withDone(r.Text, h),
+				"parse_mode": "HTML", "disable_web_page_preview": true}
+			if err := tgCall(c.TelegramToken, "editMessageText", p); err != nil {
+				logf("[telegram] Không sửa được tin xe %s (%s/%d): %v", h.Code, r.Chat, r.ID, err)
+				continue
+			}
+			logf("[watch] Đã sửa tin xe %s → bàn giao xong", h.Code)
+		}
+	}
+}

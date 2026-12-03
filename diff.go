@@ -24,6 +24,7 @@ type scanDiff struct {
 	Departed []departedHit     // biến khỏi Sắp đến, tìm thấy ở "Đã rời kho" (sót lúc trong kho)
 	Gone     []Transport       // biến mất, không thấy ở đâu (huỷ / đổi kho / đổi lịch)
 	Stuck    []Transport       // trong kho quá handoverMin chưa bàn giao xong
+	Done     []doneHit         // xe vừa bàn giao xong
 	StuckMin int
 	Surge    map[string]string // mã chuyến → dòng "➕ XE TĂNG CƯỜNG" (điền trong pollLive)
 }
@@ -268,7 +269,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 		out = append(out, loud(arrivedListMsg(d.Arrived)).as("den"))
 	} else {
 		for _, it := range d.Arrived {
-			out = append(out, loud(arrivedMsg(it)).as("den"))
+			m := loud(arrivedMsg(it)).as("den")
+			m.Ref = it.PartnerTransportationCode
+			out = append(out, m)
 		}
 	}
 	for _, h := range d.Departed {
@@ -313,6 +316,10 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	}
 	if len(d.Gone) > 0 {
 		out = append(out, quiet(goneMsg(d.Gone)).as("mat"))
+	}
+	if len(d.Done) > 0 {
+		out = append(out, outMsg{Done: d.Done, Kind: "den"}) // sửa tin xe đến kho (không tin mới, không chuông)
+		out = append(out, quiet(doneMsg(d.Done)).as("xong"))
 	}
 	return out
 }
@@ -421,6 +428,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 		}
 	}
 	d.Stuck = trackHandover(seen, arr, now, silent, cfg.handoverMin())
+	d.Done, seen.JustDone = seen.JustDone, nil
 	d.StuckMin = cfg.handoverMin()
 	cleanSeen(seen)
 	saveSeen(seen)

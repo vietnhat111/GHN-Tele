@@ -59,6 +59,9 @@ func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool,
 		k.Status, k.Last, k.MissAt = it.StopSessionStatus, it, 0
 		if it.StopSessionStatus == statusDone && k.DoneAt == 0 {
 			k.DoneAt = ms
+			if !silent {
+				seen.JustDone = append(seen.JustDone, newDoneHit(it, k))
+			}
 		}
 		if k.DoneAt != 0 {
 			recordDone(seen, code, k)
@@ -85,6 +88,9 @@ func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool,
 		}
 		if k.DoneAt == 0 {
 			k.DoneAt = k.MissAt
+			if !silent {
+				seen.JustDone = append(seen.JustDone, newDoneHit(k.Last, k))
+			}
 		}
 		recordDone(seen, code, k)
 		delete(seen.InKho, code)

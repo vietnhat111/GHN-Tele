@@ -15,6 +15,8 @@ type outMsg struct {
 	Kind  string       // loại tin (notify.go) — quyết định nơi nhận
 	To    []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
 	At    int64        // ms lúc tạo tin gốc (tin gửi bù)
+	Ref   string       `json:",omitempty"` // mã chuyến của tin "xe đã đến kho" → nhớ để sửa khi bàn giao xong
+	Done  []doneHit    `json:",omitempty"` // không gửi tin mới: sửa các tin xe đến kho thành ✅ đã bàn giao xong
 }
 
 func loud(t string) outMsg  { return outMsg{Text: t} }
@@ -30,6 +32,10 @@ var sendBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.S
 // Thử hết mà vẫn lỗi (mất mạng / Telegram bị chặn lâu) → cất vào hộp thư chờ, gửi bù sau
 // chứ không bỏ tin — app đã ghi nhớ "đã báo" nên bỏ tin là mất hẳn.
 func deliver(c Config, m outMsg) {
+	if len(m.Done) > 0 {
+		editDone(c, m.Done)
+		return
+	}
 	targets := m.To
 	if targets == nil {
 		targets = c.targetsFor(m.Kind)
@@ -38,7 +44,7 @@ func deliver(c Config, m outMsg) {
 		return // loại tin này đã tắt ở mọi nơi
 	}
 	for attempt := 0; ; attempt++ {
-		failed, errs := sendTelegramTo(c, targets, m.Text, m.Quiet)
+		failed, errs := sendTelegramToRef(c, targets, m.Text, m.Quiet, m.Ref)
 		if len(failed) == 0 {
 			return
 		}

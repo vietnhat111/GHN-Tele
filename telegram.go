@@ -21,6 +21,12 @@ func isPermanent(err error) bool {
 }
 
 func tgCall(token, method string, params map[string]interface{}) error {
+	_, err := tgCallResult(token, method, params)
+	return err
+}
+
+// tgCallResult: như tgCall, trả thêm phần "result" của Telegram (vd. tin vừa gửi → message_id).
+func tgCallResult(token, method string, params map[string]interface{}) (json.RawMessage, error) {
 	var last error
 	for try := 0; try < tgRetries; try++ {
 		code, data, err := httpJSON("POST", tgBase+"/bot"+token+"/"+method, nil, params)
@@ -30,15 +36,16 @@ func tgCall(token, method string, params map[string]interface{}) error {
 			continue
 		}
 		var resp struct {
-			Ok          bool   `json:"ok"`
-			Description string `json:"description"`
+			Result      json.RawMessage `json:"result"`
+			Ok          bool            `json:"ok"`
+			Description string          `json:"description"`
 			Parameters  struct {
 				RetryAfter int `json:"retry_after"`
 			} `json:"parameters"`
 		}
 		_ = json.Unmarshal(data, &resp)
 		if code == 200 && resp.Ok {
-			return nil
+			return resp.Result, nil
 		}
 		last = fmt.Errorf("Telegram: %s (http %d)", resp.Description, code)
 		if code == 429 { // bị giới hạn tần suất → chờ đúng retry_after
@@ -53,9 +60,9 @@ func tgCall(token, method string, params map[string]interface{}) error {
 			time.Sleep(time.Duration(try+1) * 2 * time.Second)
 			continue
 		}
-		return tgPermanent{last} // 400/401/403: thử lại cũng vô ích
+		return nil, tgPermanent{last} // 400/401/403: thử lại cũng vô ích
 	}
-	return last
+	return nil, last
 }
 
 // cutByte: vị trí cắt an toàn theo biên ký tự UTF-8 (không cắt giữa 1 chữ).
@@ -117,36 +124,64 @@ func tgSendParams(chat string, thread int, text string, quiet ...bool) map[strin
 }
 
 func sendTelegramAt(c Config, t chatTarget, text string, quiet bool) error {
-	for i, part := range splitMsg(text) {
+	_, err := sendTelegramAtID(c, t, text, quiet)
+	return err
+}
+
+// sendTelegramAtID: gửi, trả về message_id (chỉ khi tin gửi nguyên 1 phần, HTML — để sửa lại sau; 0 = không sửa được).
+func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, error) {
+	parts := splitMsg(text)
+	var id int64
+	for i, part := range parts {
 		if i > 0 {
 			time.Sleep(tgGap)
 		}
-		err := tgCall(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, part, quiet))
+		res, err := tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, part, quiet))
+		plain := false
 		if err != nil && isPermanent(err) {
 			// HTML lỗi (vd. tên tài xế có ký tự lạ) → gửi lại dạng chữ thường thay vì mất tin
 			if strings.Contains(strings.ToLower(err.Error()), "parse entities") {
 				p := tgSendParams(t.chat, t.thread, htmlToPlain(part), quiet)
 				delete(p, "parse_mode")
-				err = tgCall(c.TelegramToken, "sendMessage", p)
+				res, err = tgCallResult(c.TelegramToken, "sendMessage", p)
+				plain = true
 			} else if t.thread > 0 && strings.Contains(strings.ToLower(err.Error()), "thread not found") {
 				// topic bị xoá → gửi vào nhóm chung
-				err = tgCall(c.TelegramToken, "sendMessage", tgSendParams(t.chat, 0, part, quiet))
+				res, err = tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, 0, part, quiet))
 			}
 		}
 		if err != nil {
-			return err
+			return 0, err
+		}
+		if len(parts) == 1 && !plain {
+			var m struct {
+				ID int64 `json:"message_id"`
+			}
+			if json.Unmarshal(res, &m) == nil {
+				id = m.ID
+			}
 		}
 	}
-	return nil
+	return id, nil
 }
 
 // sendTelegramTo: gửi tới từng nơi; trả về những nơi lỗi (để chỉ gửi lại nơi đó,
 // không làm nơi đã nhận bị trùng tin).
 func sendTelegramTo(c Config, targets []chatTarget, text string, quiet bool) (failed []chatTarget, errs []error) {
+	return sendTelegramToRef(c, targets, text, quiet, "")
+}
+
+// sendTelegramToRef: ref = mã chuyến → nhớ tin đã gửi để sau sửa lại (vd. ✅ bàn giao xong).
+func sendTelegramToRef(c Config, targets []chatTarget, text string, quiet bool, ref string) (failed []chatTarget, errs []error) {
 	for _, t := range targets {
-		if err := sendTelegramAt(c, t, text, quiet); err != nil {
+		id, err := sendTelegramAtID(c, t, text, quiet)
+		if err != nil {
 			failed = append(failed, t)
 			errs = append(errs, fmt.Errorf("gửi tới %s: %w", t.chat, err))
+			continue
+		}
+		if ref != "" && id > 0 {
+			rememberSent(ref, t, id, text, time.Now())
 		}
 	}
 	return
