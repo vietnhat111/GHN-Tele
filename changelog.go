@@ -21,6 +21,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.37.3",
+		Fixed: []string{
+			"Bot bớt nhắc \"hỏi anh Nhật Lê\": chỉ nhắc khi hỏi về cách bot chạy / đổi cài đặt; câu khác không có thông tin thì nói ngắn gọn là chưa có, không đẩy đi hỏi người khác hay xem trang khác",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.37.2",
 		Fixed: []string{
 			"Bot gọi đúng tên khi tên Telegram có chữ viết tắt ở cuối (\"Hoàng phú thịnh Ggh\" → gọi Thịnh, không gọi \"Ggh\" hay chữ lạ); dặn AI viết đúng nguyên tên, không viết tắt",
