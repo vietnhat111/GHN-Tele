@@ -428,6 +428,13 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		})
 		return
 	}
+	if cmd == "stickergoc" && owner {
+		c := loadCfg()
+		c.ArrivalSticker = ""
+		_ = saveCfg(c)
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, "🚚 Đã quay về sticker xe tải có sẵn của bot.", true)
+		return
+	}
 	if cmd == "saoluu" {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdBackup(cfg, m, now), true)
 		return

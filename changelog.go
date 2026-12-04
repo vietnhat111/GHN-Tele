@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.37.4",
+		New: []string{
+			"🚚 Sticker xe tải động có sẵn trong app (tự vẽ: xe tải cam chạy, bánh xoay, có vệt gió) — gửi kèm tin xe đến kho, không cần tìm sticker",
+			"Gửi sticker khác vào chat riêng để đổi; /stickergoc để quay về sticker có sẵn",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.37.3",
 		Fixed: []string{
 			"Bot bớt nhắc \"hỏi anh Nhật Lê\": chỉ nhắc khi hỏi về cách bot chạy / đổi cài đặt; câu khác không có thông tin thì nói ngắn gọn là chưa có, không đẩy đi hỏi người khác hay xem trang khác",
