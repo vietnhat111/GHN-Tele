@@ -971,6 +971,16 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.name(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
 			Search: needsLive(q), MustWeb: needsWeb(q)}
+		webQ := q
+		if lq := lottoResultQ(q, start); lq != "" {
+			webQ = lq // "hôm nay về con gì" sau giờ quay → tra kết quả xổ số
+			req.Search, req.MustWeb = true, true
+		}
+		if lucky := luckyBlock(q, m.From.name(), start); lucky != "" {
+			// xin "con số đẹp" cho vui → đưa số may mắn, không đi tra kết quả xổ số
+			req.Prompt, req.Short = lucky+"\n"+req.Prompt, lucky+"\n"+req.Short
+			req.Search, req.MustWeb = false, false
+		}
 		if isWeatherQ(q) {
 			if wb := weatherBlock(cfg, start); wb != "" {
 				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short
@@ -978,7 +988,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		}
 		if req.Search && !isWeatherQ(q) || req.MustWeb {
 			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra
-			wb, note := webLookup(cfg, q, start)
+			wb, note := webLookup(cfg, webQ, start)
 			if wb != "" {
 				// câu tra web: chỉ đưa kết quả tìm + câu hỏi (bỏ dữ liệu kho, lịch sử chat) → AI đọc ít, trả lời nhanh
 				lean := "[Bây giờ: " + start.Format("15:04") + " " + weekdayVi(start) + " " + start.Format("02/01/2006") + "]\n" + wb +

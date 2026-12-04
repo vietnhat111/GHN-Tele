@@ -69,6 +69,9 @@ var webHints = [][3]string{
 	{"tỷ giá", "USD VND Vietcombank mua vào bán ra", "usd eur jpy yên euro vietcombank"},
 	{"tỉ giá", "USD VND Vietcombank mua vào bán ra", "usd eur jpy yên euro vietcombank"},
 	{"giá đô", "tỷ giá USD VND Vietcombank mua vào bán ra", "vietcombank"},
+	{"xổ số", "kết quả xổ số miền Trung miền Bắc mới nhất giải đặc biệt", "miền bắc miền nam xsmb xsmn vietlott"},
+	{"xsmt", "kết quả xổ số miền Trung mới nhất giải đặc biệt", "xsmt"},
+	{"xsmb", "kết quả xổ số miền Bắc mới nhất giải đặc biệt", "xsmb"},
 }
 
 // cleanQ: bỏ lời gọi bot ở đầu / cuối câu.

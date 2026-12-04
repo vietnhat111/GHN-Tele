@@ -21,6 +21,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.38.1",
+		Fixed: []string{
+			"🎲 Xin \"con số đẹp\", \"hôm nay số gì\" (trước giờ quay) → bot bốc ngẫu nhiên 3 con số kèm lý do vui, không trả lời \"không tìm thấy kết quả xổ số\" nữa",
+			"Hỏi kết quả xổ số sau giờ quay (miền Trung 17:15, miền Bắc 18:15) → bot tra web kết quả mới nhất; hỏi sớm thì bot báo giờ quay",
+		},
+		Team: []string{
+			"Xin bot con số đẹp là có số liền 🎲",
+		}},
 	{Ver: "2.38.0",
 		New: []string{
 			"😀 Bot thả cảm xúc vào tin theo tình hình xe (nhỏ, có hiệu ứng động, không tin mới, không chuông): xe đến nhiều kiện 🔥 · vừa ⚡ · ít 😎 · 0 kiện 🥱 · tăng mạnh 🤯 · trễ 😴 · kẹt bàn giao 🙈 · chuyến huỷ 👏",
