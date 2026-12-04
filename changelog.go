@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.38.0",
+		New: []string{
+			"😀 Bot thả cảm xúc vào tin theo tình hình xe (nhỏ, có hiệu ứng động, không tin mới, không chuông): xe đến nhiều kiện 🔥 · vừa ⚡ · ít 😎 · 0 kiện 🥱 · tăng mạnh 🤯 · trễ 😴 · kẹt bàn giao 🙈 · chuyến huỷ 👏",
+			"Bật/tắt và chọn mốc \"nhiều kiện\" (100/150/200/300): /caidat → 📣 Tin vào nhóm",
+			"Sticker xe tải mặc định TẮT (to, chiếm chỗ) — muốn dùng thì bật trong 📣 Tin vào nhóm",
+		},
+		Team: []string{
+			"Bot thả cảm xúc theo tình hình xe: nhiều kiện 🔥, ít kiện 😎, huỷ chuyến 👏…",
+		}},
 	{Ver: "2.37.4",
 		New: []string{
 			"🚚 Sticker xe tải động có sẵn trong app (tự vẽ: xe tải cam chạy, bánh xoay, có vệt gió) — gửi kèm tin xe đến kho, không cần tìm sticker",

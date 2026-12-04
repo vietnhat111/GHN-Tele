@@ -324,6 +324,21 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
+	case "react":
+		cfg.NoReact = val != "1"
+		_ = saveCfg(cfg)
+		if cfg.NoReact {
+			return "😀 Đã tắt thả cảm xúc"
+		}
+		return "😀 Đã bật thả cảm xúc"
+	case "reacthot":
+		n, _ := strconv.Atoi(val)
+		if n < 20 || n > 2000 {
+			n = defReactHot
+		}
+		cfg.ReactHot = n
+		_ = saveCfg(cfg)
+		return "🔥 Xe từ " + strconv.Itoa(n) + " kiện trở lên là nhiều"
 	case "aitk":
 		cfg.NoAISummary = val != "1"
 		_ = saveCfg(cfg)

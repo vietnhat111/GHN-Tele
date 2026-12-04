@@ -266,11 +266,14 @@ const arrivedGroupMin = 4
 func diffMessages(d scanDiff, now time.Time) []outMsg {
 	var out []outMsg
 	if len(d.Arrived) >= arrivedGroupMin {
-		out = append(out, loud(arrivedListMsg(d.Arrived)).as("den"))
+		m := loud(arrivedListMsg(d.Arrived)).as("den")
+		m.Mood, m.Kien = "den", totalPkg(sumPkg(d.Arrived))
+		out = append(out, m)
 	} else {
 		for _, it := range d.Arrived {
 			m := loud(arrivedMsg(it)).as("den")
 			m.Ref = it.PartnerTransportationCode
+			m.Mood, m.Kien = "den", totalPkg(it.WillDropOff)
 			out = append(out, m)
 		}
 	}
@@ -294,31 +297,43 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 		m := quiet(updateMsg(c.It, c.Old, c.New))
 		if bigIncrease(c.Old, c.New) {
 			m = loud(m.Text) // tăng mạnh → có chuông
+			m.Mood = "tangmanh"
 		}
 		out = append(out, m.as("doikien"))
 	default:
 		m := quiet(updatesMsg(d.Changes))
 		if anyBigIncrease(d.Changes) {
 			m = loud(m.Text)
+			m.Mood = "tangmanh"
 		}
 		out = append(out, m.as("doikien"))
 	}
 	switch len(d.Late) {
 	case 0:
 	case 1:
-		out = append(out, loud(lateMsg(d.Late[0], now, d.LateMap[d.Late[0].PartnerTransportationCode])).as("tre"))
+		m := loud(lateMsg(d.Late[0], now, d.LateMap[d.Late[0].PartnerTransportationCode])).as("tre")
+		m.Mood = "tre"
+		out = append(out, m)
 	default:
-		out = append(out, loud(lateListMsg(d.Late, now, d.LateMap)).as("tre"))
+		m := loud(lateListMsg(d.Late, now, d.LateMap)).as("tre")
+		m.Mood = "tre"
+		out = append(out, m)
 	}
 	switch len(d.Stuck) {
 	case 0:
 	case 1:
-		out = append(out, loud(stuckMsg(d.Stuck[0], now, d.StuckMin)).as("bangiao"))
+		m := loud(stuckMsg(d.Stuck[0], now, d.StuckMin)).as("bangiao")
+		m.Mood = "ket"
+		out = append(out, m)
 	default:
-		out = append(out, loud(stuckListMsg(d.Stuck, now, d.StuckMin)).as("bangiao"))
+		m := loud(stuckListMsg(d.Stuck, now, d.StuckMin)).as("bangiao")
+		m.Mood = "ket"
+		out = append(out, m)
 	}
 	if len(d.Gone) > 0 {
-		out = append(out, quiet(goneMsg(d.Gone)).as("mat"))
+		m := quiet(goneMsg(d.Gone)).as("mat")
+		m.Mood = "huy"
+		out = append(out, m)
 	}
 	if len(d.Done) > 0 {
 		out = append(out, outMsg{Done: d.Done, Kind: "den"}) // sửa tin xe đến kho (không tin mới, không chuông)

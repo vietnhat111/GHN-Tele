@@ -16,6 +16,8 @@ type outMsg struct {
 	To      []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
 	At      int64        // ms lúc tạo tin gốc (tin gửi bù)
 	Ref     string       `json:",omitempty"` // mã chuyến của tin "xe đã đến kho" → nhớ để sửa khi bàn giao xong
+	Mood    string       `json:",omitempty"` // thả cảm xúc theo tình hình: den / tangmanh / tre / huy / ket
+	Kien    int          `json:",omitempty"` // số kiện (chọn cảm xúc cho tin xe đến)
 	Sticker bool         `json:",omitempty"` // tin là sticker xe tải động (gửi kèm tin xe đến kho)
 	Done    []doneHit    `json:",omitempty"` // không gửi tin mới: sửa các tin xe đến kho thành ✅ đã bàn giao xong
 }
@@ -49,7 +51,7 @@ func deliver(c Config, m outMsg) {
 		return // loại tin này đã tắt ở mọi nơi
 	}
 	for attempt := 0; ; attempt++ {
-		failed, errs := sendTelegramToRef(c, targets, m.Text, m.Quiet, m.Ref)
+		failed, errs := sendTelegramToMsg(c, targets, m)
 		if len(failed) == 0 {
 			return
 		}

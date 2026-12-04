@@ -62,6 +62,15 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		for _, k := range msgKinds { // mỗi loại 1 dòng — điện thoại không bị cắt chữ
 			rows = append(rows, []btn{{tick(cfg.groupAllows(k.Key)) + " " + k.Label, "cd:g:" + k.Key}})
 		}
+		b.WriteString("\n\n😀 <b>Thả cảm xúc theo tình hình xe</b> (nhỏ, có hiệu ứng, không chuông): " + reactSummary(cfg))
+		rows = append(rows, []btn{pick("😀 Thả cảm xúc", "cd:set:react:"+map[bool]string{true: "1", false: "0"}[cfg.NoReact], !cfg.NoReact)})
+		if !cfg.NoReact {
+			var hr []btn
+			for _, v := range []int{100, 150, 200, 300} {
+				hr = append(hr, pick("🔥≥"+strconv.Itoa(v), "cd:set:reacthot:"+strconv.Itoa(v), cfg.reactHot() == v))
+			}
+			rows = append(rows, hr)
+		}
 		rows = append(rows, []btn{{"↺ Về mặc định", "cd:g:reset"}}, backRow())
 		return b.String(), kb(rows...)
 	case "gio":
@@ -368,7 +377,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

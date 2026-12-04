@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.37.4"
+var version = "2.38.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -247,6 +247,8 @@ type Config struct {
 	GroqKey          string          `json:"groqKey,omitempty"`        // AI dự phòng (mã hoá)
 	TavilyKey        string          `json:"tavilyKey,omitempty"`      // key tra web Tavily (mã hoá)
 	BuiltinSticker   string          `json:"builtinSticker,omitempty"` // mã Telegram của sticker xe tải có sẵn (sau lần tải lên đầu)
+	NoReact          bool            `json:"noReact,omitempty"`        // tắt thả cảm xúc theo tình hình xe
+	ReactHot         int             `json:"reactHot,omitempty"`       // mốc "nhiều kiện" (🔥), mặc định 150
 	ArrivalSticker   string          `json:"arrivalSticker,omitempty"` // sticker gửi kèm tin xe đến kho (trống = xe tải động mặc định)
 	NoAISummary      bool            `json:"noAISummary,omitempty"`    // tắt lời bình AI trong tổng kết cuối ngày
 	GroqModel        string          `json:"groqModel,omitempty"`

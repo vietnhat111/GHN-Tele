@@ -171,6 +171,27 @@ func sendTelegramTo(c Config, targets []chatTarget, text string, quiet bool) (fa
 	return sendTelegramToRef(c, targets, text, quiet, "")
 }
 
+// sendTelegramToMsg: gửi tin + nhớ để sửa (Ref) + thả cảm xúc theo tình hình (Mood).
+func sendTelegramToMsg(c Config, targets []chatTarget, m outMsg) (failed []chatTarget, errs []error) {
+	for _, t := range targets {
+		id, err := sendTelegramAtID(c, t, m.Text, m.Quiet)
+		if err != nil {
+			failed = append(failed, t)
+			errs = append(errs, fmt.Errorf("gửi tới %s: %w", t.chat, err))
+			continue
+		}
+		if id > 0 {
+			if m.Ref != "" {
+				rememberSent(m.Ref, t, id, m.Text, time.Now())
+			}
+			if e := c.moodEmoji(m.Mood, m.Kien); e != "" {
+				reactTo(c, t.chat, id, e)
+			}
+		}
+	}
+	return
+}
+
 // sendTelegramToRef: ref = mã chuyến → nhớ tin đã gửi để sau sửa lại (vd. ✅ bàn giao xong).
 func sendTelegramToRef(c Config, targets []chatTarget, text string, quiet bool, ref string) (failed []chatTarget, errs []error) {
 	for _, t := range targets {

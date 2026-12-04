@@ -55,7 +55,7 @@ func TestArrivalSticker(t *testing.T) {
 	ot := tgBase
 	tgBase = tg.URL
 	defer func() { tgBase = ot }()
-	cfg := Config{TelegramToken: "t", TelegramChat: "-100"}
+	cfg := Config{TelegramToken: "t", TelegramChat: "-100", GroupMsg: map[string]bool{"xetai": true}}
 	_ = saveCfg(cfg)
 	if len(truckWebm) < 10000 || len(truckWebm) > 256*1024 {
 		t.Fatalf("sticker có sẵn phải 10KB–256KB (giới hạn Telegram): %d", len(truckWebm))
