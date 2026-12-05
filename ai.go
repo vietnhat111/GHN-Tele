@@ -747,7 +747,7 @@ func aiAskLine(asker string, owner bool, q string) string {
 		role = "CHỦ APP"
 	}
 	return "\n[CÂU HỎI]\nNgười hỏi: " + friendlyName(asker) + " (" + role + "). Xưng hô với người này: \"" + callName(asker) +
-		"\" — dùng đúng tên này, không gọi bằng mã số nhân viên hay tên người khác.\n" + q
+		"\" — dùng đúng tên này, không gọi bằng mã số nhân viên, số điện thoại hay tên người khác.\n" + q
 }
 
 // ---------------------------------------------------------------- nhận tin & trả lời
@@ -906,7 +906,7 @@ func recordChat(cfg Config, m *tgIncoming, now time.Time) {
 	if !cfg.AIEnabled || m == nil || m.From == nil {
 		return
 	}
-	chatAdd(rawIDString(m.Chat.ID), chatLine{Name: m.From.name(), Text: m.Text + m.Caption,
+	chatAdd(rawIDString(m.Chat.ID), chatLine{Name: m.From.display(), Text: m.Text + m.Caption,
 		Photo: len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")),
 		Bot:   m.From.IsBot}, now)
 }
@@ -968,15 +968,15 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		}
 		owner := isOwner(cfg, m.From)
 		start := time.Now()
-		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.name(), owner, q, start),
-			Short: aiPromptN(cfg, chatID, m.From.name(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
+		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.display(), owner, q, start),
+			Short: aiPromptN(cfg, chatID, m.From.display(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
 			Search: needsLive(q), MustWeb: needsWeb(q)}
 		webQ := q
 		if lq := lottoResultQ(q, start); lq != "" {
 			webQ = lq // "hôm nay về con gì" sau giờ quay → tra kết quả xổ số
 			req.Search, req.MustWeb = true, true
 		}
-		if lucky := luckyBlock(q, m.From.name(), start); lucky != "" {
+		if lucky := luckyBlock(q, m.From.display(), start); lucky != "" {
 			// xin "con số đẹp" cho vui → đưa số may mắn, không đi tra kết quả xổ số
 			req.Prompt, req.Short = lucky+"\n"+req.Prompt, lucky+"\n"+req.Short
 			req.Search, req.MustWeb = false, false
@@ -992,7 +992,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			if wb != "" {
 				// câu tra web: chỉ đưa kết quả tìm + câu hỏi (bỏ dữ liệu kho, lịch sử chat) → AI đọc ít, trả lời nhanh
 				lean := "[Bây giờ: " + start.Format("15:04") + " " + weekdayVi(start) + " " + start.Format("02/01/2006") + "]\n" + wb +
-					aiAskLine(m.From.name(), owner, q)
+					aiAskLine(m.From.display(), owner, q)
 				req.Prompt, req.Short = lean, lean
 				req.Search, req.MustWeb, req.Fast = false, false, true
 			} else if note != "" {
@@ -1011,7 +1011,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 			aiReply(cfg, t, m.MessageID, msg)
 		default:
-			ans = fixReplyStart(strings.ReplaceAll(ans, "**", "")) // Telegram không hiểu **đậm** kiểu markdown
+			ans = scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))

@@ -122,6 +122,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
 	{"app", "Bot có đang chạy không"},
+	{"ten", "Đặt tên bot gọi mình — /ten Cửu"},
 	{"lenh", "Danh sách lệnh"},
 }
 
@@ -412,6 +413,11 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			txt = whatsNew()
 		}
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, txt, true)
+		return
+	}
+	if cmd == "ten" {
+		_, args := cmdArgs(m.Text)
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdTen(cfg, m, args), true)
 		return
 	}
 	if cmd == "traweb" {

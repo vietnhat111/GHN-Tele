@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.39.0",
+		Fixed: []string{
+			"Gọi sai tên (\"anh Duẩn_0707504259\", \"anh Ttb\"): nguyên nhân là Telegram hiện tên theo DANH BẠ của người xem, còn bot chỉ thấy tên thật người đó tự đặt. Bot giờ lọc số điện thoại / mã NV khỏi tên và không bao giờ đọc nguyên tên thô",
+		},
+		New: []string{
+			"🏷 /ten <tên>: mỗi người tự đặt tên bot gọi mình (vd. /ten Cửu); chủ app trả lời tin của ai bằng /ten <tên> để đặt cho người đó; /ten xem tên đang dùng, /ten - để xoá. Có trong bản sao lưu",
+		},
+		Team: []string{
+			"Muốn bot gọi đúng tên: gõ /ten <tên của mình>, vd. /ten Cửu",
+		}},
 	{Ver: "2.38.1",
 		Fixed: []string{
 			"🎲 Xin \"con số đẹp\", \"hôm nay số gì\" (trước giờ quay) → bot bốc ngẫu nhiên 3 con số kèm lý do vui, không trả lời \"không tìm thấy kết quả xổ số\" nữa",
