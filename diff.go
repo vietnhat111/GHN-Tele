@@ -67,7 +67,7 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 		delete(seen.Gone, code) // từng báo ❔ nhưng giờ vào kho thật → vẫn báo 🟠
 		if !was && !silent {
 			d.Arrived = append(d.Arrived, it)
-			seen.Day.Arrived[code] = totalPkg(it.WillDropOff)
+			seen.Day.noteArrived(it)
 		}
 	}
 
@@ -429,7 +429,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 					delete(seen.Gone, code)
 					seen.Arrived[code] = now.UnixMilli()
 					d.Departed = append(d.Departed, departedHit{It: it, Dep: t})
-					seen.Day.Arrived[code] = totalPkg(it.WillDropOff)
+					seen.Day.noteArrived(it)
 					// đã rời kho = bàn giao xong; thời gian = đến → rời (nếu GHN có)
 					mins := -1
 					a, okA := parseISO(string(t.ArrivalTime))

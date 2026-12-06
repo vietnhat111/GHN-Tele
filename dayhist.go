@@ -1,0 +1,65 @@
+package main
+
+// Lịch sử tổng mỗi ngày (ngay.json) để 📊 so sánh "hôm nay đông hay vắng hơn mọi ngày". Giữ 30 ngày.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+const dayHistKeep = 30
+
+var dayHistMu sync.Mutex
+
+func dayHistPath() string { return filepath.Join(exeDir, "ngay.json") }
+
+func loadDayHistLocked() map[string]dayTotals {
+	h := map[string]dayTotals{}
+	if b, err := os.ReadFile(dayHistPath()); err == nil {
+		_ = json.Unmarshal(b, &h)
+	}
+	return h
+}
+
+// pastTotals: các ngày TRƯỚC day (cũ → mới), bỏ ngày không có xe nào (nghỉ / app tắt).
+func pastTotals(day time.Time) []dayTotals {
+	dayHistMu.Lock()
+	defer dayHistMu.Unlock()
+	h := loadDayHistLocked()
+	key := day.Format("2006-01-02")
+	var keys []string
+	for k, v := range h {
+		if k < key && v.Xe > 0 {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	out := make([]dayTotals, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, h[k])
+	}
+	return out
+}
+
+func recordDay(day time.Time, t dayTotals) {
+	dayHistMu.Lock()
+	defer dayHistMu.Unlock()
+	h := loadDayHistLocked()
+	h[day.Format("2006-01-02")] = t
+	if len(h) > dayHistKeep {
+		var keys []string
+		for k := range h {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys[:len(keys)-dayHistKeep] {
+			delete(h, k)
+		}
+	}
+	b, _ := json.Marshal(h)
+	_ = writeFileAtomic(dayHistPath(), b)
+}

@@ -1,0 +1,196 @@
+package main
+
+// 📊 Tổng kết cuối ngày (lõi: chỉ tính và trình bày, không gửi / không lưu).
+//
+//   📊 TỔNG KẾT NGÀY 06/12 (Chủ nhật)
+//   🕐 05:00 → 21:01 · Kho 22127000
+//
+//   🚚 Xe vào kho: 3 xe
+//   📦 Tổng kiện: 303 kiện
+//      • Cồng kềnh: 129
+//      • Bao, kiện thường: 174
+//   🏆 Nhiều nhất: E261205MLFD158S · 155 kiện
+//   ✅ Bàn giao xong: 3/3 xe
+//      • Trung bình 38p · nhanh nhất 30p · lâu nhất 45p
+//   ⏰ Xe trễ: 0
+//   📈 So với 7 ngày qua: kiện cao hơn 12% · xe ngang mức thường
+//
+//   💬 lời bình AI (summary_ai.go)
+//   😴 Bot nghỉ, quét lại lúc 05:00
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	sumPendingShow = 6  // số mã chuyến chưa bàn giao in ra tối đa
+	sumCompareDays = 7  // so với trung bình bao nhiêu ngày trước
+	sumCompareMin  = 3  // cần ít nhất bấy nhiêu ngày lịch sử mới so
+	sumSamePct     = 10 // lệch dưới 10% coi như "ngang mức thường"
+)
+
+type dayTotals struct {
+	Xe   int `json:"xe"`
+	Kien int `json:"kien"`
+}
+
+// sumNumbers: các con số của ngày (dùng chung cho bảng tổng kết và lời bình AI).
+type sumNumbers struct {
+	Xe, Kien, Bulky   int
+	TopCode           string
+	TopKien           int
+	Done, Pend        int
+	AvgMin, MinMin    int
+	MaxMin, TimedDone int
+	Pending           []string
+}
+
+func daySums(d DayStats) sumNumbers {
+	var s sumNumbers
+	s.Xe = len(d.Arrived)
+	codes := make([]string, 0, len(d.Arrived))
+	for c := range d.Arrived {
+		codes = append(codes, c)
+	}
+	sort.Strings(codes) // thứ tự cố định → kết quả ổn định
+	sum := 0
+	for _, c := range codes {
+		n := d.Arrived[c]
+		s.Kien += n
+		s.Bulky += d.Bulky[c]
+		if n > s.TopKien {
+			s.TopKien, s.TopCode = n, c
+		}
+		m, ok := d.Done[c]
+		if !ok {
+			s.Pending = append(s.Pending, c)
+			continue
+		}
+		s.Done++
+		if m >= 0 {
+			if s.TimedDone == 0 || m < s.MinMin {
+				s.MinMin = m
+			}
+			if m > s.MaxMin {
+				s.MaxMin = m
+			}
+			sum += m
+			s.TimedDone++
+		}
+	}
+	if s.TimedDone > 0 {
+		s.AvgMin = (sum + s.TimedDone/2) / s.TimedDone
+	}
+	s.Pend = len(s.Pending)
+	return s
+}
+
+// compareLine: so hôm nay với trung bình các ngày trước ("" nếu chưa đủ lịch sử).
+func compareLine(today dayTotals, past []dayTotals) string {
+	if len(past) < sumCompareMin {
+		return ""
+	}
+	if len(past) > sumCompareDays {
+		past = past[len(past)-sumCompareDays:]
+	}
+	var xe, kien int
+	for _, p := range past {
+		xe += p.Xe
+		kien += p.Kien
+	}
+	avgXe, avgKien := float64(xe)/float64(len(past)), float64(kien)/float64(len(past))
+	return fmt.Sprintf("📈 So với %d ngày qua: kiện %s · xe %s", len(past), pctWord(float64(today.Kien), avgKien), pctWord(float64(today.Xe), avgXe))
+}
+
+func pctWord(v, avg float64) string {
+	if avg <= 0 {
+		if v > 0 {
+			return "cao hơn hẳn"
+		}
+		return "ngang mức thường"
+	}
+	p := int((v - avg) / avg * 100)
+	switch {
+	case p >= sumSamePct:
+		return fmt.Sprintf("cao hơn %d%%", p)
+	case p <= -sumSamePct:
+		return fmt.Sprintf("thấp hơn %d%%", -p)
+	}
+	return "ngang mức thường"
+}
+
+// summaryMsg: bảng 📊 (không có lời bình). past = tổng các ngày trước (cũ → mới), có thể rỗng.
+func summaryMsg(cfg Config, d DayStats, now time.Time) string {
+	return summaryMsgWith(cfg, d, now, nil)
+}
+
+func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) string {
+	s := daySums(d)
+	day := now
+	from := "-"
+	if d.From > 0 {
+		f := time.UnixMilli(d.From)
+		day = f
+		from = f.Format("15:04")
+		if f.YearDay() != now.YearDay() {
+			from = f.Format("02/01 15:04")
+		}
+	}
+	var b strings.Builder
+	b.WriteString("📊 <b>TỔNG KẾT NGÀY " + day.Format("02/01") + "</b> (" + weekdayVi(day) + ")\n")
+	b.WriteString("🕐 " + from + " → " + now.Format("15:04") + " · Kho <code>" + esc(cfg.LocationID) + "</code>\n\n")
+
+	if s.Xe == 0 {
+		b.WriteString("🚚 Hôm nay không có xe nào vào kho.\n")
+	} else {
+		b.WriteString(fmt.Sprintf("🚚 Xe vào kho: <b>%d</b> xe\n", s.Xe))
+		b.WriteString(fmt.Sprintf("📦 Tổng kiện: <b>%d</b> kiện\n", s.Kien))
+		if s.Bulky > 0 && s.Bulky < s.Kien {
+			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n   • Bao, kiện thường: <b>%d</b>\n", s.Bulky, s.Kien-s.Bulky))
+		} else if s.Bulky > 0 {
+			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n", s.Bulky))
+		}
+		if s.Xe > 1 && s.TopKien > 0 {
+			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", esc(s.TopCode), s.TopKien))
+		}
+		b.WriteString(fmt.Sprintf("✅ Bàn giao xong: <b>%d/%d</b> xe\n", s.Done, s.Xe))
+		if s.TimedDone > 0 {
+			line := "   • Trung bình " + shortDur(s.AvgMin)
+			if s.TimedDone > 1 && s.MaxMin > s.MinMin {
+				line += " · nhanh nhất " + shortDur(s.MinMin) + " · lâu nhất " + shortDur(s.MaxMin)
+			}
+			b.WriteString(line + "\n")
+		}
+		if s.Pend > 0 {
+			shown, more := s.Pending, ""
+			if len(shown) > sumPendingShow {
+				shown, more = shown[:sumPendingShow], fmt.Sprintf(" +%d xe", s.Pend-sumPendingShow)
+			}
+			for i := range shown {
+				shown[i] = esc(shown[i])
+			}
+			b.WriteString("   ⏳ Chưa xong: " + strings.Join(shown, ", ") + more + "\n")
+		}
+	}
+	if cfg.lateMin() > 0 {
+		b.WriteString(fmt.Sprintf("⏰ Xe trễ: <b>%d</b>\n", d.Late))
+	}
+	if d.LastUp > 0 {
+		line := fmt.Sprintf("🔵 Còn chưa đến: <b>%d</b> xe", d.LastUp)
+		if d.LateNow > 0 {
+			line += fmt.Sprintf(" (trễ %d)", d.LateNow)
+		}
+		b.WriteString(line + "\n")
+	}
+	if c := compareLine(dayTotals{s.Xe, s.Kien}, past); c != "" {
+		b.WriteString(c + "\n")
+	}
+	out := strings.TrimRight(b.String(), "\n")
+	if !fullDay(cfg) {
+		out += "\n😴 Bot nghỉ, quét lại lúc " + cfg.watchFrom()
+	}
+	return out
+}

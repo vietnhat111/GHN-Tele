@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.40.0",
+		New: []string{
+			"📊 Tổng kết cuối ngày làm lại: tiêu đề có ngày + thứ; tổng kiện tách Cồng kềnh / Bao, kiện thường; 🏆 xe nhiều kiện nhất; bàn giao trung bình + nhanh nhất + lâu nhất; 📈 so với các ngày trước (đông hơn / vắng hơn bao nhiêu %)",
+			"Bỏ dòng thừa (\"Còn ở Sắp đến: 0\", \"App vẫn chạy\"); chỉ ghi xe chưa đến / chưa bàn giao khi có",
+			"Lời bình AI: câu nói chuyện tiếng Việt nhận xét ngày làm việc, không đọc lại bảng số hay viết tắt tiếng Anh (viết chưa đạt thì AI viết lại)",
+			"Lịch sử tổng 30 ngày (ngay.json, có trong bản sao lưu) để so sánh",
+		},
+		Team: []string{
+			"Tổng kết cuối ngày rõ hơn: có cồng kềnh, xe nhiều kiện nhất, so với mọi ngày",
+		}},
 	{Ver: "2.39.0",
 		Fixed: []string{
 			"Gọi sai tên (\"anh Duẩn_0707504259\", \"anh Ttb\"): nguyên nhân là Telegram hiện tên theo DANH BẠ của người xem, còn bot chỉ thấy tên thật người đó tự đặt. Bot giờ lọc số điện thoại / mã NV khỏi tên và không bao giờ đọc nguyên tên thô",

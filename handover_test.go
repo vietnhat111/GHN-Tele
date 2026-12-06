@@ -80,22 +80,18 @@ func TestHandoverSummaryLines(t *testing.T) {
 		d.Arrived[c] = 10
 	}
 	d.Done["E1"], d.Done["E2"], d.Done["E3"] = 30, 45, -1
-	h := plain(handoverSummary(d))
-	want := "✅ Bàn giao xong: 3/5 xe · trung bình 38 phút/xe\n⏳ Chưa bàn giao xong: E261122ABC12, E261122XYZ99"
-	if h != want {
-		t.Errorf("tổng kết bàn giao:\n%s\nmuốn:\n%s", h, want)
+	s := daySums(d)
+	if s.Done != 3 || s.AvgMin != 38 || s.MinMin != 30 || s.MaxMin != 45 || strings.Join(s.Pending, ",") != "E261122ABC12,E261122XYZ99" {
+		t.Errorf("số liệu bàn giao sai: %+v", s)
 	}
 	all := newDay()
 	all.Arrived["A"], all.Done["A"] = 1, 20
-	if strings.Contains(handoverSummary(all), "Chưa bàn giao") {
+	if strings.Contains(plain(summaryMsg(Config{}, all, time.Now())), "Chưa xong") {
 		t.Error("xong hết thì không có dòng chưa bàn giao")
-	}
-	if handoverSummary(newDay()) != "" {
-		t.Error("chưa có xe thì không có dòng bàn giao")
 	}
 	m := plain(summaryMsg(Config{LocationID: "1"}, DayStats{Pending: true, From: time.Now().Add(-8 * time.Hour).UnixMilli(),
 		Arrived: d.Arrived, Done: d.Done, Late: 3, LastUp: 1}, time.Now()))
-	if !strings.Contains(m, "Xe vào kho: 5") || !strings.Contains(m, "Bàn giao xong: 3/5 xe") || !strings.Contains(m, "Chưa bàn giao xong:") {
+	if !strings.Contains(m, "Xe vào kho: 5 xe") || !strings.Contains(m, "Bàn giao xong: 3/5 xe") || !strings.Contains(m, "⏳ Chưa xong:") {
 		t.Errorf("📊 vừa phải:\n%s", m)
 	}
 }

@@ -27,14 +27,30 @@ type SeenStore struct {
 }
 
 type DayStats struct {
-	Pending bool           `json:"pending"` // đã quét trong khung, chưa gửi tổng kết
-	From    int64          `json:"from"`    // lần quét đầu của phiên (ms)
-	Arrived map[string]int `json:"arrived"` // mã chuyến vào kho → số kiện
-	Late    int            `json:"late"`    // số chuyến đã báo trễ
-	Done    map[string]int `json:"done"`    // mã chuyến → phút bàn giao (-1 = không rõ)
-	Stuck   int            `json:"stuck"`   // số xe đã báo kẹt bàn giao
-	LastUp  int            `json:"lastUp"`  // số xe ở Sắp đến lần quét cuối
-	LateNow int            `json:"lateNow"` // trong đó đang trễ
+	Pending bool           `json:"pending"`         // đã quét trong khung, chưa gửi tổng kết
+	From    int64          `json:"from"`            // lần quét đầu của phiên (ms)
+	Arrived map[string]int `json:"arrived"`         // mã chuyến vào kho → số kiện
+	Late    int            `json:"late"`            // số chuyến đã báo trễ
+	Done    map[string]int `json:"done"`            // mã chuyến → phút bàn giao (-1 = không rõ)
+	Stuck   int            `json:"stuck"`           // số xe đã báo kẹt bàn giao
+	LastUp  int            `json:"lastUp"`          // số xe ở Sắp đến lần quét cuối
+	LateNow int            `json:"lateNow"`         // trong đó đang trễ
+	Bulky   map[string]int `json:"bulky,omitempty"` // mã chuyến → số kiện cồng kềnh
+}
+
+// noteArrived: ghi xe vào kho cho 📊 tổng kết.
+func (d *DayStats) noteArrived(it Transport) {
+	if d.Arrived == nil {
+		d.Arrived = map[string]int{}
+	}
+	if d.Bulky == nil {
+		d.Bulky = map[string]int{}
+	}
+	code := it.PartnerTransportationCode
+	d.Arrived[code] = totalPkg(it.WillDropOff)
+	if b := it.WillDropOff.NumOfPkgBulky; b > 0 {
+		d.Bulky[code] = b
+	}
 }
 
 func newSeen() *SeenStore {
@@ -44,7 +60,7 @@ func newSeen() *SeenStore {
 }
 
 func newDay() DayStats {
-	return DayStats{Arrived: map[string]int{}, Done: map[string]int{}}
+	return DayStats{Arrived: map[string]int{}, Done: map[string]int{}, Bulky: map[string]int{}}
 }
 
 func seenFile() string { return filepath.Join(exeDir, "seen.json") }

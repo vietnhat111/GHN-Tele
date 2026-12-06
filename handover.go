@@ -7,7 +7,6 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 )
@@ -153,42 +152,4 @@ func durVi(d time.Duration) string {
 		return fmt.Sprintf("%d giờ", m/60)
 	}
 	return fmt.Sprintf("%d giờ %d phút", m/60, m%60)
-}
-
-// handoverSummary: 2 dòng cho 📊 — "" nếu chưa có xe nào đến.
-func handoverSummary(d DayStats) string {
-	if len(d.Arrived) == 0 {
-		return ""
-	}
-	done, sum, n := 0, 0, 0
-	var pending []string
-	for code := range d.Arrived {
-		m, ok := d.Done[code]
-		if !ok {
-			pending = append(pending, code)
-			continue
-		}
-		done++
-		if m >= 0 {
-			sum += m
-			n++
-		}
-	}
-	line := fmt.Sprintf("✅ Bàn giao xong: <b>%d/%d</b> xe", done, len(d.Arrived))
-	if n > 0 {
-		line += fmt.Sprintf(" · trung bình %d phút/xe", (sum+n/2)/n)
-	}
-	if len(pending) > 0 {
-		sort.Strings(pending)
-		shown := pending
-		more := ""
-		if len(shown) > 6 {
-			shown, more = shown[:6], fmt.Sprintf(" +%d xe", len(pending)-6)
-		}
-		for i := range shown {
-			shown[i] = esc(shown[i])
-		}
-		line += "\n⏳ Chưa bàn giao xong: " + strings.Join(shown, ", ") + more
-	}
-	return line
 }

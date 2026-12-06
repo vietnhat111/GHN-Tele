@@ -711,41 +711,6 @@ func lateListMsg(list []Transport, now time.Time, maps map[string]string) string
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// summaryMsg: 📊 tổng kết khi hết khung giờ. Cũng là tín hiệu "app còn sống":
-// hôm nào không thấy tin này là app đã chết.
-func summaryMsg(cfg Config, d DayStats, now time.Time) string {
-	pkg := 0
-	for _, n := range d.Arrived {
-		pkg += n
-	}
-	from, to := "-", now.Format("15:04")
-	if d.From > 0 {
-		f := time.UnixMilli(d.From)
-		from = f.Format("02/01 15:04")
-		if f.YearDay() != now.YearDay() {
-			to = now.Format("02/01 15:04")
-		}
-	}
-	msg := "📊 <b>TỔNG KẾT</b> " + from + " → " + to + "\n" +
-		"🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n" +
-		fmt.Sprintf("🟠 Xe vào kho: <b>%d</b> • 📦 <b>%d</b> kiện\n", len(d.Arrived), pkg)
-	if h := handoverSummary(d); h != "" {
-		msg += h + "\n"
-	}
-	if cfg.lateMin() > 0 {
-		msg += fmt.Sprintf("⏰ Đã báo trễ: <b>%d</b> xe\n", d.Late)
-	}
-	msg += fmt.Sprintf("🔵 Còn ở Sắp đến: <b>%d</b>", d.LastUp)
-	if d.LateNow > 0 {
-		msg += fmt.Sprintf(" (trễ: %d)", d.LateNow)
-	}
-	msg += "\n✅ App vẫn chạy"
-	if !fullDay(cfg) {
-		msg += " — quét lại lúc " + cfg.watchFrom()
-	}
-	return msg
-}
-
 // fullDay: khung theo dõi cả ngày (không có lúc "hết khung").
 func fullDay(cfg Config) bool {
 	from, to := hhmmToMin(cfg.watchFrom()), hhmmToMin(cfg.watchTo())

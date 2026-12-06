@@ -141,13 +141,14 @@ func TestSummaryMsg(t *testing.T) {
 	d := DayStats{Pending: true, From: time.Now().Add(-8 * time.Hour).UnixMilli(),
 		Arrived: map[string]int{"A": 10, "B": 5}, Late: 2, LastUp: 3, LateNow: 1}
 	m := plain(summaryMsg(Config{LocationID: "1"}, d, time.Now()))
-	for _, want := range []string{"TỔNG KẾT", "Xe vào kho: 2", "📦 15 kiện", "Đã báo trễ: 2", "Còn ở Sắp đến: 3 (trễ: 1)", "quét lại lúc 05:00"} {
+	for _, want := range []string{"TỔNG KẾT NGÀY", "Xe vào kho: 2 xe", "Tổng kiện: 15 kiện", "🏆 Nhiều nhất: A · 10 kiện", "⏰ Xe trễ: 2",
+		"Còn chưa đến: 3 xe (trễ 1)", "😴 Bot nghỉ, quét lại lúc 05:00"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
 		}
 	}
 	off := Config{LocationID: "1", LateMin: intPtr(0)}
-	if strings.Contains(plain(summaryMsg(off, d, time.Now())), "báo trễ") {
+	if strings.Contains(plain(summaryMsg(off, d, time.Now())), "Xe trễ") {
 		t.Error("tắt báo trễ thì không in dòng trễ")
 	}
 }

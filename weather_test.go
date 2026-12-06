@@ -292,7 +292,7 @@ func TestSummaryWithAIRemark(t *testing.T) {
 	if !strings.Contains(m, "TỔNG KẾT") || !strings.HasSuffix(m, "\n\n💬 <i>Hôm nay 4 xe, 515 kiện &lt;ngon&gt; Anh em nghỉ ngơi nha!</i>") {
 		t.Fatalf("tổng kết + lời bình sai:\n%s", m)
 	}
-	for _, w := range []string{"Xe vào kho: 2", "Tổng kiện: 515", "Bàn giao trung bình: 52 phút", "không thêm số"} {
+	for _, w := range []string{"Xe vào kho: 2", "Tổng kiện: 515", "trung bình 52 phút (nhanh nhất 40, lâu nhất 64)", "không thêm số"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("AI thiếu dữ kiện %q", w)
 		}

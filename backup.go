@@ -75,7 +75,7 @@ type backupBundle struct {
 	Files map[string]string `json:"files"` // tangcuong.json, sotay.json
 }
 
-var backupFiles = []string{"tangcuong.json", "sotay.json", "tengoi.json"}
+var backupFiles = []string{"tangcuong.json", "sotay.json", "tengoi.json", "ngay.json"}
 
 func backupKeyFields(c *Config) map[string]*string {
 	return map[string]*string{"gemini": &c.GeminiKey, "groq": &c.GroqKey, "claude": &c.ClaudeKey, "tavily": &c.TavilyKey}
