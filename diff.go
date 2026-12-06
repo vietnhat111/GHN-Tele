@@ -119,7 +119,7 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 				seen.Late[code] = ms
 				if !quiet {
 					d.Late = append(d.Late, it)
-					seen.Day.Late++
+					seen.Day.noteLate(it)
 				}
 			}
 		}

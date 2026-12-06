@@ -12,14 +12,10 @@ import (
 var summaryAIWait = 25 * time.Second
 
 func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
-	day := now
-	if d.From > 0 {
-		day = time.UnixMilli(d.From)
-	}
+	day := dayOf(d, now)
 	past := pastTotals(day)
 	base := summaryMsgWith(cfg, d, now, past)
-	s := daySums(d)
-	recordDay(day, dayTotals{s.Xe, s.Kien}) // lưu để các ngày sau so sánh
+	recordDay(day, totalsOf(d)) // lưu để các ngày sau so sánh + tổng kết tuần
 	if !cfg.AIEnabled || cfg.NoAISummary {
 		return base
 	}
@@ -54,7 +50,7 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 	if d.Stuck > 0 {
 		b.WriteString(fmt.Sprintf("Xe kẹt bàn giao lâu: %d\n", d.Stuck))
 	}
-	if c := compareLine(dayTotals{s.Xe, s.Kien}, past); c != "" {
+	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(strings.TrimPrefix(c, "📈 ") + "\n")
 	}
 	return b.String()
@@ -101,4 +97,12 @@ func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) stri
 		prompt += "\nLần trước bạn viết chưa đạt (liệt kê số / viết tắt). Viết lại thành câu nói chuyện bình thường."
 	}
 	return ""
+}
+
+// dayOf: ngày của phiên tổng kết (ngày bắt đầu quét).
+func dayOf(d DayStats, now time.Time) time.Time {
+	if d.From > 0 {
+		return time.UnixMilli(d.From)
+	}
+	return now
 }

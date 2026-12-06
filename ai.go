@@ -1092,8 +1092,16 @@ func aiReply(cfg Config, t chatTarget, replyTo int, html string) {
 	if replyTo > 0 {
 		p["reply_parameters"] = map[string]interface{}{"message_id": replyTo, "allow_sending_without_reply": true}
 	}
-	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+	res, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
+	if err != nil {
 		logf("[ai] Gửi trả lời lỗi: %v", err)
+		return
+	}
+	var r struct {
+		ID int64 `json:"message_id"`
+	}
+	if json.Unmarshal(res, &r) == nil {
+		rememberDel(cfg, "ai", t.chat, r.ID, time.Now())
 	}
 }
 

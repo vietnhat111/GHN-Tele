@@ -71,6 +71,13 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 			}
 			rows = append(rows, hr)
 		}
+		b.WriteString("\n\n🧹 <b>Tự dọn tin cũ</b>: " + autoDelLabel(cfg) + "\n<i>Xoá tin xe sắp đến, đổi kiện, trễ, kẹt, huỷ, đầu ca, nâng cấp, sticker, câu trả lời AI. " +
+			"GIỮ tin 🟠 xe đã đến kho và 📊 tổng kết.</i>")
+		dr := []btn{pick("Tắt", "cd:set:autodel:0", cfg.AutoDelHours <= 0)}
+		for _, h := range delHourChoices {
+			dr = append(dr, pick("🧹 "+strconv.Itoa(h)+"h", "cd:set:autodel:"+strconv.Itoa(h), cfg.AutoDelHours == h))
+		}
+		rows = append(rows, dr)
 		rows = append(rows, []btn{{"↺ Về mặc định", "cd:g:reset"}}, backRow())
 		return b.String(), kb(rows...)
 	case "gio":
@@ -377,7 +384,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "autodel": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

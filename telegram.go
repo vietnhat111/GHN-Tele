@@ -181,6 +181,7 @@ func sendTelegramToMsg(c Config, targets []chatTarget, m outMsg) (failed []chatT
 			continue
 		}
 		if id > 0 {
+			rememberDel(c, m.Kind, t.chat, id, time.Now())
 			if m.Ref != "" {
 				rememberSent(m.Ref, t, id, m.Text, time.Now())
 			}

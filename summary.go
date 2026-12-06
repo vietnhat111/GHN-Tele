@@ -33,8 +33,26 @@ const (
 )
 
 type dayTotals struct {
-	Xe   int `json:"xe"`
-	Kien int `json:"kien"`
+	Xe     int            `json:"xe"`
+	Kien   int            `json:"kien"`
+	Bulky  int            `json:"bulky,omitempty"`
+	Late   int            `json:"late,omitempty"`
+	AvgMin int            `json:"avgMin,omitempty"` // bàn giao trung bình (phút), 0 = không rõ
+	Timed  int            `json:"timed,omitempty"`  // số xe có thời gian bàn giao
+	LateBy map[string]int `json:"lateBy,omitempty"` // tuyến → số lần trễ
+}
+
+// totalsOf: tổng của 1 ngày để lưu lịch sử.
+func totalsOf(d DayStats) dayTotals {
+	s := daySums(d)
+	t := dayTotals{Xe: s.Xe, Kien: s.Kien, Bulky: s.Bulky, Late: d.Late, AvgMin: s.AvgMin, Timed: s.TimedDone}
+	if len(d.LateBy) > 0 {
+		t.LateBy = map[string]int{}
+		for k, v := range d.LateBy {
+			t.LateBy[k] = v
+		}
+	}
+	return t
 }
 
 // sumNumbers: các con số của ngày (dùng chung cho bảng tổng kết và lời bình AI).
@@ -154,7 +172,11 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) str
 			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n", s.Bulky))
 		}
 		if s.Xe > 1 && s.TopKien > 0 {
-			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", esc(s.TopCode), s.TopKien))
+			top := esc(s.TopCode)
+			if r := d.Routes[s.TopCode]; r != "" {
+				top += " · " + esc(r)
+			}
+			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", top, s.TopKien))
 		}
 		b.WriteString(fmt.Sprintf("✅ Bàn giao xong: <b>%d/%d</b> xe\n", s.Done, s.Xe))
 		if s.TimedDone > 0 {
@@ -185,7 +207,7 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) str
 		}
 		b.WriteString(line + "\n")
 	}
-	if c := compareLine(dayTotals{s.Xe, s.Kien}, past); c != "" {
+	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(c + "\n")
 	}
 	out := strings.TrimRight(b.String(), "\n")

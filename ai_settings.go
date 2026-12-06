@@ -324,6 +324,14 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
+	case "autodel":
+		n, _ := strconv.Atoi(val)
+		if n != 0 && n != 12 && n != 24 && n != 36 {
+			n = 0
+		}
+		cfg.AutoDelHours = n
+		_ = saveCfg(cfg)
+		return "🧹 Tự dọn tin cũ: " + autoDelLabel(cfg)
 	case "react":
 		cfg.NoReact = val != "1"
 		_ = saveCfg(cfg)

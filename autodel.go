@@ -1,0 +1,151 @@
+package main
+
+// 🧹 Tự dọn tin cũ của bot trong nhóm: sau N giờ xoá các tin chỉ có giá trị lúc đó
+// (xe sắp đến, đổi kiện, trễ, kẹt bàn giao, chuyến huỷ, đầu ca, tin nâng cấp, sticker, câu trả lời AI).
+// GIỮ: 🟠 xe đã đến kho, 📊 tổng kết. Telegram chỉ cho bot xoá tin trong 48 giờ.
+// Bật / chọn giờ: /caidat → 📣 Tin vào nhóm → 🧹 Tự dọn tin cũ (mặc định tắt).
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+)
+
+const (
+	delMaxAge   = 47 * time.Hour // quá 48 giờ Telegram không cho xoá
+	delBatch    = 100            // deleteMessages nhận tối đa 100 tin / lần
+	delInterval = 10 * time.Minute
+)
+
+// delKinds: loại tin được dọn ("ai" = câu trả lời của trợ lý AI).
+var delKinds = map[string]bool{"moi": true, "doikien": true, "tre": true, "bangiao": true, "mat": true,
+	"ca": true, "moinhom": true, "xetai": true, "ai": true}
+
+var delHourChoices = []int{12, 24, 36}
+
+type delItem struct {
+	Chat string `json:"chat"`
+	ID   int64  `json:"id"`
+	At   int64  `json:"at"`
+}
+
+var delMu sync.Mutex
+
+func delPath() string { return filepath.Join(exeDir, "tincu.json") }
+
+func loadDelLocked() []delItem {
+	var l []delItem
+	if b, err := os.ReadFile(delPath()); err == nil {
+		_ = json.Unmarshal(b, &l)
+	}
+	return l
+}
+
+func saveDelLocked(l []delItem) {
+	b, _ := json.Marshal(l)
+	_ = writeFileAtomic(delPath(), b)
+}
+
+// rememberDel: ghi lại tin vừa gửi vào nhóm để sau này dọn (chỉ khi đã bật và đúng loại).
+func rememberDel(c Config, kind, chat string, id int64, now time.Time) {
+	if c.AutoDelHours <= 0 || id <= 0 || !delKinds[kind] || chat != c.TelegramChat {
+		return
+	}
+	delMu.Lock()
+	defer delMu.Unlock()
+	saveDelLocked(append(loadDelLocked(), delItem{chat, id, now.UnixMilli()}))
+}
+
+// dueDeletes: tách danh sách thành tin đến hạn xoá, tin còn giữ (tin quá 47 giờ bỏ luôn).
+func dueDeletes(l []delItem, hours int, now time.Time) (due, keep []delItem) {
+	for _, x := range l {
+		age := now.Sub(time.UnixMilli(x.At))
+		switch {
+		case age >= delMaxAge:
+			// quá hạn Telegram cho xoá → bỏ
+		case hours > 0 && age >= time.Duration(hours)*time.Hour:
+			due = append(due, x)
+		default:
+			keep = append(keep, x)
+		}
+	}
+	return
+}
+
+// sweepOld: xoá các tin đến hạn. Lỗi mạng → trả lại danh sách, thử lần sau.
+// Không giữ khoá lúc gọi mạng (để gửi tin mới không phải chờ).
+func sweepOld(c Config, now time.Time) {
+	delMu.Lock()
+	l := loadDelLocked()
+	due, keep := dueDeletes(l, c.AutoDelHours, now)
+	if c.AutoDelHours <= 0 {
+		due, keep = nil, nil // đã tắt → quên danh sách, không xoá gì
+	}
+	if len(l) > 0 {
+		saveDelLocked(keep)
+	}
+	delMu.Unlock()
+	if len(due) == 0 {
+		return
+	}
+	byChat := map[string][]delItem{}
+	for _, x := range due {
+		byChat[x.Chat] = append(byChat[x.Chat], x)
+	}
+	var retry []delItem
+	n := 0
+	for chat, items := range byChat {
+		for i := 0; i < len(items); i += delBatch {
+			j := i + delBatch
+			if j > len(items) {
+				j = len(items)
+			}
+			ids := make([]int64, 0, j-i)
+			for _, x := range items[i:j] {
+				ids = append(ids, x.ID)
+			}
+			err := tgCall(c.TelegramToken, "deleteMessages", map[string]interface{}{"chat_id": chat, "message_ids": ids})
+			switch {
+			case err != nil && !isPermanent(err):
+				retry = append(retry, items[i:j]...)
+				logf("[dọn] Xoá tin cũ lỗi (thử lại sau): %v", err)
+			case err != nil:
+				logf("[dọn] Không xoá được %d tin (đã quá hạn / bị xoá tay): %v", j-i, err)
+			default:
+				n += j - i
+			}
+		}
+	}
+	if len(retry) > 0 {
+		delMu.Lock()
+		saveDelLocked(append(loadDelLocked(), retry...))
+		delMu.Unlock()
+	}
+	if n > 0 {
+		logf("[dọn] Đã dọn %d tin cũ trong nhóm", n)
+	}
+}
+
+// sweeper: chạy nền, 10 phút dọn 1 lần.
+func sweeper(stop <-chan struct{}) {
+	t := time.NewTicker(delInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+			safeRun("dọn tin cũ", func() { sweepOld(loadCfg(), time.Now()) })
+		}
+	}
+}
+
+func autoDelLabel(c Config) string {
+	if c.AutoDelHours <= 0 {
+		return "⬜ tắt"
+	}
+	return "✅ sau " + strconv.Itoa(c.AutoDelHours) + " giờ"
+}

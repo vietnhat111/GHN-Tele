@@ -11,7 +11,7 @@ func TestSummaryLayout(t *testing.T) {
 	d := DayStats{From: time.Date(2026, 12, 6, 5, 0, 0, 0, time.Local).UnixMilli(),
 		Arrived: map[string]int{"E1": 155, "E2": 100, "E3": 48}, Bulky: map[string]int{"E1": 129},
 		Done: map[string]int{"E1": 45, "E2": 30, "E3": 39}}
-	past := []dayTotals{{3, 250}, {3, 280}, {3, 280}}
+	past := []dayTotals{{Xe: 3, Kien: 250}, {Xe: 3, Kien: 280}, {Xe: 3, Kien: 280}}
 	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past))
 	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)", "🕐 05:00 → 21:01 · Kho <code>22127000</code>", "🚚 Xe vào kho: 3 xe",
 		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: E1 · 155 kiện",
@@ -24,7 +24,7 @@ func TestSummaryLayout(t *testing.T) {
 	if strings.Contains(m, "App vẫn chạy") || strings.Contains(m, "Còn chưa đến") || strings.Contains(m, "Chưa xong") {
 		t.Errorf("không in dòng thừa:\n%s", m)
 	}
-	if c := compareLine(dayTotals{3, 303}, past[:2]); c != "" {
+	if c := compareLine(dayTotals{Xe: 3, Kien: 303}, past[:2]); c != "" {
 		t.Error("chưa đủ 3 ngày thì không so")
 	}
 	empty := plain(summaryMsg(Config{}, DayStats{From: d.From}, now))

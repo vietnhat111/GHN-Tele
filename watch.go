@@ -127,6 +127,11 @@ func watch() {
 		if summaryDue(cfg, seen.Day, now, inWin) {
 			// hết khung giờ (hoặc máy bật lại sau giờ / qua ngày) → tổng kết một lần
 			enqueue(quiet(summaryWithAI(cfg, seen.Day, now)).as("tongket"))
+			if day := dayOf(seen.Day, now); weeklyDue(day) {
+				if w := weeklyMsg(cfg, weekTotals(day)); w != "" {
+					enqueue(quiet(w).as("tongket"))
+				}
+			}
 			logf("[watch] Đã gửi tổng kết: %d xe vào kho", len(seen.Day.Arrived))
 			seen.Day = newDay()
 			saveSeen(seen)

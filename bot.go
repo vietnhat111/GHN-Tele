@@ -135,6 +135,7 @@ var ownerCommands = []struct{ cmd, desc string }{
 
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
+	safeGo("dọn tin cũ", func() { sweeper(stop) })
 	go func() {
 		// vòng nghe lệnh lỗi lạ → tự chạy lại sau 10 giây (không kéo cả app chết theo)
 		for {

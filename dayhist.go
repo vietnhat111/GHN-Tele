@@ -63,3 +63,23 @@ func recordDay(day time.Time, t dayTotals) {
 	b, _ := json.Marshal(h)
 	_ = writeFileAtomic(dayHistPath(), b)
 }
+
+type datedTotals struct {
+	Day time.Time
+	dayTotals
+}
+
+// weekTotals: 7 ngày kết thúc ở end (tính cả end), ngày nào có số liệu thì có mặt.
+func weekTotals(end time.Time) []datedTotals {
+	dayHistMu.Lock()
+	defer dayHistMu.Unlock()
+	h := loadDayHistLocked()
+	var out []datedTotals
+	for i := 6; i >= 0; i-- {
+		d := end.AddDate(0, 0, -i)
+		if t, ok := h[d.Format("2006-01-02")]; ok {
+			out = append(out, datedTotals{d, t})
+		}
+	}
+	return out
+}

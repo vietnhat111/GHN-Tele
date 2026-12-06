@@ -27,15 +27,26 @@ type SeenStore struct {
 }
 
 type DayStats struct {
-	Pending bool           `json:"pending"`         // đã quét trong khung, chưa gửi tổng kết
-	From    int64          `json:"from"`            // lần quét đầu của phiên (ms)
-	Arrived map[string]int `json:"arrived"`         // mã chuyến vào kho → số kiện
-	Late    int            `json:"late"`            // số chuyến đã báo trễ
-	Done    map[string]int `json:"done"`            // mã chuyến → phút bàn giao (-1 = không rõ)
-	Stuck   int            `json:"stuck"`           // số xe đã báo kẹt bàn giao
-	LastUp  int            `json:"lastUp"`          // số xe ở Sắp đến lần quét cuối
-	LateNow int            `json:"lateNow"`         // trong đó đang trễ
-	Bulky   map[string]int `json:"bulky,omitempty"` // mã chuyến → số kiện cồng kềnh
+	Pending bool              `json:"pending"`          // đã quét trong khung, chưa gửi tổng kết
+	From    int64             `json:"from"`             // lần quét đầu của phiên (ms)
+	Arrived map[string]int    `json:"arrived"`          // mã chuyến vào kho → số kiện
+	Late    int               `json:"late"`             // số chuyến đã báo trễ
+	Done    map[string]int    `json:"done"`             // mã chuyến → phút bàn giao (-1 = không rõ)
+	Stuck   int               `json:"stuck"`            // số xe đã báo kẹt bàn giao
+	LastUp  int               `json:"lastUp"`           // số xe ở Sắp đến lần quét cuối
+	LateNow int               `json:"lateNow"`          // trong đó đang trễ
+	Bulky   map[string]int    `json:"bulky,omitempty"`  // mã chuyến → số kiện cồng kềnh
+	Routes  map[string]string `json:"routes,omitempty"` // mã chuyến → tuyến
+	LateBy  map[string]int    `json:"lateBy,omitempty"` // tuyến → số lần báo trễ
+}
+
+// noteLate: ghi 1 xe bị báo trễ (theo tuyến) cho 📊 tổng kết ngày / tuần.
+func (d *DayStats) noteLate(it Transport) {
+	d.Late++
+	if d.LateBy == nil {
+		d.LateBy = map[string]int{}
+	}
+	d.LateBy[routeName(it)]++
 }
 
 // noteArrived: ghi xe vào kho cho 📊 tổng kết.
@@ -50,6 +61,12 @@ func (d *DayStats) noteArrived(it Transport) {
 	d.Arrived[code] = totalPkg(it.WillDropOff)
 	if b := it.WillDropOff.NumOfPkgBulky; b > 0 {
 		d.Bulky[code] = b
+	}
+	if !blank(it.RouteScheduleName) {
+		if d.Routes == nil {
+			d.Routes = map[string]string{}
+		}
+		d.Routes[code] = it.RouteScheduleName
 	}
 }
 

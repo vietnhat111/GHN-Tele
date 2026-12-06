@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.41.0",
+		New: []string{
+			"🧹 Tự dọn tin cũ trong nhóm sau 12 / 24 / 36 giờ (mặc định tắt): xoá tin xe sắp đến, đổi kiện, trễ, kẹt, huỷ, đầu ca, nâng cấp, sticker, câu trả lời AI; GIỮ tin xe đã đến kho và tổng kết. /caidat → 📣 Tin vào nhóm",
+			"📅 Tổng kết tuần gửi kèm tổng kết ngày Chủ nhật: tổng xe, kiện, cồng kềnh, trung bình mỗi ngày, ngày đông / vắng nhất, bàn giao trung bình, tuyến hay trễ nhất",
+			"📊 Dòng 🏆 xe nhiều kiện nhất ghi thêm tuyến",
+		},
+		Team: []string{
+			"Có tổng kết tuần mỗi tối Chủ nhật 📅",
+		}},
 	{Ver: "2.40.0",
 		New: []string{
 			"📊 Tổng kết cuối ngày làm lại: tiêu đề có ngày + thứ; tổng kiện tách Cồng kềnh / Bao, kiện thường; 🏆 xe nhiều kiện nhất; bàn giao trung bình + nhanh nhất + lâu nhất; 📈 so với các ngày trước (đông hơn / vắng hơn bao nhiêu %)",

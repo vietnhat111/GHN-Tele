@@ -87,7 +87,16 @@ func sendArrivalSticker(c Config, m outMsg) {
 		if t.thread > 0 {
 			p["message_thread_id"] = t.thread
 		}
-		if err := tgCall(c.TelegramToken, "sendSticker", p); err != nil {
+		res, err := tgCallResult(c.TelegramToken, "sendSticker", p)
+		if err == nil {
+			var r struct {
+				ID int64 `json:"message_id"`
+			}
+			if json.Unmarshal(res, &r) == nil {
+				rememberDel(c, "xetai", t.chat, r.ID, time.Now())
+			}
+		}
+		if err != nil {
 			logf("[sticker] Gửi tới %s lỗi: %v", t.chat, err)
 			if c.ArrivalSticker == "" && isPermanent(err) {
 				cur := loadCfg() // mã sticker hỏng → lần sau tải lại sticker có sẵn
