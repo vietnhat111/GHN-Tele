@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.41.1",
+		Fixed: []string{
+			"Gửi gói cập nhật mà bot im lặng: tin xin duyệt có chữ \"<tên của mình>\" chưa thoát ký tự nên Telegram từ chối cả tin. Đã thoát ký tự đặc biệt trong mọi tin \"có gì mới\", có test kiểm tra mọi phiên bản",
+			"Tin xin duyệt gửi lỗi vì bất kỳ lý do gì → bot gửi bản rút gọn (vẫn có nút ⚡ Cài ngay), không bao giờ im lặng",
+		},
+		Team: []string{},
+	},
 	{Ver: "2.41.0",
 		New: []string{
 			"🧹 Tự dọn tin cũ trong nhóm sau 12 / 24 / 36 giờ (mặc định tắt): xoá tin xe sắp đến, đổi kiện, trễ, kẹt, huỷ, đầu ca, nâng cấp, sticker, câu trả lời AI; GIỮ tin xe đã đến kho và tổng kết. /caidat → 📣 Tin vào nhóm",
@@ -635,7 +642,7 @@ func teamNotice(from, to string) string {
 	var b strings.Builder
 	b.WriteString("🆕 <b>BOT VỪA ĐƯỢC NÂNG CẤP</b> (v" + esc(to) + ")\n")
 	for _, t := range items {
-		b.WriteString("• " + t + "\n") // Team viết sẵn dạng HTML an toàn
+		b.WriteString("• " + safeHTML(t) + "\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -688,4 +695,15 @@ func prevVer(v string) string {
 		}
 	}
 	return v // không có mục cho v → notesBetween(v, v) rỗng
+}
+
+// safeHTML: chữ thường → HTML an toàn cho Telegram; chỉ giữ thẻ <b> <i> viết sẵn.
+// (Lỗi cũ: "/ten <tên của mình>" làm Telegram từ chối cả tin → bot im lặng khi nhận gói cập nhật.)
+func safeHTML(s string) string {
+	s = esc(s)
+	for _, t := range []string{"b", "i"} {
+		s = strings.ReplaceAll(s, "&lt;"+t+"&gt;", "<"+t+">")
+		s = strings.ReplaceAll(s, "&lt;/"+t+"&gt;", "</"+t+">")
+	}
+	return s
 }

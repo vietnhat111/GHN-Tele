@@ -14,12 +14,12 @@ func TestAutoDelete(t *testing.T) {
 	defer botTestDir(t)()
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.Local)
 	cfg := Config{TelegramToken: "t", TelegramChat: "-100", AutoDelHours: 24}
-	rememberDel(cfg, "moi", "-100", 1, now.Add(-25*time.Hour)) // đến hạn
-	rememberDel(cfg, "ai", "-100", 2, now.Add(-30*time.Hour))  // đến hạn
-	rememberDel(cfg, "tre", "-100", 3, now.Add(-2*time.Hour))  // còn giữ
-	rememberDel(cfg, "ca", "-100", 4, now.Add(-50*time.Hour))  // quá 48h → bỏ
-	rememberDel(cfg, "den", "-100", 5, now.Add(-30*time.Hour)) // xe đến kho → không bao giờ dọn
-	rememberDel(cfg, "moi", "42", 6, now.Add(-30*time.Hour))   // chat riêng → không dọn
+	rememberDel(cfg, "moi", "-100", 1, now.Add(-25*time.Hour))                          // đến hạn
+	rememberDel(cfg, "ai", "-100", 2, now.Add(-30*time.Hour))                           // đến hạn
+	rememberDel(cfg, "tre", "-100", 3, now.Add(-2*time.Hour))                           // còn giữ
+	rememberDel(cfg, "ca", "-100", 4, now.Add(-50*time.Hour))                           // quá 48h → bỏ
+	rememberDel(cfg, "den", "-100", 5, now.Add(-30*time.Hour))                          // xe đến kho → không bao giờ dọn
+	rememberDel(cfg, "moi", "42", 6, now.Add(-30*time.Hour))                            // chat riêng → không dọn
 	rememberDel(Config{TelegramChat: "-100"}, "moi", "-100", 7, now.Add(-30*time.Hour)) // đang tắt → không ghi
 	var got [][]interface{}
 	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

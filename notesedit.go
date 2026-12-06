@@ -139,11 +139,25 @@ func sendApprove(cfg Config) {
 	}
 	t, ok := cfg.techTarget()
 	if !ok {
+		logf("[update] Không có chat riêng của chủ app để hỏi duyệt v%s", ver)
 		return
 	}
-	p := tgSendParams(t.chat, t.thread, approveText(ver, notes, n, hasN))
+	text := approveText(ver, notes, n, hasN)
+	p := tgSendParams(t.chat, t.thread, text)
 	p["reply_markup"] = approveButtons(cfg)
-	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-		logf("[update] Gửi hỏi duyệt lỗi: %v", err)
+	err := tgCall(cfg.TelegramToken, "sendMessage", p)
+	if err == nil {
+		return
+	}
+	logf("[update] Gửi hỏi duyệt lỗi: %v → gửi bản rút gọn", err)
+	// dự phòng: bỏ định dạng, rút gọn — vẫn có nút duyệt, không bao giờ im lặng
+	short := "⬆️ CÓ BẢN MỚI v" + ver + " — chờ anh duyệt (đang chạy v" + version + ")\n\n" +
+		truncate(htmlToPlain(text), 3000) + "\n\n(Tin rút gọn vì bản đầy đủ lỗi định dạng: " + clip(err.Error(), 120) + ")"
+	p2 := map[string]interface{}{"chat_id": t.chat, "text": short, "reply_markup": approveButtons(cfg)}
+	if t.thread > 0 {
+		p2["message_thread_id"] = t.thread
+	}
+	if err2 := tgCall(cfg.TelegramToken, "sendMessage", p2); err2 != nil {
+		logf("[update] Gửi hỏi duyệt rút gọn cũng lỗi: %v", err2)
 	}
 }
