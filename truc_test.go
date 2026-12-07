@@ -8,7 +8,7 @@ import (
 
 func testRoster() roster {
 	return roster{Groups: [][]string{{"An", "Nguyễn Văn Bình", "Cường"}, {"Dũng", "Em", "Phúc", "Giang"}, {"Hải", "Khoa", "Lâm"}, {"Minh", "Nam", "Trần Bình"}},
-		Anchor: "2026-12-07", AnchorGroup: 2, RemindAt: "17:00"} // thứ hai 07/12/2026: nhóm 2
+		Anchor: "2026-12-07", AnchorGroup: 2, RemindAt: "17:00", RemindSet: true} // thứ hai 07/12/2026: nhóm 2
 }
 
 func TestRosterRotation(t *testing.T) {
@@ -98,7 +98,7 @@ func TestRosterEditAndCommand(t *testing.T) {
 		}
 	}
 	r := loadRoster()
-	if len(r.Groups) != 4 || r.groupOn(now) != 2 || r.groupOn(now.AddDate(0, 0, 2)) != 1 || r.RemindAt != "16:30" {
+	if len(r.Groups) != 4 || r.groupOn(now) != 2 || r.groupOn(now.AddDate(0, 0, 2)) != 1 || r.RemindAt != "16:30" || !r.RemindSet {
 		t.Fatalf("lịch sau khi khai: %+v", r)
 	}
 	ov := plain(trucCommand(nil, false, now))
@@ -126,6 +126,32 @@ func TestRosterEditAndCommand(t *testing.T) {
 	}
 	if !strings.Contains(trucAIText(now), "Thứ hai 07/12: nhóm 2 (Dũng, Em, Phúc, Giang)") {
 		t.Error("AI phải thấy lịch đã tính sẵn:", trucAIText(now))
+	}
+}
+
+// mặc định KHÔNG nhắc riêng (lịch trực đã có trong tổng kết); tệp cũ của 2.52 có sẵn "17:00" cũng coi như tắt
+func TestTrucRemindDefaultOff(t *testing.T) {
+	defer botTestDir(t)()
+	now := time.Date(2026, 12, 7, 18, 0, 0, 0, time.Local)
+	old := testRoster()
+	old.RemindSet = false // tệp do bản 2.52 ghi: có remindAt 17:00 nhưng chủ app chưa từng tự bật
+	saveRoster(old)
+	r := loadRoster()
+	if _, due := trucReminder(r, now); due || r.RemindAt != "" {
+		t.Errorf("mặc định không nhắc riêng: %+v", r)
+	}
+	if ov := trucCommand(nil, true, now); !strings.Contains(ov, "báo trong tổng kết cuối ngày") {
+		t.Error(ov)
+	}
+	trucCommand(strings.Fields("nhac 17:00"), true, now)
+	if _, due := trucReminder(loadRoster(), now); !due {
+		t.Error("chủ app tự bật thì nhắc")
+	}
+	if g := trucCommand(strings.Fields("nhac tat"), true, now); !strings.Contains(g, "vẫn có trong") {
+		t.Error(g)
+	}
+	if _, due := trucReminder(loadRoster(), now); due {
+		t.Error("tắt lại thì thôi")
 	}
 }
 

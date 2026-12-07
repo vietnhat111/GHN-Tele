@@ -130,7 +130,7 @@ func watch() {
 			enqueue(quiet(summaryWithAI(cfg, seen.Day, now)).as("tongket"))
 			go sendNeedDigest(cfg, now) // cụm từ anh em hỏi mà bot chưa hiểu → nhờ chủ app dạy (kèm nút 🎓)
 			if day := dayOf(seen.Day, now); weeklyDue(day) {
-				if w := weeklyMsg(cfg, weekTotals(day)); w != "" {
+				if w := weeklyMsg(cfg, weekTotals(day), loadRoster()); w != "" {
 					enqueue(quiet(w).as("tongket"))
 				}
 			}

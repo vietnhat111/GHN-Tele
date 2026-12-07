@@ -22,21 +22,21 @@ import (
 )
 
 const (
-	trucMaxGroups   = 12
-	trucMaxMembers  = 12
-	trucNameMax     = 30
-	trucDefaultTime = "17:00" // giờ nhắc mặc định (cuối ngày)
-	trucAhead       = 7       // /truc xem trước bấy nhiêu ngày
-	trucSwapKeep    = 60      // ngày đổi lẻ cũ hơn mức này thì dọn
-	dayFmt          = "2006-01-02"
+	trucMaxGroups  = 12
+	trucMaxMembers = 12
+	trucNameMax    = 30
+	trucAhead      = 7  // /truc xem trước bấy nhiêu ngày
+	trucSwapKeep   = 60 // ngày đổi lẻ cũ hơn mức này thì dọn
+	dayFmt         = "2006-01-02"
 )
 
 type roster struct {
-	Groups      [][]string     `json:"groups"`           // nhóm 1, 2, … → thành viên
-	Anchor      string         `json:"anchor,omitempty"` // ngày mốc (yyyy-mm-dd)
-	AnchorGroup int            `json:"anchorGroup"`      // nhóm trực ngày mốc (1..N)
-	Swaps       map[string]int `json:"swaps,omitempty"`  // ngày → nhóm (đổi lẻ)
-	RemindAt    string         `json:"remindAt"`         // "17:00"; "" = không nhắc
+	Groups      [][]string     `json:"groups"`              // nhóm 1, 2, … → thành viên
+	Anchor      string         `json:"anchor,omitempty"`    // ngày mốc (yyyy-mm-dd)
+	AnchorGroup int            `json:"anchorGroup"`         // nhóm trực ngày mốc (1..N)
+	Swaps       map[string]int `json:"swaps,omitempty"`     // ngày → nhóm (đổi lẻ)
+	RemindAt    string         `json:"remindAt"`            // "17:00"; "" = không nhắc riêng (lịch trực đã có trong tổng kết cuối ngày)
+	RemindSet   bool           `json:"remindSet,omitempty"` // chủ app tự bật nhắc riêng bằng /truc nhac (từ 2.53.1) — chưa thì coi như tắt
 	LastRemind  string         `json:"lastRemind,omitempty"`
 }
 
@@ -47,9 +47,12 @@ func rosterPath() string { return filepath.Join(exeDir, "truc.json") }
 func loadRoster() roster {
 	rosterMu.Lock()
 	defer rosterMu.Unlock()
-	r := roster{RemindAt: trucDefaultTime}
+	var r roster
 	if b, err := os.ReadFile(rosterPath()); err == nil {
 		_ = json.Unmarshal(b, &r)
+	}
+	if !r.RemindSet { // bản 2.52–2.53.0 mặc định nhắc 17:00 → nay mặc định KHÔNG nhắc riêng, trừ khi chủ app tự bật
+		r.RemindAt = ""
 	}
 	return r
 }
@@ -308,10 +311,10 @@ func trucOverview(r roster, owner bool, now time.Time) string {
 	if r.RemindAt != "" {
 		b.WriteString("\n🔔 Nhắc mỗi ngày lúc " + esc(r.RemindAt))
 	} else {
-		b.WriteString("\n🔕 Đang tắt nhắc")
+		b.WriteString("\n📊 Lịch trực được báo trong tổng kết cuối ngày")
 	}
 	if owner {
-		b.WriteString("\n<i>Sửa: /truc nhom 1 = tên, tên · /truc homnay 2 · /truc doi 10/12 = 3 · /truc nhac 17:00 | tat</i>")
+		b.WriteString("\n<i>Sửa: /truc nhom 1 = tên, tên · /truc homnay 2 · /truc doi 10/12 = 3 · nhắc riêng: /truc nhac 17:00 | tat</i>")
 	}
 	return b.String()
 }
@@ -319,7 +322,7 @@ func trucOverview(r roster, owner bool, now time.Time) string {
 const trucHelp = "Khai 1 lần (chủ app):\n" +
 	"1️⃣ <code>/truc nhom 1 = An, Bình, Cường</code> — lần lượt từng nhóm\n" +
 	"2️⃣ <code>/truc homnay 2</code> — hôm nay nhóm 2 trực (bot tự xoay vòng các ngày sau)\n" +
-	"Đổi lẻ 1 ngày: <code>/truc doi 10/12 = 3</code> · Giờ nhắc: <code>/truc nhac 17:00</code> hoặc <code>/truc nhac tat</code>"
+	"Lịch trực sẽ hiện trong 📊 tổng kết cuối ngày. Đổi lẻ 1 ngày: <code>/truc doi 10/12 = 3</code> · Muốn nhắc riêng thêm: <code>/truc nhac 17:00</code>"
 
 // ---------------------------------------------------------------- sửa lịch (chủ app)
 
@@ -413,8 +416,8 @@ func rosterEdit(r roster, arg string, now time.Time) (roster, string, bool) {
 	}
 	if w := strings.Fields(fa); len(w) == 2 && w[0] == "nhac" {
 		if w[1] == "tat" || w[1] == "off" || w[1] == "khong" {
-			r.RemindAt = ""
-			return r, "🔕 Đã tắt nhắc lịch trực.", true
+			r.RemindAt, r.RemindSet = "", false
+			return r, "🔕 Đã tắt tin nhắc riêng. Lịch trực vẫn có trong 📊 tổng kết cuối ngày.", true
 		}
 		if m := trucClockRe.FindStringSubmatch(w[1]); m != nil {
 			h, _ := strconv.Atoi(m[1])
@@ -423,9 +426,9 @@ func rosterEdit(r roster, arg string, now time.Time) (roster, string, bool) {
 				mi, _ = strconv.Atoi(m[2])
 			}
 			if h <= 23 && mi <= 59 {
-				r.RemindAt = fmt.Sprintf("%02d:%02d", h, mi)
+				r.RemindAt, r.RemindSet = fmt.Sprintf("%02d:%02d", h, mi), true
 				r.LastRemind = ""
-				return r, "🔔 Mỗi ngày lúc " + r.RemindAt + " bot nhắc nhóm trực vào nhóm chat.", true
+				return r, "🔔 Mỗi ngày lúc " + r.RemindAt + " bot nhắc nhóm trực vào nhóm chat (ngoài mục lịch trực trong 📊 tổng kết cuối ngày).", true
 			}
 		}
 		return r, "❌ Gõ giờ kiểu <code>/truc nhac 17:00</code>, hoặc <code>/truc nhac tat</code>.", false

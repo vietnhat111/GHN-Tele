@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.53.1",
+		Fixed: []string{
+			"📅 Lịch trực trong tổng kết: tên nhóm để riêng 1 dòng («📅 Trực hôm nay: nhóm 2» rồi dòng dưới là tên) — nhóm 3–4 người vẫn gọn, không bị cắt ngang trên điện thoại.",
+			"🔕 Bỏ tin nhắc trực riêng lúc 17:00: lịch trực chỉ báo trong tổng kết cuối ngày. Muốn nhắc riêng thêm thì tự bật: /truc nhac 17:00.",
+			"📅 Tổng kết tuần (Chủ nhật) gọn lại như tổng kết ngày: bỏ «N ngày có xe» và thời gian bàn giao trung bình; «Xe trễ» chỉ hiện khi có. Thêm lịch trực 7 ngày tới, mỗi ngày 1 dòng ngắn.",
+		},
+	},
 	{Ver: "2.53.0",
 		New: []string{
 			"📊 Viết lại tổng kết cuối ngày cho gọn: xe vào kho, tổng kiện (cồng kềnh / bao, kiện thường), xe nhiều kiện nhất (gọi theo tuyến), so với các ngày qua, và 📅 lịch trực hôm nay + ngày mai.",

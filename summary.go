@@ -197,9 +197,10 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 	}
 	if g := r.groupOn(day); g > 0 { // 📅 lịch trực: hôm nay + ngày mai
 		tm := dayStart(day).AddDate(0, 0, 1)
-		b.WriteString("\n📅 <b>Lịch trực</b>\n")
-		b.WriteString("   • Hôm nay: " + r.groupLine(g) + "\n")
-		b.WriteString("   • Ngày mai (" + strings.ToLower(weekdayVi(tm)) + "): " + r.groupLine(r.groupOn(tm)) + "\n")
+		// tên để riêng 1 dòng: nhóm 3–4 người vẫn gọn, điện thoại không cắt ngang giữa "nhóm" và tên
+		g2 := r.groupOn(tm)
+		b.WriteString(fmt.Sprintf("\n📅 Trực hôm nay: <b>nhóm %d</b>\n   %s\n", g, esc(r.members(g))))
+		b.WriteString(fmt.Sprintf("📅 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
 	}
 	out := strings.TrimRight(b.String(), "\n")
 	if !fullDay(cfg) {

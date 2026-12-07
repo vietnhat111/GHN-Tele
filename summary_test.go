@@ -18,7 +18,7 @@ func TestSummaryLayout(t *testing.T) {
 	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n\n🚚 Xe vào kho: 3 xe",
 		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 (E1) · 155 kiện",
 		"📈 So với 3 ngày qua: kiện cao hơn 12% · xe ngang mức thường",
-		"📅 Lịch trực\n   • Hôm nay: nhóm 4: Minh\n   • Ngày mai (thứ hai): nhóm 1: An, Bình", "😴 Bot nghỉ"} {
+		"📅 Trực hôm nay: nhóm 4\n   Minh\n📅 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
@@ -32,7 +32,7 @@ func TestSummaryLayout(t *testing.T) {
 	// còn xe chưa bàn giao xong thì vẫn nhắc; chưa khai lịch trực thì không có mục lịch trực
 	d2 := d
 	d2.Done = map[string]int{"E1": 45}
-	if m2 := plain(summaryMsgWith(Config{}, d2, now, nil, roster{})); !strings.Contains(m2, "⏳ Chưa bàn giao xong: ") || strings.Contains(m2, "Lịch trực") {
+	if m2 := plain(summaryMsgWith(Config{}, d2, now, nil, roster{})); !strings.Contains(m2, "⏳ Chưa bàn giao xong: ") || strings.Contains(m2, "Trực hôm nay") {
 		t.Errorf("xe chưa xong / chưa khai lịch trực:\n%s", m2)
 	}
 	if f := summaryFacts(Config{}, d, now, past); strings.Contains(f, "trung bình") || strings.Contains(f, "Bàn giao xong") {

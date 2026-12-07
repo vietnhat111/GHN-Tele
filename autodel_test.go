@@ -66,10 +66,18 @@ func TestWeeklySummary(t *testing.T) {
 		}
 		recordDay(sun.AddDate(0, 0, i-6), dayTotals{Xe: x, Kien: k, Bulky: k / 3, Late: len(lb), AvgMin: 40, Timed: x, LateBy: lb})
 	}
-	m := plain(weeklyMsg(Config{}, weekTotals(sun)))
-	for _, w := range []string{"TỔNG KẾT TUẦN 30/11 – 06/12", "6 ngày có xe", "Xe vào kho: 18 xe · TB 3 xe/ngày",
+	r := roster{Groups: [][]string{{"An"}, {"Dũng"}, {"Hải"}, {"Minh"}}, Anchor: "2026-12-07", AnchorGroup: 2}
+	m := plain(weeklyMsg(Config{}, weekTotals(sun), r))
+	if strings.Contains(m, "Bàn giao") || strings.Contains(m, "ngày có xe") {
+		t.Errorf("tổng kết tuần không còn thời gian bàn giao:\n%s", m)
+	}
+	if m0 := weeklyMsg(Config{}, weekTotals(sun), roster{}); strings.Contains(m0, "Lịch trực") {
+		t.Error("chưa khai lịch trực thì không có mục này")
+	}
+	for _, w := range []string{"TỔNG KẾT TUẦN 30/11 – 06/12\n\n🚚 Xe vào kho: 18 xe · TB 3 xe/ngày",
 		"Tổng kiện: 1.773 · TB 296 kiện/ngày", "Cồng kềnh: 590", "Đông nhất: Thứ năm 03/12 · 520 kiện",
-		"Vắng nhất: Thứ hai 30/11 · 120 kiện", "Bàn giao trung bình: 40p", "Xe trễ: 3 · hay trễ nhất: QB_HU_01 (3 lần)"} {
+		"Vắng nhất: Thứ hai 30/11 · 120 kiện", "Xe trễ: 3 · hay trễ nhất: QB_HU_01 (3 lần)",
+		"📅 Lịch trực tuần tới\n   T2 07/12 · nhóm 2\n   T3 08/12 · nhóm 3\n   T4 09/12 · nhóm 4\n   T5 10/12 · nhóm 1\n   T6 11/12 · nhóm 2\n   T7 12/12 · nhóm 3\n   CN 13/12 · nhóm 4"} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
@@ -77,7 +85,7 @@ func TestWeeklySummary(t *testing.T) {
 	if !weeklyDue(sun) || weeklyDue(sun.AddDate(0, 0, -1)) {
 		t.Error("chỉ gửi Chủ nhật")
 	}
-	if weeklyMsg(Config{}, weekTotals(sun.AddDate(0, 0, 30))) != "" {
+	if weeklyMsg(Config{}, weekTotals(sun.AddDate(0, 0, 30)), roster{}) != "" {
 		t.Error("không có số liệu thì không gửi")
 	}
 }

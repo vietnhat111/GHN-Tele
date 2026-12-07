@@ -21,7 +21,7 @@ import (
 const weekMinDays = 2 // ít hơn 2 ngày có số liệu thì chưa gửi tổng kết tuần
 
 // weeklyMsg: "" nếu chưa đủ số liệu.
-func weeklyMsg(cfg Config, days []datedTotals) string {
+func weeklyMsg(cfg Config, days []datedTotals, r roster) string {
 	var act []datedTotals
 	for _, d := range days {
 		if d.Xe > 0 {
@@ -31,7 +31,7 @@ func weeklyMsg(cfg Config, days []datedTotals) string {
 	if len(act) < weekMinDays || len(days) == 0 {
 		return ""
 	}
-	var xe, kien, bulky, late, minSum, timed int
+	var xe, kien, bulky, late int
 	lateBy := map[string]int{}
 	hi, lo := act[0], act[0]
 	for _, d := range act {
@@ -39,8 +39,6 @@ func weeklyMsg(cfg Config, days []datedTotals) string {
 		kien += d.Kien
 		bulky += d.Bulky
 		late += d.Late
-		minSum += d.AvgMin * d.Timed
-		timed += d.Timed
 		for r, n := range d.LateBy {
 			lateBy[r] += n
 		}
@@ -53,8 +51,7 @@ func weeklyMsg(cfg Config, days []datedTotals) string {
 	}
 	n := len(act)
 	var b strings.Builder
-	b.WriteString("📅 <b>TỔNG KẾT TUẦN " + days[0].Day.Format("02/01") + " – " + days[len(days)-1].Day.Format("02/01") + "</b>\n")
-	b.WriteString(fmt.Sprintf("🗓 %d ngày có xe\n\n", n))
+	b.WriteString("📅 <b>TỔNG KẾT TUẦN " + days[0].Day.Format("02/01") + " – " + days[len(days)-1].Day.Format("02/01") + "</b>\n\n")
 	b.WriteString(fmt.Sprintf("🚚 Xe vào kho: <b>%d</b> xe · TB %d xe/ngày\n", xe, (xe+n/2)/n))
 	b.WriteString(fmt.Sprintf("📦 Tổng kiện: <b>%s</b> · TB %s kiện/ngày\n", thousands(kien), thousands((kien+n/2)/n)))
 	if bulky > 0 {
@@ -64,17 +61,27 @@ func weeklyMsg(cfg Config, days []datedTotals) string {
 		b.WriteString(fmt.Sprintf("🔥 Đông nhất: %s %s · <b>%s</b> kiện\n", weekdayVi(hi.Day), hi.Day.Format("02/01"), thousands(hi.Kien)))
 		b.WriteString(fmt.Sprintf("😌 Vắng nhất: %s %s · <b>%s</b> kiện\n", weekdayVi(lo.Day), lo.Day.Format("02/01"), thousands(lo.Kien)))
 	}
-	if timed > 0 {
-		b.WriteString("✅ Bàn giao trung bình: <b>" + shortDur((minSum+timed/2)/timed) + "</b>\n")
-	}
-	if cfg.lateMin() > 0 {
+	if cfg.lateMin() > 0 && late > 0 { // chỉ nhắc khi có xe đến trễ
 		line := fmt.Sprintf("⏰ Xe trễ: <b>%d</b>", late)
-		if r, c := topRoute(lateBy); c > 1 {
-			line += fmt.Sprintf(" · hay trễ nhất: %s (%d lần)", esc(r), c)
+		if rt, c := topRoute(lateBy); c > 1 {
+			line += fmt.Sprintf(" · hay trễ nhất: %s (%d lần)", esc(rt), c)
 		}
 		b.WriteString(line + "\n")
 	}
+	if r.ready() { // 📅 lịch trực 7 ngày tới — mỗi ngày 1 dòng ngắn (không kèm tên để khỏi dài; xem tên: /truc)
+		b.WriteString("\n📅 <b>Lịch trực tuần tới</b>\n")
+		for i := 1; i <= 7; i++ {
+			d := dayStart(days[len(days)-1].Day).AddDate(0, 0, i)
+			b.WriteString(fmt.Sprintf("   %s %s · nhóm %d\n", thuShort(d), d.Format("02/01"), r.groupOn(d)))
+		}
+		b.WriteString("<i>Xem tên từng nhóm: /truc</i>\n")
+	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// thuShort: "T2" … "T7", "CN".
+func thuShort(t time.Time) string {
+	return []string{"CN", "T2", "T3", "T4", "T5", "T6", "T7"}[t.Weekday()]
 }
 
 func topRoute(m map[string]int) (string, int) {
