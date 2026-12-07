@@ -205,7 +205,7 @@ func handleXeCmd(cfg Config, m *tgIncoming, args []string, now time.Time) {
 			noteNeed(ph, "/xe "+arg, m.From.display(), now)
 		}
 	}
-	p := tgSendParams(t.chat, t.thread, xeAskBack(s, arg, now))
+	p := tgSendParams(t.chat, t.thread, xeAskBack(s, arg, now), true) // trả lời lệnh: không chuông
 	p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
 	if !s.At.IsZero() && len(s.Arr)+len(s.Up)+len(s.Gone) > 0 {
 		p["reply_markup"] = xeAskButtons(cfg, s)

@@ -183,7 +183,7 @@ func TestBotLoopOverHTTP(t *testing.T) {
 		t.Fatalf("phải đúng 1 câu trả lời (/xe trong nhóm), được %d: %v", len(replies), replies)
 	}
 	r := replies[0]
-	if r["chat_id"] != "-100" || r["disable_notification"] != true || !strings.Contains(r["text"].(string), "TÌNH HÌNH KHO") {
+	if r["chat_id"] != "-100" || r["disable_notification"] != true || !strings.Contains(r["text"].(string), "chưa quét được lần nào") {
 		t.Errorf("trả lời /xe sai: %v", r)
 	}
 	if loadCfg().Paused {

@@ -327,7 +327,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 			if cb.From != nil {
 				xeExpectTake(chat, rawIDString(cb.From.ID), now) // đã chọn bằng nút → hết chờ nhắn
 			}
-			p := tgSendParams(chat, cb.Message.MessageThreadID, html)
+			p := tgSendParams(chat, cb.Message.MessageThreadID, html, true)
 			p["reply_parameters"] = map[string]interface{}{"message_id": cb.Message.MessageID, "allow_sending_without_reply": true}
 			_ = tgCall(cfg.TelegramToken, "sendMessage", p)
 		}
