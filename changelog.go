@@ -21,6 +21,20 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.51.0",
+		New: []string{
+			"🚚 Nút chọn từng xe: dưới câu hỏi lại của /xe, /kien, /taixe có thêm mỗi xe đang có 1 nút (tối đa 6 xe). Bấm là ra thông tin xe đó theo đúng lệnh: /xe → giờ tới, số kiện, tài xế, biển số; /kien → số kiện; /taixe → tài xế + SĐT.",
+			"📚 Sổ xe nhiều ngày (90 ngày): sang ngày mới, bot cất sổ xe hôm trước (mã, tuyến, tài xế, SĐT, biển số, giờ đến, số kiện). Hỏi được «hôm qua ai lái xe MT», «hôm kia xe QB mấy giờ tới», «3 ngày trước ca 2 có những xe nào», «ngày 5/12 biển số xe MT».",
+			"📅 Hỏi ca của ngày cũ giờ kể luôn từng xe trong ca đó, không chỉ con số tổng.",
+		},
+		Fixed: []string{
+			"Sổ xe nhiều ngày bắt đầu ghi từ bản này — các ngày trước đó chỉ có số tổng.",
+			"Sổ này có SĐT tài xế nên chỉ nằm trên máy kho, không đưa vào bản sao lưu /saoluu; chat lạ hỏi vẫn không được đưa SĐT.",
+		},
+		Team: []string{
+			"🚚 Gõ /xe, /kien, /taixe giờ có nút cho từng xe — bấm là ra thông tin xe đó.",
+			"📚 Hỏi bot được cả xe hôm trước: «hôm qua ai lái xe MT», «hôm kia xe QB mấy giờ tới».",
+		}},
 	{Ver: "2.50.0",
 		New: []string{
 			"⌨️ Thêm 3 lệnh hỏi về xe, cũng hỏi lại cho rõ như /xe: /kien (số kiện), /taixe (tài xế + SĐT), /caxe (xe theo ca). Gõ trơn thì bot hỏi «xe nào, ca nào ạ?» kèm nút bấm; gõ kèm («/kien MT», «/taixe 19h30», «/caxe 2») thì trả lời luôn bằng lời thường.",

@@ -104,8 +104,39 @@ func pastAnswer(segs []surgeSeg, ca int, day time.Time, label string, loads map[
 	return ""
 }
 
+// pastWhenLabel: "hôm qua (06/12)" / "ngày 06/12".
+func pastWhenLabel(day time.Time, label string) string {
+	if label == "ngày" {
+		return "ngày " + day.Format("02/01")
+	}
+	return label + " (" + day.Format("02/01") + ")"
+}
+
+// xePastDetail: trả lời từ sổ xe nhiều ngày khi câu hỏi chỉ rõ xe / ca / tuyến, hoặc hỏi tài xế, biển số, giờ đến.
+// list = các xe của ngày đó. Không hợp → "" (để phần tổng theo ca / AI lo).
+func xePastDetail(cfg Config, q string, list []Transport, day time.Time, label string, phoneOK bool) string {
+	if len(list) == 0 {
+		return ""
+	}
+	a := parseXeAsk(q)
+	noon := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, day.Location())
+	sel := pickXe(cfg, q, snapshot{Gone: list, At: noon}, noon)
+	detail := a.Driver || a.Phone || a.Plate || a.Time
+	if !sel.Named && !detail {
+		return "" // "hôm qua bao nhiêu kiện" → phần tổng theo ca trả lời gọn hơn
+	}
+	if !sel.Named {
+		sel.List = list
+	}
+	if !a.any() {
+		a.Pkg, a.Time = true, true
+	}
+	a.Rate, a.Handover = false, false
+	return pastXeNatural(a, sel, pastWhenLabel(day, label), phoneOK)
+}
+
 // xePast: câu hỏi về xe / kiện của ngày đã qua → câu trả lời ("" = không phải / không có số liệu → để AI lo).
-func xePast(cfg Config, q string, now time.Time) string {
+func xePast(cfg Config, q string, phoneOK bool, now time.Time) string {
 	if strings.TrimSpace(q) == "" || len([]rune(q)) > 120 {
 		return ""
 	}
@@ -114,16 +145,19 @@ func xePast(cfg Config, q string, now time.Time) string {
 	if !ok {
 		return ""
 	}
-	a := parseXeAsk(q)
-	if a.Driver || a.Phone || a.Plate || a.Handover { // sổ ngày cũ không giữ tài xế / biển số
+	if hasAnyFold(f, "tai sao", "vi sao", "so sanh", "trung binh", " tre") {
 		return ""
 	}
+	a := parseXeAsk(q)
 	segs := surgeSegs(cfg)
 	ca := shiftIndex(strings.ToLower(q), f, segs, now) + 1
-	if !a.Pkg && ca == 0 && !hasAnyFold(f, " xe ", " may xe", " chuyen ") {
+	if !a.any() && ca == 0 && !hasAnyFold(f, " xe ", " may xe", " chuyen ") {
 		return ""
 	}
-	if hasAnyFold(f, "tai sao", "vi sao", "so sanh", "trung binh", " tre") {
+	if d := xePastDetail(cfg, q, pastXeList(day), day, label, phoneOK); d != "" {
+		return d
+	}
+	if a.Driver || a.Phone || a.Plate || a.Handover { // ngày đó không có sổ xe chi tiết
 		return ""
 	}
 	tot, hasTot := dayTotalOf(day)

@@ -29,7 +29,8 @@ func TestXeAskBack(t *testing.T) {
 	// nút bấm: có xe trong kho + sắp đến + 3 ca + xem hết
 	kbd := xeAskButtons(Config{}, s, topicAll)
 	rows, _ := kbd["inline_keyboard"].([][]map[string]string)
-	if len(rows) != 3 || len(rows[0]) != 3 || len(rows[1]) != len(surgeSegs(Config{})) || rows[2][0]["callback_data"] != "xq:g:all" {
+	if len(rows) != 5 || len(rows[0]) != 3 || len(rows[1]) != len(surgeSegs(Config{})) || rows[4][0]["callback_data"] != "xq:g:all" ||
+		rows[2][0]["text"] != "🚚 QB_HU_01 (…N64W)" || rows[2][1]["callback_data"] != "xq:g:x:E2612011TNIKG3Y" || len(rows[3]) != 1 {
 		t.Errorf("nút hỏi nhanh: %+v", kbd)
 	}
 }
@@ -161,5 +162,30 @@ func TestXeTopicCommands(t *testing.T) {
 	a, sel, ok = xeMatch(Config{}, "thôi", s, now)
 	if _, ok = xeLoose(a, sel, ok, topicDriver); ok {
 		t.Error("/taixe rồi «thôi» → không trả lời")
+	}
+}
+
+// nút chọn từng xe → thông tin xe đó theo chủ đề lệnh
+func TestXeCarButtons(t *testing.T) {
+	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
+	s := xeSnap(now)
+	setSnapshotForTest(s)
+	defer setSnapshotForTest(snapshot{})
+	g := plain(xeQuickAnswer(Config{}, "xq:g:x:E2612011TNIKG3Y", true, now))
+	if !strings.Contains(g, "Dạ, xe MT_HU_01 (…KG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") || !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") ||
+		!strings.Contains(g, "Biển số 43H-02327") {
+		t.Errorf("nút xe (lệnh /xe): %s", g)
+	}
+	g = plain(xeQuickAnswer(Config{}, "xq:t:x:E261205OD0TN64W", true, now))
+	if !strings.Contains(g, "QB_HU_01") || !strings.Contains(g, "Tài xế là Lân NCC, số 0983340897") || strings.Contains(g, "kiện") {
+		t.Errorf("nút xe (lệnh /taixe): %s", g)
+	}
+	g = plain(xeQuickAnswer(Config{}, "xq:k:x:E261205OD0TN64W", true, now))
+	if !strings.Contains(g, "Cần nhận 112 kiện") || strings.Contains(g, "Tài xế") {
+		t.Errorf("nút xe (lệnh /kien): %s", g)
+	}
+	rows, _ := xeAskButtons(Config{}, s, topicCa)["inline_keyboard"].([][]map[string]string)
+	if len(rows) != 2 {
+		t.Errorf("/caxe không có nút từng xe: %+v", rows)
 	}
 }

@@ -941,8 +941,8 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		if maybeCorrection(cfg, t, m, q, now) { // chủ app sửa câu bot trả lời sai → hỏi ghi sổ tay
 			return true
 		}
-		qx := applyDict(q, loadDict())                // hiểu cách anh em gọi xe / tuyến (📖 /day)
-		if past := xePast(cfg, qx, now); past != "" { // "hôm qua ca 2 bao nhiêu kiện" → lấy từ lịch sử ca
+		qx := applyDict(q, loadDict())                         // hiểu cách anh em gọi xe / tuyến (📖 /day)
+		if past := xePast(cfg, qx, phoneOK, now); past != "" { // "hôm qua ca 2 bao nhiêu kiện" → lấy từ lịch sử ca
 			aiWG.Add(1)
 			go func() {
 				defer aiWG.Done()

@@ -50,6 +50,7 @@ func noteToday(arr, up []Transport, at time.Time) []Transport {
 		}
 	}
 	if dayLog.Day != today || dayLog.Xe == nil {
+		archiveDay(dayLog.Day, dayLog.Xe) // sang ngày mới → cất sổ ngày cũ vào sổ nhiều ngày
 		dayLog.Day, dayLog.Xe = today, map[string]Transport{}
 	}
 	cur := map[string]bool{}

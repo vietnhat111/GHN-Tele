@@ -256,7 +256,7 @@ func TestXePast(t *testing.T) {
 		{PartnerTransportationCode: "A3", ExpectedArrivalTime: at(14), WillDropOff: WillDropOff{NumOfPkg: 30}},
 	}})
 	recordDay(now.AddDate(0, 0, -2), dayTotals{Xe: 4, Kien: 321, Bulky: 50})
-	ask := func(q string) string { return plain(xePast(cfg, q, now)) }
+	ask := func(q string) string { return plain(xePast(cfg, q, true, now)) }
 	for q, want := range map[string]string{
 		"hôm qua ca 2 bao nhiêu kiện": "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 2 xe, tổng 144 kiện (94 cồng kềnh).",
 		"hôm qua ca tối mấy kiện":     "Dạ, hôm qua (06/12) ca 3 (18:00–21:00) không có xe nào.",
@@ -293,5 +293,50 @@ func TestShiftRateByHistory(t *testing.T) {
 	cfg := Config{AIEnabled: true, XePlain: true}
 	if g := xeSay(cfg, chatTarget{}, &tgIncoming{From: &tgUser{}}, "q", "Dạ, câu tự ghép.", nil, nil, time.Now()); g != "Dạ, câu tự ghép." {
 		t.Errorf("XePlain: %q", g)
+	}
+}
+
+// sang ngày mới → sổ xe hôm trước được cất; hỏi "hôm qua ai lái xe MT" trả lời được
+func TestPastXeDetail(t *testing.T) {
+	defer botTestDir(t)()
+	dayLogMu.Lock()
+	dayLog = nil
+	dayLogMu.Unlock()
+	defer func() { dayLogMu.Lock(); dayLog = nil; dayLogMu.Unlock() }()
+	now := time.Date(2026, 12, 7, 9, 0, 0, 0, time.Local)
+	y := time.Date(2026, 12, 6, 18, 3, 0, 0, time.Local)
+	s := xeSnap(y)
+	noteToday(s.Arr, s.Up, y) // hôm qua thấy 3 xe
+	cfg := Config{}
+	in := y.Add(-30 * time.Minute).Format("15:04")
+	eta := y.Add(87 * time.Minute).Format("15:04")
+	// chưa quét lần nào hôm nay → vẫn đọc được từ sổ trong ngày của hôm qua
+	want := "Dạ, hôm qua (06/12) xe MT_HU_01 (…KG3Y) dự kiến " + eta + ", em không ghi được giờ vào kho. Tài xế là Đạt Minh Đăng, số 0334142566."
+	if g := plain(xePast(cfg, "hôm qua ai lái xe MT", true, now)); g != want {
+		t.Errorf("trước lần quét đầu ngày:\n có: %s\ncần: %s", g, want)
+	}
+	noteToday(nil, nil, now) // lần quét đầu hôm nay → cất sổ hôm qua
+	if l := pastXeList(y); len(l) != 3 {
+		t.Fatalf("sổ hôm qua phải có 3 xe: %d", len(l))
+	}
+	for q, w := range map[string]string{
+		"hôm qua ai lái xe MT":         want,
+		"hôm qua xe QB_HU_01 mấy kiện": "Dạ, hôm qua (06/12) xe QB_HU_01 (…N64W) vào kho lúc " + in + " (dự kiến " + y.Add(-20*time.Minute).Format("15:04") + "). Xe chở 112 kiện, trong đó 94 cồng kềnh.",
+		"hôm qua biển số xe MT":        "Biển số 43H-02327.",
+		"hôm qua ca 2 mấy kiện":        "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 1 xe, tổng 112 kiện (94 cồng kềnh):\n• QB_HU_01 (…N64W): vào kho lúc " + in + "; 112 kiện, trong đó 94 cồng kềnh",
+		"hôm qua tài xế nào chạy":      "• QB_HU_DN_01 (…E1L5): dự kiến",
+	} {
+		if g := plain(xePast(cfg, q, true, now)); !strings.Contains(g, w) {
+			t.Errorf("%q:\n có: %s\ncần: %s", q, g, w)
+		}
+	}
+	if g := plain(xePast(cfg, "hôm qua sđt tài xế xe MT", false, now)); strings.Contains(g, "0334142566") || !strings.Contains(g, "Đạt Minh Đăng") {
+		t.Errorf("chat lạ không đưa SĐT: %s", g)
+	}
+	if g := xePast(cfg, "hôm kia ai lái xe MT", true, now); g != "" {
+		t.Errorf("ngày không có sổ → để AI: %q", g)
+	}
+	if g := xePast(cfg, "hôm qua ai trực", true, now); g != "" {
+		t.Errorf("không phải chuyện xe: %q", g)
 	}
 }

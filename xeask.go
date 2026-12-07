@@ -20,6 +20,9 @@ const (
 	xeExpectMaxRunes = 60              // câu trả lời lại dài hơn mức này → coi như chuyện khác
 	xeAskPrefix      = "xq:"           // tiền tố dữ liệu nút hỏi nhanh
 	xeAskNames       = 4               // kể tên tối đa bấy nhiêu xe khi hỏi lại
+	xeAskCarMax      = 6               // số nút chọn từng xe tối đa
+	xeAskCarPerRow   = 2
+	tgCallbackMax    = 64 // Telegram giới hạn dữ liệu nút 64 byte
 )
 
 // Chủ đề của lệnh: /xe (chung) · /kien (số kiện) · /taixe (tài xế) · /caxe (theo ca).
@@ -197,6 +200,22 @@ func xeAskButtons(cfg Config, s snapshot, topic string) map[string]interface{} {
 	if len(r2) > 0 {
 		rows = append(rows, r2)
 	}
+	if topic != topicCa { // mỗi xe đang có 1 nút (trong kho trước, rồi theo giờ đến)
+		var row []btn
+		for i, it := range append(append([]Transport{}, s.Arr...), sortedByETA(s.Up)...) {
+			code := strings.TrimSpace(it.PartnerTransportationCode)
+			if i >= xeAskCarMax || code == "" || len(pre)+2+len(code) > tgCallbackMax {
+				continue
+			}
+			row = append(row, btn{"🚚 " + htmlToPlain(xeName(it)), pre + "x:" + code})
+			if len(row) == xeAskCarPerRow {
+				rows, row = append(rows, row), nil
+			}
+		}
+		if len(row) > 0 {
+			rows = append(rows, row)
+		}
+	}
 	rows = append(rows, []btn{{"📋 Xem hết", pre + "all"}})
 	return kb(rows...)
 }
@@ -221,6 +240,13 @@ func xeQuickQ(data string) string {
 	case strings.HasPrefix(d, "ca:"):
 		if n, err := strconv.Atoi(strings.TrimPrefix(d, "ca:")); err == nil && n >= 1 && n <= 9 {
 			who = "xe ca " + strconv.Itoa(n)
+		}
+	case strings.HasPrefix(d, "x:"): // 1 xe cụ thể theo mã chuyến
+		if code := strings.TrimPrefix(d, "x:"); len(code) >= 4 {
+			who = "xe " + code
+			if topic == topicAll || topic == topicCa {
+				return who + " khi nào tới, mấy kiện, tài xế là ai, biển số"
+			}
 		}
 	}
 	if who == "" {
