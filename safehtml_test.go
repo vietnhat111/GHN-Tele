@@ -87,7 +87,7 @@ func TestApproveLastResort(t *testing.T) {
 	if _, has := ps[1]["reply_markup"]; has || !strings.Contains(ps[1]["text"].(string), "/capnhat ngay") {
 		t.Error("tin cuối không nút, có hướng dẫn gõ lệnh")
 	}
-	if g := teamNotice("2.38.1", version); !strings.HasPrefix(g, "👋 Em bot quay lại rồi ạ") {
+	if g := teamNotice("2.38.1", version); !strings.HasPrefix(g, "👋 Em bot nghỉ dưỡng xong") {
 		t.Errorf("lời chào mới nhất được dùng:\n%s", g)
 	}
 }

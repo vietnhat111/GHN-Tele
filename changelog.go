@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.51.4",
+		Fixed: []string{
+			"👋 Lời chào đăng 1 lần vào nhóm sau khi lên bản: dùng lại bản «nghỉ dưỡng xong, lên đời rồi» theo ý chủ app.",
+		},
+		Hello: "👋 Em bot nghỉ dưỡng xong, lên đời rồi ạ! Giờ anh em hỏi sao em hiểu vậy: «ca 2 thế nào», «xe MT ai lái», «hôm qua bao nhiêu kiện»… cứ nhắn tự nhiên, hoặc bấm /xe để em hỏi lại anh cần gì. Em trả lời trật thì mắng «sai, phải là…», em xin tiếp thu 😅",
+	},
 	{Ver: "2.51.3",
 		Fixed: []string{
 			"Nhận gói cập nhật không bao giờ im nữa: tin hỏi duyệt gửi lỗi thì bot thử lần lượt bản chữ trơn rút gọn → bản vài dòng có nút → bản không nút kèm hướng dẫn gõ /capnhat ngay. Gặp lỗi lạ giữa chừng cũng báo lý do.",
