@@ -58,7 +58,14 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		}
 		b.WriteString("Tin công việc tắt ở đây thì nhóm không nhận" + chatRiengNote(cfg) + ".\n")
 		b.WriteString("Tin kỹ thuật (⚠️ 🆕 🔧) luôn gửi tới " + where + ".")
+		b.WriteString("\n\n🤫 <b>Hỏi mới trả lời</b>: " + askLabel(cfg))
+		if cfg.AskOnly {
+			b.WriteString("\n<i>Bot vẫn ghi nhận xe nhưng không tự đăng vào nhóm, trừ các loại đang ✅ bên dưới. " +
+				"Tin 🟠 xe đến kho (nếu ✅) chỉ còn 1 dòng không chuông. Chat riêng của anh vẫn nhận đầy đủ. " +
+				"Anh em cần gì thì hỏi: “bot ơi tài xế xe QB là ai”, “xe 19h30 mấy kiện”, hoặc /xe.</i>")
+		}
 		var rows [][]btn
+		rows = append(rows, []btn{pick("🤫 Hỏi mới trả lời", "cd:set:askonly:"+map[bool]string{true: "0", false: "1"}[cfg.AskOnly], cfg.AskOnly)})
 		for _, k := range msgKinds { // mỗi loại 1 dòng — điện thoại không bị cắt chữ
 			rows = append(rows, []btn{{tick(cfg.groupAllows(k.Key)) + " " + k.Label, "cd:g:" + k.Key}})
 		}
@@ -359,14 +366,21 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		page = "nhom"
 		if len(parts) > 1 {
 			if parts[1] == "reset" {
-				cfg.GroupMsg = nil
+				cfg.GroupMsg, cfg.AskKeep = nil, nil
 				toast = "↺ Đã về mặc định"
 			} else if k, ok := kindInfo(parts[1]); ok {
 				v := !cfg.groupAllows(k.Key)
-				if cfg.GroupMsg == nil {
-					cfg.GroupMsg = map[string]bool{}
+				if _, ask := askKinds[k.Key]; ask && cfg.AskOnly { // đang 🤫 → chỉnh danh sách "vẫn đăng nhóm"
+					if cfg.AskKeep == nil {
+						cfg.AskKeep = map[string]bool{}
+					}
+					cfg.AskKeep[k.Key] = v
+				} else {
+					if cfg.GroupMsg == nil {
+						cfg.GroupMsg = map[string]bool{}
+					}
+					cfg.GroupMsg[k.Key] = v
 				}
-				cfg.GroupMsg[k.Key] = v
 				toast = map[bool]string{true: "✅ Nhóm sẽ nhận: ", false: "⬜ Nhóm không nhận: "}[v] + k.Label
 			}
 			_ = saveCfg(cfg)
@@ -384,7 +398,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "autodel": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "autodel": "nhom", "askonly": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

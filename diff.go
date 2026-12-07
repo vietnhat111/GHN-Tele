@@ -267,12 +267,14 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	var out []outMsg
 	if len(d.Arrived) >= arrivedGroupMin {
 		m := loud(arrivedListMsg(d.Arrived)).as("den")
+		m.Short = arrivedListShort(d.Arrived)
 		m.Mood, m.Kien = "den", totalPkg(sumPkg(d.Arrived))
 		out = append(out, m)
 	} else {
 		for _, it := range d.Arrived {
 			m := loud(arrivedMsg(it)).as("den")
 			m.Ref = it.PartnerTransportationCode
+			m.Short = arrivedShort(it)
 			m.Mood, m.Kien = "den", totalPkg(it.WillDropOff)
 			out = append(out, m)
 		}
@@ -299,14 +301,22 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 			m = loud(m.Text) // tăng mạnh → có chuông
 			m.Mood = "tangmanh"
 		}
-		out = append(out, m.as("doikien"))
+		if m.Mood == "tangmanh" {
+			out = append(out, m.as("tangmanh"))
+		} else {
+			out = append(out, m.as("doikien"))
+		}
 	default:
 		m := quiet(updatesMsg(d.Changes))
 		if anyBigIncrease(d.Changes) {
 			m = loud(m.Text)
 			m.Mood = "tangmanh"
 		}
-		out = append(out, m.as("doikien"))
+		if m.Mood == "tangmanh" {
+			out = append(out, m.as("tangmanh"))
+		} else {
+			out = append(out, m.as("doikien"))
+		}
 	}
 	switch len(d.Late) {
 	case 0:

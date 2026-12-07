@@ -45,7 +45,7 @@ func TestBigIncreaseLoud(t *testing.T) {
 		t.Error("tăng ít → tin im lặng như cũ")
 	}
 	big := diffMessages(scanDiff{Changes: []pkgChange{{It: it, Old: "2 0 0 0", New: "31 132 0 0"}}}, now)
-	if len(big) != 1 || big[0].Quiet || !strings.Contains(big[0].Text, "TĂNG MẠNH SỐ KIỆN (+161)") || big[0].Kind != "doikien" {
+	if len(big) != 1 || big[0].Quiet || !strings.Contains(big[0].Text, "TĂNG MẠNH SỐ KIỆN (+161)") || big[0].Kind != "tangmanh" {
 		t.Errorf("2 → 163 kiện (132 cồng kềnh) → có chuông, tiêu đề tăng mạnh: %+v", big)
 	}
 	bulky := diffMessages(scanDiff{Changes: []pkgChange{{It: it, Old: "10 0 0 0", New: "5 35 0 0"}}}, now)

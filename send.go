@@ -16,6 +16,7 @@ type outMsg struct {
 	To      []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
 	At      int64        // ms lúc tạo tin gốc (tin gửi bù)
 	Ref     string       `json:",omitempty"` // mã chuyến của tin "xe đã đến kho" → nhớ để sửa khi bàn giao xong
+	Short   string       `json:",omitempty"` // bản 1 dòng cho nhóm khi bật 🤫 hỏi mới trả lời
 	Mood    string       `json:",omitempty"` // thả cảm xúc theo tình hình: den / tangmanh / tre / huy / ket
 	Kien    int          `json:",omitempty"` // số kiện (chọn cảm xúc cho tin xe đến)
 	Sticker bool         `json:",omitempty"` // tin là sticker xe tải động (gửi kèm tin xe đến kho)

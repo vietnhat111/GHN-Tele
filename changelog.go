@@ -21,6 +21,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.42.0",
+		New: []string{
+			"🤫 Chế độ \"Hỏi mới trả lời\" (/caidat → 📣 Tin vào nhóm, mặc định tắt): bot vẫn ghi nhận xe nhưng không tự đăng vào nhóm; nhóm chỉ còn ⏰ xe trễ, 🤯 tăng mạnh số kiện, 📊 tổng kết và 1 dòng không chuông khi xe đến kho. Chat riêng chủ app vẫn nhận đầy đủ. Loại nào giữ lại thì bật / tắt ngay trang đó",
+			"🔎 Hỏi bot thông tin xe được trả lời ngay từ số liệu (không qua AI, không bịa): \"bot ơi tài xế xe QB là ai\", \"xe 19h30 mấy kiện\", \"xe MT tới chưa\", \"xe tiếp theo biển số gì\". Chỉ rõ xe bằng 4 ký tự cuối mã, tên tuyến hoặc giờ; không chỉ rõ thì bot liệt kê các xe",
+			"/xe QB · /xe 19h30 · /xe N64W: thẻ đầy đủ của 1 xe",
+			"SĐT tài xế chỉ trả lời trong nhóm kho và chat riêng chủ app",
+			"Tin 🤯 tăng mạnh số kiện thành loại riêng (bật / tắt riêng trong 📣 Tin vào nhóm)",
+		},
+		Team: []string{
+			"Hỏi bot về xe là có ngay: \"bot ơi tài xế xe QB là ai\", \"xe 19h30 mấy kiện\", hoặc /xe QB",
+		}},
 	{Ver: "2.41.1",
 		Fixed: []string{
 			"Gửi gói cập nhật mà bot im lặng: tin xin duyệt có chữ \"<tên của mình>\" chưa thoát ký tự nên Telegram từ chối cả tin. Đã thoát ký tự đặc biệt trong mọi tin \"có gì mới\", có test kiểm tra mọi phiên bản",

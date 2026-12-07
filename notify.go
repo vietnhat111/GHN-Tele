@@ -19,6 +19,7 @@ type msgKind struct {
 var msgKinds = []msgKind{
 	{"moi", "🔵 Xe mới sắp đến", true, false, false},
 	{"doikien", "🔄 Đổi số kiện", true, false, false},
+	{"tangmanh", "🤯 Tăng mạnh số kiện", true, false, false},
 	{"tre", "⏰ Xe trễ", true, false, false},
 	{"den", "🟠 Xe đã đến kho", true, false, false},
 	{"xetai", "🚚 Sticker xe tải động kèm tin xe đến", false, false, false},
@@ -47,8 +48,18 @@ func kindInfo(key string) (msgKind, bool) {
 
 // groupAllows: loại tin này có được đăng vào nhóm kho không.
 func (c Config) groupAllows(key string) bool {
+	if c.AskOnly {
+		if allow, ok := c.askAllows(key); ok {
+			return allow
+		}
+	}
 	if v, ok := c.GroupMsg[key]; ok {
 		return v
+	}
+	if key == "tangmanh" { // chưa chỉnh riêng → theo "đổi số kiện"
+		if v, ok := c.GroupMsg["doikien"]; ok {
+			return v
+		}
 	}
 	k, ok := kindInfo(key)
 	return !ok || k.Group

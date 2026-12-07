@@ -913,7 +913,7 @@ func recordChat(cfg Config, m *tgIncoming, now time.Time) {
 
 // maybeAI: tin gọi bot → trả lời bằng AI (chạy nền, không chặn vòng nghe lệnh).
 func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
-	if !cfg.AIEnabled || m.From == nil || m.From.IsBot {
+	if m.From == nil || m.From.IsBot {
 		return false
 	}
 	q, force, ok := aiTrigger(cfg, m)
@@ -925,6 +925,18 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
+	if force == "" && !hasImg && q != "" {
+		// hỏi thông tin xe (tài xế, số kiện, giờ đến…) → trả lời thẳng từ số liệu, không qua AI
+		phoneOK := chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat
+		if ans := quickXe(q, getSnapshot(), phoneOK, now); ans != "" {
+			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(ans), 300), Bot: true}, now)
+			aiReply(cfg, t, m.MessageID, ans)
+			return true
+		}
+	}
+	if !cfg.AIEnabled {
+		return false
+	}
 	if q == "" && !hasImg { // chỉ gọi tên → chào ngay, không tốn lượt AI
 		aiReply(cfg, t, m.MessageID, "Dạ em đây! 🙋 Hỏi em chuyện xe, chuyện kho hay chuyện trên trời dưới đất gì cũng được nha anh 😄")
 		return true

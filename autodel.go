@@ -21,7 +21,7 @@ const (
 )
 
 // delKinds: loại tin được dọn ("ai" = câu trả lời của trợ lý AI).
-var delKinds = map[string]bool{"moi": true, "doikien": true, "tre": true, "bangiao": true, "mat": true,
+var delKinds = map[string]bool{"moi": true, "doikien": true, "tangmanh": true, "tre": true, "bangiao": true, "mat": true,
 	"ca": true, "moinhom": true, "xetai": true, "ai": true}
 
 var delHourChoices = []int{12, 24, 36}

@@ -117,7 +117,7 @@ func (u *tgUser) name() string {
 // Menu lệnh (nút "/" trong Telegram): mọi người chỉ thấy lệnh dùng được;
 // chat riêng của chủ app thấy thêm lệnh quản lý. Lệnh gõ tay cũ (/gio, /tre…) vẫn chạy.
 var botCommands = []struct{ cmd, desc string }{
-	{"xe", "Xe trong kho + xe sắp đến"},
+	{"xe", "Xe trong kho + sắp đến · /xe QB hoặc /xe 19h30 để xem 1 xe"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
@@ -488,6 +488,9 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 	case "lenh", "help":
 		return helpText(), ""
 	case "xe":
+		if a := strings.TrimSpace(strings.Join(args, " ")); a != "" {
+			return xeCard(a, getSnapshot(), now), ""
+		}
 		return statusXe(cfg, now), ""
 	case "app":
 		return statusApp(cfg, now), ""

@@ -324,6 +324,13 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
+	case "askonly":
+		cfg.AskOnly = val == "1"
+		_ = saveCfg(cfg)
+		if cfg.AskOnly {
+			return "🤫 Đã bật: nhóm chỉ nhận tin trễ, tăng mạnh, tổng kết + 1 dòng xe đến"
+		}
+		return "📣 Đã tắt: nhóm nhận tin như trước"
 	case "autodel":
 		n, _ := strconv.Atoi(val)
 		if n != 0 && n != 12 && n != 24 && n != 36 {
