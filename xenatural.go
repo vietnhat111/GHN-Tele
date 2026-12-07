@@ -42,7 +42,7 @@ func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, boo
 		if sel.Label == "" || !hasAnyFold(f, append([]string{" xe ", " chuyen ", " hang "}, xeHowWords...)...) {
 			return a, sel, false
 		}
-		a.Pkg, a.Time = true, true // "xe ca 2 sao rồi" → giờ + kiện
+		a.Pkg, a.Time, a.Rate = true, true, true // "ca 2 thế nào" → giờ + kiện + nhận định ít/nhiều
 	}
 	// không chỉ rõ xe: chỉ trả lời khi câu rõ là hỏi về xe / kiện (tránh "mấy giờ rồi", "khi nào nghỉ")
 	if !sel.Named && !a.Pkg && !a.Driver && !a.Phone && !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
@@ -193,7 +193,11 @@ func xeGroupVi(sel xeSel, n int) string {
 }
 
 // xeNatural: câu trả lời bằng lời nói thường. phoneOK=false → không đưa SĐT (chat lạ).
-func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string {
+// cmp: câu so với mọi ngày của ca được hỏi ("" = không có) — chỉ dùng khi hỏi theo ca.
+func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, cmp string, now time.Time) string {
+	if !a.Pkg || sel.Ca == 0 {
+		cmp = ""
+	}
 	list := sel.List
 	if len(list) == 0 {
 		return "Dạ, " + xeGroupVi(sel, 0) + "."
@@ -220,6 +224,9 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string 
 			if r := rateVi(n, hot); a.Rate && r != "" {
 				s += " — " + r
 			}
+			if cmp != "" {
+				s += ", " + cmp
+			}
 			l = append(l, s+".")
 		}
 		if a.Driver || a.Phone {
@@ -245,6 +252,9 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string 
 		}
 		if r := rateVi(total, hot); a.Rate && r != "" {
 			b.WriteString(" — " + r)
+		}
+		if cmp != "" {
+			b.WriteString(", " + cmp)
 		}
 	}
 	b.WriteString(":\n")
@@ -382,4 +392,19 @@ func xeLinkPhones(html string, list []Transport) string {
 		html = strings.ReplaceAll(html, esc(p), phoneLink(p))
 	}
 	return html
+}
+
+// xeCmp: câu so số kiện của ca được hỏi với mọi ngày ("" = không hỏi theo ca / chưa đủ ngày để so).
+func xeCmp(cfg Config, sel xeSel, now time.Time) string {
+	segs := surgeSegs(cfg)
+	if sel.Ca < 1 || sel.Ca > len(segs) || len(sel.List) == 0 {
+		return ""
+	}
+	seg := segs[sel.Ca-1]
+	cmp := shiftCompare(totalPkg(sumPkg(sel.List)), pastShiftKien(seg, now))
+	// ca chưa hết giờ thì còn có thể thêm xe → nói rõ là số tính tới lúc này
+	if m := now.Hour()*60 + now.Minute(); cmp != "" && seg.End > seg.Start && m < seg.End {
+		cmp = "tính tới giờ thì " + cmp
+	}
+	return cmp
 }

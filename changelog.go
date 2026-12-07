@@ -21,6 +21,19 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.45.0",
+		New: []string{
+			"🧵 Hỏi tiếp theo mạch: vừa hỏi về 1–3 xe, trong 5 phút hỏi tiếp «ai lái vậy», «mấy kiện?» mà không nhắc lại xe nào → bot hiểu vẫn là (các) xe đó.",
+			"📈 Hỏi theo ca («ca 2 thế nào», «xe ca 2 nhiều không») bot so luôn với mọi ngày: «nhiều hơn mọi ngày khoảng 30% (thường khoảng 86 kiện)». Cần đủ 3 ngày số liệu của ca đó mới so; ca chưa hết giờ thì ghi rõ «tính tới giờ».",
+			"💬 Hỏi chung chung về một ca / nhóm xe thì bot kèm luôn nhận định ít · vừa · nhiều.",
+		},
+		Fixed: []string{
+			"Số kiện từng ca mỗi ngày được ghi vào cahist.json (giữ 30 ngày, có trong bản sao lưu /saoluu).",
+		},
+		Team: []string{
+			"🧵 Hỏi bot về một xe rồi hỏi tiếp «ai lái?», «mấy kiện?» — khỏi nhắc lại xe nào.",
+			"📈 Hỏi «ca 2 thế nào bot» là biết luôn hôm nay nhiều hay ít hơn mọi ngày.",
+		}},
 	{Ver: "2.44.1",
 		Fixed: []string{
 			"Hỏi chung về một ca mà không có chữ «xe» («ca 2 thế nào bot», «ca tối sao rồi», «tình hình ca 2») giờ bot hiểu là hỏi tình hình xe của ca đó: trả số xe, giờ đến, số kiện.",

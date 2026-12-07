@@ -929,7 +929,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		// hỏi tình hình xe (tài xế, số kiện, giờ đến…) → trả lời bằng lời thường, số lấy thẳng từ lần quét gần nhất
 		phoneOK := chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat
 		snap := getSnapshot()
-		if a, sel, ok := xeMatch(cfg, q, snap, now); ok {
+		a, sel, ok := xeMatch(cfg, q, snap, now)
+		if fs, fok := xeFollowUp(q, a, sel, xeRecall(chatID, now), snap); fok { // hỏi tiếp về xe vừa nhắc
+			sel, ok = fs, true
+		}
+		if ok {
 			aiWG.Add(1)
 			go func() {
 				defer aiWG.Done()
@@ -1186,7 +1190,8 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 			logf("[ai] LỖI LẠ khi trả lời tình hình xe (đã chặn): %v", r)
 		}
 	}()
-	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), now)
+	xeRemember(t.chat, sel, now)
+	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), xeCmp(cfg, sel, now), now)
 	if cfg.AIEnabled && len(sel.List) > 0 && len(sel.List) <= xeAIMaxList && aiRate(rawIDString(m.From.ID), now) == 0 {
 		stop := aiTyping(cfg, t)
 		said := xePhrase(cfg, a, sel, phoneOK, html, m.From.display(), q, now)

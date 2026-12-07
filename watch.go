@@ -153,6 +153,7 @@ func watch() {
 			up = upList
 			if ok {
 				setSnapshot(arr, upList, time.Now())
+				noteShiftLoads(cfg, getSnapshot())
 				confirmUpdate() // bản mới quét thành công → hết thử việc
 			}
 			sh, hasShift := currentShift(now, cfg)

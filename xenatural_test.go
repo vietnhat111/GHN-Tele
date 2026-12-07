@@ -16,7 +16,7 @@ func natural(t *testing.T, cfg Config, q string, s snapshot, phoneOK bool, now t
 	if !ok {
 		return ""
 	}
-	return plain(xeNatural(a, sel, phoneOK, cfg.reactHot(), now))
+	return plain(xeNatural(a, sel, phoneOK, cfg.reactHot(), "", now))
 }
 
 func TestXeNatural(t *testing.T) {
@@ -121,7 +121,7 @@ func TestXePhraseWithAI(t *testing.T) {
 	if !ok {
 		t.Fatal("phải nhận ra câu hỏi xe")
 	}
-	nat := xeNatural(a, sel, true, cfg.reactHot(), now)
+	nat := xeNatural(a, sel, true, cfg.reactHot(), "", now)
 
 	reply = "ạ, xe MT_HU_01 đuôi KG3Y " + eta + " mới tới anh, còn 1 tiếng 27 phút nữa. Lái là anh Đạt Minh Đăng, số 0334142566 nha."
 	said := xePhrase(cfg, a, sel, true, nat, "Đỗ Tiến Thành", q, now)
@@ -142,5 +142,101 @@ func TestXePhraseWithAI(t *testing.T) {
 	status = 500
 	if xePhrase(cfg, a, sel, true, nat, "Thành", q, now) != "" {
 		t.Error("AI lỗi → dùng câu tự ghép")
+	}
+}
+
+func TestShiftCompare(t *testing.T) {
+	for _, c := range []struct {
+		today int
+		past  []int
+		want  string
+	}{
+		{130, []int{100, 90, 110}, "nhiều hơn mọi ngày khoảng 30% (thường khoảng 100 kiện)"},
+		{60, []int{100, 90, 110}, "ít hơn mọi ngày khoảng 40% (thường khoảng 100 kiện)"},
+		{105, []int{100, 90, 110}, "ngang mọi ngày (thường khoảng 100 kiện)"},
+		{310, []int{100, 90, 110}, "gấp khoảng 3 lần mọi ngày (thường khoảng 100 kiện)"},
+		{130, []int{100, 90}, ""}, // chưa đủ ngày
+		{130, []int{0, 0, 0}, ""},
+	} {
+		if g := shiftCompare(c.today, c.past); g != c.want {
+			t.Errorf("shiftCompare(%d, %v) = %q, muốn %q", c.today, c.past, g, c.want)
+		}
+	}
+}
+
+// ghi tải từng ca mỗi lần quét → hôm sau hỏi "ca 2 thế nào" có câu so với mọi ngày
+func TestShiftHistoryFeedsAnswer(t *testing.T) {
+	defer botTestDir(t)()
+	caHistLast = ""
+	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
+	cfg := Config{}
+	for d := 3; d >= 1; d-- { // 3 ngày trước: ca 2 mỗi ngày 1 xe 56 kiện
+		at := now.AddDate(0, 0, -d)
+		it := Transport{PartnerTransportationCode: "OLD" + at.Format("0102"), RouteScheduleName: "QB_HU_01",
+			ExpectedArrivalTime: at.Add(-20 * time.Minute).UTC().Format("2006-01-02T15:04:05Z"), WillDropOff: WillDropOff{NumOfPkg: 56}}
+		noteShiftLoads(cfg, snapshot{Arr: []Transport{it}, At: at})
+	}
+	s := xeSnap(now)
+	noteShiftLoads(cfg, s)
+	a, sel, ok := xeMatch(cfg, "ca 2 thế nào bot", s, now)
+	if !ok || sel.Ca != 2 || !a.Rate {
+		t.Fatalf("phải hiểu là hỏi ca 2, kèm nhận định: ok=%v ca=%d rate=%v", ok, sel.Ca, a.Rate)
+	}
+	got := plain(xeNatural(a, sel, true, cfg.reactHot(), xeCmp(cfg, sel, now), now))
+	if !strings.Contains(got, "Cần nhận 112 kiện, trong đó 94 cồng kềnh — mức vừa thôi, gấp khoảng 2 lần mọi ngày (thường khoảng 56 kiện).") {
+		t.Errorf("câu so với mọi ngày:\n%s", got)
+	}
+	// ca 3 (18:00–21:00) chưa hết giờ → ghi rõ "tính tới giờ"
+	for d := 3; d >= 1; d-- {
+		at := now.AddDate(0, 0, -d)
+		it := Transport{PartnerTransportationCode: "OLD3" + at.Format("0102"), RouteScheduleName: "MT_HU_01",
+			ExpectedArrivalTime: at.Add(30 * time.Minute).UTC().Format("2006-01-02T15:04:05Z"), WillDropOff: WillDropOff{NumOfPkg: 40}}
+		noteShiftLoads(cfg, snapshot{Up: []Transport{it}, At: at})
+	}
+	a, sel, _ = xeMatch(cfg, "ca 3 thế nào", s, now)
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeCmp(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ít thôi, nhẹ nhàng 😎, tính tới giờ thì ít hơn mọi ngày khoảng 95% (thường khoảng 40 kiện):") {
+		t.Errorf("ca chưa hết giờ:\n%s", g)
+	}
+	// hỏi 1 xe cụ thể thì không so theo ca
+	a, sel, _ = xeMatch(cfg, "xe MT mấy kiện", s, now)
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeCmp(cfg, sel, now), now)); strings.Contains(g, "mọi ngày") {
+		t.Errorf("hỏi 1 xe không so theo ca: %s", g)
+	}
+}
+
+func TestXeFollowUp(t *testing.T) {
+	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
+	s := xeSnap(now)
+	chat := "-100follow"
+	a, sel, _ := xeMatch(Config{}, "xe MT tới chưa", s, now)
+	xeRemember(chat, sel, now)
+	follow := func(q string, at time.Time) string {
+		a, sel, _ = xeMatch(Config{}, q, s, at)
+		fs, ok := xeFollowUp(q, a, sel, xeRecall(chat, at), s)
+		if !ok {
+			return ""
+		}
+		return plain(xeNatural(a, fs, true, 150, "", at))
+	}
+	if g := follow("ai lái vậy", now.Add(time.Minute)); !strings.Contains(g, "MT_HU_01") || !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") {
+		t.Errorf("hỏi tiếp tài xế: %q", g)
+	}
+	if g := follow("mấy kiện?", now.Add(2*time.Minute)); !strings.Contains(g, "MT_HU_01") || !strings.Contains(g, "2 kiện") || strings.Contains(g, "QB_") {
+		t.Errorf("hỏi tiếp số kiện: %q", g)
+	}
+	for _, q := range []string{"khi nào nghỉ", "còn xe nào không", "tất cả mấy kiện", "bot ơi hôm nay ăn gì"} {
+		if g := follow(q, now.Add(time.Minute)); g != "" {
+			t.Errorf("%q không phải hỏi tiếp về xe vừa nhắc: %q", q, g)
+		}
+	}
+	if g := follow("ai lái vậy", now.Add(6*time.Minute)); g != "" {
+		t.Errorf("quá 5 phút thì quên: %q", g)
+	}
+	// câu trước nói về nhiều xe quá → không nhớ
+	a, sel, _ = xeMatch(Config{}, "xe ca 3 mấy kiện", s, now)
+	sel.List = append(sel.List, sel.List...)
+	xeRemember(chat, sel, now)
+	if xeRecall(chat, now) != nil {
+		t.Error("hơn 3 xe thì không nhớ")
 	}
 }

@@ -68,6 +68,7 @@ type xeSel struct {
 	Gone  map[string]bool // đã rời kho / không còn trong danh sách (vẫn nhớ trong ngày)
 	Named bool            // câu hỏi có chỉ rõ xe (mã / tuyến / giờ / ca / nhóm)
 	Label string          // vd. "Ca 2 (11:00–18:00)"
+	Ca    int             // hỏi theo ca: số thứ tự ca (1, 2, …); 0 = không
 }
 
 // "ca 2" — khớp trên chữ gốc để không nhầm với "cả 2 xe".
@@ -147,7 +148,7 @@ func pickXe(cfg Config, q string, s snapshot, now time.Time) xeSel {
 				sel.List = append(sel.List, it)
 			}
 		}
-		sel.Named = true
+		sel.Named, sel.Ca = true, i+1
 		sel.Label = strings.ToUpper(segs[i].Name[:1]) + segs[i].label()[1:]
 		return sel
 	}
