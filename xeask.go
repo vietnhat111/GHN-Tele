@@ -22,37 +22,79 @@ const (
 	xeAskNames       = 4               // kể tên tối đa bấy nhiêu xe khi hỏi lại
 )
 
+// Chủ đề của lệnh: /xe (chung) · /kien (số kiện) · /taixe (tài xế) · /caxe (theo ca).
+const (
+	topicAll    = "g"
+	topicKien   = "k"
+	topicDriver = "t"
+	topicCa     = "c"
+)
+
+// xeCmdTopic: lệnh nào → chủ đề nào.
+var xeCmdTopic = map[string]string{"xe": topicAll, "kien": topicKien, "taixe": topicDriver, "caxe": topicCa}
+
+// topicAsk: chủ đề → mục cần trả lời khi người hỏi không nói rõ.
+func topicAsk(topic string) xeAsk {
+	switch topic {
+	case topicKien:
+		return xeAsk{Pkg: true, Rate: true}
+	case topicDriver:
+		return xeAsk{Driver: true, Phone: true}
+	}
+	return xeAsk{}
+}
+
+// topicSuffix: phần thêm vào câu hỏi để bot hiểu đúng chủ đề.
+func topicSuffix(topic string) string {
+	switch topic {
+	case topicKien:
+		return " mấy kiện, nhiều không"
+	case topicDriver:
+		return " tài xế là ai"
+	}
+	return ""
+}
+
+type xeWait struct {
+	At    time.Time
+	Topic string
+}
+
 var (
 	xeExpectMu sync.Mutex
-	xeExpect   = map[string]time.Time{} // chat|người → lúc bot hỏi lại
+	xeExpect   = map[string]xeWait{} // chat|người → bot đang hỏi lại chuyện gì
 )
 
 func xeExpectKey(chat, uid string) string { return chat + "|" + uid }
 
 // xeExpectSet: bot vừa hỏi lại người này → chờ câu trả lời.
-func xeExpectSet(chat, uid string, now time.Time) {
+func xeExpectSet(chat, uid, topic string, now time.Time) {
 	xeExpectMu.Lock()
 	defer xeExpectMu.Unlock()
-	for k, at := range xeExpect {
-		if now.Sub(at) > xeExpectTTL {
+	for k, w := range xeExpect {
+		if now.Sub(w.At) > xeExpectTTL {
 			delete(xeExpect, k)
 		}
 	}
-	xeExpect[xeExpectKey(chat, uid)] = now
+	xeExpect[xeExpectKey(chat, uid)] = xeWait{At: now, Topic: topic}
 }
 
 // xeExpectTake: người này có đang được bot hỏi lại không (lấy xong là hết chờ).
-func xeExpectTake(chat, uid string, now time.Time) bool {
+func xeExpectTake(chat, uid string, now time.Time) (topic string, ok bool) {
 	xeExpectMu.Lock()
 	defer xeExpectMu.Unlock()
-	at, ok := xeExpect[xeExpectKey(chat, uid)]
+	w, ok := xeExpect[xeExpectKey(chat, uid)]
 	delete(xeExpect, xeExpectKey(chat, uid))
-	return ok && now.Sub(at) <= xeExpectTTL
+	return w.Topic, ok && now.Sub(w.At) <= xeExpectTTL
 }
 
 // xeLoose: hiểu rộng tay câu trả lời sau khi bot hỏi lại / phần sau lệnh /xe:
 // chỉ nêu xe ("MT", "ca 2") → cho tổng quan giờ + kiện; chỉ nêu mục ("tài xế") → mọi xe đang có.
-func xeLoose(a xeAsk, sel xeSel, ok bool) (xeAsk, bool) {
+// topic: lệnh đã gõ (/kien, /taixe) → không nói rõ mục thì trả lời theo chủ đề đó.
+func xeLoose(a xeAsk, sel xeSel, ok bool, topic string) (xeAsk, bool) {
+	if ta := topicAsk(topic); ta.any() && !a.any() {
+		return ta, sel.Named // "/kien" rồi nhắn "MT" → số kiện xe MT; nhắn chuyện khác → thôi
+	}
 	switch {
 	case ok:
 		return a, true
@@ -66,7 +108,7 @@ func xeLoose(a xeAsk, sel xeSel, ok bool) (xeAsk, bool) {
 }
 
 // xeAskBack: câu hỏi lại. miss = phần người dùng gõ mà không khớp xe nào ("" = gõ /xe trơn).
-func xeAskBack(s snapshot, miss string, now time.Time) string {
+func xeAskBack(s snapshot, miss, topic string, now time.Time) string {
 	if s.At.IsZero() {
 		return "Dạ, em chưa quét được lần nào từ lúc bật, anh chờ em chút rồi hỏi lại nha."
 	}
@@ -109,7 +151,19 @@ func xeAskBack(s snapshot, miss string, now time.Time) string {
 		}
 		b.WriteString(" Đang có: " + strings.Join(names, ", ") + ".")
 	}
-	b.WriteString("\nAnh muốn hỏi xe nào, chuyện gì ạ — giờ tới, số kiện hay tài xế? Anh bấm nút, hoặc nhắn luôn kiểu «ca 2 thế nào», «xe MT ai lái».")
+	switch topic {
+	case topicKien:
+		if in, upc := totalPkg(sumPkg(s.Arr)), totalPkg(sumPkg(up)); in+upc > 0 {
+			b.WriteString(fmt.Sprintf(" Trong kho cần nhận <b>%d</b> kiện, sắp đến <b>%d</b> kiện.", in, upc))
+		}
+		b.WriteString("\nAnh muốn xem số kiện xe nào, ca nào ạ? Anh bấm nút, hoặc nhắn luôn kiểu «MT», «ca 2», «19h30».")
+	case topicDriver:
+		b.WriteString("\nAnh cần tài xế xe nào ạ? Anh bấm nút, hoặc nhắn luôn kiểu «MT», «xe 19h30», «ca 2».")
+	case topicCa:
+		b.WriteString("\nAnh muốn xem ca nào ạ? Anh bấm nút, hoặc nhắn «ca 2», «ca tối», «ca này».")
+	default:
+		b.WriteString("\nAnh muốn hỏi xe nào, chuyện gì ạ — giờ tới, số kiện hay tài xế? Anh bấm nút, hoặc nhắn luôn kiểu «ca 2 thế nào», «xe MT ai lái».")
+	}
 	return b.String()
 }
 
@@ -120,47 +174,70 @@ func upperFirstIf(cond bool, s string) string {
 	return s
 }
 
-// xeAskButtons: nút hỏi nhanh dưới câu hỏi lại.
-func xeAskButtons(cfg Config, s snapshot) map[string]interface{} {
+// xeAskButtons: nút hỏi nhanh dưới câu hỏi lại (dữ liệu nút: xq:<chủ đề>:<nhóm xe>).
+func xeAskButtons(cfg Config, s snapshot, topic string) map[string]interface{} {
+	pre := xeAskPrefix + topic + ":"
 	var rows [][]btn
-	var r1 []btn
-	if len(s.Arr) > 0 {
-		r1 = append(r1, btn{"🟠 Trong kho", xeAskPrefix + "kho"})
-	}
-	if len(s.Up) > 0 {
-		r1 = append(r1, btn{"🕐 Sắp đến", xeAskPrefix + "up"}, btn{"⏭ Xe tiếp theo", xeAskPrefix + "next"})
-	}
-	if len(r1) > 0 {
-		rows = append(rows, r1)
+	if topic != topicCa {
+		var r1 []btn
+		if len(s.Arr) > 0 {
+			r1 = append(r1, btn{"🟠 Trong kho", pre + "kho"})
+		}
+		if len(s.Up) > 0 {
+			r1 = append(r1, btn{"🕐 Sắp đến", pre + "up"}, btn{"⏭ Xe tiếp theo", pre + "next"})
+		}
+		if len(r1) > 0 {
+			rows = append(rows, r1)
+		}
 	}
 	var r2 []btn
 	for i, seg := range surgeSegs(cfg) {
-		r2 = append(r2, btn{upperFirst(seg.Name), xeAskPrefix + "ca:" + strconv.Itoa(i+1)})
+		r2 = append(r2, btn{upperFirst(seg.Name), pre + "ca:" + strconv.Itoa(i+1)})
 	}
 	if len(r2) > 0 {
 		rows = append(rows, r2)
 	}
-	rows = append(rows, []btn{{"📋 Xem hết", xeAskPrefix + "all"}})
+	rows = append(rows, []btn{{"📋 Xem hết", pre + "all"}})
 	return kb(rows...)
 }
 
 // xeQuickQ: nút bấm → câu hỏi tương ứng ("" = nút lạ; "*" = xem hết bảng).
 func xeQuickQ(data string) string {
-	switch d := strings.TrimPrefix(data, xeAskPrefix); {
-	case d == "kho":
-		return "xe trong kho mấy kiện, tới lúc nào"
-	case d == "up":
-		return "xe sắp đến mấy kiện, khi nào tới"
-	case d == "next":
-		return "xe tiếp theo khi nào tới, mấy kiện, tài xế là ai"
+	d := strings.TrimPrefix(data, xeAskPrefix)
+	topic := topicAll
+	if i := strings.IndexByte(d, ':'); i == 1 { // có chủ đề đứng trước
+		topic, d = d[:1], d[2:]
+	}
+	who := ""
+	switch {
 	case d == "all":
 		return "*"
+	case d == "kho":
+		who = "xe trong kho"
+	case d == "up":
+		who = "xe sắp đến"
+	case d == "next":
+		who = "xe tiếp theo"
 	case strings.HasPrefix(d, "ca:"):
 		if n, err := strconv.Atoi(strings.TrimPrefix(d, "ca:")); err == nil && n >= 1 && n <= 9 {
-			return "xe ca " + strconv.Itoa(n) + " thế nào"
+			who = "xe ca " + strconv.Itoa(n)
 		}
 	}
-	return ""
+	if who == "" {
+		return ""
+	}
+	if sfx := topicSuffix(topic); sfx != "" {
+		return who + sfx
+	}
+	switch d {
+	case "kho":
+		return who + " mấy kiện, tới lúc nào"
+	case "up":
+		return who + " mấy kiện, khi nào tới"
+	case "next":
+		return who + " khi nào tới, mấy kiện, tài xế là ai"
+	}
+	return who + " thế nào"
 }
 
 // xeQuickAnswer: câu trả lời (lời thường) cho 1 nút hỏi nhanh.
@@ -174,26 +251,46 @@ func xeQuickAnswer(cfg Config, data string, phoneOK bool, now time.Time) string 
 	}
 	s := getSnapshot()
 	a, sel, ok := xeMatch(cfg, q, s, now)
-	if a, ok = xeLoose(a, sel, ok); !ok {
-		return xeAskBack(s, "", now)
+	if a, ok = xeLoose(a, sel, ok, ""); !ok {
+		return xeAskBack(s, "", topicAll, now)
 	}
 	return xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now) + staleNote(s, now)
 }
 
-// handleXeCmd: lệnh /xe [câu hỏi].
-func handleXeCmd(cfg Config, m *tgIncoming, args []string, now time.Time) {
+// xeCmdQuestion: phần gõ sau lệnh → câu hỏi đầy đủ ("/kien MT" → "xe MT mấy kiện, nhiều không"; "/caxe 2" → "xe ca 2").
+func xeCmdQuestion(arg, topic string) string {
+	q := strings.TrimSpace(arg)
+	if topic == topicCa && isDigits(q) {
+		q = "ca " + q
+	}
+	if !strings.Contains(" "+foldVi(q)+" ", " xe ") {
+		q = "xe " + q
+	}
+	if !parseXeAsk(q).any() { // người hỏi chưa nói rõ mục → thêm theo chủ đề của lệnh
+		q += topicSuffix(topic)
+	}
+	return q
+}
+
+// handleXeCmd: lệnh /xe · /kien · /taixe · /caxe [câu hỏi]. Có câu hỏi thì trả lời bằng lời thường, không thì hỏi lại cho rõ.
+func handleXeCmd(cfg Config, m *tgIncoming, args []string, topic string, now time.Time) {
 	chatID := rawIDString(m.Chat.ID)
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 	s := getSnapshot()
 	arg := strings.TrimSpace(strings.Join(args, " "))
 	phoneOK := allowedChat(cfg, chatID)
 	if arg != "" && !s.At.IsZero() {
-		q := applyDict(arg, loadDict())
-		if !strings.Contains(" "+foldVi(q)+" ", " xe ") {
-			q = "xe " + q
-		}
+		q := xeCmdQuestion(applyDict(arg, loadDict()), topic)
 		a, sel, ok := xeMatch(cfg, q, s, now)
-		if a, ok = xeLoose(a, sel, ok); ok && (sel.Named || a.any()) {
+		if a, ok = xeLoose(a, sel, ok, topic); ok && sel.Named {
+			aiWG.Add(1)
+			go func() {
+				defer aiWG.Done()
+				answerXe(cfg, t, m, q, a, sel, s, phoneOK, now)
+			}()
+			return
+		}
+		if ok && topic == topicAll && a.any() { // "/xe mấy kiện" → mọi xe đang có
 			aiWG.Add(1)
 			go func() {
 				defer aiWG.Done()
@@ -202,18 +299,27 @@ func handleXeCmd(cfg Config, m *tgIncoming, args []string, now time.Time) {
 			return
 		}
 		if ph := unknownXePhrase(q); ph != "" && m.From != nil {
-			noteNeed(ph, "/xe "+arg, m.From.display(), now)
+			noteNeed(ph, "/"+cmdOfTopic(topic)+" "+arg, m.From.display(), now)
 		}
 	}
-	p := tgSendParams(t.chat, t.thread, xeAskBack(s, arg, now), true) // trả lời lệnh: không chuông
+	p := tgSendParams(t.chat, t.thread, xeAskBack(s, arg, topic, now), true) // trả lời lệnh: không chuông
 	p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
 	if !s.At.IsZero() && len(s.Arr)+len(s.Up)+len(s.Gone) > 0 {
-		p["reply_markup"] = xeAskButtons(cfg, s)
+		p["reply_markup"] = xeAskButtons(cfg, s, topic)
 		if m.From != nil {
-			xeExpectSet(chatID, rawIDString(m.From.ID), now)
+			xeExpectSet(chatID, rawIDString(m.From.ID), topic, now)
 		}
 	}
 	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
 		logf("[xe] Gửi câu hỏi lại lỗi: %v", err)
 	}
+}
+
+func cmdOfTopic(topic string) string {
+	for c, t := range xeCmdTopic {
+		if t == topic {
+			return c
+		}
+	}
+	return "xe"
 }

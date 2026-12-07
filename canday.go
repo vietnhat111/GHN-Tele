@@ -150,12 +150,12 @@ func needText(n []needItem, head string) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nDạy em: <code>/day " + esc(n[0].Phrase) + " = mã tuyến</code> (vd. QB, MT_HU_01)\n<i>Xem lại: /canday · Bỏ hết: /canday xoa</i>")
+	b.WriteString("\nAnh bấm nút 🎓 bên dưới để dạy em, hoặc gõ: <code>/day " + esc(n[0].Phrase) + " = mã tuyến</code> (vd. QB, MT_HU_01)\n<i>Xem lại: /canday · Bỏ hết: /canday xoa</i>")
 	return b.String()
 }
 
-// needDigest: tin gửi chủ app cuối ngày — chỉ các cụm MỚI chưa báo ("" = không có gì mới).
-func needDigest() string {
+// needDigest: tin gửi chủ app cuối ngày — chỉ các cụm MỚI chưa báo ("" = không có gì mới), kèm chính các cụm đó.
+func needDigest() (string, []needItem) {
 	needMu.Lock()
 	defer needMu.Unlock()
 	n := loadNeedLocked()
@@ -167,26 +167,32 @@ func needDigest() string {
 		}
 	}
 	if len(fresh) == 0 {
-		return ""
+		return "", nil
 	}
 	saveNeedLocked(n)
-	return needText(fresh, "📝 <b>EM CHƯA HIỂU MẤY CỤM NÀY</b> — anh em hỏi mà em không biết là xe nào:")
+	return needText(fresh, "📝 <b>EM CHƯA HIỂU MẤY CỤM NÀY</b> — anh em hỏi mà em không biết là xe nào:"), fresh
 }
 
 // needCommand: /canday (xem) · /canday xoa (bỏ hết). Chỉ chủ app.
 func needCommand(args []string, owner bool) string {
+	s, _ := needCommandItems(args, owner)
+	return s
+}
+
+// needCommandItems: như needCommand, kèm các cụm đang chờ (để gắn nút 🎓).
+func needCommandItems(args []string, owner bool) (string, []needItem) {
 	if !owner {
-		return "🔒 Chỉ chủ app xem được mục này."
+		return "🔒 Chỉ chủ app xem được mục này.", nil
 	}
 	needMu.Lock()
 	defer needMu.Unlock()
 	if len(args) > 0 && foldVi(args[0]) == "xoa" {
 		saveNeedLocked(nil)
-		return "🗑 Đã bỏ hết danh sách cụm chờ dạy."
+		return "🗑 Đã bỏ hết danh sách cụm chờ dạy.", nil
 	}
 	n := loadNeedLocked()
 	if len(n) == 0 {
-		return "📝 Chưa có cụm nào em không hiểu. Anh dạy thêm bằng <code>/day cụm từ = nghĩa</code>, xem từ điển: /tudien"
+		return "📝 Chưa có cụm nào em không hiểu. Anh dạy thêm bằng <code>/day cụm từ = nghĩa</code>, xem từ điển: /tudien", nil
 	}
-	return needText(n, "📝 <b>CỤM TỪ CHỜ ANH DẠY</b>")
+	return needText(n, "📝 <b>CỤM TỪ CHỜ ANH DẠY</b>"), n
 }

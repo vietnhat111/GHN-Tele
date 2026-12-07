@@ -119,7 +119,10 @@ func (u *tgUser) name() string {
 // Menu lệnh (nút "/" trong Telegram): mọi người chỉ thấy lệnh dùng được;
 // chat riêng của chủ app thấy thêm lệnh quản lý. Lệnh gõ tay cũ (/gio, /tre…) vẫn chạy.
 var botCommands = []struct{ cmd, desc string }{
-	{"xe", "Xe trong kho + sắp đến · /xe QB hoặc /xe 19h30 để xem 1 xe"},
+	{"xe", "Hỏi tình hình xe · /xe MT ai lái, /xe 19h30, /xe ca 2"},
+	{"kien", "Số kiện · /kien MT, /kien ca 2"},
+	{"taixe", "Tài xế + SĐT · /taixe MT, /taixe 19h30"},
+	{"caxe", "Xe theo ca · /caxe 2, /caxe tối"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
@@ -453,12 +456,17 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, r, true)
 		return
 	}
-	if cmd == "xe" { // hiểu là đang hỏi về xe: có câu hỏi thì trả lời bằng lời thường, không thì hỏi lại cho rõ
-		handleXeCmd(cfg, m, args, now)
+	if topic, isXe := xeCmdTopic[cmd]; isXe { // /xe /kien /taixe /caxe: có câu hỏi thì trả lời bằng lời thường, không thì hỏi lại cho rõ
+		handleXeCmd(cfg, m, args, topic, now)
 		return
 	}
 	if cmd == "canday" { // cụm từ bot chưa hiểu, chờ chủ app dạy
-		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, needCommand(args, owner), true)
+		text, items := needCommandItems(args, owner)
+		p := tgSendParams(chatID, m.MessageThreadID, text, true)
+		if len(items) > 0 {
+			p["reply_markup"] = needButtons(items, now)
+		}
+		_ = tgCall(cfg.TelegramToken, "sendMessage", p)
 		return
 	}
 	if cmd == "day" || cmd == "tudien" || cmd == "boday" { // từ điển kho
@@ -710,7 +718,10 @@ func introText(cfg Config) string {
 func helpText() string {
 	return "🤖 <b>LỆNH CỦA BOT</b>\n" +
 		"/gioithieu — bot báo những gì, ý nghĩa ký hiệu\n" +
-		"/xe — xe trong kho + xe sắp đến\n" +
+		"/xe — hỏi tình hình xe (bot hỏi lại anh cần gì) · /xe MT ai lái\n" +
+		"/kien — số kiện · /kien MT, /kien ca 2\n" +
+		"/taixe — tài xế + SĐT · /taixe MT\n" +
+		"/caxe — xe theo ca · /caxe 2\n" +
 		"/moi — bot vừa nâng cấp có gì mới\n" +
 		"/hoi … — hỏi trợ lý AI (hoặc nhắc tên bot, trả lời tin của bot, \"bot ơi …\")\n" +
 		"/app — bot có đang chạy không\n" +

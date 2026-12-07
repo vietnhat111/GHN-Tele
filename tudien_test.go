@@ -152,12 +152,15 @@ func TestNeedList(t *testing.T) {
 	if needCommand(nil, false) != "🔒 Chỉ chủ app xem được mục này." {
 		t.Error("chỉ chủ app xem")
 	}
-	d := needDigest()
+	d, fresh := needDigest()
+	if len(fresh) != 2 {
+		t.Fatalf("2 cụm mới: %+v", fresh)
+	}
 	if !strings.Contains(d, "1. <b>Đà Nẵng</b> — «xe Đà Nẵng mấy giờ tới» (Hiếu) · 2 lần") || !strings.Contains(d, "2. <b>Lao Bảo</b>") ||
 		!strings.Contains(d, "/day Đà Nẵng = mã tuyến") {
 		t.Errorf("tin cuối ngày:\n%s", d)
 	}
-	if needDigest() != "" {
+	if again, _ := needDigest(); again != "" {
 		t.Error("đã báo rồi thì hôm sau không báo lại")
 	}
 	if l := needCommand(nil, true); !strings.Contains(l, "Đà Nẵng") || !strings.Contains(l, "Lao Bảo") {
@@ -185,5 +188,69 @@ func TestFixAskCooldown(t *testing.T) {
 	}
 	if !fixAllowAsk("u-other", now) {
 		t.Error("người khác không bị ảnh hưởng")
+	}
+}
+
+func TestRouteChoices(t *testing.T) {
+	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
+	got := strings.Join(routeChoices(xeSnap(now)), ",")
+	if got != "MT,QB,MT_HU_01,QB_HU_01,QB_HU_DN_01" {
+		t.Errorf("lựa chọn tuyến: %s", got)
+	}
+	if len(routeChoices(snapshot{})) != 0 {
+		t.Error("không có xe → không có lựa chọn")
+	}
+}
+
+// tin gợi ý → bấm 🎓 → chọn tuyến → bot học, hỏi lại là hiểu
+func TestNeedTeachByButtons(t *testing.T) {
+	defer botTestDir(t)()
+	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
+	s := xeSnap(now)
+	noteNeed("Đà Nẵng", "xe Đà Nẵng mấy giờ tới", "Hiếu", now)
+	noteNeed("ông Sáu", "xe ông Sáu tới chưa", "Bình", now)
+	_, fresh := needDigest()
+	rows, _ := needButtons(fresh, now)["inline_keyboard"].([][]map[string]string)
+	if len(rows) != 2 || rows[0][0]["text"] != "🎓 Dạy «Đà Nẵng»" {
+		t.Fatalf("nút dạy: %+v", rows)
+	}
+	pick := rows[0][0]["callback_data"]
+	if toast, send, _, edit := needCallback(pick, false, s, now); !strings.Contains(toast, "Chỉ chủ app") || send != "" || edit != "" {
+		t.Error("người khác bấm không được")
+	}
+	_, send, markup, _ := needCallback(pick, true, s, now)
+	rr, _ := markup["inline_keyboard"].([][]map[string]string)
+	if !strings.Contains(send, "«<b>Đà Nẵng</b>» là xe tuyến nào") || len(rr) != 3 || len(rr[0]) != 3 || rr[1][1]["text"] != "QB_HU_DN_01" {
+		t.Fatalf("hỏi tuyến: %s %+v", send, rr)
+	}
+	_, _, _, edit := needCallback(rr[1][1]["callback_data"], true, s, now)
+	if !strings.Contains(edit, "Đã học") || !strings.Contains(edit, "xe QB_HU_DN_01") {
+		t.Fatalf("học xong: %s", edit)
+	}
+	q := applyDict("xe đà nẵng mấy giờ tới", loadDict())
+	if _, sel, ok := xeMatch(Config{}, q, s, now); !ok || len(sel.List) != 1 || sel.List[0].RouteScheduleName != "QB_HU_DN_01" {
+		t.Errorf("dạy xong phải hiểu: %q", q)
+	}
+	if l := needCommand(nil, true); strings.Contains(l, "Đà Nẵng") || !strings.Contains(l, "ông Sáu") {
+		t.Error("cụm đã dạy phải mất khỏi danh sách:", l)
+	}
+	if _, _, _, e := needCallback(rr[1][1]["callback_data"], true, s, now); !strings.Contains(e, "hết hạn") {
+		t.Error("bấm lại nút cũ → hết hạn, không học trùng")
+	}
+	// cụm không phải tên xe → bỏ qua
+	_, send, markup, _ = needCallback(rows[1][0]["callback_data"], true, s, now)
+	rr, _ = markup["inline_keyboard"].([][]map[string]string)
+	if _, _, _, e := needCallback(rr[len(rr)-1][0]["callback_data"], true, s, now); !strings.Contains(e, "Đã bỏ qua «ông Sáu»") || send == "" {
+		t.Error("bỏ qua:", e)
+	}
+	if l := needCommand(nil, true); !strings.Contains(l, "Chưa có cụm nào") {
+		t.Error(l)
+	}
+	// không có tuyến nào hôm nay → nhắc gõ tay
+	noteNeed("Lao Bảo", "xe Lao Bảo đâu", "Hiếu", now)
+	_, items := needCommandItems(nil, true)
+	rows, _ = needButtons(items, now)["inline_keyboard"].([][]map[string]string)
+	if _, send, markup, _ := needCallback(rows[0][0]["callback_data"], true, snapshot{}, now); markup != nil || !strings.Contains(send, "/day Lao Bảo = mã tuyến") {
+		t.Error("không có tuyến:", send)
 	}
 }

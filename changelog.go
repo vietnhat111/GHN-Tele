@@ -21,6 +21,19 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.50.0",
+		New: []string{
+			"⌨️ Thêm 3 lệnh hỏi về xe, cũng hỏi lại cho rõ như /xe: /kien (số kiện), /taixe (tài xế + SĐT), /caxe (xe theo ca). Gõ trơn thì bot hỏi «xe nào, ca nào ạ?» kèm nút bấm; gõ kèm («/kien MT», «/taixe 19h30», «/caxe 2») thì trả lời luôn bằng lời thường.",
+			"💬 Sau khi bot hỏi lại, nhắn «MT» là bot trả lời đúng chủ đề của lệnh vừa gõ: sau /kien là số kiện xe MT, sau /taixe là tài xế xe MT.",
+			"🎓 Dạy bot bằng nút bấm: tin gợi ý cuối ngày và /canday có nút «🎓 Dạy «cụm»» cho từng cụm → bot hỏi «là xe tuyến nào?» kèm nút các tuyến chạy hôm nay → bấm là học xong, khỏi gõ /day. Có nút «Không phải tên xe — bỏ qua».",
+		},
+		Fixed: []string{
+			"Lệnh /ca vẫn là lệnh cài giờ ca của chủ app; lệnh hỏi xe theo ca đặt tên /caxe để không lẫn.",
+			"Nút dạy còn bấm được 2 ngày (hoặc tới khi app khởi động lại) — hết hạn thì gõ /canday để lấy nút mới.",
+		},
+		Team: []string{
+			"⌨️ Lệnh mới: /kien (số kiện), /taixe (tài xế), /caxe (xe theo ca) — gõ trơn là bot hỏi lại anh cần xe nào.",
+		}},
 	{Ver: "2.49.0",
 		New: []string{
 			"❓ Gõ /xe là bot hiểu đang hỏi về xe và HỎI LẠI cho rõ thay vì đổ cả bảng: «Dạ, hiện có 1 xe trong kho và 2 xe sắp đến (gần nhất MT_HU_01, dự kiến 19:30 tới). Anh muốn hỏi xe nào, chuyện gì ạ — giờ tới, số kiện hay tài xế?» kèm nút bấm nhanh: Trong kho · Sắp đến · Xe tiếp theo · Ca 1/2/3 · Xem hết.",

@@ -325,11 +325,28 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		answer("")
 		if html != "" {
 			if cb.From != nil {
-				xeExpectTake(chat, rawIDString(cb.From.ID), now) // đã chọn bằng nút → hết chờ nhắn
+				_, _ = xeExpectTake(chat, rawIDString(cb.From.ID), now) // đã chọn bằng nút → hết chờ nhắn
 			}
 			p := tgSendParams(chat, cb.Message.MessageThreadID, html, true)
 			p["reply_parameters"] = map[string]interface{}{"message_id": cb.Message.MessageID, "allow_sending_without_reply": true}
 			_ = tgCall(cfg.TelegramToken, "sendMessage", p)
+		}
+		return
+	}
+	if strings.HasPrefix(cb.Data, needPrefix) && cb.Message != nil { // 🎓 dạy cụm từ bot chưa hiểu
+		chat := rawIDString(cb.Message.Chat.ID)
+		toast, send, markup, edit := needCallback(cb.Data, isOwner(cfg, cb.From), getSnapshot(), now)
+		answer(toast)
+		if send != "" {
+			p := tgSendParams(chat, cb.Message.MessageThreadID, send, true)
+			if markup != nil {
+				p["reply_markup"] = markup
+			}
+			_ = tgCall(cfg.TelegramToken, "sendMessage", p)
+		}
+		if edit != "" {
+			_ = tgCall(cfg.TelegramToken, "editMessageText", map[string]interface{}{"chat_id": chat,
+				"message_id": cb.Message.MessageID, "text": edit, "parse_mode": "HTML"})
 		}
 		return
 	}

@@ -919,12 +919,13 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	q, force, ok := aiTrigger(cfg, m)
 	chatID := rawIDString(m.Chat.ID)
 	// bot vừa hỏi lại "anh muốn hỏi xe nào?" → tin kế tiếp của người đó là câu trả lời, không cần gọi "bot ơi"
-	loose, viaExpect := false, false // viaExpect: không gọi bot, chỉ vì đang được bot hỏi lại
-	if txt := strings.TrimSpace(m.Text); txt != "" && !strings.HasPrefix(txt, "/") && force == "" &&
-		xeExpectTake(chatID, rawIDString(m.From.ID), now) && len([]rune(txt)) <= xeExpectMaxRunes {
-		loose = true
-		if !ok {
-			q, ok, viaExpect = txt, true, true
+	loose, viaExpect, topic := false, false, "" // viaExpect: không gọi bot, chỉ vì đang được bot hỏi lại
+	if txt := strings.TrimSpace(m.Text); txt != "" && !strings.HasPrefix(txt, "/") && force == "" && len([]rune(txt)) <= xeExpectMaxRunes {
+		if tp, waiting := xeExpectTake(chatID, rawIDString(m.From.ID), now); waiting {
+			loose, topic = true, tp
+			if !ok {
+				q, ok, viaExpect = txt, true, true
+			}
 		}
 	}
 	if !ok {
@@ -960,7 +961,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			sel, ok = fs, true
 		}
 		if loose && !snap.At.IsZero() { // đang trả lời câu bot hỏi lại → hiểu rộng tay ("MT", "tài xế")
-			a, ok = xeLoose(a, sel, ok)
+			a, ok = xeLoose(a, sel, ok, topic)
 		}
 		if ok {
 			aiWG.Add(1)
