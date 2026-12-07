@@ -1,6 +1,6 @@
 package main
 
-// Lịch sử số kiện theo từng ca (cahist.json, giữ 30 ngày) — để trả lời "ca 2 hôm nay nhiều hay ít so với mọi ngày".
+// Lịch sử số kiện theo từng ca (cahist.json, giữ 90 ngày) — để trả lời "ca 2 hôm nay nhiều hay ít so với mọi ngày".
 // Lõi thuần: shiftLoads (gom kiện theo ca), shiftCompare (câu so sánh). Phần ghi file chỉ chạy ở luồng quét.
 
 import (
@@ -15,16 +15,20 @@ import (
 )
 
 const (
-	caHistKeep    = 30 // số ngày giữ lại
+	histKeepDays  = 90 // số ngày bot nhớ (tổng ngày + từng ca)
+	caHistKeep    = histKeepDays
 	caCmpMinDays  = 3  // ít ngày hơn mức này thì chưa so sánh
 	caCmpSamePct  = 10 // lệch dưới mức này (%) coi như ngang mọi ngày
+	caCmpRatePct  = 25 // lệch từ mức này (%) so với mọi ngày → gọi là "nhiều" / "ít"
 	caCmpManyFold = 2  // gấp từ mức này trở lên thì nói "gấp N lần"
+	caCmpRecent   = 30 // so với tối đa bấy nhiêu ngày gần nhất (kho đổi nhịp thì số cũ không kéo lệch)
 )
 
 // caLoad: tải của 1 ca trong 1 ngày.
 type caLoad struct {
 	Xe   int `json:"xe"`
 	Kien int `json:"kien"`
+	Kenh int `json:"kenh,omitempty"` // trong đó cồng kềnh
 }
 
 type caHistFile map[string]map[string]caLoad // ngày → phút bắt đầu ca → tải
@@ -49,6 +53,7 @@ func shiftLoads(segs []surgeSeg, all []Transport, now time.Time) map[string]caLo
 		l := out[caKey(segs[i])]
 		l.Xe++
 		l.Kien += totalPkg(it.WillDropOff)
+		l.Kenh += it.WillDropOff.NumOfPkgBulky
 		out[caKey(segs[i])] = l
 	}
 	return out
@@ -95,32 +100,54 @@ func noteShiftLoads(cfg Config, s snapshot) {
 	}
 }
 
-// pastShiftKien: số kiện của ca này ở các ngày TRƯỚC day (bỏ ngày ca đó không có xe).
+// pastShiftKien: số kiện của ca này ở các ngày TRƯỚC day, cũ → mới, tối đa caCmpRecent ngày gần nhất (bỏ ngày ca đó không có xe).
 func pastShiftKien(seg surgeSeg, day time.Time) []int {
 	caHistMu.Lock()
 	defer caHistMu.Unlock()
 	h := loadCaHistLocked()
 	key := dayKey(day)
-	var out []int
+	var days []string
 	for d, m := range h {
-		if l := m[caKey(seg)]; d < key && l.Xe > 0 {
-			out = append(out, l.Kien)
+		if d < key && m[caKey(seg)].Xe > 0 {
+			days = append(days, d)
 		}
+	}
+	sort.Strings(days)
+	if len(days) > caCmpRecent {
+		days = days[len(days)-caCmpRecent:]
+	}
+	out := make([]int, 0, len(days))
+	for _, d := range days {
+		out = append(out, h[d][caKey(seg)].Kien)
 	}
 	return out
 }
 
-// shiftCompare: "nhiều hơn mọi ngày khoảng 30% (thường 86 kiện)". Chưa đủ ngày để so → "".
-func shiftCompare(today int, past []int) string {
+// dayShiftLoads: tải từng ca của 1 ngày đã ghi (nil = không có số liệu ngày đó).
+func dayShiftLoads(day time.Time) map[string]caLoad {
+	caHistMu.Lock()
+	defer caHistMu.Unlock()
+	return loadCaHistLocked()[dayKey(day)]
+}
+
+// usualKien: mức thường ngày = trung vị (1 ngày đột biến không kéo lệch). ok=false: chưa đủ ngày để so.
+func usualKien(past []int) (int, bool) {
 	if len(past) < caCmpMinDays {
-		return ""
+		return 0, false
 	}
-	sum := 0
-	for _, v := range past {
-		sum += v
+	p := append([]int{}, past...)
+	sort.Ints(p)
+	mid := p[len(p)/2]
+	if len(p)%2 == 0 {
+		mid = (p[len(p)/2-1] + p[len(p)/2]) / 2
 	}
-	avg := sum / len(past)
-	if avg <= 0 {
+	return mid, mid > 0
+}
+
+// shiftCompare: "nhiều hơn mọi ngày khoảng 30% (thường khoảng 86 kiện)". Chưa đủ ngày để so → "".
+func shiftCompare(today int, past []int) string {
+	avg, ok := usualKien(past)
+	if !ok {
 		return ""
 	}
 	usual := fmt.Sprintf(" (thường khoảng %d kiện)", avg)
@@ -134,4 +161,19 @@ func shiftCompare(today int, past []int) string {
 		return fmt.Sprintf("ít hơn mọi ngày khoảng %d%%", -pct) + usual
 	}
 	return "ngang mọi ngày" + usual
+}
+
+// shiftRate: nhận định ít / vừa / nhiều theo mức thường ngày của chính ca đó ("" = chưa đủ ngày → dùng mốc cố định).
+func shiftRate(today int, past []int) string {
+	avg, ok := usualKien(past)
+	if !ok || today <= 0 {
+		return ""
+	}
+	switch pct := (today - avg) * 100 / avg; {
+	case pct >= caCmpRatePct:
+		return "nhiều đó 🔥"
+	case pct <= -caCmpRatePct:
+		return "ít thôi, nhẹ nhàng 😎"
+	}
+	return "mức vừa thôi"
 }

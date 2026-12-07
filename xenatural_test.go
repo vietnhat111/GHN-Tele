@@ -16,7 +16,7 @@ func natural(t *testing.T, cfg Config, q string, s snapshot, phoneOK bool, now t
 	if !ok {
 		return ""
 	}
-	return plain(xeNatural(a, sel, phoneOK, cfg.reactHot(), "", now))
+	return plain(xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHist{}, now))
 }
 
 func TestXeNatural(t *testing.T) {
@@ -121,10 +121,10 @@ func TestXePhraseWithAI(t *testing.T) {
 	if !ok {
 		t.Fatal("phải nhận ra câu hỏi xe")
 	}
-	nat := xeNatural(a, sel, true, cfg.reactHot(), "", now)
+	nat := xeNatural(a, sel, true, cfg.reactHot(), xeHist{}, now)
 
 	reply = "ạ, xe MT_HU_01 đuôi KG3Y " + eta + " mới tới anh, còn 1 tiếng 27 phút nữa. Lái là anh Đạt Minh Đăng, số 0334142566 nha."
-	said := xePhrase(cfg, a, sel, true, nat, "Đỗ Tiến Thành", q, now)
+	said := xePhrase(cfg, nat, xeMust(a, sel.List, true), "Đỗ Tiến Thành", q, now)
 	if said == "" {
 		t.Fatalf("AI nói đúng số liệu → phải dùng. Gửi AI: %s", seen)
 	}
@@ -136,11 +136,11 @@ func TestXePhraseWithAI(t *testing.T) {
 		t.Errorf("câu gửi đi: %s", html)
 	}
 	reply = "Dạ xe MT_HU_01 khoảng 20:00 tới, tài xế Đạt Minh Đăng 0334142566."
-	if xePhrase(cfg, a, sel, true, nat, "Thành", q, now) != "" {
+	if xePhrase(cfg, nat, xeMust(a, sel.List, true), "Thành", q, now) != "" {
 		t.Error("AI đổi giờ → phải bỏ, dùng câu tự ghép")
 	}
 	status = 500
-	if xePhrase(cfg, a, sel, true, nat, "Thành", q, now) != "" {
+	if xePhrase(cfg, nat, xeMust(a, sel.List, true), "Thành", q, now) != "" {
 		t.Error("AI lỗi → dùng câu tự ghép")
 	}
 }
@@ -182,8 +182,8 @@ func TestShiftHistoryFeedsAnswer(t *testing.T) {
 	if !ok || sel.Ca != 2 || !a.Rate {
 		t.Fatalf("phải hiểu là hỏi ca 2, kèm nhận định: ok=%v ca=%d rate=%v", ok, sel.Ca, a.Rate)
 	}
-	got := plain(xeNatural(a, sel, true, cfg.reactHot(), xeCmp(cfg, sel, now), now))
-	if !strings.Contains(got, "Cần nhận 112 kiện, trong đó 94 cồng kềnh — mức vừa thôi, gấp khoảng 2 lần mọi ngày (thường khoảng 56 kiện).") {
+	got := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now))
+	if !strings.Contains(got, "Cần nhận 112 kiện, trong đó 94 cồng kềnh — nhiều đó 🔥, gấp khoảng 2 lần mọi ngày (thường khoảng 56 kiện).") {
 		t.Errorf("câu so với mọi ngày:\n%s", got)
 	}
 	// ca 3 (18:00–21:00) chưa hết giờ → ghi rõ "tính tới giờ"
@@ -194,12 +194,12 @@ func TestShiftHistoryFeedsAnswer(t *testing.T) {
 		noteShiftLoads(cfg, snapshot{Up: []Transport{it}, At: at})
 	}
 	a, sel, _ = xeMatch(cfg, "ca 3 thế nào", s, now)
-	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeCmp(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ít thôi, nhẹ nhàng 😎, tính tới giờ thì ít hơn mọi ngày khoảng 95% (thường khoảng 40 kiện):") {
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ít thôi, nhẹ nhàng 😎, tính tới giờ thì ít hơn mọi ngày khoảng 95% (thường khoảng 40 kiện):") {
 		t.Errorf("ca chưa hết giờ:\n%s", g)
 	}
 	// hỏi 1 xe cụ thể thì không so theo ca
 	a, sel, _ = xeMatch(cfg, "xe MT mấy kiện", s, now)
-	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeCmp(cfg, sel, now), now)); strings.Contains(g, "mọi ngày") {
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); strings.Contains(g, "mọi ngày") {
 		t.Errorf("hỏi 1 xe không so theo ca: %s", g)
 	}
 }
@@ -216,7 +216,7 @@ func TestXeFollowUp(t *testing.T) {
 		if !ok {
 			return ""
 		}
-		return plain(xeNatural(a, fs, true, 150, "", at))
+		return plain(xeNatural(a, fs, true, 150, xeHist{}, at))
 	}
 	if g := follow("ai lái vậy", now.Add(time.Minute)); !strings.Contains(g, "MT_HU_01") || !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") {
 		t.Errorf("hỏi tiếp tài xế: %q", g)
@@ -238,5 +238,60 @@ func TestXeFollowUp(t *testing.T) {
 	xeRemember(chat, sel, now)
 	if xeRecall(chat, now) != nil {
 		t.Error("hơn 3 xe thì không nhớ")
+	}
+}
+
+func TestXePast(t *testing.T) {
+	defer botTestDir(t)()
+	caHistLast = ""
+	now := time.Date(2026, 12, 7, 9, 0, 0, 0, time.Local)
+	cfg := Config{}
+	y := now.AddDate(0, 0, -1)
+	at := func(h int) string {
+		return time.Date(y.Year(), y.Month(), y.Day(), h, 0, 0, 0, time.Local).UTC().Format("2006-01-02T15:04:05Z")
+	}
+	noteShiftLoads(cfg, snapshot{At: y, Arr: []Transport{
+		{PartnerTransportationCode: "A1", ExpectedArrivalTime: at(8), WillDropOff: WillDropOff{NumOfPkg: 40}},
+		{PartnerTransportationCode: "A2", ExpectedArrivalTime: at(13), WillDropOff: WillDropOff{NumOfPkg: 20, NumOfPkgBulky: 94}},
+		{PartnerTransportationCode: "A3", ExpectedArrivalTime: at(14), WillDropOff: WillDropOff{NumOfPkg: 30}},
+	}})
+	recordDay(now.AddDate(0, 0, -2), dayTotals{Xe: 4, Kien: 321, Bulky: 50})
+	ask := func(q string) string { return plain(xePast(cfg, q, now)) }
+	for q, want := range map[string]string{
+		"hôm qua ca 2 bao nhiêu kiện": "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 2 xe, tổng 144 kiện (94 cồng kềnh).",
+		"hôm qua ca tối mấy kiện":     "Dạ, hôm qua (06/12) ca 3 (18:00–21:00) không có xe nào.",
+		"hôm qua mấy xe":              "Dạ, hôm qua (06/12) có 3 xe, tổng 184 kiện (94 cồng kềnh):\n• Ca 1 (05:00–11:00): 1 xe, 40 kiện\n• Ca 2 (11:00–18:00): 2 xe, 144 kiện",
+		"1 ngày trước ca 1 mấy kiện":  "Dạ, 1 ngày trước (06/12) ca 1 (05:00–11:00) có 1 xe, tổng 40 kiện.",
+		"ngày 6/12 ca 1 mấy kiện":     "Dạ, ngày 06/12 ca 1 (05:00–11:00) có 1 xe, tổng 40 kiện.",
+		"hôm kia bao nhiêu kiện":      "Dạ, hôm kia (05/12) có 4 xe vào kho, tổng 321 kiện (50 cồng kềnh).",
+		"hôm kia ca 2 mấy kiện":       "", // ngày đó chưa ghi theo ca → để AI
+		"hôm qua tài xế xe MT là ai":  "", // không giữ tài xế ngày cũ
+		"hôm qua ai trực":             "",
+		"5 ngày trước mấy kiện":       "", // không có số liệu
+		"xe ca 2 mấy kiện":            "",
+	} {
+		if g := ask(q); g != want {
+			t.Errorf("%q:\n có: %q\ncần: %q", q, g, want)
+		}
+	}
+}
+
+func TestShiftRateByHistory(t *testing.T) {
+	past := []int{100, 90, 110, 500} // 1 ngày đột biến không kéo lệch mức thường ngày (trung vị 105)
+	if u, ok := usualKien(past); !ok || u != 105 {
+		t.Fatalf("mức thường ngày = %d %v", u, ok)
+	}
+	for today, want := range map[int]string{140: "nhiều đó 🔥", 100: "mức vừa thôi", 70: "ít thôi, nhẹ nhàng 😎", 0: ""} {
+		if g := shiftRate(today, past); g != want {
+			t.Errorf("shiftRate(%d) = %q, muốn %q", today, g, want)
+		}
+	}
+	if shiftRate(140, []int{100, 90}) != "" {
+		t.Error("chưa đủ 3 ngày → dùng mốc cố định")
+	}
+	// tắt AI nói lại trong cài đặt → xeSay trả nguyên câu tự ghép, không gọi AI
+	cfg := Config{AIEnabled: true, XePlain: true}
+	if g := xeSay(cfg, chatTarget{}, &tgIncoming{From: &tgUser{}}, "q", "Dạ, câu tự ghép.", nil, nil, time.Now()); g != "Dạ, câu tự ghép." {
+		t.Errorf("XePlain: %q", g)
 	}
 }

@@ -324,6 +324,13 @@ func applyAISetting(cfg Config, key, val string) string {
 		}
 		_ = saveCfg(cfg)
 		return "🗑 Đã xoá key"
+	case "xeai":
+		cfg.XePlain = val != "1"
+		_ = saveCfg(cfg)
+		if cfg.XePlain {
+			return "💬 Đã tắt: bot trả lời về xe tức thì bằng câu tự ghép"
+		}
+		return "💬 Đã bật: AI nói lại câu trả lời về xe cho tự nhiên"
 	case "askonly":
 		cfg.AskOnly = val == "1"
 		_ = saveCfg(cfg)

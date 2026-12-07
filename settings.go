@@ -64,8 +64,10 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 				"Tin 🟠 xe đến kho nếu bật chỉ còn 1 dòng không chuông. Chat riêng của anh vẫn nhận đầy đủ. " +
 				"Anh em cần gì thì hỏi: “bot ơi xe ca 2 kiện ít hay nhiều”, “tài xế xe QB là ai”, “xe 19h30 mấy kiện”, hoặc /xe.</i>")
 		}
+		b.WriteString("\n\n💬 <b>AI nói lại câu trả lời về xe</b>: " + map[bool]string{true: "tắt — bot trả lời tức thì bằng câu tự ghép", false: "bật — đúng giọng đã cài, số liệu vẫn được kiểm; AI chậm thì dùng câu tự ghép"}[cfg.XePlain])
 		var rows [][]btn
 		rows = append(rows, []btn{pick("🤫 Hỏi mới trả lời", "cd:set:askonly:"+map[bool]string{true: "0", false: "1"}[cfg.AskOnly], cfg.AskOnly)})
+		rows = append(rows, []btn{pick("💬 AI nói lại câu trả lời về xe", "cd:set:xeai:"+map[bool]string{true: "1", false: "0"}[cfg.XePlain], !cfg.XePlain)})
 		for _, k := range msgKinds { // mỗi loại 1 dòng — điện thoại không bị cắt chữ
 			rows = append(rows, []btn{{tick(cfg.groupAllows(k.Key)) + " " + k.Label, "cd:g:" + k.Key}})
 		}
@@ -398,7 +400,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				enqueue(quiet(notify).as("caidat"))
 			}
 			page = map[string]string{"dung": "main", "kythuat": "kythuat", "ai": "ai", "delkey": "ai",
-				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "autodel": "nhom", "askonly": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
+				"cldaily": "ai", "gmdaily": "ai", "gqdaily": "ai", "aitk": "ai", "react": "nhom", "reacthot": "nhom", "autodel": "nhom", "askonly": "nhom", "xeai": "nhom", "tone": "giong", "tonelvl": "giong", "noinhan": "noinhan", "hb": "hb", "duyet": "capnhat"}[parts[1]]
 			if page == "" {
 				page = parts[1]
 			}

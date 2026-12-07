@@ -45,11 +45,17 @@ func TestRemarkOK(t *testing.T) {
 func TestDayHistory(t *testing.T) {
 	defer botTestDir(t)()
 	base := time.Date(2026, 12, 1, 21, 0, 0, 0, time.Local)
-	for i := 0; i < 35; i++ {
+	for i := 0; i < 95; i++ {
 		recordDay(base.AddDate(0, 0, i), dayTotals{Xe: 2, Kien: 100 + i})
 	}
-	p := pastTotals(base.AddDate(0, 0, 34))
-	if len(p) != dayHistKeep-1 || p[len(p)-1].Kien != 133 {
-		t.Fatalf("giữ 30 ngày, lấy các ngày trước theo thứ tự: %d %+v", len(p), p[len(p)-1])
+	p := pastTotals(base.AddDate(0, 0, 94))
+	if len(p) != caCmpRecent || p[len(p)-1].Kien != 193 {
+		t.Fatalf("so với 30 ngày gần nhất, theo thứ tự: %d %+v", len(p), p[len(p)-1])
+	}
+	if _, ok := dayTotalOf(base.AddDate(0, 0, 4)); ok {
+		t.Error("chỉ nhớ 90 ngày — ngày cũ hơn phải bị xoá")
+	}
+	if d, ok := dayTotalOf(base.AddDate(0, 0, 5)); !ok || d.Kien != 105 {
+		t.Errorf("phải còn nhớ đủ 90 ngày: %+v %v", d, ok)
 	}
 }

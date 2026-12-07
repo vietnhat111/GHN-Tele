@@ -928,6 +928,14 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	if force == "" && !hasImg && q != "" {
 		// hỏi tình hình xe (tài xế, số kiện, giờ đến…) → trả lời bằng lời thường, số lấy thẳng từ lần quét gần nhất
 		phoneOK := chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat
+		if past := xePast(cfg, q, now); past != "" { // "hôm qua ca 2 bao nhiêu kiện" → lấy từ lịch sử ca
+			aiWG.Add(1)
+			go func() {
+				defer aiWG.Done()
+				answerPast(cfg, t, m, q, past, now)
+			}()
+			return true
+		}
 		snap := getSnapshot()
 		a, sel, ok := xeMatch(cfg, q, snap, now)
 		if fs, fok := xeFollowUp(q, a, sel, xeRecall(chatID, now), snap); fok { // hỏi tiếp về xe vừa nhắc
@@ -1191,16 +1199,38 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 		}
 	}()
 	xeRemember(t.chat, sel, now)
-	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), xeCmp(cfg, sel, now), now)
-	if cfg.AIEnabled && len(sel.List) > 0 && len(sel.List) <= xeAIMaxList && aiRate(rawIDString(m.From.ID), now) == 0 {
-		stop := aiTyping(cfg, t)
-		said := xePhrase(cfg, a, sel, phoneOK, html, m.From.display(), q, now)
-		close(stop)
-		if said != "" {
-			html = xeLinkPhones(esc(scrubAnswer(fixReplyStart(said), m.From)), sel.List)
-		}
+	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now)
+	if len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
+		html = xeSay(cfg, t, m, q, html, xeMust(a, sel.List, phoneOK), sel.List, now)
 	}
 	html += staleNote(s, now)
+	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
+	aiReply(cfg, t, m.MessageID, html)
+}
+
+// xeSay: nhờ AI nói lại câu tự ghép cho tự nhiên (đang bật AI, chưa tắt trong cài đặt, người hỏi không hỏi dồn dập).
+// Không được / AI lệch số liệu → trả lại nguyên câu tự ghép.
+func xeSay(cfg Config, t chatTarget, m *tgIncoming, q, html string, must []string, phones []Transport, now time.Time) string {
+	if !cfg.AIEnabled || cfg.XePlain || aiRate(rawIDString(m.From.ID), now) != 0 {
+		return html
+	}
+	stop := aiTyping(cfg, t)
+	said := xePhrase(cfg, html, must, m.From.display(), q, now)
+	close(stop)
+	if said == "" {
+		return html
+	}
+	return xeLinkPhones(esc(scrubAnswer(fixReplyStart(said), m.From)), phones)
+}
+
+// answerPast: trả lời câu hỏi về số xe / số kiện của ngày đã qua (từ lịch sử ca).
+func answerPast(cfg Config, t chatTarget, m *tgIncoming, q, html string, now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("[ai] LỖI LẠ khi trả lời số liệu ngày cũ (đã chặn): %v", r)
+		}
+	}()
+	html = xeSay(cfg, t, m, q, html, nil, nil, now)
 	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
 	aiReply(cfg, t, m.MessageID, html)
 }

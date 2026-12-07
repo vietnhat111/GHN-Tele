@@ -193,10 +193,22 @@ func xeGroupVi(sel xeSel, n int) string {
 }
 
 // xeNatural: câu trả lời bằng lời nói thường. phoneOK=false → không đưa SĐT (chat lạ).
-// cmp: câu so với mọi ngày của ca được hỏi ("" = không có) — chỉ dùng khi hỏi theo ca.
-func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, cmp string, now time.Time) string {
+// xeHist: nhận định theo lịch sử của ca được hỏi (rỗng = không hỏi theo ca / chưa đủ ngày).
+type xeHist struct {
+	Cmp  string // "nhiều hơn mọi ngày khoảng 30% (thường khoảng 86 kiện)"
+	Rate string // ít / vừa / nhiều theo mức thường ngày của ca — thay cho mốc cố định
+}
+
+func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.Time) string {
 	if !a.Pkg || sel.Ca == 0 {
-		cmp = ""
+		hist = xeHist{}
+	}
+	cmp := hist.Cmp
+	rate := func(n int) string {
+		if hist.Rate != "" {
+			return hist.Rate
+		}
+		return rateVi(n, hot)
 	}
 	list := sel.List
 	if len(list) == 0 {
@@ -221,7 +233,7 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, cmp string, now time.T
 			case in:
 				s = "Cần nhận " + pkgVi(it.WillDropOff, true)
 			}
-			if r := rateVi(n, hot); a.Rate && r != "" {
+			if r := rate(n); a.Rate && r != "" {
 				s += " — " + r
 			}
 			if cmp != "" {
@@ -250,7 +262,7 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, cmp string, now time.T
 		if w.NumOfPkgBulky > 0 {
 			b.WriteString(fmt.Sprintf(" (%d cồng kềnh)", w.NumOfPkgBulky))
 		}
-		if r := rateVi(total, hot); a.Rate && r != "" {
+		if r := rate(total); a.Rate && r != "" {
 			b.WriteString(" — " + r)
 		}
 		if cmp != "" {
@@ -346,7 +358,7 @@ func xePhraseReq(cfg Config, facts, asker, q string) aiRequest {
 }
 
 // xePhrase: nhờ AI nói lại; trả "" nếu AI lỗi, chậm quá hạn, hoặc nói sai số liệu.
-func xePhrase(cfg Config, a xeAsk, sel xeSel, phoneOK bool, natural, asker, q string, now time.Time) string {
+func xePhrase(cfg Config, natural string, must []string, asker, q string, now time.Time) string {
 	facts := htmlToPlain(natural)
 	req := xePhraseReq(cfg, facts, asker, q)
 	ch := make(chan string, 1)
@@ -371,7 +383,7 @@ func xePhrase(cfg Config, a xeAsk, sel xeSel, phoneOK bool, natural, asker, q st
 		return ""
 	}
 	ans = strings.TrimSpace(strings.ReplaceAll(ans, "**", ""))
-	if !xeSaysTrue(ans, facts, xeMust(a, sel.List, phoneOK)) {
+	if !xeSaysTrue(ans, facts, must) {
 		if ans != "" {
 			logf("[ai] Câu nói lại lệch số liệu → dùng câu tự ghép")
 		}
@@ -394,17 +406,18 @@ func xeLinkPhones(html string, list []Transport) string {
 	return html
 }
 
-// xeCmp: câu so số kiện của ca được hỏi với mọi ngày ("" = không hỏi theo ca / chưa đủ ngày để so).
-func xeCmp(cfg Config, sel xeSel, now time.Time) string {
+// xeHistOf: nhận định theo lịch sử cho ca được hỏi (rỗng = không hỏi theo ca / chưa đủ ngày để so).
+func xeHistOf(cfg Config, sel xeSel, now time.Time) xeHist {
 	segs := surgeSegs(cfg)
 	if sel.Ca < 1 || sel.Ca > len(segs) || len(sel.List) == 0 {
-		return ""
+		return xeHist{}
 	}
 	seg := segs[sel.Ca-1]
-	cmp := shiftCompare(totalPkg(sumPkg(sel.List)), pastShiftKien(seg, now))
+	today, past := totalPkg(sumPkg(sel.List)), pastShiftKien(seg, now)
+	h := xeHist{Cmp: shiftCompare(today, past), Rate: shiftRate(today, past)}
 	// ca chưa hết giờ thì còn có thể thêm xe → nói rõ là số tính tới lúc này
-	if m := now.Hour()*60 + now.Minute(); cmp != "" && seg.End > seg.Start && m < seg.End {
-		cmp = "tính tới giờ thì " + cmp
+	if m := now.Hour()*60 + now.Minute(); h.Cmp != "" && seg.End > seg.Start && m < seg.End {
+		h.Cmp = "tính tới giờ thì " + h.Cmp
 	}
-	return cmp
+	return h
 }

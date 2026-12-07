@@ -21,6 +21,20 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.46.0",
+		New: []string{
+			"📅 Hỏi về ngày đã qua: «hôm qua ca 2 bao nhiêu kiện», «hôm kia mấy xe», «3 ngày trước ca tối mấy kiện», «ngày 5/12 mấy kiện» — bot trả lời từ sổ đã ghi, không qua AI đoán. Ngày chưa có số liệu thì chuyển AI trả lời như trước.",
+			"🧠 Bot nhớ 90 ngày (trước là 30): tổng mỗi ngày và số xe, số kiện, cồng kềnh của từng ca.",
+			"📈 Nhận định ít · vừa · nhiều của một ca giờ tính theo mức thường ngày của chính ca đó (đủ 3 ngày số liệu), không còn dùng một mốc chung. Chưa đủ ngày thì vẫn dùng mốc trong cài đặt.",
+			"💬 Thêm công tắc «AI nói lại câu trả lời về xe» trong /caidat → Nhóm. Tắt thì bot trả lời tức thì bằng câu tự ghép.",
+		},
+		Fixed: []string{
+			"Mức thường ngày tính bằng trung vị của 30 ngày gần nhất — một ngày hàng về đột biến không làm lệch câu so sánh.",
+			"📊 Tổng kết cuối ngày cũng chỉ so với 30 ngày gần nhất.",
+		},
+		Team: []string{
+			"📅 Hỏi bot được cả chuyện hôm trước: «hôm qua ca 2 bao nhiêu kiện», «hôm kia mấy xe».",
+		}},
 	{Ver: "2.45.0",
 		New: []string{
 			"🧵 Hỏi tiếp theo mạch: vừa hỏi về 1–3 xe, trong 5 phút hỏi tiếp «ai lái vậy», «mấy kiện?» mà không nhắc lại xe nào → bot hiểu vẫn là (các) xe đó.",

@@ -1,6 +1,6 @@
 package main
 
-// Lịch sử tổng mỗi ngày (ngay.json) để 📊 so sánh "hôm nay đông hay vắng hơn mọi ngày". Giữ 30 ngày.
+// Lịch sử tổng mỗi ngày (ngay.json) để 📊 so sánh "hôm nay đông hay vắng hơn mọi ngày". Giữ 90 ngày.
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const dayHistKeep = 30
+const dayHistKeep = histKeepDays
 
 var dayHistMu sync.Mutex
 
@@ -25,7 +25,7 @@ func loadDayHistLocked() map[string]dayTotals {
 	return h
 }
 
-// pastTotals: các ngày TRƯỚC day (cũ → mới), bỏ ngày không có xe nào (nghỉ / app tắt).
+// pastTotals: tối đa caCmpRecent ngày gần nhất TRƯỚC day (cũ → mới), bỏ ngày không có xe nào (nghỉ / app tắt).
 func pastTotals(day time.Time) []dayTotals {
 	dayHistMu.Lock()
 	defer dayHistMu.Unlock()
@@ -38,6 +38,9 @@ func pastTotals(day time.Time) []dayTotals {
 		}
 	}
 	sort.Strings(keys)
+	if len(keys) > caCmpRecent { // so với các ngày gần đây thôi
+		keys = keys[len(keys)-caCmpRecent:]
+	}
 	out := make([]dayTotals, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, h[k])
@@ -82,4 +85,12 @@ func weekTotals(end time.Time) []datedTotals {
 		}
 	}
 	return out
+}
+
+// dayTotalOf: tổng của 1 ngày đã ghi.
+func dayTotalOf(day time.Time) (dayTotals, bool) {
+	dayHistMu.Lock()
+	defer dayHistMu.Unlock()
+	t, ok := loadDayHistLocked()[day.Format("2006-01-02")]
+	return t, ok
 }

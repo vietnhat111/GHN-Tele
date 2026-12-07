@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.45.0"
+var version = "2.46.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -248,6 +248,7 @@ type Config struct {
 	TavilyKey        string          `json:"tavilyKey,omitempty"`      // key tra web Tavily (mã hoá)
 	BuiltinSticker   string          `json:"builtinSticker,omitempty"` // mã Telegram của sticker xe tải có sẵn (sau lần tải lên đầu)
 	AskOnly          bool            `json:"askOnly,omitempty"`        // 🤫 hỏi mới trả lời: không tự đăng tin xe vào nhóm
+	XePlain          bool            `json:"xePlain,omitempty"`        // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
 	AskKeep          map[string]bool `json:"askKeep,omitempty"`        // loại tin vẫn đăng nhóm khi AskOnly
 	AutoDelHours     int             `json:"autoDelHours,omitempty"`   // tự dọn tin cũ sau N giờ (0 = tắt)
 	NoReact          bool            `json:"noReact,omitempty"`        // tắt thả cảm xúc theo tình hình xe
