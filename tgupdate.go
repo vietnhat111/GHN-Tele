@@ -89,7 +89,12 @@ func handleUpdateFile(cfg Config, m *tgIncoming, now time.Time) bool {
 	}
 	chatID := rawIDString(m.Chat.ID)
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-	say := func(s string) { _ = sendTelegramAt(cfg, t, s, true) }
+	say := func(s string) { // gửi lỗi định dạng thì gửi lại chữ trơn — không được im
+		if err := sendTelegramAt(cfg, t, s, true); err != nil {
+			logf("[update] Gửi tin về gói cập nhật lỗi: %v → gửi chữ trơn", err)
+			_ = tgCall(cfg.TelegramToken, "sendMessage", map[string]interface{}{"chat_id": t.chat, "text": truncate(htmlToPlain(s), 3500)})
+		}
+	}
 	if !isOwner(cfg, m.From) || chatID != cfg.TelegramPersonal {
 		say("🔒 Chỉ chủ app cài bản mới, và gửi tệp trong chat RIÊNG với bot.")
 		return true
@@ -98,8 +103,14 @@ func handleUpdateFile(cfg Config, m *tgIncoming, now time.Time) bool {
 		say("❌ Tệp lớn hơn 20 MB — Telegram không cho bot tải. Dùng /capnhat ngay (tải từ GitHub).")
 		return true
 	}
-	say("📦 Nhận gói <b>" + esc(m.Document.FileName) + "</b> — đang kiểm tra chữ ký và chạy thử…")
+	say("📦 Nhận gói <b>" + esc(m.Document.FileName) + "</b> — đang kiểm tra chữ ký và chạy thử (tối đa 2 phút)…")
 	safeGo("gói cập nhật", func() {
+		defer func() { // lỗi lạ giữa chừng → báo, không im
+			if r := recover(); r != nil {
+				logf("[update] LỖI LẠ khi xử lý gói Telegram: %v", r)
+				say("❌ Xử lý gói bị lỗi lạ: " + esc(clip(fmt.Sprint(r), 200)) + "\nBản đang chạy vẫn bình thường. Anh gửi lại tệp giúp em, hoặc chụp tin này gửi người viết app.")
+			}
+		}()
 		b, err := tgDownload(cfg.TelegramToken, m.Document.FileID, tgFileMax)
 		if err != nil {
 			say("❌ Không tải được tệp: " + esc(err.Error()))

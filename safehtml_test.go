@@ -69,3 +69,25 @@ func TestApproveFitsOneMessage(t *testing.T) {
 		t.Errorf("nhảy 1 bản → đủ nội dung:\n%s", b)
 	}
 }
+
+// Tin hỏi duyệt tối giản: chữ trơn (không parse_mode), bản đầu có nút, bản cuối không nút và chỉ cách gõ lệnh.
+func TestApproveLastResort(t *testing.T) {
+	ps := approveLastResort(Config{}, chatTarget{chat: "42"}, "9.9.9", nil)
+	if len(ps) != 2 {
+		t.Fatal(len(ps))
+	}
+	for i, p := range ps {
+		if _, has := p["parse_mode"]; has || p["chat_id"] != "42" || !strings.Contains(p["text"].(string), "v9.9.9") {
+			t.Errorf("tin %d phải là chữ trơn gửi đúng chat: %v", i, p)
+		}
+	}
+	if _, has := ps[0]["reply_markup"]; !has {
+		t.Error("tin đầu phải có nút duyệt")
+	}
+	if _, has := ps[1]["reply_markup"]; has || !strings.Contains(ps[1]["text"].(string), "/capnhat ngay") {
+		t.Error("tin cuối không nút, có hướng dẫn gõ lệnh")
+	}
+	if g := teamNotice("2.38.1", version); !strings.HasPrefix(g, "👋 Em bot quay lại rồi ạ") {
+		t.Errorf("lời chào mới nhất được dùng:\n%s", g)
+	}
+}

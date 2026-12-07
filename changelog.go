@@ -22,6 +22,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.51.3",
+		Fixed: []string{
+			"Nhận gói cập nhật không bao giờ im nữa: tin hỏi duyệt gửi lỗi thì bot thử lần lượt bản chữ trơn rút gọn → bản vài dòng có nút → bản không nút kèm hướng dẫn gõ /capnhat ngay. Gặp lỗi lạ giữa chừng cũng báo lý do.",
+			"Tin «đang kiểm tra chữ ký và chạy thử» ghi rõ chờ tối đa 2 phút.",
+		},
+		New: []string{
+			"👋 Viết lại lời chào đăng 1 lần vào nhóm sau khi lên bản.",
+		},
+		Hello: "👋 Em bot quay lại rồi ạ, lần này đầu óc sáng hơn hẳn! Anh em khỏi cần gõ đúng lệnh — hỏi như hỏi đồng nghiệp là em hiểu: «ca 2 thế nào», «xe MT ai lái», «hôm qua bao nhiêu kiện». Chưa biết hỏi gì thì bấm /xe, em gợi ý cho. Em trả lời sai cứ nhắn «sai, phải là…» — em sửa liền, không cãi 😄",
+	},
 	{Ver: "2.51.2",
 		Fixed: []string{
 			"Gửi gói cập nhật mà bot đứng im ở «đang kiểm tra chữ ký và chạy thử…»: khi nhảy nhiều bản một lúc, tin hỏi duyệt dài quá 4096 ký tự nên Telegram từ chối. Giờ phần «có gì mới» trong tin hỏi duyệt được rút gọn (mục mới nhất trước, còn lại ghi «… và N mục khác»); cài xong gõ /moi để xem đủ.",

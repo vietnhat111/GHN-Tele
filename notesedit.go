@@ -158,7 +158,36 @@ func sendApprove(cfg Config) {
 	if t.thread > 0 {
 		p2["message_thread_id"] = t.thread
 	}
-	if err2 := tgCall(cfg.TelegramToken, "sendMessage", p2); err2 != nil {
-		logf("[update] Gửi hỏi duyệt rút gọn cũng lỗi: %v", err2)
+	err2 := tgCall(cfg.TelegramToken, "sendMessage", p2)
+	if err2 == nil {
+		return
 	}
+	logf("[update] Gửi hỏi duyệt rút gọn cũng lỗi: %v → gửi bản tối giản", err2)
+	for _, p3 := range approveLastResort(cfg, t, ver, err2) { // có nút trước, không nút sau — được cái nào thì dừng
+		if err3 := tgCall(cfg.TelegramToken, "sendMessage", p3); err3 == nil {
+			return
+		} else {
+			logf("[update] Gửi hỏi duyệt tối giản lỗi: %v", err3)
+		}
+	}
+}
+
+// approveLastResort: 2 tin tối giản (chữ trơn) để hỏi duyệt khi mọi bản đầy đủ đều gửi lỗi:
+// (1) vài dòng + nút; (2) không nút, chỉ dẫn gõ lệnh. Bot không bao giờ được im sau khi nhận gói.
+func approveLastResort(cfg Config, t chatTarget, ver string, cause error) []map[string]interface{} {
+	why := ""
+	if cause != nil {
+		why = "\n(Tin đầy đủ gửi lỗi: " + clip(cause.Error(), 120) + ")"
+	}
+	base := func(text string) map[string]interface{} {
+		p := map[string]interface{}{"chat_id": t.chat, "text": text}
+		if t.thread > 0 {
+			p["message_thread_id"] = t.thread
+		}
+		return p
+	}
+	withBtn := base("⬆️ CÓ BẢN MỚI v" + ver + " (đang chạy v" + version + "). Đã tải và chạy thử đạt — chưa duyệt thì không cài." + why)
+	withBtn["reply_markup"] = approveButtons(cfg)
+	noBtn := base("⬆️ CÓ BẢN MỚI v" + ver + " (đang chạy v" + version + "). Đã tải và chạy thử đạt.\nGõ /capnhat ngay để cài, hoặc /capnhat để xem." + why)
+	return []map[string]interface{}{withBtn, noBtn}
 }
