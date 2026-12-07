@@ -21,6 +21,9 @@ const (
 	xeCodeTail   = 4 // số ký tự cuối mã chuyến dùng để gọi tên xe
 )
 
+// xeHowWords: hỏi chung chung về một ca / nhóm xe ("ca 2 thế nào bot", "ca tối sao rồi") → trả giờ + kiện.
+var xeHowWords = []string{" the nao", " sao roi", " ra sao", " tinh hinh", " sao bot", " sao em", " on khong", " on ko", " co gi", " nhu nao", " the nao roi"}
+
 // xeMatch: câu hỏi có phải hỏi về xe không; hỏi gì (a) và về xe nào (sel).
 func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, bool) {
 	var a xeAsk
@@ -36,7 +39,7 @@ func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, boo
 	a = parseXeAsk(q)
 	sel := pickXe(cfg, q, s, now)
 	if !a.any() {
-		if sel.Label == "" || !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
+		if sel.Label == "" || !hasAnyFold(f, append([]string{" xe ", " chuyen ", " hang "}, xeHowWords...)...) {
 			return a, sel, false
 		}
 		a.Pkg, a.Time = true, true // "xe ca 2 sao rồi" → giờ + kiện

@@ -21,6 +21,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.44.1",
+		Fixed: []string{
+			"Hỏi chung về một ca mà không có chữ «xe» («ca 2 thế nào bot», «ca tối sao rồi», «tình hình ca 2») giờ bot hiểu là hỏi tình hình xe của ca đó: trả số xe, giờ đến, số kiện.",
+		},
+		Team: []string{
+			"💬 Hỏi «ca 2 thế nào bot» là bot báo luôn xe và số kiện của ca đó.",
+		}},
 	{Ver: "2.44.0",
 		New: []string{
 			"💬 Hỏi tình hình xe, bot trả lời bằng lời nói thường thay cho kiểu thẻ có biểu tượng. Ví dụ: «Dạ, xe MT_HU_01 (…KG3Y) dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334…».",

@@ -49,6 +49,15 @@ func TestXeNatural(t *testing.T) {
 		a != "Dạ, có 1 xe đang trong kho là QB_HU_01 (…N64W), vào kho từ "+in+" rồi. Cần nhận 112 kiện, trong đó 94 cồng kềnh." {
 		t.Errorf("nhóm 1 xe: %q", a)
 	}
+	// hỏi chung về ca, không có chữ "xe"
+	for _, q := range []string{"ca 2 thế nào bot", "ca 2 sao rồi", "tình hình ca 2"} {
+		if a := natural(t, Config{}, q, s, true, now); !strings.HasPrefix(a, "Dạ, ca 2 (11:00–18:00) có 1 xe là QB_HU_01 (…N64W), vào kho từ "+in+" rồi") || !strings.Contains(a, "Cần nhận 112 kiện") {
+			t.Errorf("%q: %q", q, a)
+		}
+	}
+	if natural(t, Config{}, "ca 2 mấy người làm", s, true, now) != "" {
+		t.Error("hỏi chuyện khác về ca → để AI lo")
+	}
 	// không có xe
 	if a := natural(t, Config{}, "xe đã rời kho mấy kiện", s, true, now); a != "Dạ, không có xe nào đã rời kho hôm nay." {
 		t.Errorf("không có xe: %q", a)
