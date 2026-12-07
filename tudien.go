@@ -1,0 +1,172 @@
+package main
+
+// 📖 Từ điển riêng của kho (tudien.json): dạy bot cách anh em gọi xe / tuyến / ca.
+//   /day Quảng Bình = QB   → hỏi "xe Quảng Bình mấy kiện" bot hiểu là "xe QB mấy kiện"
+//   /tudien (xem) · /boday 2 (xoá mục 2). Thêm / xoá chỉ chủ app.
+// Lõi thuần: parseDictLine (đọc "A = B"), applyDict (thay cụm từ trong câu hỏi, không phân biệt dấu / hoa thường).
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"unicode"
+)
+
+const (
+	dictMax       = 60 // số mục tối đa
+	dictMaxRunes  = 40 // mỗi vế dài tối đa
+	dictMinRunes  = 2  // cụm cần dạy ngắn nhất
+	dictSeparator = "="
+)
+
+type alias struct {
+	From string `json:"from"` // cách anh em gọi
+	To   string `json:"to"`   // bot hiểu là
+}
+
+var dictMu sync.Mutex
+
+func dictPath() string { return filepath.Join(exeDir, "tudien.json") }
+
+func loadDict() []alias {
+	dictMu.Lock()
+	defer dictMu.Unlock()
+	var d []alias
+	if b, err := os.ReadFile(dictPath()); err == nil {
+		_ = json.Unmarshal(b, &d)
+	}
+	return d
+}
+
+func saveDict(d []alias) {
+	dictMu.Lock()
+	defer dictMu.Unlock()
+	if b, err := json.Marshal(d); err == nil {
+		_ = writeFileAtomic(dictPath(), b)
+	}
+}
+
+// parseDictLine: "Quảng Bình = QB" → {Quảng Bình, QB}. Sai dạng → ok=false.
+func parseDictLine(s string) (alias, bool) {
+	i := strings.Index(s, dictSeparator)
+	if i < 0 {
+		return alias{}, false
+	}
+	a := alias{From: strings.Join(strings.Fields(s[:i]), " "), To: strings.Join(strings.Fields(s[i+len(dictSeparator):]), " ")}
+	nf, nt := len([]rune(a.From)), len([]rune(a.To))
+	if nf < dictMinRunes || nt < 1 || nf > dictMaxRunes || nt > dictMaxRunes || foldVi(a.From) == foldVi(a.To) {
+		return alias{}, false
+	}
+	return a, true
+}
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+
+// applyDict: thay các cụm đã dạy trong câu hỏi (khớp nguyên từ, không phân biệt dấu / hoa thường; cụm dài xét trước).
+func applyDict(q string, d []alias) string {
+	if len(d) == 0 || strings.TrimSpace(q) == "" {
+		return q
+	}
+	list := append([]alias{}, d...)
+	sort.SliceStable(list, func(i, j int) bool { return len([]rune(list[i].From)) > len([]rune(list[j].From)) })
+	for _, a := range list {
+		key := []rune(foldVi(a.From))
+		if len(key) == 0 {
+			continue
+		}
+		orig, fold := []rune(q), []rune(foldVi(q))
+		if len(orig) != len(fold) { // chữ lạ làm lệch vị trí → bỏ qua cho an toàn
+			return q
+		}
+		var out []rune
+		for i := 0; i < len(fold); {
+			if i+len(key) <= len(fold) && string(fold[i:i+len(key)]) == string(key) &&
+				(i == 0 || !isWordRune(fold[i-1])) && (i+len(key) == len(fold) || !isWordRune(fold[i+len(key)])) {
+				out = append(out, []rune(a.To)...)
+				i += len(key)
+				continue
+			}
+			out = append(out, orig[i])
+			i++
+		}
+		q = string(out)
+	}
+	return q
+}
+
+func dictList() string {
+	d := loadDict()
+	if len(d) == 0 {
+		return "📖 <b>TỪ ĐIỂN KHO</b> — chưa có gì.\nChủ app dạy bot bằng: <code>/day Quảng Bình = QB</code>\n" +
+			"<i>Sau đó hỏi “xe Quảng Bình mấy kiện” là bot hiểu xe tuyến QB.</i>"
+	}
+	var b strings.Builder
+	b.WriteString("📖 <b>TỪ ĐIỂN KHO</b> — cách anh em gọi → bot hiểu là\n")
+	for i, a := range d {
+		b.WriteString(strconv.Itoa(i+1) + ". " + esc(a.From) + " → <b>" + esc(a.To) + "</b>\n")
+	}
+	b.WriteString("\n<i>Thêm: /day cụm từ = nghĩa · Xoá: /boday số</i>")
+	return b.String()
+}
+
+// dictCommand: /day A = B (thêm / sửa) · /tudien (xem) · /boday 3 (xoá mục 3).
+func dictCommand(cmd string, args []string, owner bool) string {
+	if cmd == "tudien" || (cmd == "day" && len(args) == 0) {
+		return dictList()
+	}
+	if !owner {
+		return "🔒 Chỉ chủ app dạy được bot. Xem: /tudien"
+	}
+	d := loadDict()
+	switch cmd {
+	case "day":
+		a, ok := parseDictLine(strings.Join(args, " "))
+		if !ok {
+			return "Gõ theo dạng: <code>/day Quảng Bình = QB</code> (cụm anh em hay gọi = mã / tên bot đang dùng), mỗi vế tối đa 40 ký tự."
+		}
+		for i := range d {
+			if foldVi(d[i].From) == foldVi(a.From) { // đã có → sửa
+				d[i] = a
+				saveDict(d)
+				return "📖 Đã sửa: " + esc(a.From) + " → <b>" + esc(a.To) + "</b>"
+			}
+		}
+		if len(d) >= dictMax {
+			return "📖 Từ điển đầy (60 mục) — xoá bớt bằng /boday số"
+		}
+		d = append(d, a)
+		saveDict(d)
+		return "📖 Đã học (mục " + strconv.Itoa(len(d)) + "): " + esc(a.From) + " → <b>" + esc(a.To) + "</b>"
+	case "boday":
+		if len(args) == 0 {
+			return "Gõ <code>/boday 3</code> để xoá mục 3 (xem số mục: /tudien)"
+		}
+		i, err := strconv.Atoi(args[0])
+		if err != nil || i < 1 || i > len(d) {
+			return "❌ Không có mục " + esc(args[0]) + " — xem /tudien"
+		}
+		a := d[i-1]
+		d = append(d[:i-1], d[i:]...)
+		saveDict(d)
+		return "🗑 Đã bỏ: " + esc(a.From) + " → " + esc(a.To)
+	}
+	return ""
+}
+
+// dictAIText: từ điển cho trợ lý AI.
+func dictAIText() string {
+	d := loadDict()
+	if len(d) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("[TỪ ĐIỂN KHO — cách anh em gọi → nghĩa đúng, dùng để hiểu câu hỏi]\n")
+	for _, a := range d {
+		b.WriteString("- " + a.From + " = " + a.To + "\n")
+	}
+	return b.String()
+}

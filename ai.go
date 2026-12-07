@@ -737,7 +737,7 @@ func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.T
 }
 
 func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.Time, chatChars int) string {
-	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
+	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + dictAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
 }
 
 // aiAskLine: phần [CÂU HỎI] (ai hỏi, xưng hô thế nào, hỏi gì).
@@ -928,7 +928,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	if force == "" && !hasImg && q != "" {
 		// hỏi tình hình xe (tài xế, số kiện, giờ đến…) → trả lời bằng lời thường, số lấy thẳng từ lần quét gần nhất
 		phoneOK := chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat
-		if past := xePast(cfg, q, now); past != "" { // "hôm qua ca 2 bao nhiêu kiện" → lấy từ lịch sử ca
+		if maybeCorrection(cfg, t, m, q, now) { // chủ app sửa câu bot trả lời sai → hỏi ghi sổ tay
+			return true
+		}
+		qx := applyDict(q, loadDict())                // hiểu cách anh em gọi xe / tuyến (📖 /day)
+		if past := xePast(cfg, qx, now); past != "" { // "hôm qua ca 2 bao nhiêu kiện" → lấy từ lịch sử ca
 			aiWG.Add(1)
 			go func() {
 				defer aiWG.Done()
@@ -937,8 +941,8 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			return true
 		}
 		snap := getSnapshot()
-		a, sel, ok := xeMatch(cfg, q, snap, now)
-		if fs, fok := xeFollowUp(q, a, sel, xeRecall(chatID, now), snap); fok { // hỏi tiếp về xe vừa nhắc
+		a, sel, ok := xeMatch(cfg, qx, snap, now)
+		if fs, fok := xeFollowUp(qx, a, sel, xeRecall(chatID, now), snap); fok { // hỏi tiếp về xe vừa nhắc
 			sel, ok = fs, true
 		}
 		if ok {

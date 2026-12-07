@@ -1,0 +1,121 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestApplyDict(t *testing.T) {
+	d := []alias{{"Quảng Bình", "QB"}, {"xe lớn", "xe MT"}, {"bình", "BINH"}}
+	for q, want := range map[string]string{
+		"xe Quảng Bình mấy kiện":       "xe QB mấy kiện",
+		"xe quang binh tới chưa":       "xe QB tới chưa",
+		"XE LỚN ai lái":                "xe MT ai lái",
+		"anh Bình ơi":                  "anh BINH ơi", // khớp nguyên từ
+		"bình thường thôi, Quảng Bình": "BINH thường thôi, QB",
+		"xe bìnhminh":                  "xe bìnhminh", // nằm trong từ khác thì không thay
+		"":                             "",
+	} {
+		if g := applyDict(q, d); g != want {
+			t.Errorf("applyDict(%q) = %q, muốn %q", q, g, want)
+		}
+	}
+	if applyDict("xe QB", nil) != "xe QB" {
+		t.Error("từ điển trống → giữ nguyên")
+	}
+}
+
+func TestDictCommand(t *testing.T) {
+	defer botTestDir(t)()
+	if r := dictCommand("day", []string{"Quảng", "Bình", "=", "QB"}, false); !strings.Contains(r, "Chỉ chủ app") {
+		t.Error("người thường không dạy được bot:", r)
+	}
+	if r := dictCommand("day", []string{"Quảng", "Bình", "=", "QB"}, true); !strings.Contains(r, "Đã học (mục 1): Quảng Bình → <b>QB</b>") {
+		t.Error(r)
+	}
+	if r := dictCommand("day", []string{"quang", "binh=QB_HU_01"}, true); !strings.Contains(r, "Đã sửa") || len(loadDict()) != 1 {
+		t.Error("dạy lại cụm cũ → sửa, không thêm mục:", r)
+	}
+	for _, bad := range []string{"Quảng Bình QB", "a = QB", "QB = qb", "= QB", "Quảng Bình ="} {
+		if r := dictCommand("day", strings.Fields(bad), true); !strings.Contains(r, "Gõ theo dạng") {
+			t.Errorf("%q phải bị từ chối: %s", bad, r)
+		}
+	}
+	if l := dictCommand("tudien", nil, false); !strings.Contains(l, "1. quang binh → <b>QB_HU_01</b>") {
+		t.Error(l)
+	}
+	if !strings.Contains(dictAIText(), "quang binh = QB_HU_01") {
+		t.Error("AI phải thấy từ điển")
+	}
+	if r := dictCommand("boday", []string{"1"}, true); !strings.Contains(r, "Đã bỏ") || len(loadDict()) != 0 || dictAIText() != "" {
+		t.Error(r)
+	}
+	if r := dictCommand("boday", []string{"9"}, true); !strings.Contains(r, "Không có mục") {
+		t.Error(r)
+	}
+}
+
+// dạy "Quảng Bình = QB_HU_DN_01" → câu hỏi về xe khớp đúng xe
+func TestDictFeedsXeQuestion(t *testing.T) {
+	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
+	s := xeSnap(now)
+	d := []alias{{"xe Đà Nẵng", "xe QB_HU_DN_01"}}
+	q := applyDict("xe đà nẵng mấy giờ tới", d)
+	a, sel, ok := xeMatch(Config{}, q, s, now)
+	if !ok || len(sel.List) != 1 || sel.List[0].RouteScheduleName != "QB_HU_DN_01" || !a.Time {
+		t.Fatalf("q=%q ok=%v sel=%+v", q, ok, sel.List)
+	}
+	if _, sel0, _ := xeMatch(Config{}, "xe đà nẵng mấy giờ tới", s, now); sel0.Named {
+		t.Error("chưa dạy thì không biết xe Đà Nẵng là xe nào")
+	}
+}
+
+func TestParseCorrection(t *testing.T) {
+	for q, want := range map[string]string{
+		"sai rồi, hàng cồng kềnh để khu C":            "hàng cồng kềnh để khu C",
+		"Sai, phải là khu C chứ":                      "khu C chứ",
+		"không đúng, ca 2 bắt đầu 11h30":              "ca 2 bắt đầu 11h30",
+		"ko đúng. Xe QB là xe Quảng Bình":             "Xe QB là xe Quảng Bình",
+		"nhầm rồi đúng ra là anh Tuấn trực tối thứ 7": "anh Tuấn trực tối thứ 7",
+		"sai rồi":                  "",
+		"sai":                      "",
+		"sáng mai mấy xe":          "",
+		"saigon hôm nay mưa không": "",
+		"xe MT mấy kiện":           "",
+		"không phải, số điều phối là 0901": "số điều phối là 0901",
+	} {
+		g, ok := parseCorrection(q)
+		if g != want || ok != (want != "") {
+			t.Errorf("parseCorrection(%q) = %q %v, muốn %q", q, g, ok, want)
+		}
+	}
+}
+
+func TestFixFlow(t *testing.T) {
+	defer botTestDir(t)()
+	now := time.Now()
+	note := fixNote("hàng cồng kềnh để khu C", "Dạ, hàng cồng kềnh\nđể khu B nha anh")
+	if note != "Hàng cồng kềnh để khu C (đính chính câu bot từng trả lời: «Dạ, hàng cồng kềnh để khu B nha anh»)" {
+		t.Fatal(note)
+	}
+	id := fixPut(note, now)
+	if toast, text := fixCallback(fixPrefix+"ok:"+id, false, now); !strings.Contains(toast, "Chỉ chủ app") || text != "" || len(loadNotes()) != 0 {
+		t.Error("người khác bấm không được ghi")
+	}
+	if _, text := fixCallback(fixPrefix+"ok:"+id, true, now); !strings.Contains(text, "Đã nhớ (mục 1)") || len(loadNotes()) != 1 ||
+		!strings.Contains(notesAIText(), "Hàng cồng kềnh để khu C") {
+		t.Errorf("bấm ✅ → ghi sổ tay, AI thấy: %s", text)
+	}
+	if _, text := fixCallback(fixPrefix+"ok:"+id, true, now); !strings.Contains(text, "hết hạn") || len(loadNotes()) != 1 {
+		t.Error("bấm lần 2 không ghi trùng")
+	}
+	id2 := fixPut("x y z t", now)
+	if _, text := fixCallback(fixPrefix+"no:"+id2, true, now); !strings.Contains(text, "không ghi") || len(loadNotes()) != 1 {
+		t.Error("bấm ❌ → không ghi")
+	}
+	id3 := fixPut("a b c d", now)
+	if _, text := fixCallback(fixPrefix+"ok:"+id3, true, now.Add(25*time.Hour)); !strings.Contains(text, "hết hạn") {
+		t.Error("quá 1 ngày → hết hạn")
+	}
+}

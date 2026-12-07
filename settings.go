@@ -315,6 +315,15 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		}
 		_ = tgCall(cfg.TelegramToken, "answerCallbackQuery", p)
 	}
+	if strings.HasPrefix(cb.Data, fixPrefix) && cb.Message != nil { // ✅ / ❌ dưới lời đề nghị ghi sổ tay
+		toast, text := fixCallback(cb.Data, isOwner(cfg, cb.From), now)
+		answer(toast)
+		if text != "" {
+			_ = tgCall(cfg.TelegramToken, "editMessageText", map[string]interface{}{"chat_id": rawIDString(cb.Message.Chat.ID),
+				"message_id": cb.Message.MessageID, "text": text, "parse_mode": "HTML"})
+		}
+		return
+	}
 	if !strings.HasPrefix(cb.Data, "cd:") || cb.Message == nil {
 		answer("")
 		return

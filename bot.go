@@ -453,6 +453,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, r, true)
 		return
 	}
+	if cmd == "day" || cmd == "tudien" || cmd == "boday" { // từ điển kho
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, dictCommand(cmd, args, owner), true)
+		return
+	}
 	if cmd == "nho" || cmd == "quen" || cmd == "sotay" { // sổ tay kho
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, noteCommand(cmd, args, owner), true)
 		return

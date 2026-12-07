@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.47.0",
+		New: []string{
+			"📖 Từ điển kho — dạy bot cách anh em gọi xe / tuyến / ca: gõ /day Quảng Bình = QB, sau đó hỏi «xe Quảng Bình mấy kiện» bot hiểu là xe tuyến QB. Không phân biệt dấu, hoa thường. /tudien để xem, /boday số để xoá. Chỉ chủ app dạy được. Trợ lý AI cũng đọc từ điển này.",
+			"✍️ Sửa bot bằng cách trả lời vào tin của bot: anh nhắn «sai, phải là …» → bot hỏi có ghi vào 📒 sổ tay không (2 nút ✅ Ghi nhớ / ❌ Thôi). Bấm ✅ là lần sau bot trả lời theo đó. Chỉ chủ app; lời đề nghị chờ 1 ngày.",
+		},
+		Fixed: []string{
+			"Từ điển có trong bản sao lưu /saoluu.",
+		},
+	},
 	{Ver: "2.46.0",
 		New: []string{
 			"📅 Hỏi về ngày đã qua: «hôm qua ca 2 bao nhiêu kiện», «hôm kia mấy xe», «3 ngày trước ca tối mấy kiện», «ngày 5/12 mấy kiện» — bot trả lời từ sổ đã ghi, không qua AI đoán. Ngày chưa có số liệu thì chuyển AI trả lời như trước.",
