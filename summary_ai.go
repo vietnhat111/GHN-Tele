@@ -14,7 +14,7 @@ var summaryAIWait = 25 * time.Second
 func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	day := dayOf(d, now)
 	past := pastTotals(day)
-	base := summaryMsgWith(cfg, d, now, past)
+	base := summaryMsgWith(cfg, d, now, past, loadRoster())
 	recordDay(day, totalsOf(d)) // lưu để các ngày sau so sánh + tổng kết tuần
 	if !cfg.AIEnabled || cfg.NoAISummary {
 		return base
@@ -37,18 +37,11 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 	s := daySums(d)
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Ngày: %s %s\nXe vào kho: %d · Tổng kiện: %d · Cồng kềnh: %d\n", weekdayVi(now), now.Format("02/01/2006"), s.Xe, s.Kien, s.Bulky))
-	if s.Xe > 0 {
-		b.WriteString(fmt.Sprintf("Bàn giao xong: %d/%d xe", s.Done, s.Xe))
-		if s.TimedDone > 0 {
-			b.WriteString(fmt.Sprintf(", trung bình %d phút (nhanh nhất %d, lâu nhất %d)", s.AvgMin, s.MinMin, s.MaxMin))
-		}
-		b.WriteString("\n")
+	if cfg.lateMin() > 0 && d.Late > 0 {
+		b.WriteString(fmt.Sprintf("Xe đến trễ: %d\n", d.Late))
 	}
-	if cfg.lateMin() > 0 {
-		b.WriteString(fmt.Sprintf("Xe trễ: %d\n", d.Late))
-	}
-	if d.Stuck > 0 {
-		b.WriteString(fmt.Sprintf("Xe kẹt bàn giao lâu: %d\n", d.Stuck))
+	if s.Xe > 0 && s.Pend > 0 {
+		b.WriteString(fmt.Sprintf("Còn %d xe chưa bàn giao xong\n", s.Pend))
 	}
 	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(strings.TrimPrefix(c, "📈 ") + "\n")
@@ -77,9 +70,9 @@ func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) stri
 	sys := tonePrompt(cfg) + "\n\nBạn là trợ lý của nhóm kho GHN. Nhiệm vụ lúc này: viết LỜI BÌNH cuối ngày, nói với anh em như người trong nhóm."
 	prompt := "[TÌNH HÌNH HÔM NAY — bảng số đã hiện đầy đủ ngay phía trên lời bình]\n" + summaryFacts(cfg, d, now, past) +
 		"\nViết lời bình 1–2 câu (tối đa 40 chữ) bằng tiếng Việt tự nhiên: NHẬN XÉT ngày hôm nay (đông hay vắng, " +
-		"so với mọi ngày thế nào, bàn giao nhanh hay chậm, có trễ không) rồi cảm ơn / động viên / chúc nghỉ ngơi hợp giọng điệu. " +
+		"so với mọi ngày thế nào, hàng cồng kềnh nhiều hay ít) rồi cảm ơn / động viên / chúc nghỉ ngơi hợp giọng điệu. " +
 		"QUY TẮC: KHÔNG đọc lại bảng số (nhiều nhất nhắc 1 con số nổi bật); không viết tắt tiếng Anh (avg, KPI…); " +
-		"không thêm số hay sự việc không có ở trên; không chê trách cá nhân; không mở đầu bằng \"Dạ\"; " +
+		"không thêm số hay sự việc không có ở trên; KHÔNG nhắc chuyện bàn giao nhanh hay chậm; không chê trách cá nhân; không mở đầu bằng \"Dạ\"; " +
 		"không dùng ** hay gạch đầu dòng; viết liền một đoạn. Kể cả giọng nghiêm túc cũng phải là câu nói chuyện đủ ý, không cộc lốc."
 	for try := 0; try < 2; try++ {
 		u := &aiUsage{}

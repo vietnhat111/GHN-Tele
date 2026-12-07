@@ -86,12 +86,12 @@ func TestHandoverSummaryLines(t *testing.T) {
 	}
 	all := newDay()
 	all.Arrived["A"], all.Done["A"] = 1, 20
-	if strings.Contains(plain(summaryMsg(Config{}, all, time.Now())), "Chưa xong") {
+	if strings.Contains(plain(summaryMsg(Config{}, all, time.Now())), "Chưa bàn giao xong") {
 		t.Error("xong hết thì không có dòng chưa bàn giao")
 	}
 	m := plain(summaryMsg(Config{LocationID: "1"}, DayStats{Pending: true, From: time.Now().Add(-8 * time.Hour).UnixMilli(),
 		Arrived: d.Arrived, Done: d.Done, Late: 3, LastUp: 1}, time.Now()))
-	if !strings.Contains(m, "Xe vào kho: 5 xe") || !strings.Contains(m, "Bàn giao xong: 3/5 xe") || !strings.Contains(m, "⏳ Chưa xong:") {
+	if !strings.Contains(m, "Xe vào kho: 5 xe") || strings.Contains(m, "Bàn giao xong: 3/5 xe") || strings.Contains(m, "Trung bình") || !strings.Contains(m, "⏳ Chưa bàn giao xong: E261122ABC12, E261122XYZ99") || !strings.Contains(m, "⏰ Xe trễ: 3") {
 		t.Errorf("📊 vừa phải:\n%s", m)
 	}
 }

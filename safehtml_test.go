@@ -65,7 +65,7 @@ func TestApproveFitsOneMessage(t *testing.T) {
 	if !strings.Contains(b, "✨ <b>Mới:</b>") || !strings.Contains(b, "mục khác — cài xong gõ /moi") {
 		t.Errorf("nhảy nhiều bản → rút gọn, có ghi còn bao nhiêu mục:\n%s", b)
 	}
-	if b := updateNoticeBrief("2.51.1", version, approveDetailMax); strings.Contains(b, "mục khác") || !strings.Contains(b, "🛠 <b>Đã sửa:</b>") {
+	if b := updateNoticeBrief(changelog[1].Ver, version, approveDetailMax); strings.Contains(b, "mục khác") || !strings.Contains(b, "<b>Mới:</b>") {
 		t.Errorf("nhảy 1 bản → đủ nội dung:\n%s", b)
 	}
 }

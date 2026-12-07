@@ -12,17 +12,31 @@ func TestSummaryLayout(t *testing.T) {
 		Arrived: map[string]int{"E1": 155, "E2": 100, "E3": 48}, Bulky: map[string]int{"E1": 129},
 		Done: map[string]int{"E1": 45, "E2": 30, "E3": 39}}
 	past := []dayTotals{{Xe: 3, Kien: 250}, {Xe: 3, Kien: 280}, {Xe: 3, Kien: 280}}
-	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past))
-	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)", "🕐 05:00 → 21:01 · Kho <code>22127000</code>", "🚚 Xe vào kho: 3 xe",
-		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: E1 · 155 kiện",
-		"✅ Bàn giao xong: 3/3 xe", "• Trung bình 38p · nhanh nhất 30p · lâu nhất 45p",
-		"📈 So với 3 ngày qua: kiện cao hơn 12% · xe ngang mức thường", "😴 Bot nghỉ"} {
+	d.Routes = map[string]string{"E1": "MT_HU_01"}
+	r := roster{Groups: [][]string{{"An", "Bình"}, {"Dũng", "Em"}, {"Hải"}, {"Minh"}}, Anchor: "2026-12-06", AnchorGroup: 4}
+	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past, r))
+	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n\n🚚 Xe vào kho: 3 xe",
+		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 (E1) · 155 kiện",
+		"📈 So với 3 ngày qua: kiện cao hơn 12% · xe ngang mức thường",
+		"📅 Lịch trực\n   • Hôm nay: nhóm 4: Minh\n   • Ngày mai (thứ hai): nhóm 1: An, Bình", "😴 Bot nghỉ"} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
 	}
-	if strings.Contains(m, "App vẫn chạy") || strings.Contains(m, "Còn chưa đến") || strings.Contains(m, "Chưa xong") {
-		t.Errorf("không in dòng thừa:\n%s", m)
+	// bỏ hẳn: giờ quét, bàn giao xong / thời gian bàn giao; xe trễ = 0 thì không in
+	for _, bad := range []string{"App vẫn chạy", "Còn chưa đến", "Chưa bàn giao", "Bàn giao xong", "Xe trễ", "Trung bình", "nhanh nhất", "🕐", "Kho 22127000"} {
+		if strings.Contains(m, bad) {
+			t.Errorf("không in %q nữa:\n%s", bad, m)
+		}
+	}
+	// còn xe chưa bàn giao xong thì vẫn nhắc; chưa khai lịch trực thì không có mục lịch trực
+	d2 := d
+	d2.Done = map[string]int{"E1": 45}
+	if m2 := plain(summaryMsgWith(Config{}, d2, now, nil, roster{})); !strings.Contains(m2, "⏳ Chưa bàn giao xong: ") || strings.Contains(m2, "Lịch trực") {
+		t.Errorf("xe chưa xong / chưa khai lịch trực:\n%s", m2)
+	}
+	if f := summaryFacts(Config{}, d, now, past); strings.Contains(f, "trung bình") || strings.Contains(f, "Bàn giao xong") {
+		t.Errorf("số liệu đưa AI viết lời bình không còn chuyện bàn giao / trễ:\n%s", f)
 	}
 	if c := compareLine(dayTotals{Xe: 3, Kien: 303}, past[:2]); c != "" {
 		t.Error("chưa đủ 3 ngày thì không so")

@@ -22,6 +22,18 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.53.0",
+		New: []string{
+			"📊 Viết lại tổng kết cuối ngày cho gọn: xe vào kho, tổng kiện (cồng kềnh / bao, kiện thường), xe nhiều kiện nhất (gọi theo tuyến), so với các ngày qua, và 📅 lịch trực hôm nay + ngày mai.",
+			"📅 Tổng kết có mục Lịch trực (khi đã khai bằng /truc): «Hôm nay: nhóm 2: …» và «Ngày mai (thứ ba): nhóm 3: …».",
+		},
+		Fixed: []string{
+			"Bỏ khỏi tổng kết: dòng giờ quét + mã kho, «Bàn giao xong N/N xe», thời gian bàn giao trung bình / nhanh nhất / lâu nhất. Lời bình của AI cũng không nhắc chuyện bàn giao nhanh chậm nữa.",
+			"Chỉ còn nhắc khi có việc: «⏳ Chưa bàn giao xong: …» nếu cuối ngày còn xe chưa xong; «⏰ Xe trễ: N» nếu có xe đến trễ (bằng 0 thì không in).",
+		},
+		Team: []string{
+			"📊 Tổng kết cuối ngày gọn hơn và có thêm lịch trực hôm nay, ngày mai.",
+		}},
 	{Ver: "2.52.0",
 		New: []string{
 			"📅 Lịch trực xoay vòng: khai các nhóm 1 lần, bot tự tính mỗi ngày nhóm nào trực (hết vòng quay lại nhóm 1). Khai: /truc nhom 1 = An, Bình, Cường (lần lượt từng nhóm) rồi /truc homnay 2 (hôm nay nhóm 2 trực).",

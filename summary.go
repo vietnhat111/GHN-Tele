@@ -142,24 +142,17 @@ func pctWord(v, avg float64) string {
 
 // summaryMsg: bảng 📊 (không có lời bình). past = tổng các ngày trước (cũ → mới), có thể rỗng.
 func summaryMsg(cfg Config, d DayStats, now time.Time) string {
-	return summaryMsgWith(cfg, d, now, nil)
+	return summaryMsgWith(cfg, d, now, nil, roster{})
 }
 
-func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) string {
+func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals, r roster) string {
 	s := daySums(d)
 	day := now
-	from := "-"
 	if d.From > 0 {
-		f := time.UnixMilli(d.From)
-		day = f
-		from = f.Format("15:04")
-		if f.YearDay() != now.YearDay() {
-			from = f.Format("02/01 15:04")
-		}
+		day = time.UnixMilli(d.From)
 	}
 	var b strings.Builder
-	b.WriteString("📊 <b>TỔNG KẾT NGÀY " + day.Format("02/01") + "</b> (" + weekdayVi(day) + ")\n")
-	b.WriteString("🕐 " + from + " → " + now.Format("15:04") + " · Kho <code>" + esc(cfg.LocationID) + "</code>\n\n")
+	b.WriteString("📊 <b>TỔNG KẾT NGÀY " + day.Format("02/01") + "</b> (" + weekdayVi(day) + ")\n\n")
 
 	if s.Xe == 0 {
 		b.WriteString("🚚 Hôm nay không có xe nào vào kho.\n")
@@ -172,21 +165,13 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) str
 			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n", s.Bulky))
 		}
 		if s.Xe > 1 && s.TopKien > 0 {
-			top := esc(s.TopCode)
-			if r := d.Routes[s.TopCode]; r != "" {
-				top += " · " + esc(r)
+			top := s.TopCode
+			if rt := d.Routes[s.TopCode]; rt != "" { // có tuyến → gọi theo tuyến + mấy ký tự cuối mã cho gọn
+				top = xeName(Transport{PartnerTransportationCode: s.TopCode, RouteScheduleName: rt})
 			}
-			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", top, s.TopKien))
+			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", esc(htmlToPlain(top)), s.TopKien))
 		}
-		b.WriteString(fmt.Sprintf("✅ Bàn giao xong: <b>%d/%d</b> xe\n", s.Done, s.Xe))
-		if s.TimedDone > 0 {
-			line := "   • Trung bình " + shortDur(s.AvgMin)
-			if s.TimedDone > 1 && s.MaxMin > s.MinMin {
-				line += " · nhanh nhất " + shortDur(s.MinMin) + " · lâu nhất " + shortDur(s.MaxMin)
-			}
-			b.WriteString(line + "\n")
-		}
-		if s.Pend > 0 {
+		if s.Pend > 0 { // chỉ nhắc khi còn xe CHƯA bàn giao xong (thời gian bàn giao không báo nữa)
 			shown, more := s.Pending, ""
 			if len(shown) > sumPendingShow {
 				shown, more = shown[:sumPendingShow], fmt.Sprintf(" +%d xe", s.Pend-sumPendingShow)
@@ -194,10 +179,10 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) str
 			for i := range shown {
 				shown[i] = esc(shown[i])
 			}
-			b.WriteString("   ⏳ Chưa xong: " + strings.Join(shown, ", ") + more + "\n")
+			b.WriteString("⏳ Chưa bàn giao xong: " + strings.Join(shown, ", ") + more + "\n")
 		}
 	}
-	if cfg.lateMin() > 0 {
+	if cfg.lateMin() > 0 && d.Late > 0 { // chỉ nhắc khi CÓ xe đến trễ
 		b.WriteString(fmt.Sprintf("⏰ Xe trễ: <b>%d</b>\n", d.Late))
 	}
 	if d.LastUp > 0 {
@@ -210,9 +195,15 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals) str
 	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(c + "\n")
 	}
+	if g := r.groupOn(day); g > 0 { // 📅 lịch trực: hôm nay + ngày mai
+		tm := dayStart(day).AddDate(0, 0, 1)
+		b.WriteString("\n📅 <b>Lịch trực</b>\n")
+		b.WriteString("   • Hôm nay: " + r.groupLine(g) + "\n")
+		b.WriteString("   • Ngày mai (" + strings.ToLower(weekdayVi(tm)) + "): " + r.groupLine(r.groupOn(tm)) + "\n")
+	}
 	out := strings.TrimRight(b.String(), "\n")
 	if !fullDay(cfg) {
-		out += "\n😴 Bot nghỉ, quét lại lúc " + cfg.watchFrom()
+		out += "\n\n😴 Bot nghỉ, quét lại lúc " + cfg.watchFrom()
 	}
 	return out
 }

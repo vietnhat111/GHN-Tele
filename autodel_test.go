@@ -89,7 +89,7 @@ func TestTopRouteInSummary(t *testing.T) {
 	d.noteArrived(a)
 	d.noteArrived(trip("E2", 10))
 	m := plain(summaryMsg(Config{}, d, time.Now()))
-	if !strings.Contains(m, "🏆 Nhiều nhất: E1 · QB_HU_DN_01 · 155 kiện") {
+	if !strings.Contains(m, "🏆 Nhiều nhất: QB_HU_DN_01 (E1) · 155 kiện") {
 		t.Errorf("thiếu tuyến xe nhiều nhất:\n%s", m)
 	}
 }
