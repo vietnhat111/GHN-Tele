@@ -26,7 +26,8 @@ func cmdNotesJSON(args []string) {
 	if len(args) > 0 {
 		from = args[0]
 	}
-	b, _ := json.Marshal(verNotes{Detail: updateNotice(from, version, ""), Team: teamNotice(from, version)})
+	// bản rút gọn: tin hỏi duyệt (kèm tin nhóm + nút) phải nằm gọn trong 1 tin Telegram, nếu không bản cũ gửi không được → bot im
+	b, _ := json.Marshal(verNotes{Detail: updateNoticeBrief(from, version, approveDetailMax), Team: teamNotice(from, version)})
 	os.Stdout.Write(b)
 }
 

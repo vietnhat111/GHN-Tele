@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 // Mọi tin "có gì mới" phải là HTML hợp lệ với Telegram (chỉ thẻ cho phép, không có < > & trần).
@@ -40,5 +41,31 @@ func TestHelloReplacesTeamList(t *testing.T) {
 	}
 	if g := teamList("", "2.51.1"); !strings.HasPrefix(g, "🆕 <b>BOT VỪA ĐƯỢC NÂNG CẤP</b>") || strings.Contains(g, "nghỉ dưỡng") {
 		t.Errorf("/moi trong nhóm vẫn là danh sách điểm mới:\n%s", g)
+	}
+}
+
+// Tin hỏi duyệt phải gọn trong 1 tin Telegram (4096 đơn vị UTF-16) dù nhảy từ bản nào lên — dài hơn là bản cũ gửi không được, bot im.
+func TestApproveFitsOneMessage(t *testing.T) {
+	froms := []string{""}
+	for _, r := range changelog {
+		froms = append(froms, r.Ver)
+	}
+	tag := regexp.MustCompile(`</?(b|i|code|blockquote)>`)
+	for _, from := range froms {
+		n := verNotes{Detail: updateNoticeBrief(from, version, approveDetailMax), Team: teamNotice(from, version)}
+		msg := approveText(version, "", n, true)
+		if u := len(utf16.Encode([]rune(msg))); u > 3900 {
+			t.Errorf("từ v%s: tin hỏi duyệt dài %d (> 3900)", from, u)
+		}
+		if rest := tag.ReplaceAllString(n.Detail, ""); strings.ContainsAny(rest, "<>") {
+			t.Errorf("từ v%s: bản rút gọn có thẻ lạ", from)
+		}
+	}
+	b := updateNoticeBrief("2.38.1", version, approveDetailMax)
+	if !strings.Contains(b, "✨ <b>Mới:</b>") || !strings.Contains(b, "mục khác — cài xong gõ /moi") {
+		t.Errorf("nhảy nhiều bản → rút gọn, có ghi còn bao nhiêu mục:\n%s", b)
+	}
+	if b := updateNoticeBrief("2.51.1", version, approveDetailMax); strings.Contains(b, "mục khác") || !strings.Contains(b, "🛠 <b>Đã sửa:</b>") {
+		t.Errorf("nhảy 1 bản → đủ nội dung:\n%s", b)
 	}
 }

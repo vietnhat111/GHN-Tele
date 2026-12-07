@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.51.2",
+		Fixed: []string{
+			"Gửi gói cập nhật mà bot đứng im ở «đang kiểm tra chữ ký và chạy thử…»: khi nhảy nhiều bản một lúc, tin hỏi duyệt dài quá 4096 ký tự nên Telegram từ chối. Giờ phần «có gì mới» trong tin hỏi duyệt được rút gọn (mục mới nhất trước, còn lại ghi «… và N mục khác»); cài xong gõ /moi để xem đủ.",
+		},
+	},
 	{Ver: "2.51.1",
 		New: []string{
 			"👋 Sau khi lên bản này, bot tự đăng 1 lời chào gọn vào nhóm (1 lần duy nhất) báo anh em là bot đã trở lại và hiểu câu hỏi tự nhiên — thay cho danh sách gạch đầu dòng «BOT VỪA ĐƯỢC NÂNG CẤP».",
@@ -742,6 +747,62 @@ func updateNotice(from, to, fallback string) string {
 		return txt + "\n" + esc(truncate(f, 600))
 	}
 	return txt
+}
+
+const (
+	approveDetailMax = 2400 // phần "có gì mới" trong tin hỏi duyệt dài tối đa (ký tự) — cả tin phải dưới 4096
+	briefItemMax     = 220  // mỗi mục trong bản rút gọn dài tối đa
+)
+
+// updateNoticeBrief: như updateNotice nhưng gọn trong maxRunes ký tự — mục mới trước, bản mới trước;
+// hết chỗ thì ghi "… và N mục khác". Dùng cho tin hỏi duyệt khi nhảy nhiều bản một lúc.
+func updateNoticeBrief(from, to string, maxRunes int) string {
+	head := "🆕 <b>ĐÃ LÊN BẢN v" + esc(to) + "</b>"
+	if from != "" {
+		head += " (từ v" + esc(from) + ")"
+	}
+	var added, fixed []string
+	for _, r := range notesBetween(from, to) {
+		added = append(added, r.New...)
+		fixed = append(fixed, r.Fixed...)
+	}
+	const tail = 80 // chừa chỗ cho dòng "… và N mục khác"
+	used := len([]rune(head))
+	var b strings.Builder
+	b.WriteString(head)
+	left := len(added) + len(fixed)
+	full := false
+	part := func(title string, items []string) {
+		if len(items) == 0 || full {
+			return
+		}
+		wrote := false
+		for _, s := range items {
+			line := "• " + esc(clip(s, briefItemMax)) + "\n"
+			need := len([]rune(line))
+			if !wrote {
+				need += len([]rune(title)) + 2
+			}
+			if used+need+tail > maxRunes {
+				full = true
+				return
+			}
+			if !wrote {
+				b.WriteString("\n\n" + title + "\n")
+				wrote = true
+			}
+			b.WriteString(line)
+			used += need
+			left--
+		}
+	}
+	part("✨ <b>Mới:</b>", added)
+	part("🛠 <b>Đã sửa:</b>", fixed)
+	out := strings.TrimRight(b.String(), "\n")
+	if left > 0 {
+		out += "\n• … và " + strconv.Itoa(left) + " mục khác — cài xong gõ /moi để xem đủ"
+	}
+	return out
 }
 
 // whatsNew: lệnh /moi — có gì ở bản đang chạy (và 2 bản trước).
