@@ -17,10 +17,17 @@ type relNote struct {
 	Ver   string
 	Fixed []string // 🛠 đã sửa — bản chi tiết cho chủ app
 	New   []string // ✨ mới — bản chi tiết cho chủ app
+	Hello string   // lời chào viết sẵn cho nhóm — có thì đăng nguyên văn 1 lần sau khi lên bản, thay cho danh sách Team
 	Team  []string // tóm tắt cho anh em trong nhóm: chỉ điều họ thấy/dùng được, lời dễ hiểu (trống = không báo nhóm)
 }
 
 var changelog = []relNote{
+	{Ver: "2.51.1",
+		New: []string{
+			"👋 Sau khi lên bản này, bot tự đăng 1 lời chào gọn vào nhóm (1 lần duy nhất) báo anh em là bot đã trở lại và hiểu câu hỏi tự nhiên — thay cho danh sách gạch đầu dòng «BOT VỪA ĐƯỢC NÂNG CẤP».",
+		},
+		Hello: "👋 Em bot nghỉ dưỡng xong, lên đời rồi ạ! Giờ anh em hỏi sao em hiểu vậy: «ca 2 thế nào», «xe MT ai lái», «hôm qua bao nhiêu kiện»… cứ nhắn tự nhiên, hoặc bấm /xe để em hỏi lại anh cần gì. Em trả lời trật thì mắng «sai, phải là…», em xin tiếp thu 😅",
+	},
 	{Ver: "2.51.0",
 		New: []string{
 			"🚚 Nút chọn từng xe: dưới câu hỏi lại của /xe, /kien, /taixe có thêm mỗi xe đang có 1 nút (tối đa 6 xe). Bấm là ra thông tin xe đó theo đúng lệnh: /xe → giờ tới, số kiện, tài xế, biển số; /kien → số kiện; /taixe → tài xế + SĐT.",
@@ -748,6 +755,16 @@ func whatsNew() string {
 
 // teamNotice: tin ngắn cho nhóm kho — chỉ những gì anh em thấy/dùng được. "" = bản này không có gì cho nhóm.
 func teamNotice(from, to string) string {
+	for _, r := range notesBetween(from, to) {
+		if strings.TrimSpace(r.Hello) != "" { // có lời chào viết sẵn (bản mới nhất trong khoảng) → đăng nguyên văn, gọn 1 tin
+			return safeHTML(strings.TrimSpace(r.Hello))
+		}
+	}
+	return teamList(from, to)
+}
+
+// teamList: danh sách gạch đầu dòng những điểm mới cho nhóm (dùng cho /moi và các bản không có lời chào).
+func teamList(from, to string) string {
 	seen := map[string]bool{}
 	var items []string
 	for _, r := range notesBetween(from, to) {
@@ -774,7 +791,7 @@ func teamNotice(from, to string) string {
 
 // whatsNewTeam: /moi gõ trong nhóm.
 func whatsNewTeam() string {
-	if t := teamText(version, teamNotice("", version)); t != "" {
+	if t := teamText(version, teamList("", version)); t != "" {
 		return strings.Replace(t, "BOT VỪA ĐƯỢC NÂNG CẤP", "CÓ GÌ MỚI", 1)
 	}
 	return "ℹ️ Bot đang chạy v" + version + " — bản này chỉ sửa lỗi nhỏ bên trong."

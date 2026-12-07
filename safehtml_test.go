@@ -28,3 +28,17 @@ func TestNoticesAreValidHTML(t *testing.T) {
 		t.Error(safeHTML("gõ /ten <tên> & <i>bot ơi</i>"))
 	}
 }
+
+// bản có lời chào viết sẵn → nhóm nhận đúng 1 tin gọn, không kèm danh sách gạch đầu dòng
+func TestHelloReplacesTeamList(t *testing.T) {
+	g := teamNotice("2.38.1", "2.51.1")
+	if !strings.HasPrefix(g, "👋 Em bot nghỉ dưỡng xong") || strings.Contains(g, "BOT VỪA ĐƯỢC NÂNG CẤP") || strings.Contains(g, "\n•") {
+		t.Errorf("lời chào:\n%s", g)
+	}
+	if g := teamNotice("2.49.0", "2.50.0"); !strings.HasPrefix(g, "🆕 <b>BOT VỪA ĐƯỢC NÂNG CẤP</b>") {
+		t.Errorf("bản không có lời chào vẫn như cũ:\n%s", g)
+	}
+	if g := teamList("", "2.51.1"); !strings.HasPrefix(g, "🆕 <b>BOT VỪA ĐƯỢC NÂNG CẤP</b>") || strings.Contains(g, "nghỉ dưỡng") {
+		t.Errorf("/moi trong nhóm vẫn là danh sách điểm mới:\n%s", g)
+	}
+}
