@@ -453,6 +453,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, r, true)
 		return
 	}
+	if cmd == "xe" { // hiểu là đang hỏi về xe: có câu hỏi thì trả lời bằng lời thường, không thì hỏi lại cho rõ
+		handleXeCmd(cfg, m, args, now)
+		return
+	}
 	if cmd == "canday" { // cụm từ bot chưa hiểu, chờ chủ app dạy
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, needCommand(args, owner), true)
 		return

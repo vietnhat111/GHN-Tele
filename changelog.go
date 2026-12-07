@@ -21,6 +21,18 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.49.0",
+		New: []string{
+			"❓ Gõ /xe là bot hiểu đang hỏi về xe và HỎI LẠI cho rõ thay vì đổ cả bảng: «Dạ, hiện có 1 xe trong kho và 2 xe sắp đến (gần nhất MT_HU_01, dự kiến 19:30 tới). Anh muốn hỏi xe nào, chuyện gì ạ — giờ tới, số kiện hay tài xế?» kèm nút bấm nhanh: Trong kho · Sắp đến · Xe tiếp theo · Ca 1/2/3 · Xem hết.",
+			"💬 Sau khi bot hỏi lại, anh em chỉ cần nhắn tiếp «MT», «ca 2», «tài xế» (trong 3 phút, khỏi gọi «bot ơi») là bot trả lời. Nhắn chuyện khác thì bot không chen vào.",
+			"🗣 /xe kèm câu hỏi («/xe MT ai lái», «/xe ca 2», «/xe 19h30») → trả lời bằng lời thường như khi hỏi «bot ơi…», có dùng 📖 từ điển kho. Không khớp xe nào thì bot kể các xe đang có rồi hỏi lại.",
+		},
+		Fixed: []string{
+			"Bảng đầy đủ kiểu cũ vẫn còn: bấm nút 📋 Xem hết dưới câu hỏi lại.",
+		},
+		Team: []string{
+			"❓ Gõ /xe là bot hỏi lại anh cần gì, có nút bấm nhanh; hoặc gõ luôn «/xe MT ai lái», «/xe ca 2».",
+		}},
 	{Ver: "2.48.0",
 		New: []string{
 			"✍️ Anh em góp ý, anh duyệt: ai đó trả lời vào tin của bot «sai, phải là …» → bot cảm ơn trong nhóm và chuyển góp ý về chat riêng của anh kèm 2 nút ✅ Ghi nhớ / ❌ Thôi. Anh bấm ✅ mới ghi vào 📒 sổ tay. Mỗi người góp ý cách nhau ít nhất 1 phút.",

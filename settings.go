@@ -315,6 +315,24 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		}
 		_ = tgCall(cfg.TelegramToken, "answerCallbackQuery", p)
 	}
+	if strings.HasPrefix(cb.Data, xeAskPrefix) && cb.Message != nil { // nút hỏi nhanh dưới câu "anh muốn hỏi xe nào?"
+		chat := rawIDString(cb.Message.Chat.ID)
+		if !allowedChat(cfg, chat) {
+			answer("")
+			return
+		}
+		html := xeQuickAnswer(cfg, cb.Data, true, now)
+		answer("")
+		if html != "" {
+			if cb.From != nil {
+				xeExpectTake(chat, rawIDString(cb.From.ID), now) // đã chọn bằng nút → hết chờ nhắn
+			}
+			p := tgSendParams(chat, cb.Message.MessageThreadID, html)
+			p["reply_parameters"] = map[string]interface{}{"message_id": cb.Message.MessageID, "allow_sending_without_reply": true}
+			_ = tgCall(cfg.TelegramToken, "sendMessage", p)
+		}
+		return
+	}
 	if strings.HasPrefix(cb.Data, fixPrefix) && cb.Message != nil { // ✅ / ❌ dưới lời đề nghị ghi sổ tay
 		toast, text := fixCallback(cb.Data, isOwner(cfg, cb.From), now)
 		answer(toast)

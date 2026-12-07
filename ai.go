@@ -917,10 +917,19 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		return false
 	}
 	q, force, ok := aiTrigger(cfg, m)
+	chatID := rawIDString(m.Chat.ID)
+	// bot vừa hỏi lại "anh muốn hỏi xe nào?" → tin kế tiếp của người đó là câu trả lời, không cần gọi "bot ơi"
+	loose, viaExpect := false, false // viaExpect: không gọi bot, chỉ vì đang được bot hỏi lại
+	if txt := strings.TrimSpace(m.Text); txt != "" && !strings.HasPrefix(txt, "/") && force == "" &&
+		xeExpectTake(chatID, rawIDString(m.From.ID), now) && len([]rune(txt)) <= xeExpectMaxRunes {
+		loose = true
+		if !ok {
+			q, ok, viaExpect = txt, true, true
+		}
+	}
 	if !ok {
 		return false
 	}
-	chatID := rawIDString(m.Chat.ID)
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
@@ -950,6 +959,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		if fs, fok := xeFollowUp(qx, a, sel, xeRecall(chatID, now), snap); fok { // hỏi tiếp về xe vừa nhắc
 			sel, ok = fs, true
 		}
+		if loose && !snap.At.IsZero() { // đang trả lời câu bot hỏi lại → hiểu rộng tay ("MT", "tài xế")
+			a, ok = xeLoose(a, sel, ok)
+		}
 		if ok {
 			aiWG.Add(1)
 			go func() {
@@ -958,6 +970,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}()
 			return true
 		}
+	}
+	if viaExpect { // không phải câu trả lời về xe → coi như anh em nói chuyện khác, bot không chen vào
+		return false
 	}
 	if !cfg.AIEnabled {
 		return false
