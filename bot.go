@@ -123,6 +123,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"kien", "Số kiện · /kien MT, /kien ca 2"},
 	{"taixe", "Tài xế + SĐT · /taixe MT, /taixe 19h30"},
 	{"caxe", "Xe theo ca · /caxe 2, /caxe tối"},
+	{"truc", "Lịch trực · /truc mai, /truc thứ 7"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
@@ -460,6 +461,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		handleXeCmd(cfg, m, args, topic, now)
 		return
 	}
+	if cmd == "truc" { // lịch trực xoay vòng
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, trucCommand(args, owner, now), true)
+		return
+	}
 	if cmd == "canday" { // cụm từ bot chưa hiểu, chờ chủ app dạy
 		text, items := needCommandItems(args, owner)
 		p := tgSendParams(chatID, m.MessageThreadID, text, true)
@@ -722,6 +727,7 @@ func helpText() string {
 		"/kien — số kiện · /kien MT, /kien ca 2\n" +
 		"/taixe — tài xế + SĐT · /taixe MT\n" +
 		"/caxe — xe theo ca · /caxe 2\n" +
+		"/truc — lịch trực hôm nay + tuần tới · /truc mai\n" +
 		"/moi — bot vừa nâng cấp có gì mới\n" +
 		"/hoi … — hỏi trợ lý AI (hoặc nhắc tên bot, trả lời tin của bot, \"bot ơi …\")\n" +
 		"/app — bot có đang chạy không\n" +

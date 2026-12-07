@@ -22,6 +22,20 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.52.0",
+		New: []string{
+			"📅 Lịch trực xoay vòng: khai các nhóm 1 lần, bot tự tính mỗi ngày nhóm nào trực (hết vòng quay lại nhóm 1). Khai: /truc nhom 1 = An, Bình, Cường (lần lượt từng nhóm) rồi /truc homnay 2 (hôm nay nhóm 2 trực).",
+			"🔔 Nhắc trực cuối ngày: mỗi ngày lúc 17:00 bot nhắc vào nhóm «tối nay nhóm nào trực, gồm ai» kèm nhóm của ngày mai. Đổi giờ: /truc nhac 16:30 · tắt: /truc nhac tat. Tin nhắc vẫn vào nhóm kể cả khi đang 🤫 hỏi mới trả lời (tắt riêng được ở /caidat → Tin vào nhóm).",
+			"💬 Hỏi tự nhiên: «tối nay ai trực», «mai nhóm nào trực», «thứ 7 ai trực», «ngày 10/12 ai trực», «bao giờ tới lượt anh Khoa», «nhóm 3 trực hôm nào». Bot tính từ lịch, không để AI đếm ngày.",
+			"🔁 Đổi lẻ 1 ngày không làm lệch vòng: /truc doi 10/12 = 3 · bỏ đổi: /truc doi 10/12 = bo.",
+			"📋 /truc: xem hôm nay + 7 ngày tới · /truc mai, /truc thứ 7, /truc Khoa, /truc nhóm 3. Ai cũng xem được; chỉ chủ app sửa.",
+		},
+		Fixed: []string{
+			"Lịch trực có trong bản sao lưu /saoluu.",
+		},
+		Team: []string{
+			"📅 Hỏi bot lịch trực: «tối nay ai trực», «bao giờ tới lượt anh …», hoặc gõ /truc để xem cả tuần.",
+		}},
 	{Ver: "2.51.5",
 		Fixed: []string{
 			"Hỏi «Ca2 báo cáo» bị chuyển cho AI nên trả lời lẫn xe ca khác và tự thêm «bình thường có 2 xe». Giờ các câu «ca 2 báo cáo», «báo cáo ca 2», «ca2», «ca 2 sao», «tình hình ca 2» đều được trả lời thẳng từ số liệu.",

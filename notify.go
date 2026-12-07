@@ -28,6 +28,7 @@ var msgKinds = []msgKind{
 	{"mat", "❔ Chuyến biến mất", true, false, false},
 	{"ca", "🕐 Tin đầu ca", true, false, false},
 	{"tongket", "📊 Tổng kết ngày", true, false, false},
+	{"nhactruc", "🔔 Nhắc lịch trực", true, false, false},
 	{"batapp", "👀 Tin bật app / chạy tiếp", true, false, false},
 	{"caidat", "⚙️ Đổi cài đặt, tạm dừng, app bị tắt", true, false, false},
 	{"loidai", "⚠️ Mất kết nối ≥ 1 giờ", true, true, false},

@@ -737,7 +737,7 @@ func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.T
 }
 
 func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.Time, chatChars int) string {
-	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + dictAIText() + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
+	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + dictAIText() + "\n" + trucAIText(now) + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
 }
 
 // aiAskLine: phần [CÂU HỎI] (ai hỏi, xưng hô thế nào, hỏi gì).
@@ -941,7 +941,12 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		if maybeCorrection(cfg, t, m, q, now) { // chủ app sửa câu bot trả lời sai → hỏi ghi sổ tay
 			return true
 		}
-		qx := applyDict(q, loadDict())                         // hiểu cách anh em gọi xe / tuyến (📖 /day)
+		qx := applyDict(q, loadDict())                           // hiểu cách anh em gọi xe / tuyến (📖 /day)
+		if ans := trucAnswer(loadRoster(), qx, now); ans != "" { // "tối nay ai trực" → tính từ lịch xoay vòng, không để AI đếm ngày
+			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(ans), 300), Bot: true}, now)
+			aiReply(cfg, t, m.MessageID, ans)
+			return true
+		}
 		if past := xePast(cfg, qx, phoneOK, now); past != "" { // "hôm qua ca 2 bao nhiêu kiện" → lấy từ lịch sử ca
 			aiWG.Add(1)
 			go func() {

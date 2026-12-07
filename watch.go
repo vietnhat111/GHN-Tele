@@ -122,6 +122,7 @@ func watch() {
 				return // bản mới (--finish-update) nhận vòng theo dõi
 			}
 		}
+		trucRemindTick(now) // 🔔 tới giờ thì nhắc nhóm trực (1 lần/ngày)
 		var up []Transport
 		inWin := inWatchWindow(now, cfg)
 		if summaryDue(cfg, seen.Day, now, inWin) {
