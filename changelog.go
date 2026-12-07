@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.51.5",
+		Fixed: []string{
+			"Hỏi «Ca2 báo cáo» bị chuyển cho AI nên trả lời lẫn xe ca khác và tự thêm «bình thường có 2 xe». Giờ các câu «ca 2 báo cáo», «báo cáo ca 2», «ca2», «ca 2 sao», «tình hình ca 2» đều được trả lời thẳng từ số liệu.",
+			"Ca được hỏi chưa có xe: bot nói rõ «ca 2 (11:00–18:00) chưa có xe nào» và cho biết xe sắp đến gần nhất, thuộc ca nào — không kể lẫn xe của ca khác.",
+			"Hỏi tổng quan không nhắc ca («báo cáo xe», «tình hình xe thế nào», «xe MT sao rồi») cũng trả lời thẳng từ số liệu.",
+		},
+	},
 	{Ver: "2.51.4",
 		Fixed: []string{
 			"👋 Lời chào đăng 1 lần vào nhóm sau khi lên bản: dùng lại bản «nghỉ dưỡng xong, lên đời rồi» theo ý chủ app.",

@@ -1225,6 +1225,9 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 	}()
 	xeRemember(t.chat, sel, now)
 	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now)
+	if e := xeEmptyShift(cfg, sel, s, now); e != "" { // ca không có xe → nói rõ, kèm xe sắp đến gần nhất
+		html = e
+	}
 	if len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
 		html = xeSay(cfg, t, m, q, html, xeMust(a, sel.List, phoneOK), sel.List, now)
 	}

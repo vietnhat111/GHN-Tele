@@ -280,6 +280,9 @@ func xeQuickAnswer(cfg Config, data string, phoneOK bool, now time.Time) string 
 	if a, ok = xeLoose(a, sel, ok, ""); !ok {
 		return xeAskBack(s, "", topicAll, now)
 	}
+	if e := xeEmptyShift(cfg, sel, s, now); e != "" {
+		return e + staleNote(s, now)
+	}
 	return xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now) + staleNote(s, now)
 }
 

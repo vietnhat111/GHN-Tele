@@ -22,7 +22,29 @@ const (
 )
 
 // xeHowWords: hỏi chung chung về một ca / nhóm xe ("ca 2 thế nào bot", "ca tối sao rồi") → trả giờ + kiện.
-var xeHowWords = []string{" the nao", " sao roi", " ra sao", " tinh hinh", " sao bot", " sao em", " on khong", " on ko", " co gi", " nhu nao", " the nao roi"}
+var xeHowWords = []string{" the nao", " sao roi", " ra sao", " tinh hinh", " sao bot", " sao em", " on khong", " on ko", " co gi", " nhu nao", " the nao roi",
+	" bao cao", " bc ", " thong ke", " tong hop", " tinh trang", " cap nhat", " sao ", " nao roi", " toi dau", " den dau"}
+
+// xeShiftOther: nhắc tới ca nhưng hỏi chuyện khác (người làm, giờ giấc, lương…) → không phải hỏi tình hình xe.
+var xeShiftOther = []string{" nguoi", " ai ", " lam ", " truc", " nghi", " luong", " bat dau", " ket thuc", " tang ca", " doi ca", " may gio", " thuong", " phat"}
+
+const xeShiftShortWords = 5 // câu chỉ nhắc ca, ngắn tới mức này ("ca 2", "ca2 bc nha") → hiểu là hỏi tình hình xe của ca
+
+// xeOverviewQ: câu không nêu mục cụ thể (kiện / tài xế / giờ) có phải đang hỏi TỔNG QUAN về xe không.
+func xeOverviewQ(f string, sel xeSel) bool {
+	how := hasAnyFold(f, xeHowWords...)
+	xeWord := hasAnyFold(f, " xe ", " chuyen ", " hang ")
+	switch {
+	case sel.Ca > 0: // "ca 2 báo cáo", "ca2", "xe ca 2"
+		if xeWord {
+			return true
+		}
+		return !hasAnyFold(f, xeShiftOther...) && (how || len(strings.Fields(f)) <= xeShiftShortWords)
+	case sel.Label != "": // "xe sắp đến sao rồi"
+		return how || xeWord
+	}
+	return how && xeWord // "xe MT thế nào", "báo cáo xe", "tình hình xe"
+}
 
 // xeMatch: câu hỏi có phải hỏi về xe không; hỏi gì (a) và về xe nào (sel).
 func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, bool) {
@@ -39,7 +61,7 @@ func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, boo
 	a = parseXeAsk(q)
 	sel := pickXe(cfg, q, s, now)
 	if !a.any() {
-		if sel.Label == "" || !hasAnyFold(f, append([]string{" xe ", " chuyen ", " hang "}, xeHowWords...)...) {
+		if !xeOverviewQ(f, sel) {
 			return a, sel, false
 		}
 		a.Pkg, a.Time, a.Rate = true, true, true // "ca 2 thế nào" → giờ + kiện + nhận định ít/nhiều
@@ -420,4 +442,31 @@ func xeHistOf(cfg Config, sel xeSel, now time.Time) xeHist {
 		h.Cmp = "tính tới giờ thì " + h.Cmp
 	}
 	return h
+}
+
+// xeEmptyShift: ca được hỏi không có xe nào → nói rõ "chưa có" (ca chưa hết giờ) hay "không có", kèm xe sắp đến gần nhất.
+// Không phải trường hợp này → "".
+func xeEmptyShift(cfg Config, sel xeSel, s snapshot, now time.Time) string {
+	segs := surgeSegs(cfg)
+	if sel.Ca < 1 || sel.Ca > len(segs) || len(sel.List) > 0 {
+		return ""
+	}
+	seg := segs[sel.Ca-1]
+	m := now.Hour()*60 + now.Minute()
+	verb := "không có xe nào"
+	if seg.End > seg.Start && m < seg.End { // ca chưa hết → còn có thể có xe
+		verb = "chưa có xe nào"
+	}
+	out := "Dạ, " + seg.label() + " " + verb + "."
+	if up := sortedByETA(s.Up); len(up) > 0 {
+		next := up[0]
+		out += " Xe sắp đến gần nhất là " + xeName(next) + ", " + xeWhen(next, false, false, true, now)
+		if i := segOf(segs, next, now); i >= 0 && i != sel.Ca-1 {
+			out += " — thuộc " + segs[i].Name
+		}
+		out += "."
+	} else if len(s.Arr) > 0 {
+		out += fmt.Sprintf(" Hiện trong kho đang có <b>%d</b> xe.", len(s.Arr))
+	}
+	return out
 }

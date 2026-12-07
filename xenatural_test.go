@@ -340,3 +340,44 @@ func TestPastXeDetail(t *testing.T) {
 		t.Errorf("không phải chuyện xe: %q", g)
 	}
 }
+
+// "Ca2 báo cáo" lúc đầu ca, ca chưa có xe (2 xe sắp đến thuộc ca 3) → trả lời thẳng, không để AI đoán
+func TestShiftReportQuestion(t *testing.T) {
+	now := time.Date(2026, 12, 7, 11, 0, 0, 0, time.Local)
+	iso := func(h, m int) string {
+		return time.Date(2026, 12, 7, h, m, 0, 0, time.Local).UTC().Format("2006-01-02T15:04:05Z")
+	}
+	s := snapshot{At: now, Up: []Transport{
+		{PartnerTransportationCode: "E261206H4KL4SLS", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(19, 30)},
+		{PartnerTransportationCode: "E261206MI0TH8U7", RouteScheduleName: "QB_HU_DN_01", ExpectedArrivalTime: iso(19, 50)}},
+		Gone: []Transport{{PartnerTransportationCode: "E261206AAAA1111", RouteScheduleName: "QB_HU_01", ExpectedArrivalTime: iso(6, 0), ArrivalTime: iso(6, 5), WillDropOff: WillDropOff{NumOfPkg: 50}}}}
+	cfg := Config{}
+	for _, q := range []string{"Ca2 báo cáo", "ca 2 báo cáo", "báo cáo ca 2", "ca 2", "ca2 bc nha", "tình hình ca 2", "ca 2 sao"} {
+		a, sel, ok := xeMatch(cfg, q, s, now)
+		if !ok || sel.Ca != 2 || !a.Pkg {
+			t.Errorf("%q phải hiểu là hỏi tình hình xe ca 2: ok=%v ca=%d", q, ok, sel.Ca)
+			continue
+		}
+		g := plain(xeEmptyShift(cfg, sel, s, now))
+		if g != "Dạ, ca 2 (11:00–18:00) chưa có xe nào. Xe sắp đến gần nhất là MT_HU_01 (…4SLS), dự kiến 19:30 tới, còn khoảng 8 tiếng 30 phút nữa — thuộc ca 3." {
+			t.Errorf("%q:\n%s", q, g)
+		}
+	}
+	// ca đã qua mà không có xe → "không có"; ca có xe → không dùng câu này
+	a, sel, _ := xeMatch(cfg, "ca 2 báo cáo", s, now.Add(8*time.Hour))
+	if g := plain(xeEmptyShift(cfg, sel, s, now.Add(8*time.Hour))); !strings.HasPrefix(g, "Dạ, ca 2 (11:00–18:00) không có xe nào.") {
+		t.Errorf("ca đã hết giờ: %s", g)
+	}
+	_, sel, _ = xeMatch(cfg, "ca 1 báo cáo", s, now)
+	if xeEmptyShift(cfg, sel, s, now) != "" || len(sel.List) != 1 {
+		t.Error("ca 1 có 1 xe → trả lời bình thường")
+	}
+	_ = a
+	// hỏi tổng quan không nhắc ca
+	for q, want := range map[string]bool{"báo cáo xe": true, "tình hình xe thế nào": true, "xe MT thế nào": true, "xe MT sao rồi": true,
+		"ca 2 mấy người làm": false, "ca 2 ai trực": false, "ca 2 sao không ai làm": false, "ca 2 mấy giờ bắt đầu": false, "báo cáo": false, "thế nào rồi": false, "hôm nay ăn gì": false} {
+		if _, _, ok := xeMatch(cfg, q, s, now); ok != want {
+			t.Errorf("xeMatch(%q) = %v, muốn %v", q, ok, want)
+		}
+	}
+}
