@@ -1,16 +1,17 @@
 package main
 
-// 🤫 Chế độ "Hỏi mới trả lời": bot vẫn quét và ghi nhận xe như thường nhưng KHÔNG tự đăng vào nhóm,
-// trừ các loại được giữ (mặc định: ⏰ xe trễ, 🤯 tăng mạnh số kiện, 📊 tổng kết, 🟠 xe đến kho dạng 1 dòng không chuông).
+// 🤫 Chế độ "Hỏi mới trả lời": bot vẫn quét và ghi nhận xe như thường nhưng KHÔNG tự đăng gì vào nhóm
+// (im lặng hoàn toàn). Loại nào muốn giữ thì bật riêng; 🟠 xe đến kho nếu bật chỉ còn 1 dòng không chuông.
 // Chat riêng của chủ app vẫn nhận đầy đủ như cũ. Ai cần gì thì hỏi bot (xequery.go) hoặc gõ /xe.
 // Bật / chọn loại giữ: /caidat → 📣 Tin vào nhóm.
 
 import "strconv"
 
 // askKinds: các loại tin công việc chịu ảnh hưởng của chế độ này → mặc định còn đăng nhóm hay không.
+// Mặc định IM LẶNG HOÀN TOÀN: không loại nào tự vào nhóm; muốn giữ loại nào thì bật riêng trong /caidat.
 var askKinds = map[string]bool{
-	"moi": false, "doikien": false, "tangmanh": true, "tre": true, "den": true, "xetai": false,
-	"bangiao": false, "mat": false, "ca": false, "tongket": true, "batapp": false,
+	"moi": false, "doikien": false, "tangmanh": false, "tre": false, "den": false, "xetai": false,
+	"bangiao": false, "mat": false, "ca": false, "tongket": false, "batapp": false, "caidat": false, "moinhom": false,
 }
 
 // askAllows: trong chế độ hỏi-mới-trả-lời, loại tin này có vào nhóm không. ok=false → loại không thuộc chế độ.

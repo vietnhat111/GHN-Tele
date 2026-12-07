@@ -328,7 +328,7 @@ func applyAISetting(cfg Config, key, val string) string {
 		cfg.AskOnly = val == "1"
 		_ = saveCfg(cfg)
 		if cfg.AskOnly {
-			return "🤫 Đã bật: nhóm chỉ nhận tin trễ, tăng mạnh, tổng kết + 1 dòng xe đến"
+			return "🤫 Đã bật: bot im lặng trong nhóm, hỏi mới trả lời"
 		}
 		return "📣 Đã tắt: nhóm nhận tin như trước"
 	case "autodel":

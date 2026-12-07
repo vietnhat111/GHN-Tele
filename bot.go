@@ -24,6 +24,7 @@ import (
 
 type snapshot struct {
 	Arr, Up []Transport
+	Gone    []Transport // xe đã thấy hôm nay nhưng không còn trong 2 danh sách (đã rời kho…)
 	At      time.Time
 }
 
@@ -33,8 +34,9 @@ var (
 )
 
 func setSnapshot(arr, up []Transport, at time.Time) {
+	gone := noteToday(arr, up, at)
 	snapMu.Lock()
-	lastSnap = snapshot{Arr: arr, Up: up, At: at}
+	lastSnap = snapshot{Arr: arr, Up: up, Gone: gone, At: at}
 	snapMu.Unlock()
 }
 
@@ -489,7 +491,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 		return helpText(), ""
 	case "xe":
 		if a := strings.TrimSpace(strings.Join(args, " ")); a != "" {
-			return xeCard(a, getSnapshot(), now), ""
+			return xeCard(cfg, a, getSnapshot(), now), ""
 		}
 		return statusXe(cfg, now), ""
 	case "app":

@@ -24,7 +24,7 @@ func xeSnap(now time.Time) snapshot {
 func TestQuickXe(t *testing.T) {
 	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
 	s := xeSnap(now)
-	ask := func(q string) string { return plain(quickXe(q, s, true, now)) }
+	ask := func(q string) string { return plain(quickXe(Config{}, q, s, true, now)) }
 
 	if a := ask("tài xế xe MT là ai"); !strings.Contains(a, "E2612011TNIKG3Y · MT_HU_01") || !strings.Contains(a, "👤 Đạt Minh Đăng · 📞 0334142566") ||
 		!strings.Contains(a, "còn 1h27p") || strings.Contains(a, "kiện") || strings.Contains(a, "Lân") {
@@ -42,14 +42,39 @@ func TestQuickXe(t *testing.T) {
 	if a := ask("xe DN khi nào tới"); !strings.Contains(a, "E2612013I36E1L5") || strings.Contains(a, "N64W") {
 		t.Errorf("DN chỉ 1 xe:\n%s", a)
 	}
-	if a := ask("hôm nay bao nhiêu kiện"); !strings.Contains(a, "Đang có 3 xe · tổng 114 kiện") {
+	if a := ask("hôm nay bao nhiêu kiện"); !strings.Contains(a, "Đang có: 3 xe · tổng 114 kiện (kềnh 94)") {
 		t.Errorf("hỏi chung → liệt kê + tổng:\n%s", a)
 	}
 	if a := ask("xe tiếp theo tài xế là ai"); !strings.Contains(a, "Đạt Minh Đăng") || strings.Contains(a, "Lân") {
 		t.Errorf("xe tiếp theo:\n%s", a)
 	}
-	if a := plain(quickXe("sđt tài xế xe MT", s, false, now)); strings.Contains(a, "0334142566") || !strings.Contains(a, "Đạt Minh Đăng") {
+	if a := plain(quickXe(Config{}, "sđt tài xế xe MT", s, false, now)); strings.Contains(a, "0334142566") || !strings.Contains(a, "Đạt Minh Đăng") {
 		t.Errorf("chat lạ không được đưa SĐT:\n%s", a)
+	}
+	// theo ca (mặc định: ca 1 05:00, ca 2 11:00, ca 3 18:00)
+	if a := ask("xe ca 3 kiện ít hay nhiều"); !strings.Contains(a, "Ca 3 (18:00") || !strings.Contains(a, "2 xe · tổng 2 kiện → 😎 ít") ||
+		!strings.Contains(a, "MT_HU_01") || strings.Contains(a, "N64W") || !strings.Contains(a, "Mốc: nhiều từ 150 kiện") {
+		t.Errorf("hỏi theo ca + ít hay nhiều:\n%s", a)
+	}
+	if a := ask("xe ca 2 bao kiện"); !strings.Contains(a, "Ca 2 (11:00–18:00): 1 xe · tổng 112 kiện (kềnh 94)") || !strings.Contains(a, "N64W") {
+		t.Errorf("ca 2:\n%s", a)
+	}
+	if a := ask("xe QB_HU_01 nhiều không"); !strings.Contains(a, "112 kiện (rã 18 · kềnh 94) → ⚡ vừa") {
+		t.Errorf("1 xe + nhận định:\n%s", a)
+	}
+	if a := ask("cả 2 xe sắp đến mấy kiện"); strings.Contains(a, "Ca 2") || !strings.Contains(a, "Xe sắp đến: 2 xe · tổng 2 kiện") {
+		t.Errorf("\"cả 2\" không phải ca 2:\n%s", a)
+	}
+	g := Transport{PartnerTransportationCode: "E26GONE0001", RouteScheduleName: "QB_HU_DN_01", ArrivalTime: s.Arr[0].ArrivalTime,
+		ExpectedArrivalTime: now.Add(-12 * time.Hour).UTC().Format("2006-01-02T15:04:05Z"), WillDropOff: WillDropOff{NumOfPkg: 26, NumOfPkgBulky: 129}}
+	s2 := s
+	s2.Gone = []Transport{g}
+	if a := plain(quickXe(Config{}, "xe ca 1 kiện nhiều không", s2, true, now)); !strings.Contains(a, "Ca 1 (05:00–11:00): 1 xe · tổng 155 kiện (kềnh 129) → 🔥 NHIỀU") ||
+		!strings.Contains(a, "✅ đã rời kho") {
+		t.Errorf("xe đã rời kho vẫn trả lời được theo ca:\n%s", a)
+	}
+	if a := ask("xe ca 1 mấy kiện"); !strings.Contains(a, "Ca 1 (05:00–11:00): không có xe nào") {
+		t.Errorf("ca không có xe:\n%s", a)
 	}
 	for _, q := range []string{"mấy giờ rồi bot", "khi nào được nghỉ", "giá vàng hôm nay", "hôm qua xe QB mấy kiện", "kể chuyện cười đi",
 		"cho con số đẹp", "tổng kết tuần này bao nhiêu kiện", "thời tiết mai thế nào"} {
@@ -57,13 +82,13 @@ func TestQuickXe(t *testing.T) {
 			t.Errorf("%q không phải câu hỏi xe hiện tại → để AI, nhưng bot trả: %s", q, a)
 		}
 	}
-	if quickXe("xe MT mấy kiện", snapshot{}, true, now) != "" {
+	if quickXe(Config{}, "xe MT mấy kiện", snapshot{}, true, now) != "" {
 		t.Error("chưa quét lần nào → để AI / lệnh khác trả lời")
 	}
-	if a := plain(xeCard("QB_HU_DN_01", s, now)); !strings.Contains(a, "E2612013I36E1L5") || !strings.Contains(a, "👤 chưa gán") || !strings.Contains(a, "🚛 chưa gán") || strings.Contains(a, "N64W") {
+	if a := plain(xeCard(Config{}, "QB_HU_DN_01", s, now)); !strings.Contains(a, "E2612013I36E1L5") || !strings.Contains(a, "👤 chưa gán") || !strings.Contains(a, "🚛 chưa gán") || strings.Contains(a, "N64W") {
 		t.Errorf("/xe <tuyến đầy đủ>:\n%s", a)
 	}
-	if a := xeCard("zzz", s, now); !strings.Contains(a, "Không thấy xe nào khớp") {
+	if a := xeCard(Config{}, "zzz", s, now); !strings.Contains(a, "Không thấy xe nào khớp") {
 		t.Error(a)
 	}
 }
@@ -79,7 +104,7 @@ func TestAskOnlyMode(t *testing.T) {
 		return false
 	}
 	for kind, want := range map[string]bool{"moi": false, "doikien": false, "ca": false, "mat": false, "bangiao": false, "xetai": false,
-		"tre": true, "tangmanh": true, "tongket": true, "den": true, "moinhom": true} {
+		"tre": false, "tangmanh": false, "tongket": false, "den": false, "moinhom": false, "caidat": false, "batapp": false} {
 		if inGroup(c, kind) != want {
 			t.Errorf("🤫 loại %s vào nhóm = %v, muốn %v", kind, !want, want)
 		}
@@ -93,8 +118,8 @@ func TestAskOnlyMode(t *testing.T) {
 			}
 		}
 	}
-	c.AskKeep = map[string]bool{"bangiao": true, "den": false}
-	if !inGroup(c, "bangiao") || inGroup(c, "den") {
+	c.AskKeep = map[string]bool{"bangiao": true, "tongket": true}
+	if !inGroup(c, "bangiao") || !inGroup(c, "tongket") || inGroup(c, "den") {
 		t.Error("chỉnh loại giữ lại")
 	}
 	off := Config{TelegramChat: "-100", TelegramPersonal: "42", NotifyMode: "both", GroupMsg: map[string]bool{"doikien": false}}
@@ -125,7 +150,10 @@ func TestAskOnlyShortArrivalInGroup(t *testing.T) {
 	ot := tgBase
 	tgBase = tg.URL
 	defer func() { tgBase = ot }()
-	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", NotifyMode: "both", AskOnly: true, NoReact: true}
+	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", NotifyMode: "both", AskOnly: true, NoReact: true,
+		AskKeep: map[string]bool{"den": true}}
+	silent := cfg
+	silent.AskKeep = nil
 	it := trip("E1", 155)
 	it.ArrivalTime = it.ExpectedArrivalTime
 	var m outMsg
@@ -134,6 +162,12 @@ func TestAskOnlyShortArrivalInGroup(t *testing.T) {
 			m = x
 		}
 	}
+	deliver(silent, m)
+	if got["-100"] != nil || got["42"] == nil {
+		t.Fatalf("im lặng hoàn toàn: nhóm không nhận, chủ app vẫn nhận: %v", got)
+	}
+	got = map[string]map[string]interface{}{}
+	sentRefs = nil
 	deliver(cfg, m)
 	g, p := got["-100"], got["42"]
 	if g == nil || p == nil {
@@ -144,5 +178,29 @@ func TestAskOnlyShortArrivalInGroup(t *testing.T) {
 	}
 	if pt := p["text"].(string); !strings.Contains(pt, "XE ĐÃ ĐẾN KHO") || !strings.Contains(pt, "CẦN NHẬN") {
 		t.Errorf("chủ app nhận bản đầy đủ: %s", pt)
+	}
+}
+
+func TestDayLogKeepsGoneTrips(t *testing.T) {
+	defer botTestDir(t)()
+	dayLog = nil
+	now := time.Now()
+	iso := now.UTC().Format("2006-01-02T15:04:05Z")
+	a := Transport{PartnerTransportationCode: "LOG1", ExpectedArrivalTime: iso, WillDropOff: WillDropOff{NumOfPkg: 7}}
+	b := Transport{PartnerTransportationCode: "LOG2", ExpectedArrivalTime: iso}
+	if g := noteToday([]Transport{a}, []Transport{b}, now); len(g) != 0 {
+		t.Fatalf("còn trong danh sách thì chưa 'rời': %v", g)
+	}
+	a.ArrivalTime = iso
+	g := noteToday(nil, []Transport{b}, now.Add(5*time.Minute))
+	if len(g) != 1 || g[0].PartnerTransportationCode != "LOG1" || g[0].WillDropOff.NumOfPkg != 7 {
+		t.Fatalf("xe rời kho vẫn nhớ thông tin cuối: %+v", g)
+	}
+	dayLog = nil // khởi động lại app → đọc lại từ tệp
+	if g := noteToday(nil, []Transport{b}, now.Add(10*time.Minute)); len(g) != 1 {
+		t.Fatalf("khởi động lại vẫn còn sổ: %v", g)
+	}
+	if g := noteToday(nil, nil, now.AddDate(0, 0, 1)); len(g) != 0 {
+		t.Fatalf("sang ngày mới → sổ mới: %v", g)
 	}
 }

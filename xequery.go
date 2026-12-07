@@ -18,6 +18,7 @@ const xeListMax = 5 // hỏi chung mà nhiều xe → liệt kê tối đa bấy
 // xeAsk: người hỏi muốn biết gì.
 type xeAsk struct {
 	Driver, Phone, Plate, Pkg, Time, Handover bool
+	Rate                                      bool // "ít hay nhiều" → kèm nhận định
 }
 
 func (a xeAsk) any() bool { return a.Driver || a.Phone || a.Plate || a.Pkg || a.Time || a.Handover }
@@ -33,6 +34,8 @@ var xeAskWords = []struct {
 	{func(a *xeAsk) { a.Time = true }, []string{"may gio toi", "may gio den", "may gio ve", "may gio xe", "khi nao", "bao gio", "toi chua", "den chua",
 		"ve chua", "vao chua", "con bao lau", "du kien", "gio den", "gio toi", "tre khong", "tre ko", "co tre"}},
 	{func(a *xeAsk) { a.Handover = true }, []string{"ban giao"}},
+	{func(a *xeAsk) { a.Pkg, a.Rate = true, true }, []string{"it hay nhieu", "nhieu hay it", "nhieu khong", "nhieu ko", "nhieu k ", "it khong", "it ko",
+		"nhieu hang", "it hang", "dong khong", "dong ko", "nang khong", "nang ko", "co nhieu"}},
 }
 
 // xeSkipWords: câu về chuyện khác / cần lịch sử / cần tính toán → để AI lo.
@@ -58,30 +61,97 @@ var (
 	xeWordRe = regexp.MustCompile(`[\p{L}\p{N}_]+`)
 )
 
-// pickXe: chọn xe được nhắc trong câu hỏi. named = câu hỏi có chỉ rõ xe (mã / tuyến / giờ / nhóm).
-func pickXe(q string, arr, up []Transport) (list []Transport, inKho map[string]bool, named bool) {
-	inKho = map[string]bool{}
-	for _, it := range arr {
-		inKho[it.PartnerTransportationCode] = true
+// xeSel: các xe được chọn theo câu hỏi.
+type xeSel struct {
+	List  []Transport
+	InKho map[string]bool
+	Gone  map[string]bool // đã rời kho / không còn trong danh sách (vẫn nhớ trong ngày)
+	Named bool            // câu hỏi có chỉ rõ xe (mã / tuyến / giờ / ca / nhóm)
+	Label string          // vd. "Ca 2 (11:00–18:00)"
+}
+
+// "ca 2" — khớp trên chữ gốc để không nhầm với "cả 2 xe".
+var xeCaRe = regexp.MustCompile(`(?:^|[^\p{L}])ca\s*(\d)(?:[^\d]|$)`)
+
+// shiftIndex: câu hỏi nhắc ca nào (-1 = không). "ca 2", "ca sáng", "ca trưa/chiều", "ca tối/đêm", "ca này".
+func shiftIndex(lower, folded string, segs []surgeSeg, now time.Time) int {
+	n := len(segs)
+	if n == 0 {
+		return -1
 	}
-	all := append(append([]Transport{}, arr...), up...)
-	f := foldVi(q)
+	if m := xeCaRe.FindStringSubmatch(lower); m != nil {
+		if i, _ := strconv.Atoi(m[1]); i >= 1 && i <= n {
+			return i - 1
+		}
+		return -1
+	}
+	switch {
+	case hasAnyFold(folded, "ca sang", "ca dau"):
+		return 0
+	case hasAnyFold(folded, "ca toi", "ca dem", "ca cuoi"):
+		return n - 1
+	case hasAnyFold(folded, "ca trua", "ca chieu", "ca giua"):
+		return n / 2
+	case hasAnyFold(folded, "ca nay", "ca hien tai", "ca bay gio"):
+		m := now.Hour()*60 + now.Minute()
+		for i := n - 1; i >= 0; i-- {
+			if m >= segs[i].Start {
+				return i
+			}
+		}
+		return 0
+	case hasAnyFold(folded, "ca sau", "ca toi day", "ca ke"):
+		m := now.Hour()*60 + now.Minute()
+		for i := 0; i < n; i++ {
+			if segs[i].Start > m {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// pickXe: chọn xe được nhắc trong câu hỏi (mã → ca → giờ → tuyến → nhóm). Không chỉ rõ → mọi xe đang có.
+func pickXe(cfg Config, q string, s snapshot, now time.Time) xeSel {
+	sel := xeSel{InKho: map[string]bool{}, Gone: map[string]bool{}}
+	for _, it := range s.Arr {
+		sel.InKho[it.PartnerTransportationCode] = true
+	}
+	for _, it := range s.Gone {
+		sel.Gone[it.PartnerTransportationCode] = true
+	}
+	cur := append(append([]Transport{}, s.Arr...), sortedByETA(s.Up)...)
+	all := append(append([]Transport{}, s.Gone...), cur...) // cả xe đã rời kho trong ngày
+	f := " " + foldVi(q) + " "
 	words := xeWordRe.FindAllString(strings.ToUpper(q), -1)
 
-	// 1) theo mã chuyến (nguyên mã hoặc ≥ 4 ký tự cuối / giữa, phải có chữ số)
+	// 1) theo mã chuyến (nguyên mã hoặc ≥ 4 ký tự, phải có chữ số)
 	for _, it := range all {
 		code := strings.ToUpper(it.PartnerTransportationCode)
 		for _, w := range words {
 			if len(w) >= 4 && strings.ContainsAny(w, "0123456789") && strings.Contains(code, w) {
-				list = append(list, it)
+				sel.List = append(sel.List, it)
 				break
 			}
 		}
 	}
-	if len(list) > 0 {
-		return list, inKho, true
+	if len(sel.List) > 0 {
+		sel.Named = true
+		return sel
 	}
-	// 2) theo giờ dự kiến / giờ đến: "19h30", "19:30", "19h"
+	// 2) theo ca: "xe ca 2", "ca tối"
+	segs := surgeSegs(cfg)
+	if i := shiftIndex(strings.ToLower(q), f, segs, now); i >= 0 {
+		for _, it := range all {
+			if segOf(segs, it, now) == i {
+				sel.List = append(sel.List, it)
+			}
+		}
+		sel.Named = true
+		sel.Label = strings.ToUpper(segs[i].Name[:1]) + segs[i].label()[1:]
+		return sel
+	}
+	// 3) theo giờ dự kiến / giờ đến: "19h30", "19:30", "19h"
 	if m := xeTimeRe.FindStringSubmatch(strings.ToLower(q)); m != nil {
 		h, _ := strconv.Atoi(m[1])
 		want := fmt.Sprintf("%02d:", h)
@@ -89,22 +159,23 @@ func pickXe(q string, arr, up []Transport) (list []Transport, inKho map[string]b
 			want += m[2]
 		}
 		for _, it := range all {
-			if strings.HasPrefix(fmtTimeShort(it.ExpectedArrivalTime), want) || (inKho[it.PartnerTransportationCode] && strings.HasPrefix(fmtTimeShort(it.ArrivalTime), want)) {
-				list = append(list, it)
+			if strings.HasPrefix(fmtTimeShort(it.ExpectedArrivalTime), want) || (!blank(it.ArrivalTime) && strings.HasPrefix(fmtTimeShort(it.ArrivalTime), want)) {
+				sel.List = append(sel.List, it)
 			}
 		}
-		if len(list) > 0 {
-			return list, inKho, true
+		if len(sel.List) > 0 {
+			sel.Named = true
+			return sel
 		}
 	}
-	// 3) theo tuyến: cả tên ("QB_HU_DN_01") hoặc 1 đoạn ("QB", "MT", "DN") — đoạn nào xe nào cũng có thì không tính
+	// 4) theo tuyến: cả tên ("QB_HU_DN_01") hoặc 1 đoạn ("QB", "MT", "DN") — đoạn nào xe nào cũng có thì không tính
 	segCount := map[string]int{}
 	for _, it := range all {
 		seen := map[string]bool{}
-		for _, s := range strings.Split(strings.ToUpper(it.RouteScheduleName), "_") {
-			if len(s) >= 2 && !seen[s] {
-				seen[s] = true
-				segCount[s]++
+		for _, sg := range strings.Split(strings.ToUpper(it.RouteScheduleName), "_") {
+			if len(sg) >= 2 && !seen[sg] {
+				seen[sg] = true
+				segCount[sg]++
 			}
 		}
 	}
@@ -132,23 +203,31 @@ func pickXe(q string, arr, up []Transport) (list []Transport, inKho map[string]b
 	if best > 0 {
 		for _, it := range all {
 			if score[it.PartnerTransportationCode] == best {
-				list = append(list, it)
+				sel.List = append(sel.List, it)
 			}
 		}
-		return list, inKho, true
+		sel.Named = true
+		return sel
 	}
-	// 4) theo nhóm: trong kho / sắp đến / xe tiếp theo
+	// 5) theo nhóm: trong kho / sắp đến / xe tiếp theo / đã rời kho
 	switch {
-	case hasAnyFold(f, "xe tiep theo", "xe ke tiep", "xe sap toi nhat", "xe gan nhat", "chuyen tiep theo", "xe ke"):
-		if s := sortedByETA(up); len(s) > 0 {
-			return s[:1], inKho, true
+	case hasAnyFold(f, "xe tiep theo", "xe ke tiep", "xe sap toi nhat", "xe gan nhat", "chuyen tiep theo", "xe ke "):
+		if u := sortedByETA(s.Up); len(u) > 0 {
+			sel.List, sel.Named = u[:1], true
+			return sel
 		}
+	case hasAnyFold(f, "da roi", "da di", "roi kho", "xe truoc", "xe vua roi"):
+		sel.List, sel.Named, sel.Label = s.Gone, true, "Xe đã rời kho hôm nay"
+		return sel
 	case hasAnyFold(f, "trong kho", "da den", "da toi", "da vao", "dang o kho"):
-		return arr, inKho, true
+		sel.List, sel.Named, sel.Label = s.Arr, true, "Xe đang trong kho"
+		return sel
 	case hasAnyFold(f, "sap den", "sap toi", "sap ve", "chua den", "chua toi", "dang ve", "dang toi"):
-		return sortedByETA(up), inKho, true
+		sel.List, sel.Named, sel.Label = sortedByETA(s.Up), true, "Xe sắp đến"
+		return sel
 	}
-	return append(append([]Transport{}, arr...), sortedByETA(up)...), inKho, false
+	sel.List = cur
+	return sel
 }
 
 func hasAnyFold(folded string, words ...string) bool {
@@ -185,7 +264,13 @@ func sortedByETA(l []Transport) []Transport {
 }
 
 // xeStatus: "🟠 Trong kho từ 12:31" / "🕐 Dự kiến 19:30 · còn 1h27p" / "⏰ trễ 20p".
-func xeStatus(it Transport, in bool, now time.Time) string {
+func xeStatus(it Transport, in, gone bool, now time.Time) string {
+	if gone {
+		if !blank(it.ArrivalTime) {
+			return "✅ Đã rời kho (đến lúc " + fmtTimeShort(it.ArrivalTime) + ")"
+		}
+		return "❔ Không còn trong danh sách (dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + ")"
+	}
 	if in {
 		s := "🟠 Trong kho từ " + fmtTimeShort(it.ArrivalTime)
 		if st := statusVi(it.StopSessionStatus); st != "-" {
@@ -246,15 +331,40 @@ func xePlateText(it Transport) string {
 	return v
 }
 
+// kienRate: nhận định ít / vừa / nhiều theo mốc "nhiều kiện" trong cài đặt (mặc định 150).
+func kienRate(n, hot int) string {
+	switch {
+	case n >= hot:
+		return "🔥 NHIỀU"
+	case n >= hot/3:
+		return "⚡ vừa"
+	case n > 0:
+		return "😎 ít"
+	}
+	return "🥱 chưa có kiện"
+}
+
 // xeAnswer: câu trả lời cho các mục được hỏi. phoneOK=false → không đưa SĐT (chat lạ).
-func xeAnswer(a xeAsk, list []Transport, inKho map[string]bool, named, phoneOK bool, now time.Time) string {
+func xeAnswer(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string {
+	list := sel.List
 	if len(list) == 0 {
+		if sel.Label != "" {
+			return sel.Label + ": không có xe nào."
+		}
 		return "Hiện không có xe nào trong kho hay sắp đến."
 	}
 	showPhone := (a.Driver || a.Phone) && phoneOK
-	if len(list) == 1 { // 1 xe → thẻ nhỏ, mỗi mục 1 dòng
+	pkg := func(w WillDropOff) string {
+		s := xePkgText(w)
+		if a.Rate {
+			s += " → " + kienRate(totalPkg(w), hot)
+		}
+		return s
+	}
+	if len(list) == 1 && sel.Label == "" { // 1 xe → thẻ nhỏ, mỗi mục 1 dòng
 		it := list[0]
-		l := []string{"🚚 <b>" + esc(it.PartnerTransportationCode) + "</b> · " + esc(routeName(it)), xeStatus(it, inKho[it.PartnerTransportationCode], now)}
+		code := it.PartnerTransportationCode
+		l := []string{"🚚 <b>" + esc(code) + "</b> · " + esc(routeName(it)), xeStatus(it, sel.InKho[code], sel.Gone[code], now)}
 		if a.Driver || a.Phone {
 			l = append(l, "👤 "+xeDriverText(it, showPhone))
 		}
@@ -262,31 +372,45 @@ func xeAnswer(a xeAsk, list []Transport, inKho map[string]bool, named, phoneOK b
 			l = append(l, "🚛 "+xePlateText(it))
 		}
 		if a.Pkg {
-			l = append(l, "📦 "+xePkgText(it.WillDropOff))
+			l = append(l, "📦 "+pkg(it.WillDropOff))
 		}
 		return strings.Join(l, "\n")
 	}
 	var b strings.Builder
-	if !named {
-		b.WriteString(fmt.Sprintf("Đang có <b>%d</b> xe", len(list)))
+	total := totalPkg(sumPkg(list))
+	head := sel.Label
+	if head == "" && !sel.Named {
+		head = "Đang có"
+	}
+	if head != "" {
+		b.WriteString(fmt.Sprintf("%s: <b>%d</b> xe", head, len(list)))
 		if a.Pkg {
-			b.WriteString(fmt.Sprintf(" · tổng <b>%d</b> kiện", totalPkg(sumPkg(list))))
+			b.WriteString(fmt.Sprintf(" · tổng <b>%d</b> kiện", total))
+			if w := sumPkg(list); w.NumOfPkgBulky > 0 {
+				b.WriteString(fmt.Sprintf(" (kềnh %d)", w.NumOfPkgBulky))
+			}
+			if a.Rate {
+				b.WriteString(" → " + kienRate(total, hot))
+			}
 		}
-		b.WriteString(":\n")
+		b.WriteString("\n")
 	}
 	for i, it := range list {
 		if i >= xeListMax {
 			b.WriteString(fmt.Sprintf("… và %d xe khác — gõ /xe để xem hết\n", len(list)-i))
 			break
 		}
-		in := inKho[it.PartnerTransportationCode]
-		head := "• <b>" + esc(it.PartnerTransportationCode) + "</b> · " + esc(routeName(it))
+		code := it.PartnerTransportationCode
+		in, gone := sel.InKho[code], sel.Gone[code]
 		var p []string
-		if a.Time || a.Handover || (!a.Driver && !a.Phone && !a.Plate && !a.Pkg) {
-			p = append(p, xeStatus(it, in, now))
-		} else if in {
+		switch {
+		case a.Time || a.Handover || (!a.Driver && !a.Phone && !a.Plate && !a.Pkg):
+			p = append(p, xeStatus(it, in, gone, now))
+		case gone:
+			p = append(p, "✅ đã rời kho")
+		case in:
 			p = append(p, "🟠 trong kho")
-		} else {
+		default:
 			p = append(p, "🕐 "+fmtTimeShort(it.ExpectedArrivalTime))
 		}
 		if a.Pkg {
@@ -298,13 +422,16 @@ func xeAnswer(a xeAsk, list []Transport, inKho map[string]bool, named, phoneOK b
 		if a.Plate {
 			p = append(p, "🚛 "+xePlateText(it))
 		}
-		b.WriteString(head + "\n  " + strings.Join(p, " · ") + "\n")
+		b.WriteString("• <b>" + esc(code) + "</b> · " + esc(routeName(it)) + "\n  " + strings.Join(p, " · ") + "\n")
+	}
+	if a.Rate && head != "" {
+		b.WriteString(fmt.Sprintf("<i>Mốc: nhiều từ %d kiện, vừa từ %d.</i>\n", hot, hot/3))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
 // quickXe: trả lời nhanh câu hỏi về xe ("" = không phải / không chắc → để AI trả lời).
-func quickXe(q string, s snapshot, phoneOK bool, now time.Time) string {
+func quickXe(cfg Config, q string, s snapshot, phoneOK bool, now time.Time) string {
 	if s.At.IsZero() || strings.TrimSpace(q) == "" || len([]rune(q)) > 120 {
 		return ""
 	}
@@ -315,38 +442,45 @@ func quickXe(q string, s snapshot, phoneOK bool, now time.Time) string {
 		}
 	}
 	a := parseXeAsk(q)
+	sel := pickXe(cfg, q, s, now)
 	if !a.any() {
-		return ""
+		if sel.Label == "" || !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
+			return ""
+		}
+		a.Pkg, a.Time = true, true // "xe ca 2 sao rồi" → giờ + kiện
 	}
-	list, inKho, named := pickXe(q, s.Arr, s.Up)
 	// không chỉ rõ xe: chỉ trả lời khi câu rõ là hỏi về xe / kiện (tránh "mấy giờ rồi", "khi nào nghỉ")
-	if !named && !a.Pkg && !a.Driver && !a.Phone && !hasAnyFold(f, " xe ", " chuyen ", " xe?", " hang ") {
+	if !sel.Named && !a.Pkg && !a.Driver && !a.Phone && !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
 		return ""
 	}
-	ans := xeAnswer(a, list, inKho, named, phoneOK, now)
+	ans := xeAnswer(a, sel, phoneOK, cfg.reactHot(), now)
 	if age := now.Sub(s.At); age > 15*time.Minute {
 		ans += "\n<i>Số liệu lúc " + s.At.Format("15:04") + "</i>"
 	}
 	return ans
 }
 
-// xeCard: /xe <mã|tuyến|giờ> — thẻ đầy đủ của xe khớp.
-func xeCard(arg string, s snapshot, now time.Time) string {
+// xeCard: /xe <mã|tuyến|giờ|ca> — thẻ đầy đủ của xe khớp.
+func xeCard(cfg Config, arg string, s snapshot, now time.Time) string {
 	if s.At.IsZero() {
 		return "Chưa có số liệu — app chưa quét lần nào từ lúc bật."
 	}
-	list, inKho, named := pickXe(arg, s.Arr, s.Up)
-	if !named || len(list) == 0 {
-		return "Không thấy xe nào khớp “" + esc(clip(arg, 40)) + "”. Gõ /xe để xem tất cả, rồi /xe + 4 ký tự cuối mã chuyến, tên tuyến (QB, MT…) hoặc giờ (19h30)."
+	sel := pickXe(cfg, arg, s, now)
+	if !sel.Named || len(sel.List) == 0 {
+		return "Không thấy xe nào khớp “" + esc(clip(arg, 40)) + "”. Gõ /xe để xem tất cả, rồi /xe + 4 ký tự cuối mã chuyến, tên tuyến (QB, MT…), giờ (19h30) hoặc ca (ca 2)."
 	}
 	all := xeAsk{Driver: true, Phone: true, Plate: true, Pkg: true, Time: true}
 	var out []string
-	for i, it := range list {
+	if sel.Label != "" {
+		out = append(out, fmt.Sprintf("<b>%s</b>: %d xe · %d kiện", sel.Label, len(sel.List), totalPkg(sumPkg(sel.List))))
+	}
+	for i, it := range sel.List {
 		if i >= xeListMax {
-			out = append(out, fmt.Sprintf("… và %d xe khác", len(list)-i))
+			out = append(out, fmt.Sprintf("… và %d xe khác", len(sel.List)-i))
 			break
 		}
-		out = append(out, xeAnswer(all, []Transport{it}, inKho, true, true, now))
+		one := xeSel{List: []Transport{it}, InKho: sel.InKho, Gone: sel.Gone, Named: true}
+		out = append(out, xeAnswer(all, one, true, cfg.reactHot(), now))
 	}
 	return strings.Join(out, "\n\n")
 }

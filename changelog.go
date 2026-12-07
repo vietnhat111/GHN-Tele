@@ -21,6 +21,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.43.0",
+		New: []string{
+			"🤫 \"Hỏi mới trả lời\" giờ IM LẶNG HOÀN TOÀN trong nhóm: không tin xe, không tổng kết, không tin nâng cấp. Muốn giữ loại nào thì bật riêng ở /caidat → 📣 Tin vào nhóm. Chat riêng chủ app vẫn nhận đầy đủ",
+			"Hỏi theo ca: \"xe ca 2 kiện ít hay nhiều\", \"xe ca 3 bao kiện\", \"ca tối tài xế là ai\", \"ca này mấy xe\" → bot trả số xe, tổng kiện, cồng kềnh từng xe",
+			"Hỏi \"ít hay nhiều\" → bot nhận định 🔥 nhiều / ⚡ vừa / 😎 ít theo mốc nhiều kiện trong cài đặt (mặc định 150)",
+			"Sổ xe trong ngày: xe đã rời kho vẫn hỏi lại được (số kiện, tài xế) đến hết ngày",
+		},
+		Team: []string{
+			"Hỏi bot theo ca: \"bot ơi xe ca 2 kiện ít hay nhiều\"",
+		}},
 	{Ver: "2.42.0",
 		New: []string{
 			"🤫 Chế độ \"Hỏi mới trả lời\" (/caidat → 📣 Tin vào nhóm, mặc định tắt): bot vẫn ghi nhận xe nhưng không tự đăng vào nhóm; nhóm chỉ còn ⏰ xe trễ, 🤯 tăng mạnh số kiện, 📊 tổng kết và 1 dòng không chuông khi xe đến kho. Chat riêng chủ app vẫn nhận đầy đủ. Loại nào giữ lại thì bật / tắt ngay trang đó",

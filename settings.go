@@ -60,9 +60,9 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		b.WriteString("Tin kỹ thuật (⚠️ 🆕 🔧) luôn gửi tới " + where + ".")
 		b.WriteString("\n\n🤫 <b>Hỏi mới trả lời</b>: " + askLabel(cfg))
 		if cfg.AskOnly {
-			b.WriteString("\n<i>Bot vẫn ghi nhận xe nhưng không tự đăng vào nhóm, trừ các loại đang ✅ bên dưới. " +
-				"Tin 🟠 xe đến kho (nếu ✅) chỉ còn 1 dòng không chuông. Chat riêng của anh vẫn nhận đầy đủ. " +
-				"Anh em cần gì thì hỏi: “bot ơi tài xế xe QB là ai”, “xe 19h30 mấy kiện”, hoặc /xe.</i>")
+			b.WriteString("\n<i>Bot vẫn ghi nhận xe nhưng IM LẶNG trong nhóm — chỉ đăng các loại anh bật ✅ bên dưới (mặc định không loại nào). " +
+				"Tin 🟠 xe đến kho nếu bật chỉ còn 1 dòng không chuông. Chat riêng của anh vẫn nhận đầy đủ. " +
+				"Anh em cần gì thì hỏi: “bot ơi xe ca 2 kiện ít hay nhiều”, “tài xế xe QB là ai”, “xe 19h30 mấy kiện”, hoặc /xe.</i>")
 		}
 		var rows [][]btn
 		rows = append(rows, []btn{pick("🤫 Hỏi mới trả lời", "cd:set:askonly:"+map[bool]string{true: "0", false: "1"}[cfg.AskOnly], cfg.AskOnly)})

@@ -928,7 +928,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	if force == "" && !hasImg && q != "" {
 		// hỏi thông tin xe (tài xế, số kiện, giờ đến…) → trả lời thẳng từ số liệu, không qua AI
 		phoneOK := chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat
-		if ans := quickXe(q, getSnapshot(), phoneOK, now); ans != "" {
+		if ans := quickXe(cfg, q, getSnapshot(), phoneOK, now); ans != "" {
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(ans), 300), Bot: true}, now)
 			aiReply(cfg, t, m.MessageID, ans)
 			return true
