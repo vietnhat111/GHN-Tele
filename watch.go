@@ -127,6 +127,9 @@ func watch() {
 		if summaryDue(cfg, seen.Day, now, inWin) {
 			// hết khung giờ (hoặc máy bật lại sau giờ / qua ngày) → tổng kết một lần
 			enqueue(quiet(summaryWithAI(cfg, seen.Day, now)).as("tongket"))
+			if nd := needDigest(); nd != "" { // cụm từ anh em hỏi mà bot chưa hiểu → nhờ chủ app dạy
+				enqueue(quiet(nd).as("kythuat"))
+			}
 			if day := dayOf(seen.Day, now); weeklyDue(day) {
 				if w := weeklyMsg(cfg, weekTotals(day)); w != "" {
 					enqueue(quiet(w).as("tongket"))

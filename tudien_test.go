@@ -119,3 +119,71 @@ func TestFixFlow(t *testing.T) {
 		t.Error("quá 1 ngày → hết hạn")
 	}
 }
+
+func TestUnknownXePhrase(t *testing.T) {
+	for q, want := range map[string]string{
+		"xe Đà Nẵng mấy giờ tới":    "Đà Nẵng",
+		"tài xế xe quảng trị là ai": "quảng trị",
+		"xe Lao Bảo, mấy kiện":      "Lao Bảo",
+		"xe MT_HU_01 tới chưa":      "", // tên tuyến / mã → không phải cụm cần dạy
+		"xe 19h30 mấy kiện":         "",
+		"xe nào sắp tới":            "",
+		"xe ca 2 nhiều không":       "",
+		"xe tới chưa":               "",
+		"xe mấy giờ tới":            "",
+		"hôm nay ăn gì":             "",
+		"xe tiếp theo ai lái":       "",
+		"xe sắp đến bao nhiêu kiện": "",
+		"có xe không bot":           "",
+		"xe Huế Đà Nẵng Quảng Nam Quảng Ngãi mấy kiện": "Huế Đà Nẵng",
+	} {
+		if g := unknownXePhrase(q); g != want {
+			t.Errorf("unknownXePhrase(%q) = %q, muốn %q", q, g, want)
+		}
+	}
+}
+
+func TestNeedList(t *testing.T) {
+	defer botTestDir(t)()
+	now := time.Now()
+	noteNeed("Đà Nẵng", "xe Đà Nẵng mấy giờ tới", "Hiếu", now)
+	noteNeed("đà nẵng", "xe đà nẵng mấy kiện", "Bình", now)
+	noteNeed("Lao Bảo", "xe Lao Bảo tới chưa", "Hiếu", now)
+	if needCommand(nil, false) != "🔒 Chỉ chủ app xem được mục này." {
+		t.Error("chỉ chủ app xem")
+	}
+	d := needDigest()
+	if !strings.Contains(d, "1. <b>Đà Nẵng</b> — «xe Đà Nẵng mấy giờ tới» (Hiếu) · 2 lần") || !strings.Contains(d, "2. <b>Lao Bảo</b>") ||
+		!strings.Contains(d, "/day Đà Nẵng = mã tuyến") {
+		t.Errorf("tin cuối ngày:\n%s", d)
+	}
+	if needDigest() != "" {
+		t.Error("đã báo rồi thì hôm sau không báo lại")
+	}
+	if l := needCommand(nil, true); !strings.Contains(l, "Đà Nẵng") || !strings.Contains(l, "Lao Bảo") {
+		t.Error("/canday vẫn xem được:", l)
+	}
+	// dạy xong → mục đó tự mất, và không ghi lại nữa
+	dictCommand("day", strings.Fields("xe Đà Nẵng = xe QB_HU_DN_01"), true)
+	if l := needCommand(nil, true); strings.Contains(l, "Đà Nẵng") || !strings.Contains(l, "Lao Bảo") {
+		t.Error("dạy xong phải bỏ khỏi danh sách:", l)
+	}
+	noteNeed("Đà Nẵng", "xe Đà Nẵng đâu", "Hiếu", now)
+	if l := needCommand(nil, true); strings.Contains(l, "Đà Nẵng") {
+		t.Error("cụm đã có trong từ điển thì không ghi:", l)
+	}
+	needCommand([]string{"xoá"}, true)
+	if l := needCommand(nil, true); !strings.Contains(l, "Chưa có cụm nào") {
+		t.Error(l)
+	}
+}
+
+func TestFixAskCooldown(t *testing.T) {
+	now := time.Now()
+	if !fixAllowAsk("u-cool", now) || fixAllowAsk("u-cool", now.Add(10*time.Second)) || !fixAllowAsk("u-cool", now.Add(2*time.Minute)) {
+		t.Error("mỗi người góp ý cách nhau 1 phút")
+	}
+	if !fixAllowAsk("u-other", now) {
+		t.Error("người khác không bị ảnh hưởng")
+	}
+}

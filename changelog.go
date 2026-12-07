@@ -21,6 +21,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.48.0",
+		New: []string{
+			"✍️ Anh em góp ý, anh duyệt: ai đó trả lời vào tin của bot «sai, phải là …» → bot cảm ơn trong nhóm và chuyển góp ý về chat riêng của anh kèm 2 nút ✅ Ghi nhớ / ❌ Thôi. Anh bấm ✅ mới ghi vào 📒 sổ tay. Mỗi người góp ý cách nhau ít nhất 1 phút.",
+			"📝 Bot tự gợi ý từ cần dạy: anh em hỏi «xe Đà Nẵng mấy giờ tới» mà bot không biết «Đà Nẵng» là xe nào → bot ghi lại, cuối ngày (sau tin tổng kết) gửi anh danh sách cụm mới kèm câu hỏi gốc và người hỏi. Dạy bằng /day là mục đó tự mất.",
+			"📋 /canday: xem các cụm đang chờ dạy · /canday xoa: bỏ hết.",
+		},
+		Team: []string{
+			"✍️ Bot trả lời sai? Trả lời vào tin đó «sai, phải là …» — bot chuyển cho chủ app duyệt rồi nhớ luôn.",
+		}},
 	{Ver: "2.47.0",
 		New: []string{
 			"📖 Từ điển kho — dạy bot cách anh em gọi xe / tuyến / ca: gõ /day Quảng Bình = QB, sau đó hỏi «xe Quảng Bình mấy kiện» bot hiểu là xe tuyến QB. Không phân biệt dấu, hoa thường. /tudien để xem, /boday số để xoá. Chỉ chủ app dạy được. Trợ lý AI cũng đọc từ điển này.",

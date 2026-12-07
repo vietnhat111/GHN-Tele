@@ -132,6 +132,7 @@ func dictCommand(cmd string, args []string, owner bool) string {
 			if foldVi(d[i].From) == foldVi(a.From) { // đã có → sửa
 				d[i] = a
 				saveDict(d)
+				needLearned(a.From)
 				return "📖 Đã sửa: " + esc(a.From) + " → <b>" + esc(a.To) + "</b>"
 			}
 		}
@@ -140,6 +141,7 @@ func dictCommand(cmd string, args []string, owner bool) string {
 		}
 		d = append(d, a)
 		saveDict(d)
+		needLearned(a.From)
 		return "📖 Đã học (mục " + strconv.Itoa(len(d)) + "): " + esc(a.From) + " → <b>" + esc(a.To) + "</b>"
 	case "boday":
 		if len(args) == 0 {

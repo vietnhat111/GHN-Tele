@@ -98,10 +98,36 @@ func fixTake(id string, now time.Time) (string, bool) {
 	return w.Note, ok && now.Sub(w.At) <= fixTTL
 }
 
-// maybeCorrection: chủ app trả lời vào tin của bot để sửa → hỏi có ghi sổ tay không. true = đã xử lý.
+// fixAskCooldown: mỗi người (không phải chủ app) góp ý cách nhau tối thiểu bấy lâu — tránh dội tin vào chat chủ app.
+const fixAskCooldown = time.Minute
+
+var fixLastAsk = map[string]time.Time{} // người góp ý → lần gần nhất (dùng chung fixMu)
+
+func fixAllowAsk(uid string, now time.Time) bool {
+	fixMu.Lock()
+	defer fixMu.Unlock()
+	if last, ok := fixLastAsk[uid]; ok && now.Sub(last) < fixAskCooldown {
+		return false
+	}
+	for k, at := range fixLastAsk {
+		if now.Sub(at) > fixTTL {
+			delete(fixLastAsk, k)
+		}
+	}
+	fixLastAsk[uid] = now
+	return true
+}
+
+func fixButtons(key string) map[string]interface{} {
+	return kb([]btn{{"✅ Ghi nhớ", fixPrefix + "ok:" + key}, {"❌ Thôi", fixPrefix + "no:" + key}})
+}
+
+// maybeCorrection: trả lời vào tin của bot để sửa ("sai, phải là …"). true = đã xử lý.
+//   - chủ app → bot hỏi ngay có ghi sổ tay không (2 nút);
+//   - anh em khác → bot ghi nhận và chuyển về chat riêng của chủ app để duyệt (2 nút).
 func maybeCorrection(cfg Config, t chatTarget, m *tgIncoming, q string, now time.Time) bool {
 	id, _ := botIdentity()
-	if !isOwner(cfg, m.From) || m.ReplyTo == nil || m.ReplyTo.From == nil || id == "" || rawIDString(m.ReplyTo.From.ID) != id {
+	if m.ReplyTo == nil || m.ReplyTo.From == nil || id == "" || rawIDString(m.ReplyTo.From.ID) != id {
 		return false
 	}
 	fix, ok := parseCorrection(q)
@@ -109,14 +135,28 @@ func maybeCorrection(cfg Config, t chatTarget, m *tgIncoming, q string, now time
 		return false
 	}
 	note := fixNote(fix, m.ReplyTo.Text+m.ReplyTo.Caption)
-	key := fixPut(note, now)
-	p := tgSendParams(t.chat, t.thread, "Dạ em xin lỗi, em trả lời sai 🙏 Anh có muốn em ghi vào 📒 sổ tay để lần sau trả lời đúng không?\n\n<i>"+esc(note)+"</i>")
-	p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
-	p["reply_markup"] = kb([]btn{{"✅ Ghi nhớ", fixPrefix + "ok:" + key}, {"❌ Thôi", fixPrefix + "no:" + key}})
+	if isOwner(cfg, m.From) {
+		p := tgSendParams(t.chat, t.thread, "Dạ em xin lỗi, em trả lời sai 🙏 Anh có muốn em ghi vào 📒 sổ tay để lần sau trả lời đúng không?\n\n<i>"+esc(note)+"</i>")
+		p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
+		p["reply_markup"] = fixButtons(fixPut(note, now))
+		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+			logf("[sotay] Gửi hỏi ghi nhớ lỗi: %v", err)
+			return false
+		}
+		return true
+	}
+	// anh em góp ý → chủ app duyệt
+	boss, ok := cfg.techTarget()
+	if !ok || !fixAllowAsk(rawIDString(m.From.ID), now) {
+		return false // không có nơi duyệt / góp ý dồn dập → để AI trả lời như thường
+	}
+	p := tgSendParams(boss.chat, boss.thread, "✍️ <b>"+esc(friendlyName(m.From.display()))+"</b> góp ý sửa câu em trả lời. Anh duyệt thì em ghi vào 📒 sổ tay:\n\n<i>"+esc(note)+"</i>")
+	p["reply_markup"] = fixButtons(fixPut(note, now))
 	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-		logf("[sotay] Gửi hỏi ghi nhớ lỗi: %v", err)
+		logf("[sotay] Chuyển góp ý cho chủ app lỗi: %v", err)
 		return false
 	}
+	aiReply(cfg, t, m.MessageID, "Dạ em ghi nhận 🙏 Em chuyển anh chủ app duyệt, duyệt xong là lần sau em trả lời theo đó ạ.")
 	return true
 }
 

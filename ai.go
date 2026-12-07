@@ -942,6 +942,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		}
 		snap := getSnapshot()
 		a, sel, ok := xeMatch(cfg, qx, snap, now)
+		if !sel.Named && !snap.At.IsZero() { // nhắc "xe <cụm lạ>" mà không khớp xe nào → ghi lại để chủ app dạy
+			if ph := unknownXePhrase(qx); ph != "" {
+				noteNeed(ph, q, m.From.display(), now)
+			}
+		}
 		if fs, fok := xeFollowUp(qx, a, sel, xeRecall(chatID, now), snap); fok { // hỏi tiếp về xe vừa nhắc
 			sel, ok = fs, true
 		}
