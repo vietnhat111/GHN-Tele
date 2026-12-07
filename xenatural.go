@@ -1,0 +1,382 @@
+package main
+
+// 💬 Trả lời tình hình xe bằng câu nói tự nhiên (thay cho kiểu thẻ có biểu tượng).
+// Lõi thuần: xeNatural tự ghép câu từ số liệu — luôn đúng, không cần AI.
+// Có AI thì nhờ AI nói lại cho hợp giọng (xePhrase), nhưng mọi con số phải khớp số liệu
+// (xeSaysTrue) — sai một số là bỏ, dùng câu tự ghép.
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	xeAIMaxList  = 3               // nhiều xe hơn thì không nhờ AI nói lại (dễ sót, chậm)
+	xeAITimeout  = 6 * time.Second // AI chậm hơn mức này → dùng câu tự ghép
+	xeAIMaxRunes = 700             // câu AI dài quá mức này → bỏ
+	xeAITokens   = 400
+	xeCodeTail   = 4 // số ký tự cuối mã chuyến dùng để gọi tên xe
+)
+
+// xeMatch: câu hỏi có phải hỏi về xe không; hỏi gì (a) và về xe nào (sel).
+func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, bool) {
+	var a xeAsk
+	if s.At.IsZero() || strings.TrimSpace(q) == "" || len([]rune(q)) > 120 {
+		return a, xeSel{}, false
+	}
+	f := " " + foldVi(q) + " "
+	for _, w := range xeSkipWords {
+		if strings.Contains(f, w) {
+			return a, xeSel{}, false
+		}
+	}
+	a = parseXeAsk(q)
+	sel := pickXe(cfg, q, s, now)
+	if !a.any() {
+		if sel.Label == "" || !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
+			return a, sel, false
+		}
+		a.Pkg, a.Time = true, true // "xe ca 2 sao rồi" → giờ + kiện
+	}
+	// không chỉ rõ xe: chỉ trả lời khi câu rõ là hỏi về xe / kiện (tránh "mấy giờ rồi", "khi nào nghỉ")
+	if !sel.Named && !a.Pkg && !a.Driver && !a.Phone && !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
+		return a, sel, false
+	}
+	return a, sel, true
+}
+
+// durVi: 87 → "1 tiếng 27 phút".
+func minsVi(min int) string {
+	if min < 60 {
+		return strconv.Itoa(min) + " phút"
+	}
+	s := strconv.Itoa(min/60) + " tiếng"
+	if min%60 > 0 {
+		s += " " + strconv.Itoa(min%60) + " phút"
+	}
+	return s
+}
+
+// xeName: cách gọi 1 xe — tuyến + mấy ký tự cuối mã chuyến: "MT_HU_01 (…KG3Y)".
+func xeName(it Transport) string {
+	code := strings.TrimSpace(it.PartnerTransportationCode)
+	r := routeName(it)
+	if r == "-" {
+		return "<b>" + esc(code) + "</b>"
+	}
+	if rs := []rune(code); len(rs) > xeCodeTail {
+		code = "…" + string(rs[len(rs)-xeCodeTail:])
+	}
+	return "<b>" + esc(r) + "</b> (" + esc(code) + ")"
+}
+
+func rateVi(n, hot int) string {
+	switch {
+	case n >= hot:
+		return "nhiều đó 🔥"
+	case n >= hot/3:
+		return "mức vừa thôi"
+	case n > 0:
+		return "ít thôi, nhẹ nhàng 😎"
+	}
+	return ""
+}
+
+// pkgVi: "112 kiện, trong đó 94 cồng kềnh, 3 dễ vỡ" (bold = in đậm con số tổng).
+func pkgVi(w WillDropOff, bold bool) string {
+	n := totalPkg(w)
+	num := strconv.Itoa(n)
+	if bold {
+		num = "<b>" + num + "</b>"
+	}
+	var p []string
+	add := func(label string, v int) {
+		if v > 0 {
+			p = append(p, strconv.Itoa(v)+" "+label)
+		}
+	}
+	add("cồng kềnh", w.NumOfPkgBulky)
+	add("chuyển tiếp", w.NumOfPkgFwd)
+	add("dễ vỡ", w.NumOfPkgFragile)
+	s := num + " kiện"
+	if n > 0 && len(p) > 0 {
+		s += ", trong đó " + strings.Join(p, ", ")
+	}
+	return s
+}
+
+// xeWhen: "dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa" / "vào kho từ 12:31 rồi" / "đã rời kho rồi".
+func xeWhen(it Transport, in, gone, long bool, now time.Time) string {
+	switch {
+	case gone && !blank(it.ArrivalTime):
+		return "đã rời kho rồi (vào lúc " + fmtTimeShort(it.ArrivalTime) + ")"
+	case gone:
+		return "không còn trong danh sách nữa (trước đó dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + ")"
+	case in:
+		s := "vào kho từ " + fmtTimeShort(it.ArrivalTime) + " rồi"
+		if st := statusVi(it.StopSessionStatus); st != "-" && long {
+			s += ", " + lowerFirst(esc(st))
+		}
+		return s
+	}
+	s := "dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + " tới"
+	if eta, ok := parseISO(it.ExpectedArrivalTime); ok && long {
+		switch d := int(eta.Sub(now).Round(time.Minute).Minutes()); {
+		case d < 0:
+			s = "dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + " nhưng đang trễ " + minsVi(-d) + " rồi"
+		case d <= 1:
+			s += ", sắp tới nơi rồi"
+		default:
+			s += ", còn khoảng " + minsVi(d) + " nữa"
+		}
+	}
+	return s
+}
+
+func driverVi(it Transport, phone, askPhone bool) string {
+	if blank(it.DriverName) {
+		return "chưa gán tài xế"
+	}
+	s := "tài xế là " + esc(strings.TrimSpace(it.DriverName))
+	switch {
+	case phone && !blank(it.DriverPhone):
+		s += ", số " + phoneLink(it.DriverPhone)
+	case phone && askPhone:
+		s += " (chưa có số điện thoại)"
+	}
+	return s
+}
+
+func lowerFirst(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	return strings.ToLower(string(r[:1])) + string(r[1:])
+}
+
+func upperFirst(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	return strings.ToUpper(string(r[:1])) + string(r[1:])
+}
+
+// xeGroupVi: phần đầu câu cho nhóm xe: "ca 2 (11:00–18:00) có 3 xe" / "có 2 xe sắp đến" / "hiện có 3 xe".
+func xeGroupVi(sel xeSel, n int) string {
+	cnt := "không có xe nào"
+	if n > 0 {
+		cnt = fmt.Sprintf("có <b>%d</b> xe", n)
+	}
+	switch {
+	case strings.HasPrefix(sel.Label, "Xe "):
+		if n == 0 {
+			return "không có xe nào " + strings.TrimPrefix(sel.Label, "Xe ")
+		}
+		return cnt + " " + strings.TrimPrefix(sel.Label, "Xe ")
+	case sel.Label != "":
+		return lowerFirst(esc(sel.Label)) + " " + cnt
+	case !sel.Named:
+		if n == 0 {
+			return "hiện không có xe nào trong kho hay sắp đến"
+		}
+		return "hiện " + cnt
+	}
+	return cnt
+}
+
+// xeNatural: câu trả lời bằng lời nói thường. phoneOK=false → không đưa SĐT (chat lạ).
+func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string {
+	list := sel.List
+	if len(list) == 0 {
+		return "Dạ, " + xeGroupVi(sel, 0) + "."
+	}
+	showPhone := (a.Driver || a.Phone) && phoneOK
+	if len(list) == 1 { // 1 xe → vài câu liền nhau
+		it := list[0]
+		code := it.PartnerTransportationCode
+		in, gone := sel.InKho[code], sel.Gone[code]
+		head := "Dạ, xe " + xeName(it) + " "
+		if sel.Label != "" { // "ca 2 (11:00–18:00) có 1 xe là MT_HU_01 (…KG3Y), …"
+			head = "Dạ, " + xeGroupVi(sel, 1) + " là " + xeName(it) + ", "
+		}
+		l := []string{head + xeWhen(it, in, gone, true, now) + "."}
+		if a.Pkg {
+			n := totalPkg(it.WillDropOff)
+			s := "Xe chở " + pkgVi(it.WillDropOff, true)
+			switch {
+			case n == 0:
+				s = "Xe chưa có kiện nào"
+			case in:
+				s = "Cần nhận " + pkgVi(it.WillDropOff, true)
+			}
+			if r := rateVi(n, hot); a.Rate && r != "" {
+				s += " — " + r
+			}
+			l = append(l, s+".")
+		}
+		if a.Driver || a.Phone {
+			l = append(l, upperFirst(driverVi(it, showPhone, a.Phone))+".")
+		}
+		if a.Plate {
+			if blank(it.VehiclePlate) {
+				l = append(l, "Xe chưa gán biển số.")
+			} else {
+				l = append(l, "Biển số "+xePlateText(it)+".")
+			}
+		}
+		return strings.Join(l, " ")
+	}
+	var b strings.Builder
+	b.WriteString("Dạ, " + xeGroupVi(sel, len(list)))
+	if a.Pkg {
+		w := sumPkg(list)
+		total := totalPkg(w)
+		b.WriteString(fmt.Sprintf(", tổng <b>%d</b> kiện", total))
+		if w.NumOfPkgBulky > 0 {
+			b.WriteString(fmt.Sprintf(" (%d cồng kềnh)", w.NumOfPkgBulky))
+		}
+		if r := rateVi(total, hot); a.Rate && r != "" {
+			b.WriteString(" — " + r)
+		}
+	}
+	b.WriteString(":\n")
+	longWhen := a.Time || a.Handover || (!a.Driver && !a.Phone && !a.Plate && !a.Pkg)
+	for i, it := range list {
+		if i >= xeListMax {
+			b.WriteString(fmt.Sprintf("… còn %d xe nữa, gõ /xe để xem hết\n", len(list)-i))
+			break
+		}
+		code := it.PartnerTransportationCode
+		p := []string{xeWhen(it, sel.InKho[code], sel.Gone[code], longWhen, now)}
+		if a.Pkg {
+			p = append(p, pkgVi(it.WillDropOff, false))
+		}
+		if a.Driver || a.Phone {
+			p = append(p, driverVi(it, showPhone, a.Phone))
+		}
+		if a.Plate {
+			p = append(p, "biển số "+xePlateText(it))
+		}
+		b.WriteString("• " + xeName(it) + ": " + strings.Join(p, "; ") + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// staleNote: số liệu quét đã lâu → ghi rõ giờ quét.
+func staleNote(s snapshot, now time.Time) string {
+	if now.Sub(s.At) > 15*time.Minute {
+		return "\n<i>(Số liệu lúc " + s.At.Format("15:04") + ")</i>"
+	}
+	return ""
+}
+
+var digitRunRe = regexp.MustCompile(`\d+`)
+
+// xeSaysTrue: câu AI nói lại có giữ đúng số liệu không — mọi dãy số trong câu phải có trong số liệu gốc,
+// các chữ bắt buộc (tên tài xế, biển số…) phải còn nguyên, không dài quá.
+func xeSaysTrue(ans, facts string, must []string) bool {
+	ans = strings.TrimSpace(ans)
+	if ans == "" || len([]rune(ans)) > xeAIMaxRunes {
+		return false
+	}
+	have := map[string]bool{}
+	for _, d := range digitRunRe.FindAllString(facts, -1) {
+		have[d] = true
+	}
+	for _, d := range digitRunRe.FindAllString(ans, -1) {
+		if !have[d] {
+			return false
+		}
+	}
+	for _, m := range must {
+		if m = strings.TrimSpace(m); m != "" && !strings.Contains(ans, m) {
+			return false
+		}
+	}
+	return true
+}
+
+// xeMust: những chữ câu trả lời buộc phải giữ nguyên (tuyến, tên tài xế, SĐT, biển số — tùy mục được hỏi).
+func xeMust(a xeAsk, list []Transport, phoneOK bool) []string {
+	var m []string
+	for _, it := range list {
+		if r := routeName(it); r != "-" {
+			m = append(m, r)
+		}
+		if (a.Driver || a.Phone) && !blank(it.DriverName) {
+			m = append(m, strings.TrimSpace(it.DriverName))
+			if phoneOK && !blank(it.DriverPhone) {
+				m = append(m, strings.TrimSpace(it.DriverPhone))
+			}
+		}
+		if a.Plate && !blank(it.VehiclePlate) {
+			m = append(m, strings.TrimSpace(it.VehiclePlate))
+		}
+	}
+	return m
+}
+
+// xePhraseReq: lời nhờ AI nói lại câu trả lời cho tự nhiên, đúng giọng đã cài.
+func xePhraseReq(cfg Config, facts, asker, q string) aiRequest {
+	sys := "Em là trợ lý của kho, đang trả lời anh em trong nhóm về tình hình xe.\n" + tonePrompt(cfg) + "\n" +
+		"VIỆC CẦN LÀM: nói lại phần [SỐ LIỆU] thành câu trả lời tự nhiên như người trong kho nhắn cho nhau, 1–3 câu ngắn " +
+		"(nhiều xe thì mỗi xe 1 dòng ngắn). GIỮ NGUYÊN TUYỆT ĐỐI mọi con số, giờ, tên tuyến, mã xe, tên tài xế, số điện thoại, biển số — " +
+		"viết bằng chữ số y như số liệu, không làm tròn, không tự tính thêm, không thêm thông tin ngoài số liệu. " +
+		"Trả lời đúng điều được hỏi, không chào dài, không hỏi lại, không dùng markdown, không gạch đầu dòng bằng dấu *."
+	p := "[SỐ LIỆU — đúng tuyệt đối]\n" + facts + "\n\n[NGƯỜI HỎI] " + callName(asker) + "\n[CÂU HỎI] " + q
+	return aiRequest{System: sys, Prompt: p, Short: p, MaxToken: xeAITokens, Fast: true}
+}
+
+// xePhrase: nhờ AI nói lại; trả "" nếu AI lỗi, chậm quá hạn, hoặc nói sai số liệu.
+func xePhrase(cfg Config, a xeAsk, sel xeSel, phoneOK bool, natural, asker, q string, now time.Time) string {
+	facts := htmlToPlain(natural)
+	req := xePhraseReq(cfg, facts, asker, q)
+	ch := make(chan string, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logf("[ai] LỖI LẠ khi nói lại tình hình xe (đã chặn): %v", r)
+				ch <- ""
+			}
+		}()
+		ans, _, err := aiAnswer(cfg, req, q, "", now)
+		if err != nil {
+			ans = ""
+		}
+		ch <- ans
+	}()
+	var ans string
+	select {
+	case ans = <-ch:
+	case <-time.After(xeAITimeout):
+		logf("[ai] Nói lại tình hình xe quá %v → dùng câu tự ghép", xeAITimeout)
+		return ""
+	}
+	ans = strings.TrimSpace(strings.ReplaceAll(ans, "**", ""))
+	if !xeSaysTrue(ans, facts, xeMust(a, sel.List, phoneOK)) {
+		if ans != "" {
+			logf("[ai] Câu nói lại lệch số liệu → dùng câu tự ghép")
+		}
+		return ""
+	}
+	return ans
+}
+
+// xeLinkPhones: SĐT tài xế trong câu (đã esc) → bấm gọi được.
+func xeLinkPhones(html string, list []Transport) string {
+	done := map[string]bool{}
+	for _, it := range list {
+		p := strings.TrimSpace(it.DriverPhone)
+		if blank(p) || done[p] {
+			continue
+		}
+		done[p] = true
+		html = strings.ReplaceAll(html, esc(p), phoneLink(p))
+	}
+	return html
+}

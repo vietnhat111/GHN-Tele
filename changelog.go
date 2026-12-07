@@ -21,6 +21,19 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.44.0",
+		New: []string{
+			"💬 Hỏi tình hình xe, bot trả lời bằng lời nói thường thay cho kiểu thẻ có biểu tượng. Ví dụ: «Dạ, xe MT_HU_01 (…KG3Y) dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334…».",
+			"🤖 Đang bật AI thì bot nhờ AI nói lại cho đúng giọng đã cài và gọi đúng tên người hỏi. Mọi con số, giờ, tên tài xế, số điện thoại phải khớp số liệu — AI lệch một số là bot bỏ câu đó, dùng câu tự ghép.",
+			"⚡ AI chậm quá 6 giây, lỗi, hay đang bị hỏi dồn dập → bot trả lời ngay bằng câu tự ghép, không để anh em chờ.",
+		},
+		Fixed: []string{
+			"Xe đã vào kho: nói «cần nhận N kiện» thay cho «xe chở N kiện».",
+			"Số liệu quét đã quá 15 phút thì cuối câu ghi rõ giờ quét.",
+		},
+		Team: []string{
+			"💬 Hỏi bot chuyện xe (mấy giờ tới, bao nhiêu kiện, ai lái…) giờ bot trả lời như người nhắn, không còn kiểu bảng biểu.",
+		}},
 	{Ver: "2.43.0",
 		New: []string{
 			"🤫 \"Hỏi mới trả lời\" giờ IM LẶNG HOÀN TOÀN trong nhóm: không tin xe, không tổng kết, không tin nâng cấp. Muốn giữ loại nào thì bật riêng ở /caidat → 📣 Tin vào nhóm. Chat riêng chủ app vẫn nhận đầy đủ",

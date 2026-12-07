@@ -432,25 +432,8 @@ func xeAnswer(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string {
 
 // quickXe: trả lời nhanh câu hỏi về xe ("" = không phải / không chắc → để AI trả lời).
 func quickXe(cfg Config, q string, s snapshot, phoneOK bool, now time.Time) string {
-	if s.At.IsZero() || strings.TrimSpace(q) == "" || len([]rune(q)) > 120 {
-		return ""
-	}
-	f := " " + foldVi(q) + " "
-	for _, w := range xeSkipWords {
-		if strings.Contains(f, w) {
-			return ""
-		}
-	}
-	a := parseXeAsk(q)
-	sel := pickXe(cfg, q, s, now)
-	if !a.any() {
-		if sel.Label == "" || !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
-			return ""
-		}
-		a.Pkg, a.Time = true, true // "xe ca 2 sao rồi" → giờ + kiện
-	}
-	// không chỉ rõ xe: chỉ trả lời khi câu rõ là hỏi về xe / kiện (tránh "mấy giờ rồi", "khi nào nghỉ")
-	if !sel.Named && !a.Pkg && !a.Driver && !a.Phone && !hasAnyFold(f, " xe ", " chuyen ", " hang ") {
+	a, sel, ok := xeMatch(cfg, q, s, now)
+	if !ok {
 		return ""
 	}
 	ans := xeAnswer(a, sel, phoneOK, cfg.reactHot(), now)

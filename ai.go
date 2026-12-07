@@ -926,11 +926,15 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
 	if force == "" && !hasImg && q != "" {
-		// hỏi thông tin xe (tài xế, số kiện, giờ đến…) → trả lời thẳng từ số liệu, không qua AI
+		// hỏi tình hình xe (tài xế, số kiện, giờ đến…) → trả lời bằng lời thường, số lấy thẳng từ lần quét gần nhất
 		phoneOK := chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat
-		if ans := quickXe(cfg, q, getSnapshot(), phoneOK, now); ans != "" {
-			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(ans), 300), Bot: true}, now)
-			aiReply(cfg, t, m.MessageID, ans)
+		snap := getSnapshot()
+		if a, sel, ok := xeMatch(cfg, q, snap, now); ok {
+			aiWG.Add(1)
+			go func() {
+				defer aiWG.Done()
+				answerXe(cfg, t, m, q, a, sel, snap, phoneOK, now)
+			}()
 			return true
 		}
 	}
@@ -1172,4 +1176,26 @@ func setWebOff(key string, now time.Time) {
 	webOffMu.Lock()
 	webOffUntil[key] = now.Add(6 * time.Hour)
 	webOffMu.Unlock()
+}
+
+// answerXe: trả lời câu hỏi tình hình xe. Có AI (và chưa hỏi dồn dập) thì nhờ AI nói lại cho tự nhiên;
+// AI lỗi / chậm / lệch số → dùng câu tự ghép từ số liệu.
+func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xeSel, s snapshot, phoneOK bool, now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("[ai] LỖI LẠ khi trả lời tình hình xe (đã chặn): %v", r)
+		}
+	}()
+	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), now)
+	if cfg.AIEnabled && len(sel.List) > 0 && len(sel.List) <= xeAIMaxList && aiRate(rawIDString(m.From.ID), now) == 0 {
+		stop := aiTyping(cfg, t)
+		said := xePhrase(cfg, a, sel, phoneOK, html, m.From.display(), q, now)
+		close(stop)
+		if said != "" {
+			html = xeLinkPhones(esc(scrubAnswer(fixReplyStart(said), m.From)), sel.List)
+		}
+	}
+	html += staleNote(s, now)
+	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
+	aiReply(cfg, t, m.MessageID, html)
 }
