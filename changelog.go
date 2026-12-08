@@ -22,6 +22,18 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.53.3",
+		Fixed: []string{
+			"Trả lời vào tin của bot («Theo bot» dưới tin con số may mắn) mà bot lại kể danh sách xe: AI không biết tin được trả lời nói gì. Giờ bot đưa kèm nội dung tin được trả lời cho AI và dặn hiểu câu ngắn là đáp lại tin đó.",
+			"AI chỉ kể tình hình xe khi câu hỏi đúng là về xe, kiện, ca, tài xế; câu đùa, câu đáp lại thì trả lời ngắn đúng chuyện.",
+		},
+	},
+	{Ver: "2.53.2",
+		Fixed: []string{
+			"Bot hiểu tiếng Huế: «Bót ngày ni số chi b» trước đây bị hiểu thành hỏi tình hình xe — giờ hiểu là xin con số may mắn. Bot đổi các cụm miền Trung sang phổ thông trước khi hiểu câu: chi → gì, ni → này/nay, răng → sao, mô → đâu/nào, rứa → vậy, chừ → giờ, mần → làm, tề → kia.",
+			"Chỉ đổi theo cụm có từ đi kèm («số chi», «ngày ni», «răng rồi», «tới mô») nên «chi tiền», «đau răng», «mô hình», tên riêng… vẫn giữ nguyên.",
+		},
+	},
 	{Ver: "2.53.1",
 		Fixed: []string{
 			"📅 Lịch trực trong tổng kết: tên nhóm để riêng 1 dòng («📅 Trực hôm nay: nhóm 2» rồi dòng dưới là tên) — nhóm 3–4 người vẫn gọn, không bị cắt ngang trên điện thoại.",

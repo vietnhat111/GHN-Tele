@@ -663,7 +663,9 @@ func aiSystemPrompt(cfg Config) string {
 		"ai muốn đổi cài đặt thì nhờ chủ app. Chỉ trả lời bằng chữ thường (không dùng Markdown, không dùng thẻ HTML).\n\n" +
 		"KHÔNG ĐẨY VIỆC: chỉ nhắc tới " + mgr + " khi câu hỏi đúng là về cách bot hoạt động bên trong hoặc cần đổi cài đặt bot. " +
 		"Câu hỏi khác mà không có thông tin thì nói ngắn gọn là chưa có / chưa tìm thấy, KHÔNG bảo đi hỏi " + mgr + ", " +
-		"không khuyên kiểu \"kiểm tra trang khác\" hay \"hỏi lại sau\". Không kết câu bằng lời mời \"cần gì cứ gọi em\"."
+		"không khuyên kiểu \"kiểm tra trang khác\" hay \"hỏi lại sau\". Không kết câu bằng lời mời \"cần gì cứ gọi em\".\n\n" +
+		"ĐÚNG Ý: chỉ kể tình hình xe / danh sách xe khi câu hỏi đúng là hỏi về xe, kiện, ca, tài xế. Câu đùa, câu chọc, câu đáp lại " +
+		"(«theo bot», «ok», «mày coi chừng…») thì đáp lại ngắn gọn, vui vẻ đúng chuyện đang nói — không chèn số liệu xe vào."
 }
 
 // aiDataBlock: tình hình kho hiện tại + số liệu trong ngày.
@@ -931,6 +933,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	if !ok {
 		return false
 	}
+	q = dialectVi(q) // tiếng Huế: "ngày ni số chi", "ca 2 răng rồi", "xe tới mô rồi"
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
@@ -1029,6 +1032,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.display(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.display(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
 			Search: needsLive(q), MustWeb: needsWeb(q)}
+		if rc := replyContextOf(m); rc != "" { // đang trả lời 1 tin → AI phải biết tin đó nói gì
+			req.Prompt, req.Short = rc+req.Prompt, rc+req.Short
+		}
 		webQ := q
 		if lq := lottoResultQ(q, start); lq != "" {
 			webQ = lq // "hôm nay về con gì" sau giờ quay → tra kết quả xổ số

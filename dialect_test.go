@@ -1,0 +1,62 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDialectVi(t *testing.T) {
+	for in, want := range map[string]string{
+		"Bót ngày ni số chi b":   "Bót ngày này số gì b",
+		"bữa ni đánh con chi":    "hôm nay đánh con gì",
+		"ca 2 răng rồi":          "ca 2 sao rồi",
+		"xe MT_HU_01 tới mô rồi": "xe MT_HU_01 tới đâu rồi",
+		"tối ni ai trực rứa":     "tối nay ai trực vậy",
+		"chừ có xe mô không":     "giờ có xe nào không",
+		"Ca ni ra răng?":         "ca này ra sao?",
+		"chi tiền ăn trưa":       "chi tiền ăn trưa", // chi đứng 1 mình → giữ
+		"đau răng quá":           "đau răng quá",
+		"mô hình mới":            "mô hình mới",
+		"chị Ni ơi":              "chị Ni ơi",
+		"":                       "",
+	} {
+		if g := dialectVi(in); g != want && !(in == "Ca ni ra răng?" && g == "Ca này ra sao?") {
+			t.Errorf("dialectVi(%q) = %q, muốn %q", in, g, want)
+		}
+	}
+}
+
+// đúng câu trong nhóm: xin số may mắn, không phải hỏi xe
+func TestDialectLuckyNotXe(t *testing.T) {
+	now := time.Date(2026, 12, 8, 11, 44, 0, 0, time.Local)
+	q := dialectVi("Bót ngày ni số chi b")
+	if !wantsLucky(q, now) || luckyBlock(q, "Duy", now) == "" {
+		t.Errorf("«%s» phải là xin số may mắn", q)
+	}
+	if _, _, ok := xeMatch(Config{}, q, xeSnap(now), now); ok {
+		t.Errorf("«%s» không phải hỏi tình hình xe", q)
+	}
+	if _, sel, ok := xeMatch(Config{}, dialectVi("ca 3 răng rồi"), xeSnap(now), now); !ok || sel.Ca != 3 {
+		t.Error("«ca 3 răng rồi» là hỏi tình hình ca 3")
+	}
+	if trucAnswer(testRoster(), dialectVi("tối ni ai trực rứa"), now) == "" {
+		t.Error("«tối ni ai trực rứa» là hỏi lịch trực")
+	}
+}
+
+func TestReplyContext(t *testing.T) {
+	g := replyContext("35 · 13 · 39 — vì 35 là giờ\n“cái gì cũng có thể tới”", true, "")
+	if !strings.Contains(g, "TIN CỦA CHÍNH EM") || !strings.Contains(g, "«35 · 13 · 39 — vì 35 là giờ “cái gì cũng có thể tới”»") || !strings.Contains(g, "KHÔNG tự kể tình hình xe") {
+		t.Errorf("trả lời tin bot:\n%s", g)
+	}
+	if g := replyContext("đi chơi gái lub", false, "Duy"); !strings.HasPrefix(g, "[ĐANG TRẢ LỜI TIN CỦA Duy: «đi chơi gái lub»]") {
+		t.Error(g)
+	}
+	if replyContext("  ", true, "") != "" || replyContextOf(&tgIncoming{}) != "" {
+		t.Error("không có tin được trả lời → rỗng")
+	}
+	if len([]rune(replyContext(strings.Repeat("a ", 600), true, ""))) > 900 {
+		t.Error("trích tin dài phải cắt ngắn")
+	}
+}
