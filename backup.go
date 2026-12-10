@@ -371,9 +371,9 @@ func handleBackupFile(cfg Config, m *tgIncoming, now time.Time) bool {
 		say("🔒 Chỉ chủ app khôi phục được, và gửi tệp trong chat RIÊNG với bot.")
 		return true
 	}
-	b, err := tgDownload(cfg.TelegramToken, m.Document.FileID, 5<<20)
+	b, err := tgDownloadRetry(cfg.TelegramToken, m.Document.FileID, 5<<20, nil)
 	if err != nil {
-		say("❌ Không tải được tệp: " + esc(err.Error()))
+		say("❌ Không tải được tệp: " + esc(friendlyNetErr(err)) + ". Anh gửi lại giúp em nha.")
 		return true
 	}
 	uid := rawIDString(m.From.ID)

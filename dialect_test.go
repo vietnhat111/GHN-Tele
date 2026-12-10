@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -75,5 +78,33 @@ func TestLuckyAskPhrases(t *testing.T) {
 	}
 	if luckyBlock("Cho anh số coi", "Duy", now) == "" {
 		t.Error("«Cho anh số coi» phải có khối số may mắn cho AI")
+	}
+}
+
+func TestPackDownloadRetry(t *testing.T) {
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "getFile") {
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"file_path":"x.ghnupd"}}`))
+			return
+		}
+		n++
+		if n < 3 { // 2 lần đầu mạng hỏng
+			w.WriteHeader(502)
+			return
+		}
+		_, _ = w.Write([]byte("PACK"))
+	}))
+	defer srv.Close()
+	old := tgBase
+	tgBase = srv.URL
+	defer func() { tgBase = old }()
+	var tries []int
+	b, err := tgDownloadRetryWait("T", "F", 100, 0, func(try int, err error) { tries = append(tries, try) })
+	if err != nil || string(b) != "PACK" || len(tries) != 2 || tries[1] != 3 {
+		t.Fatalf("thử lại tới khi được: %q %v %v", b, err, tries)
+	}
+	if g := friendlyNetErr(errors.New("context deadline exceeded (Client.Timeout or context cancellation while reading body)")); g != "mạng chậm, tải quá lâu" {
+		t.Error(g)
 	}
 }

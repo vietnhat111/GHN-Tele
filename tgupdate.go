@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -111,9 +112,12 @@ func handleUpdateFile(cfg Config, m *tgIncoming, now time.Time) bool {
 				say("❌ Xử lý gói bị lỗi lạ: " + esc(clip(fmt.Sprint(r), 200)) + "\nBản đang chạy vẫn bình thường. Anh gửi lại tệp giúp em, hoặc chụp tin này gửi người viết app.")
 			}
 		}()
-		b, err := tgDownload(cfg.TelegramToken, m.Document.FileID, tgFileMax)
+		b, err := tgDownloadRetry(cfg.TelegramToken, m.Document.FileID, tgFileMax, func(try int, err error) {
+			say(fmt.Sprintf("🔁 Tải tệp chưa được (%s) — em thử lại lần %d/%d…", esc(friendlyNetErr(err)), try, tgPackTries))
+		})
 		if err != nil {
-			say("❌ Không tải được tệp: " + esc(err.Error()))
+			say("❌ Không tải được tệp sau " + strconv.Itoa(tgPackTries) + " lần thử: " + esc(friendlyNetErr(err)) +
+				".\nBản đang chạy vẫn bình thường — anh gửi lại tệp lúc mạng ổn hơn nha.")
 			return
 		}
 		man, exe, err := readUpdatePack(b)

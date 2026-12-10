@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.54.3",
+		Fixed: []string{
+			"Gửi gói cập nhật lúc mạng kho chậm bị báo «context deadline exceeded»: bot chỉ chờ tải 60 giây. Giờ chờ tới 4 phút, hỏng thì tự thử lại tới 3 lần (có báo «em thử lại lần 2/3…»), lỗi thì báo bằng câu dễ hiểu.",
+		},
+	},
 	{Ver: "2.54.2",
 		Fixed: []string{
 			"«Cho anh số coi» bị hiểu thành hỏi xe: bot chỉ nhận câu xin số khi có đúng cụm «cho số», «số đẹp»… Giờ hiểu cả «cho anh số coi», «xin em con số», «số đi bot», «số nào đẹp», «phán số» — trừ khi nói rõ số điện thoại, số kiện, biển số, số bao…",
