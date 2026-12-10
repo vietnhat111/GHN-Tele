@@ -60,3 +60,20 @@ func TestReplyContext(t *testing.T) {
 		t.Error("trích tin dài phải cắt ngắn")
 	}
 }
+
+func TestLuckyAskPhrases(t *testing.T) {
+	now := time.Date(2026, 12, 10, 13, 57, 0, 0, time.Local)
+	for q, want := range map[string]bool{
+		"Cho anh số coi": true, "cho em số đi": true, "xin anh con số": true, "số coi bot": true, "số đi bot": true,
+		"số nào đẹp": true, "bot phán số": true, "cho tui xin số": true, "số hôm nay": true,
+		"cho anh số điện thoại tài xế xe MT": false, "cho anh số kiện xe MT": false, "biển số xe MT": false,
+		"số bao xe QB": false, "cho anh số tài khoản": false, "xe MT tới chưa": false, "ca 2 thế nào": false,
+	} {
+		if g := wantsLucky(dialectVi(q), now); g != want {
+			t.Errorf("wantsLucky(%q) = %v, muốn %v", q, g, want)
+		}
+	}
+	if luckyBlock("Cho anh số coi", "Duy", now) == "" {
+		t.Error("«Cho anh số coi» phải có khối số may mắn cho AI")
+	}
+}

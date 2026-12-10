@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math/rand"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -20,9 +21,28 @@ var resultWords = []string{"nay số gì", "nay về", "kết quả", "về con 
 // Giờ quay (giờ Việt Nam): miền Nam 16:15, miền Trung 17:15, miền Bắc 18:15 — xong khoảng 30 phút sau.
 const xoSoDrawTimes = "Giờ quay xổ số: miền Nam 16:15, miền Trung 17:15, miền Bắc 18:15 (có đủ kết quả khoảng 30 phút sau)."
 
+// luckyAskRe: "cho anh số coi", "xin em con số", "số coi", "số đi bot", "phán số" (đã bỏ dấu).
+var (
+	luckyAskRe  = regexp.MustCompile(`(^| )(cho|xin|phan|dua|kiem|tim)( [a-z]+){0,2} (con )?so( |$)`)
+	luckyBareRe = regexp.MustCompile(`(^| )so (coi|di|nao dep|dep|nao|gi|chi|hom nay|nay|toi nay|chieu nay|de)( |$)`)
+	// "số" nhưng là chuyện xe / giấy tờ — không phải xin số may mắn
+	luckyNotWords = []string{"so dien thoai", "sdt", "so dt", "so kien", "so xe", "bien so", "so bao", "so tai xe",
+		"so chuyen", "so luong", "so ke", "so tien", "so tai khoan", "so don", "so phieu", "so ca", "so nguoi", "so tuyen"}
+)
+
+// luckyAsk: câu dạng xin số mà không có từ khoá cố định.
+func luckyAsk(q string) bool {
+	f := " " + strings.NewReplacer("?", " ", "!", " ", ",", " ", ".", " ").Replace(foldVi(q)) + " "
+	f = strings.Join(strings.Fields(f), " ")
+	if hasAnyFold(" "+f+" ", luckyNotWords...) {
+		return false
+	}
+	return luckyAskRe.MatchString(f) || luckyBareRe.MatchString(f)
+}
+
 func wantsLucky(q string, now time.Time) bool {
 	f := foldVi(q)
-	hit := false
+	hit := luckyAsk(q)
 	for _, w := range luckyWords {
 		if strings.Contains(f, foldVi(w)) {
 			hit = true

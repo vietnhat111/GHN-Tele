@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.54.2",
+		Fixed: []string{
+			"«Cho anh số coi» bị hiểu thành hỏi xe: bot chỉ nhận câu xin số khi có đúng cụm «cho số», «số đẹp»… Giờ hiểu cả «cho anh số coi», «xin em con số», «số đi bot», «số nào đẹp», «phán số» — trừ khi nói rõ số điện thoại, số kiện, biển số, số bao…",
+			"Câu xin số luôn được trả lời bằng con số may mắn, không bao giờ rẽ sang báo tình hình xe.",
+		},
+	},
 	{Ver: "2.54.1",
 		Fixed: []string{
 			"Ghi lại «Bao cần rã» như cũ trong tin xe đến / xe trễ (mỗi loại 1 dòng: bao cần rã, cồng kềnh, chuyển tiếp).",

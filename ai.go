@@ -959,6 +959,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			return true
 		}
 		snap := getSnapshot()
+		if wantsLucky(qx, now) { // "cho anh số coi" → xin số may mắn, để AI đưa số (không trả lời tình hình xe)
+			snap = snapshot{}
+		}
 		a, sel, ok := xeMatch(cfg, qx, snap, now)
 		if !sel.Named && !snap.At.IsZero() { // nhắc "xe <cụm lạ>" mà không khớp xe nào → ghi lại để chủ app dạy
 			if ph := unknownXePhrase(qx); ph != "" {
