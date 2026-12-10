@@ -45,7 +45,7 @@ func TestBigIncreaseLoud(t *testing.T) {
 		t.Error("tăng ít → tin im lặng như cũ")
 	}
 	big := diffMessages(scanDiff{Changes: []pkgChange{{It: it, Old: "2 0 0 0", New: "31 132 0 0"}}}, now)
-	if len(big) != 1 || big[0].Quiet || !strings.Contains(big[0].Text, "TĂNG MẠNH SỐ KIỆN (+161)") || big[0].Kind != "tangmanh" {
+	if len(big) != 1 || big[0].Quiet || !strings.Contains(big[0].Text, "TĂNG MẠNH +161 KIỆN") || !strings.Contains(plain(big[0].Text), "E261127I33DMH8B: 2 → 163 kiện (+161) · kềnh 132 · dự kiến") || strings.Contains(big[0].Text, "Tài xế") || big[0].Kind != "tangmanh" {
 		t.Errorf("2 → 163 kiện (132 cồng kềnh) → có chuông, tiêu đề tăng mạnh: %+v", big)
 	}
 	bulky := diffMessages(scanDiff{Changes: []pkgChange{{It: it, Old: "10 0 0 0", New: "5 35 0 0"}}}, now)
@@ -53,7 +53,7 @@ func TestBigIncreaseLoud(t *testing.T) {
 		t.Error("thêm ≥ 30 cồng kềnh → có chuông")
 	}
 	two := diffMessages(scanDiff{Changes: []pkgChange{{It: it, Old: "2 0 0 0", New: "80 0 0 0"}, {It: tripAt("X", now), Old: "1 0 0 0", New: "2 0 0 0"}}}, now)
-	if two[0].Quiet || !strings.Contains(plain(two[0].Text), "TĂNG MẠNH SỐ KIỆN — 2 CHUYẾN ĐỔI") || !strings.Contains(plain(two[0].Text), "(+78) ⬆️") {
+	if two[0].Quiet || !strings.Contains(plain(two[0].Text), "TĂNG MẠNH SỐ KIỆN · 2 XE") || !strings.Contains(plain(two[0].Text), "• ⬆️ E261127I33DMH8B: 2 → 80 kiện (+78)") {
 		t.Errorf("gộp nhiều chuyến có 1 chuyến tăng mạnh:\n%s", plain(two[0].Text))
 	}
 }

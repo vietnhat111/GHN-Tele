@@ -22,6 +22,20 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.54.0",
+		New: []string{
+			"🧹 Tin gọn: đổi số kiện chỉ còn 1 dòng — «🔄 QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · kềnh 147 · dự kiến 06:25 (còn 44p)». Tài xế, SĐT, biển số đã có trong tin xe đến nên không lặp lại.",
+			"🕐 Tin đầu ca chỉ kể xe trong ca; xe ca sau gom 1 dòng: «⏭ +3 xe ca sau (13:15, 19:30, 19:50)».",
+		},
+		Fixed: []string{
+			"Bỏ tin «✅ bàn giao xong» riêng khi tin xe đến đã được sửa thêm dòng bàn giao xong — chỉ còn gửi riêng khi không có tin nào để sửa.",
+			"Bỏ «Bao cần rã» khỏi mọi tin (tổng kiện vẫn tính đủ).",
+			"Chuyến GHN chưa đặt tên tuyến: không ghi «Tuyến: chưa có tên (Giao)» nữa, chỉ ghi «Loại chuyến: Giao».",
+			"Dòng xe tăng cường ở đầu ca dễ hiểu hơn («ca 1 thêm 1 xe (2 xe, thường 1)») và không nhắc lại ca đã qua.",
+		},
+		Team: []string{
+			"🧹 Tin xe gọn hơn: đổi số kiện 1 dòng, đầu ca chỉ kể xe trong ca, bàn giao xong ghi ngay vào tin xe đến.",
+		}},
 	{Ver: "2.53.3",
 		Fixed: []string{
 			"Trả lời vào tin của bot («Theo bot» dưới tin con số may mắn) mà bot lại kể danh sách xe: AI không biết tin được trả lời nói gì. Giờ bot đưa kèm nội dung tin được trả lời cho AI và dặn hiểu câu ngắn là đáp lại tin đó.",

@@ -121,6 +121,20 @@ func takeSent(code string, now time.Time) []sentRef {
 	return l
 }
 
+// doneUnsent: các xe bàn giao xong mà bot không còn nhớ tin "xe đã đến kho" nào để sửa.
+func doneUnsent(list []doneHit) []doneHit {
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	loadSentLocked()
+	var out []doneHit
+	for _, h := range list {
+		if len(sentRefs[h.Code]) == 0 {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // withDone: thay dòng "📋 trạng thái" cuối tin bằng dòng ✅ (không có thì thêm vào cuối).
 func withDone(text string, h doneHit) string {
 	if i := strings.LastIndex(text, "\n📋 "); i >= 0 && !strings.Contains(text[i+1:], "\n") {

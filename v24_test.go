@@ -214,7 +214,7 @@ func TestBlankDriverAndPkgDetail(t *testing.T) {
 		t.Errorf("chỉ có xe: %q", got)
 	}
 	c := plain(cargoLine(Transport{WillDropOff: WillDropOff{NumOfPkg: 8, NumOfPkgBulky: 1, NumOfPkgFwd: 5}}))
-	if c != "📦 CẦN NHẬN: 14 kiện\n   • Bao cần rã: 8\n   • Cồng kềnh: 1\n   • Bao chuyển tiếp: 5" {
+	if c != "📦 CẦN NHẬN: 14 kiện\n   • Cồng kềnh: 1\n   • Bao chuyển tiếp: 5" {
 		t.Errorf("chi tiết kiện: %q", c)
 	}
 }
@@ -230,13 +230,13 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	in.ArrivalTime = now.Add(-20 * time.Minute).Format(time.RFC3339)
 	in.StopSessionStatus = "TRANSFERRING"
 	in.WillDropOff = WillDropOff{NumOfPkg: 198, NumOfPkgBulky: 19}
-	m := plain(shiftMsg(Config{LocationID: "1"}, "05:00-08:00", []Transport{in}, []Transport{a, z}))
+	sh := now.Format("15:04") + "-" + now.Add(3*time.Hour).Format("15:04") // ca đang diễn ra, dài 3 tiếng
+	m := plain(shiftMsg(Config{LocationID: "1"}, sh, []Transport{in}, []Transport{a, z}))
 	for _, want := range []string{
 		"🟠 Đang trong kho: 1 xe · 217 kiện\n• E261128IN\n  Đến ",
 		" · 217 kiện: kềnh 19 · Đang bàn giao\n",
-		"🔵 Sắp đến kho: 2 xe · 3 kiện\n• E261126WRE4VF6I — QB_HU_DN_01\n  Dự kiến ",
-		"(còn 1h) · 3 kiện\n• E261127P0703U36\n  Dự kiến ",
-		" · 0 kiện",
+		"🔵 Sắp đến trong ca: 1 xe · 3 kiện\n• E261126WRE4VF6I — QB_HU_DN_01\n  Dự kiến ",
+		"(còn 1h) · 3 kiện: kềnh 1\n⏭ +1 xe ca sau (" + now.Add(8*time.Hour).Format("15:04") + ")",
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("tin đầu ca thiếu %q:\n%s", want, m)

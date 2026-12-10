@@ -99,7 +99,7 @@ func TestPollLiveOverHTTP(t *testing.T) {
 	ghn.set([]Transport{trip("OLD", 1)}, []Transport{a2, tripAt("B", now.Add(2*time.Hour))})
 	_, _, msgs, ok = pollLive(&cfg, seen, false)
 	joined := strings.Join(texts(msgs), "\n---\n")
-	if !ok || len(msgs) != 2 || !strings.Contains(joined, "XE SẮP ĐẾN KHO") || !strings.Contains(joined, "CẬP NHẬT SỐ KIỆN") {
+	if !ok || len(msgs) != 2 || !strings.Contains(joined, "XE SẮP ĐẾN KHO") || !strings.Contains(joined, "🔄 <b>A</b>: 3 → <b>9</b> kiện (+6)") {
 		t.Fatalf("vòng 2 sai:\n%s", joined)
 	}
 

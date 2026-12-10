@@ -11,18 +11,14 @@ import (
 
 func tripHead(it Transport) string {
 	line := "🚚 Chuyến: <b>" + esc(it.PartnerTransportationCode) + "</b>"
-	route := "chưa có tên"
-	if !blank(it.RouteScheduleName) {
-		route = esc(it.RouteScheduleName)
-	}
-	if t := typeOpsVi(it.TypeOps); t != "-" {
-		if route != "" {
-			route += " "
-		}
-		route += "(" + esc(t) + ")"
-	}
-	if route != "" {
-		line += "\n🛣 Tuyến: " + route
+	t := typeOpsVi(it.TypeOps)
+	switch {
+	case !blank(it.RouteScheduleName) && t != "-":
+		line += "\n🛣 Tuyến: " + esc(it.RouteScheduleName) + " (" + esc(t) + ")"
+	case !blank(it.RouteScheduleName):
+		line += "\n🛣 Tuyến: " + esc(it.RouteScheduleName)
+	case t != "-": // GHN chưa đặt tên tuyến → chỉ ghi loại chuyến, không ghi "chưa có tên"
+		line += "\n🛣 Loại chuyến: " + esc(t)
 	}
 	return line
 }
@@ -324,10 +320,7 @@ func pkgBlock(w WillDropOff, head, ind string) string {
 
 func pkgRows(w WillDropOff) []string {
 	var r []string
-	if w.NumOfPkg > 0 {
-		r = append(r, "• Bao cần rã: <b>"+strconv.Itoa(w.NumOfPkg)+"</b>")
-	}
-	if w.NumOfPkgBulky > 0 {
+	if w.NumOfPkgBulky > 0 { // "bao cần rã" không ghi nữa — anh em không dùng số này
 		r = append(r, "• Cồng kềnh: <b>"+strconv.Itoa(w.NumOfPkgBulky)+"</b>")
 	}
 	if w.NumOfPkgFwd > 0 {
@@ -748,7 +741,7 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 	if sv := surgeSummary(cfg, time.Now()); sv != "" {
 		b.WriteString(sv + "\n")
 	}
-	b.WriteString(classicBlocks(arr, up, 6, 8, time.Now()))
+	b.WriteString(shiftBlocks(arr, up, name, 6, 8, time.Now()))
 	return strings.TrimRight(b.String(), "\n")
 }
 

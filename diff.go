@@ -296,7 +296,7 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	case 0:
 	case 1:
 		c := d.Changes[0]
-		m := quiet(updateMsg(c.It, c.Old, c.New))
+		m := quiet(changesMsg(d.Changes, now))
 		if bigIncrease(c.Old, c.New) {
 			m = loud(m.Text) // tăng mạnh → có chuông
 			m.Mood = "tangmanh"
@@ -307,7 +307,7 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 			out = append(out, m.as("doikien"))
 		}
 	default:
-		m := quiet(updatesMsg(d.Changes))
+		m := quiet(changesMsg(d.Changes, now))
 		if anyBigIncrease(d.Changes) {
 			m = loud(m.Text)
 			m.Mood = "tangmanh"
@@ -347,7 +347,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	}
 	if len(d.Done) > 0 {
 		out = append(out, outMsg{Done: d.Done, Kind: "den"}) // sửa tin xe đến kho (không tin mới, không chuông)
-		out = append(out, quiet(doneMsg(d.Done)).as("xong"))
+		if rest := doneUnsent(d.Done); len(rest) > 0 {       // chỉ báo dòng riêng cho xe không còn tin "đã đến kho" để sửa
+			out = append(out, quiet(doneMsg(rest)).as("xong"))
+		}
 	}
 	return out
 }

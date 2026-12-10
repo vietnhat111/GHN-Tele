@@ -69,8 +69,11 @@ func TestSurgeLearnAndAlert(t *testing.T) {
 	if !strings.Contains(msg, "XE TĂNG CƯỜNG SẮP ĐẾN KHO") || !strings.Contains(msg, "thường chỉ 1 xe") {
 		t.Errorf("tin 🔵 phải ghi rõ:\n%s", msg)
 	}
-	if s := surgeSummary(cfg, today); !strings.Contains(s, "ca 1 2 xe (thường chỉ 1 xe) → 1 xe tăng cường") {
+	if s := surgeSummary(cfg, today); s != "➕ Xe tăng cường: ca 1 thêm <b>1</b> xe (2 xe, thường 1)" {
 		t.Errorf("tin đầu ca: %q", s)
+	}
+	if s := surgeSummary(cfg, dayStart(today).Add(14*time.Hour)); s != "" {
+		t.Errorf("đầu ca 2 không nhắc lại xe tăng cường của ca 1 đã qua: %q", s)
 	}
 	if !strings.Contains(surgeAIText(cfg, today), "hôm nay 2 xe, bình thường 1 xe") {
 		t.Error("AI biết số xe theo ca")

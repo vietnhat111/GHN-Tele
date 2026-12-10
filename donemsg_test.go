@@ -53,9 +53,11 @@ func TestDoneEditsArrivedMessage(t *testing.T) {
 		t.Fatalf("phải thấy xe vừa bàn giao xong sau 49 phút: %+v", s.JustDone)
 	}
 	out := diffMessages(scanDiff{Done: s.JustDone}, t0)
-	if len(out) != 2 || len(out[0].Done) != 1 || out[1].Kind != "xong" || !out[1].Quiet ||
-		!strings.Contains(out[1].Text, "E261202</b> · MT_HU_01 bàn giao xong 13:20 · 49p") {
-		t.Fatalf("tin bàn giao xong sai: %+v", out)
+	if len(out) != 1 || len(out[0].Done) != 1 {
+		t.Fatalf("còn tin xe đến để sửa → chỉ sửa, không gửi dòng bàn giao xong riêng: %+v", out)
+	}
+	if l := doneMsg(s.JustDone); !strings.Contains(l, "E261202</b> · MT_HU_01 bàn giao xong 13:20 · 49p") {
+		t.Fatalf("dòng bàn giao xong: %s", l)
 	}
 	// 3) sửa tin cũ
 	calls, methods = nil, nil

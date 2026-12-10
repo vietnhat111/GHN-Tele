@@ -230,16 +230,20 @@ func surgeSummary(cfg Config, now time.Time) string {
 	surgeMu.Unlock()
 	day := d.Days[dayKey(now)]
 	var p []string
+	m := now.Hour()*60 + now.Minute()
 	for i, s := range segs {
+		if s.End > s.Start && m >= s.End { // ca đã qua → không nhắc lại ở đầu ca sau
+			continue
+		}
 		n, norm := len(day[fmt.Sprint(i)]), surgeNormal(d, i, dayKey(now))
 		if norm >= 0 && n > norm {
-			p = append(p, fmt.Sprintf("%s %d xe (%s) → %d xe tăng cường", s.Name, n, normalText(norm), n-norm))
+			p = append(p, fmt.Sprintf("%s thêm <b>%d</b> xe (%d xe, thường %d)", s.Name, n-norm, n, norm))
 		}
 	}
 	if len(p) == 0 {
 		return ""
 	}
-	return "➕ Xe tăng cường hôm nay: " + strings.Join(p, "; ")
+	return "➕ Xe tăng cường: " + strings.Join(p, " · ")
 }
 
 // surgeAIText: số xe bình thường theo ca — cho trợ lý AI.

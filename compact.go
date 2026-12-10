@@ -1,0 +1,173 @@
+package main
+
+// 🧹 Tin gọn (2.54): mỗi xe ít tin nhất có thể mà không mất thông tin.
+//   • đổi số kiện → 1 dòng (tài xế, SĐT, biển số đã có trong tin xe đến)
+//   • đầu ca → chỉ kể xe trong ca, xe ca sau gom 1 dòng giờ đến
+//   • bàn giao xong → sửa tin xe đến; chỉ gửi dòng riêng khi không còn tin để sửa
+// Lõi thuần: changeLine, changesMsg, shiftWindow, splitByShift, laterLine.
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	shiftLaterShow = 4 // dòng "xe ca sau" kể tối đa bấy nhiêu giờ đến
+	changeListMax  = 10
+)
+
+// tripName: tên gọi 1 xe trong tin gọn — "QB_HU_DN_01 (…LK14)"; chưa có tuyến → mã chuyến đầy đủ.
+func tripName(it Transport) string { return xeName(it) }
+
+// changeLine: "QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · kềnh 147 · dự kiến 06:25 (còn 44p)".
+func changeLine(it Transport, o, n WillDropOff, now time.Time) string {
+	s := tripName(it) + ": " + changeHead(o, n)
+	var p []string
+	if n.NumOfPkgBulky > 0 {
+		p = append(p, "kềnh "+strconv.Itoa(n.NumOfPkgBulky))
+	}
+	if n.NumOfPkgFwd > 0 {
+		p = append(p, "ctiếp "+strconv.Itoa(n.NumOfPkgFwd))
+	}
+	if n.NumOfPkgFragile > 0 {
+		p = append(p, "⚠️ vỡ "+strconv.Itoa(n.NumOfPkgFragile))
+	}
+	if len(p) > 0 {
+		s += " · " + strings.Join(p, " · ")
+	}
+	if !blank(it.ExpectedArrivalTime) {
+		s += " · dự kiến " + fmtTimeShort(it.ExpectedArrivalTime)
+		if eta, ok := parseISO(it.ExpectedArrivalTime); ok && eta.Sub(now) <= classicSoonMin*time.Minute { // "(còn …)" chỉ khi sắp tới
+			if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
+				s += " (" + l + ")"
+			}
+		}
+	}
+	return s
+}
+
+// changesMsg: 1 hoặc nhiều xe đổi số kiện → 1 tin gọn. Tăng mạnh → dòng tiêu đề nổi bật.
+func changesMsg(list []pkgChange, now time.Time) string {
+	if len(list) == 0 {
+		return ""
+	}
+	big := anyBigIncrease(list)
+	if len(list) == 1 {
+		c := list[0]
+		o, n := sigToPkg(c.Old), sigToPkg(c.New)
+		line := changeLine(c.It, o, n, now)
+		if big {
+			return fmt.Sprintf("🔄 <b>TĂNG MẠNH +%d KIỆN</b>\n", totalPkg(n)-totalPkg(o)) + line
+		}
+		return "🔄 " + line
+	}
+	var b strings.Builder
+	if big {
+		b.WriteString(fmt.Sprintf("🔄 <b>TĂNG MẠNH SỐ KIỆN · %d XE</b>\n", len(list)))
+	} else {
+		b.WriteString(fmt.Sprintf("🔄 <b>%d XE ĐỔI SỐ KIỆN</b>\n", len(list)))
+	}
+	for i, c := range list {
+		if i >= changeListMax {
+			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(list)-i))
+			break
+		}
+		mark := "• "
+		if bigIncrease(c.Old, c.New) {
+			mark = "• ⬆️ "
+		}
+		b.WriteString(mark + changeLine(c.It, sigToPkg(c.Old), sigToPkg(c.New), now) + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// shiftWindow: "11:00-14:00" → giờ kết thúc ca hôm nay (qua đêm thì sang ngày sau). ok=false: tên ca lạ.
+func shiftWindow(name string, now time.Time) (time.Time, bool) {
+	parts := strings.Split(strings.ReplaceAll(name, "–", "-"), "-")
+	if len(parts) != 2 {
+		return time.Time{}, false
+	}
+	hm := func(s string) (int, bool) {
+		t, err := time.Parse("15:04", strings.TrimSpace(s))
+		if err != nil {
+			return 0, false
+		}
+		return t.Hour()*60 + t.Minute(), true
+	}
+	a, ok1 := hm(parts[0])
+	z, ok2 := hm(parts[1])
+	if !ok1 || !ok2 {
+		return time.Time{}, false
+	}
+	end := dayStart(now).Add(time.Duration(z) * time.Minute)
+	if z <= a { // ca qua đêm
+		if now.Hour()*60+now.Minute() >= a {
+			end = end.AddDate(0, 0, 1)
+		}
+	}
+	return end, true
+}
+
+// splitByShift: xe sắp đến trong ca (dự kiến trước giờ hết ca, kể cả xe đang trễ) và xe ca sau.
+func splitByShift(up []Transport, end time.Time) (in, later []Transport) {
+	for _, it := range up {
+		if eta, ok := parseISO(it.ExpectedArrivalTime); ok && !eta.Before(end) {
+			later = append(later, it)
+			continue
+		}
+		in = append(in, it)
+	}
+	return in, later
+}
+
+// laterLine: "+3 xe ca sau (13:15, 19:30, 19:50)".
+func laterLine(later []Transport) string {
+	if len(later) == 0 {
+		return ""
+	}
+	var t []string
+	for i, it := range sortedByETA(later) {
+		if i >= shiftLaterShow {
+			t = append(t, "…")
+			break
+		}
+		t = append(t, fmtTimeShort(it.ExpectedArrivalTime))
+	}
+	s := fmt.Sprintf("⏭ +%d xe ca sau (%s)", len(later), strings.Join(t, ", "))
+	if n := totalPkg(sumPkg(later)); n > 0 {
+		s += " · " + strconv.Itoa(n) + " kiện"
+	}
+	return s
+}
+
+// shiftBlocks: phần thân tin đầu ca — trong kho + xe trong ca + 1 dòng xe ca sau.
+func shiftBlocks(arr, up []Transport, name string, maxArr, maxUp int, now time.Time) string {
+	end, ok := shiftWindow(name, now)
+	if !ok {
+		return classicBlocks(arr, up, maxArr, maxUp, now)
+	}
+	in, later := splitByShift(sortedByETA(up), end)
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("🟠 Đang trong kho: <b>%d</b> xe", len(arr)) + sumKien(arr) + "\n")
+	for i, it := range arr {
+		if i >= maxArr {
+			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(arr)-i))
+			break
+		}
+		b.WriteString(bulletIn(it, len(arr) == 1))
+	}
+	b.WriteString(fmt.Sprintf("🔵 Sắp đến trong ca: <b>%d</b> xe", len(in)) + sumKien(in) + "\n")
+	for i, it := range in {
+		if i >= maxUp {
+			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(in)-i))
+			break
+		}
+		b.WriteString(bulletUp(it, now, "", len(in) == 1))
+	}
+	if l := laterLine(later); l != "" {
+		b.WriteString(l + "\n")
+	}
+	return b.String()
+}
