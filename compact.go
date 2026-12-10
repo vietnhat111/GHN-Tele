@@ -21,10 +21,13 @@ const (
 // tripName: tên gọi 1 xe trong tin gọn — "QB_HU_DN_01 (…LK14)"; chưa có tuyến → mã chuyến đầy đủ.
 func tripName(it Transport) string { return xeName(it) }
 
-// changeLine: "QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · kềnh 147 · dự kiến 06:25 (còn 44p)".
+// changeLine: "QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · bao 29 · kềnh 147 · dự kiến 06:25 (còn 44p)".
 func changeLine(it Transport, o, n WillDropOff, now time.Time) string {
 	s := tripName(it) + ": " + changeHead(o, n)
 	var p []string
+	if n.NumOfPkg > 0 {
+		p = append(p, "bao "+strconv.Itoa(n.NumOfPkg))
+	}
 	if n.NumOfPkgBulky > 0 {
 		p = append(p, "kềnh "+strconv.Itoa(n.NumOfPkgBulky))
 	}

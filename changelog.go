@@ -22,14 +22,19 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.54.1",
+		Fixed: []string{
+			"Ghi lại «Bao cần rã» như cũ trong tin xe đến / xe trễ (mỗi loại 1 dòng: bao cần rã, cồng kềnh, chuyển tiếp).",
+			"Dòng đổi số kiện gọn cũng ghi số bao và cồng kềnh: «🔄 QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · bao 29 · kềnh 147 · dự kiến 06:25».",
+		},
+	},
 	{Ver: "2.54.0",
 		New: []string{
-			"🧹 Tin gọn: đổi số kiện chỉ còn 1 dòng — «🔄 QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · kềnh 147 · dự kiến 06:25 (còn 44p)». Tài xế, SĐT, biển số đã có trong tin xe đến nên không lặp lại.",
+			"🧹 Tin gọn: đổi số kiện chỉ còn 1 dòng — «🔄 QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · bao 29 · kềnh 147 · dự kiến 06:25 (còn 44p)». Tài xế, SĐT, biển số đã có trong tin xe đến nên không lặp lại.",
 			"🕐 Tin đầu ca chỉ kể xe trong ca; xe ca sau gom 1 dòng: «⏭ +3 xe ca sau (13:15, 19:30, 19:50)».",
 		},
 		Fixed: []string{
 			"Bỏ tin «✅ bàn giao xong» riêng khi tin xe đến đã được sửa thêm dòng bàn giao xong — chỉ còn gửi riêng khi không có tin nào để sửa.",
-			"Bỏ «Bao cần rã» khỏi mọi tin (tổng kiện vẫn tính đủ).",
 			"Chuyến GHN chưa đặt tên tuyến: không ghi «Tuyến: chưa có tên (Giao)» nữa, chỉ ghi «Loại chuyến: Giao».",
 			"Dòng xe tăng cường ở đầu ca dễ hiểu hơn («ca 1 thêm 1 xe (2 xe, thường 1)») và không nhắc lại ca đã qua.",
 		},

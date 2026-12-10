@@ -320,7 +320,10 @@ func pkgBlock(w WillDropOff, head, ind string) string {
 
 func pkgRows(w WillDropOff) []string {
 	var r []string
-	if w.NumOfPkgBulky > 0 { // "bao cần rã" không ghi nữa — anh em không dùng số này
+	if w.NumOfPkg > 0 {
+		r = append(r, "• Bao cần rã: <b>"+strconv.Itoa(w.NumOfPkg)+"</b>")
+	}
+	if w.NumOfPkgBulky > 0 {
 		r = append(r, "• Cồng kềnh: <b>"+strconv.Itoa(w.NumOfPkgBulky)+"</b>")
 	}
 	if w.NumOfPkgFwd > 0 {

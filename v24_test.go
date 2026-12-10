@@ -214,7 +214,7 @@ func TestBlankDriverAndPkgDetail(t *testing.T) {
 		t.Errorf("chỉ có xe: %q", got)
 	}
 	c := plain(cargoLine(Transport{WillDropOff: WillDropOff{NumOfPkg: 8, NumOfPkgBulky: 1, NumOfPkgFwd: 5}}))
-	if c != "📦 CẦN NHẬN: 14 kiện\n   • Cồng kềnh: 1\n   • Bao chuyển tiếp: 5" {
+	if c != "📦 CẦN NHẬN: 14 kiện\n   • Bao cần rã: 8\n   • Cồng kềnh: 1\n   • Bao chuyển tiếp: 5" {
 		t.Errorf("chi tiết kiện: %q", c)
 	}
 }

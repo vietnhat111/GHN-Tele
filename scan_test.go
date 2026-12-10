@@ -112,7 +112,7 @@ func TestDiffMessagesGrouping(t *testing.T) {
 		}
 	}
 	one := diffMessages(scanDiff{Changes: d.Changes[:1]}, now)
-	if len(one) != 1 || plain(one[0].Text) != "🔄 C: 1 → 4 kiện (+3)" {
+	if len(one) != 1 || plain(one[0].Text) != "🔄 C: 1 → 4 kiện (+3) · bao 4" {
 		t.Errorf("một chuyến đổi → 1 dòng gọn: %v", one)
 	}
 }
