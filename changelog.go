@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.54.4",
+		Fixed: []string{
+			"🔄 Tin đổi số kiện đẹp hơn, 3 dòng rõ ràng: tiêu đề (TĂNG MẠNH +180 KIỆN / CẬP NHẬT SỐ KIỆN / GIẢM SỐ KIỆN) · 🚚 xe + giờ dự kiến · 📦 số kiện cũ → mới, bao, kềnh.",
+		},
+	},
 	{Ver: "2.54.3",
 		Fixed: []string{
 			"Gửi gói cập nhật lúc mạng kho chậm bị báo «context deadline exceeded»: bot chỉ chờ tải 60 giây. Giờ chờ tới 4 phút, hỏng thì tự thử lại tới 3 lần (có báo «em thử lại lần 2/3…»), lỗi thì báo bằng câu dễ hiểu.",

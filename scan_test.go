@@ -106,13 +106,13 @@ func TestDiffMessagesGrouping(t *testing.T) {
 		t.Fatalf("2 xe mới + 2 đổi kiện phải là 2 tin, được %d", len(msgs))
 	}
 	up := plain(msgs[1].Text)
-	for _, want := range []string{"🔄 2 XE ĐỔI SỐ KIỆN", "• C: 1 → 4 kiện (+3)", "• D: 3 → 0 kiện (-3)"} {
+	for _, want := range []string{"🔄 2 XE ĐỔI SỐ KIỆN\n🚚 C\n📦 1 → 4 kiện (+3) · bao 4\n🚚 D\n📦 3 → 0 kiện (-3)"} {
 		if !strings.Contains(up, want) {
 			t.Errorf("thiếu %q:\n%s", want, up)
 		}
 	}
 	one := diffMessages(scanDiff{Changes: d.Changes[:1]}, now)
-	if len(one) != 1 || plain(one[0].Text) != "🔄 C: 1 → 4 kiện (+3) · bao 4" {
+	if len(one) != 1 || plain(one[0].Text) != "🔄 CẬP NHẬT SỐ KIỆN\n🚚 C\n📦 1 → 4 kiện (+3) · bao 4" {
 		t.Errorf("một chuyến đổi → 1 dòng gọn: %v", one)
 	}
 }

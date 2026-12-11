@@ -21,10 +21,21 @@ const (
 // tripName: tên gọi 1 xe trong tin gọn — "QB_HU_DN_01 (…LK14)"; chưa có tuyến → mã chuyến đầy đủ.
 func tripName(it Transport) string { return xeName(it) }
 
-// changeLine: "QB_HU_DN_01 (…LK14): 4 → 176 kiện (+172) · bao 29 · kềnh 147 · dự kiến 06:25 (còn 44p)".
+// changeLine: 2 dòng —
+//
+//	🚚 QB_HU_DN_01 (…AC8M) · dự kiến 06:25 (còn 41p)
+//	📦 7 → 187 kiện (+180) · bao 26 · kềnh 161
 func changeLine(it Transport, o, n WillDropOff, now time.Time) string {
-	s := tripName(it) + ": " + changeHead(o, n)
-	var p []string
+	head := "🚚 " + tripName(it)
+	if !blank(it.ExpectedArrivalTime) {
+		head += " · dự kiến " + fmtTimeShort(it.ExpectedArrivalTime)
+		if eta, ok := parseISO(it.ExpectedArrivalTime); ok && eta.Sub(now) <= classicSoonMin*time.Minute { // "(còn …)" chỉ khi sắp tới
+			if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
+				head += " (" + l + ")"
+			}
+		}
+	}
+	p := []string{"📦 " + changeHead(o, n)}
 	if n.NumOfPkg > 0 {
 		p = append(p, "bao "+strconv.Itoa(n.NumOfPkg))
 	}
@@ -37,18 +48,7 @@ func changeLine(it Transport, o, n WillDropOff, now time.Time) string {
 	if n.NumOfPkgFragile > 0 {
 		p = append(p, "⚠️ vỡ "+strconv.Itoa(n.NumOfPkgFragile))
 	}
-	if len(p) > 0 {
-		s += " · " + strings.Join(p, " · ")
-	}
-	if !blank(it.ExpectedArrivalTime) {
-		s += " · dự kiến " + fmtTimeShort(it.ExpectedArrivalTime)
-		if eta, ok := parseISO(it.ExpectedArrivalTime); ok && eta.Sub(now) <= classicSoonMin*time.Minute { // "(còn …)" chỉ khi sắp tới
-			if l := leftShort(it.ExpectedArrivalTime, now); l != "" {
-				s += " (" + l + ")"
-			}
-		}
-	}
-	return s
+	return head + "\n" + strings.Join(p, " · ")
 }
 
 // changesMsg: 1 hoặc nhiều xe đổi số kiện → 1 tin gọn. Tăng mạnh → dòng tiêu đề nổi bật.
@@ -61,10 +61,14 @@ func changesMsg(list []pkgChange, now time.Time) string {
 		c := list[0]
 		o, n := sigToPkg(c.Old), sigToPkg(c.New)
 		line := changeLine(c.It, o, n, now)
-		if big {
-			return fmt.Sprintf("🔄 <b>TĂNG MẠNH +%d KIỆN</b>\n", totalPkg(n)-totalPkg(o)) + line
+		switch d := totalPkg(n) - totalPkg(o); {
+		case big:
+			return fmt.Sprintf("🔄 <b>TĂNG MẠNH +%d KIỆN</b>\n", d) + line
+		case d < 0:
+			return "🔄 <b>GIẢM SỐ KIỆN</b>\n" + line
+		default:
+			return "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n" + line
 		}
-		return "🔄 " + line
 	}
 	var b strings.Builder
 	if big {
@@ -77,11 +81,11 @@ func changesMsg(list []pkgChange, now time.Time) string {
 			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(list)-i))
 			break
 		}
-		mark := "• "
+		line := changeLine(c.It, sigToPkg(c.Old), sigToPkg(c.New), now)
 		if bigIncrease(c.Old, c.New) {
-			mark = "• ⬆️ "
+			line = strings.Replace(line, "📦 ", "📦 ⬆️ ", 1)
 		}
-		b.WriteString(mark + changeLine(c.It, sigToPkg(c.Old), sigToPkg(c.New), now) + "\n")
+		b.WriteString(line + "\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
