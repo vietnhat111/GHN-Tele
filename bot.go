@@ -390,6 +390,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if (allowedChat(cfg, chatID) || owner) && handleBackupFile(cfg, m, now) { // tệp sao lưu .ghnbak → khôi phục
 		return
 	}
+	if owner && handleCheckinPack(cfg, m) { // gói chương trình phụ tự check-in (.ghnchk)
+		return
+	}
 	if allowedChat(cfg, chatID) && handleUpdateFile(cfg, m, now) { // gói cập nhật gửi qua Telegram
 		return
 	}
@@ -459,6 +462,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if topic, isXe := xeCmdTopic[cmd]; isXe { // /xe /kien /taixe /caxe: có câu hỏi thì trả lời bằng lời thường, không thì hỏi lại cho rõ
 		handleXeCmd(cfg, m, args, topic, now)
+		return
+	}
+	if cmd == "checkin" { // 🎁 tự gửi /checkin nhận thưởng (chủ app, chat riêng)
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, checkinCommand(cfg, m, args, now), true)
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

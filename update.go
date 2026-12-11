@@ -772,6 +772,9 @@ func cmdUpdateNow() {
 // ---------------------------------------------------------------- công cụ phát hành (máy người phát hành)
 
 // --sign-update <khoá-bí-mật> <exe> <phiên-bản> [ghi chú...] → update.json cạnh exe.
+// signCheckin: --sign-checkin — ký gói chương trình phụ ghn-checkin.exe thay vì bản cập nhật app.
+var signCheckin bool
+
 func cmdSignUpdate(args []string) {
 	if len(args) < 3 {
 		fmt.Println("Dùng: ghn-tele --sign-update <khoá.secret> <ghn-tele.exe> <2.15.0> [ghi chú]")
@@ -802,9 +805,13 @@ func cmdSignUpdate(args []string) {
 	if repo == "" {
 		repo = defaultUpdateRepo
 	}
+	url := "https://github.com/" + repo + "/releases/download/v" + ver + "/" + updateAssetExe
+	if signCheckin {
+		url = ckManifestURL
+	}
 	m := updateManifest{
 		Version: ver,
-		URL:     "https://github.com/" + repo + "/releases/download/v" + ver + "/" + updateAssetExe,
+		URL:     url,
 		Size:    int64(len(exe)),
 		SHA256:  hex.EncodeToString(sum[:]),
 		Notes:   strings.Join(args[3:], " "),
@@ -820,8 +827,17 @@ func cmdSignUpdate(args []string) {
 		fmt.Println("❌", err)
 		os.Exit(1)
 	}
-	out := filepath.Join(filepath.Dir(args[1]), updateAssetJSON)
 	b, _ := json.MarshalIndent(m, "", "  ")
+	if signCheckin { // gói chương trình phụ check-in: chỉ 1 tệp .ghnchk
+		pack := filepath.Join(filepath.Dir(args[1]), "ghn-checkin-"+ver+ckPackExt)
+		if err := writePack(pack, b, ckHelperName, exe); err != nil {
+			fmt.Println("❌", err)
+			os.Exit(1)
+		}
+		fmt.Println("✅", pack)
+		return
+	}
+	out := filepath.Join(filepath.Dir(args[1]), updateAssetJSON)
 	if err := os.WriteFile(out, b, 0644); err != nil {
 		fmt.Println("❌", err)
 		os.Exit(1)

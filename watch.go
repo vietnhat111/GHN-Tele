@@ -123,6 +123,7 @@ func watch() {
 			}
 		}
 		trucRemindTick(now) // 🔔 tới giờ thì nhắc nhóm trực (1 lần/ngày)
+		ckTick(now)         // 🎁 tới giờ thì tự gửi /checkin nhận thưởng (chạy nền)
 		var up []Transport
 		inWin := inWatchWindow(now, cfg)
 		if summaryDue(cfg, seen.Day, now, inWin) {

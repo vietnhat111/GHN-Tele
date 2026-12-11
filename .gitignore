@@ -44,3 +44,7 @@ tudien.json
 canday.json
 xelog.json
 truc.json
+ckstate.json
+ckphien/
+*.ghnchk
+ghn-checkin.exe

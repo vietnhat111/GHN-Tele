@@ -17,7 +17,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.54.4"
+var version = "2.55.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -246,6 +246,14 @@ type Config struct {
 	ClaudeDaily      int             `json:"claudeDaily,omitempty"`
 	GroqKey          string          `json:"groqKey,omitempty"`        // AI dự phòng (mã hoá)
 	TavilyKey        string          `json:"tavilyKey,omitempty"`      // key tra web Tavily (mã hoá)
+	CkAPIID          string          `json:"ckApiId,omitempty"`        // 🎁 tự /checkin: api_id Telegram của chủ app
+	CkAPIHash        string          `json:"ckApiHash,omitempty"`      // api_hash (mã hoá)
+	CkKey            string          `json:"ckKey,omitempty"`          // khoá mã hoá phiên đăng nhập (mã hoá)
+	CkBot            string          `json:"ckBot,omitempty"`          // bot nhận /checkin
+	CkText           string          `json:"ckText,omitempty"`         // nội dung gửi
+	CkAt             string          `json:"ckAt,omitempty"`           // giờ gửi mỗi ngày "12:05"
+	CkOff            bool            `json:"ckOff,omitempty"`          // tạm tắt
+	CkUser           string          `json:"ckUser,omitempty"`         // tên tài khoản đã đăng nhập
 	BuiltinSticker   string          `json:"builtinSticker,omitempty"` // mã Telegram của sticker xe tải có sẵn (sau lần tải lên đầu)
 	AskOnly          bool            `json:"askOnly,omitempty"`        // 🤫 hỏi mới trả lời: không tự đăng tin xe vào nhóm
 	XePlain          bool            `json:"xePlain,omitempty"`        // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
@@ -478,6 +486,10 @@ func main() {
 			return
 		case "--notes-json": // bản cũ hỏi trước khi cài: "có gì mới" của chính exe này
 			cmdNotesJSON(os.Args[2:])
+			return
+		case "--sign-checkin": // ký gói chương trình phụ tự check-in (.ghnchk)
+			signCheckin = true
+			cmdSignUpdate(os.Args[2:])
 			return
 		case "--sign-update":
 			cmdSignUpdate(os.Args[2:])

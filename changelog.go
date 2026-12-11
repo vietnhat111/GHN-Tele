@@ -22,6 +22,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.0",
+		New: []string{
+			"🎁 Tự check-in nhận điểm thưởng: mỗi ngày lúc 12:05, máy kho dùng TÀI KHOẢN Telegram của chủ app gửi /checkin cho @zakadeep3_bot, rồi báo vào chat riêng bot đó trả lời gì. Gửi hỏng thì tự thử lại (tối đa 3 lần/ngày); máy bật trễ vẫn gửi bù trong ngày.",
+			"🔧 Cài 1 lần (chat riêng với bot): gửi tệp ghn-checkin-1.0.0.ghnchk → /checkin api (mã API lấy ở my.telegram.org) → /checkin dangnhap (bấm nút / quét QR, khỏi gõ mã; có mật khẩu 2 lớp thì bot hỏi).",
+			"⚙️ /checkin xem tình trạng · /checkin thu gửi ngay · /checkin gio 12:05 · /checkin bot @ten_bot · /checkin noidung … · /checkin tat | bat · /checkin thoat đăng xuất.",
+		},
+		Fixed: []string{
+			"Mã API và phiên đăng nhập được mã hoá trên máy kho; tin chứa mã, mật khẩu bị xoá ngay khỏi chat. Gói chương trình check-in có chữ ký như gói cập nhật, không cài nhầm thành bản cập nhật app.",
+		},
+	},
 	{Ver: "2.54.4",
 		Fixed: []string{
 			"🔄 Tin đổi số kiện đẹp hơn, 3 dòng rõ ràng: tiêu đề (TĂNG MẠNH +180 KIỆN / CẬP NHẬT SỐ KIỆN / GIẢM SỐ KIỆN) · 🚚 xe + giờ dự kiến · 📦 số kiện cũ → mới, bao, kềnh.",

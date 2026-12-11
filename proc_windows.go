@@ -69,3 +69,12 @@ func bootTime() time.Time {
 	}
 	return time.Now().Add(-time.Duration(r) * time.Millisecond)
 }
+
+// noWindow: chạy chương trình phụ (console) mà không bật cửa sổ đen.
+func noWindow(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= 0x08000000 // CREATE_NO_WINDOW
+	cmd.SysProcAttr.HideWindow = true
+}

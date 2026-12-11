@@ -66,3 +66,6 @@ func bootTime() time.Time {
 	}
 	return time.Now().Add(-time.Duration(sec * float64(time.Second)))
 }
+
+// noWindow: chỉ Windows mới cần ẩn cửa sổ.
+func noWindow(cmd *exec.Cmd) {}

@@ -7,6 +7,8 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,12 +25,16 @@ const (
 )
 
 func writeUpdatePack(path string, manifest, exe []byte) error {
+	return writePack(path, manifest, updateAssetExe, exe)
+}
+
+func writePack(path string, manifest []byte, exeName string, exe []byte) error {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for _, f := range []struct {
 		name string
 		data []byte
-	}{{updateAssetJSON, manifest}, {updateAssetExe, exe}} {
+	}{{updateAssetJSON, manifest}, {exeName, exe}} {
 		w, err := zw.Create(f.name)
 		if err != nil {
 			return err
@@ -43,8 +49,17 @@ func writeUpdatePack(path string, manifest, exe []byte) error {
 	return os.WriteFile(path, buf.Bytes(), 0644)
 }
 
-// readUpdatePack: mở gói, kiểm chữ ký + SHA-256 + dung lượng.
+// readUpdatePack: mở gói cập nhật app chính, kiểm chữ ký + SHA-256 + dung lượng.
 func readUpdatePack(b []byte) (updateManifest, []byte, error) {
+	m, exe, err := readPack(b, updateAssetExe)
+	if err == nil && m.URL == ckManifestURL {
+		return m, nil, errors.New("đây là gói chương trình check-in, không phải bản cập nhật app")
+	}
+	return m, exe, err
+}
+
+// readPack: mở gói (update.json đã ký + 1 tệp exe tên exeName), kiểm chữ ký + SHA-256 + dung lượng.
+func readPack(b []byte, exeName string) (updateManifest, []byte, error) {
 	var m updateManifest
 	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
@@ -67,18 +82,21 @@ func readUpdatePack(b []byte) (updateManifest, []byte, error) {
 		switch f.Name {
 		case updateAssetJSON:
 			mj = data
-		case updateAssetExe:
+		case exeName:
 			exe = data
 		}
 	}
 	if mj == nil || exe == nil {
-		return m, nil, errors.New("gói thiếu update.json hoặc ghn-tele.exe")
+		return m, nil, errors.New("gói thiếu update.json hoặc " + exeName)
 	}
 	if err := json.Unmarshal(mj, &m); err != nil {
 		return m, nil, errors.New("update.json hỏng")
 	}
 	if err := verifyManifest(m, updatePubKey); err != nil {
 		return m, nil, fmt.Errorf("chữ ký KHÔNG hợp lệ — không cài (%v)", err)
+	}
+	if sum := sha256.Sum256(exe); int64(len(exe)) != m.Size || hex.EncodeToString(sum[:]) != strings.ToLower(m.SHA256) {
+		return m, nil, errors.New("tệp trong gói không khớp chữ ký — không cài")
 	}
 	return m, exe, nil
 }
