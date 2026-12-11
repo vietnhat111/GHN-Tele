@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.5",
+		Fixed: []string{
+			"Lỗi tiềm ẩn mất cài đặt: bot đọc cấu hình trước khi chờ tin (tới 50 giây), nên một lệnh / nút bấm lưu cài đặt có thể ghi đè mất thứ vừa được lưu trong lúc chờ — SESSION GHN vừa gia hạn, key AI vừa nhập, lần đăng nhập check-in. Giờ bot đọc lại cấu hình ngay trước khi xử lý từng tin.",
+			"Ghi SESSION GHN và các lần sửa cấu hình chạy nền không còn chen ngang nhau.",
+		},
+	},
 	{Ver: "2.55.4",
 		Fixed: []string{
 			"🧹 Dọn mã tiếp, không đổi cách bot chạy: tách main.go (1.500 dòng) thành kiểu dữ liệu GHN, cấu hình, kiểu dữ liệu Telegram, cài đặt lần đầu, menu máy kho.",

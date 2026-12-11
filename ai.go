@@ -342,24 +342,20 @@ func askRobust(p aiProvider, r aiRequest, hasNext bool) (string, error) {
 
 // refreshModel: dò model mới, lưu vào config.
 func refreshModel(p aiProvider) (aiProvider, bool) {
-	cfg := loadCfg()
 	switch x := p.(type) {
 	case geminiAI:
 		if m, err := geminiPickModel(x.key); err == nil && m != x.model {
-			cfg.GeminiModel = m
-			_ = saveCfg(cfg)
+			_ = updateCfg(func(c *Config) { c.GeminiModel = m })
 			return geminiAI{x.key, m}, true
 		}
 	case claudeAI:
 		if m, err := claudePickModel(x.key); err == nil && m != x.model {
-			cfg.ClaudeModel = m
-			_ = saveCfg(cfg)
+			_ = updateCfg(func(c *Config) { c.ClaudeModel = m })
 			return claudeAI{x.key, m}, true
 		}
 	case groqAI:
 		if m, err := groqPickModel(x.key); err == nil && m != x.model {
-			cfg.GroqModel = m
-			_ = saveCfg(cfg)
+			_ = updateCfg(func(c *Config) { c.GroqModel = m })
 			return groqAI{x.key, m}, true
 		}
 	}

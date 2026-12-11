@@ -448,9 +448,7 @@ func ckLogin(cfg Config, uid, phone string) {
 			say("❌ Không tạo được khoá phiên: " + esc(err.Error()))
 			return
 		}
-		c := loadCfg()
-		c.CkKey = sealed
-		_ = saveCfg(c)
+		_ = updateCfg(func(c *Config) { c.CkKey = sealed })
 		cfg.CkKey = sealed
 	}
 	env, err := ckEnv(cfg)
@@ -518,12 +516,12 @@ func ckLogin(cfg Config, uid, phone string) {
 			say("📩 Telegram vừa gửi <b>mã đăng nhập</b> vào app Telegram của anh.\nAnh gõ mã <b>CÓ DẤU CÁCH</b> giữa các số, vd. <code>1 2 3 4 5</code> — gõ liền Telegram sẽ tự huỷ mã.\nHuỷ: /huy")
 		case l.OK != nil && *l.OK:
 			done = true
-			c := loadCfg()
-			c.CkUser = strings.TrimSpace(l.User)
-			if c.CkUser == "" {
-				c.CkUser = "(đã đăng nhập)"
+			name := strings.TrimSpace(l.User)
+			if name == "" {
+				name = "(đã đăng nhập)"
 			}
-			_ = saveCfg(c)
+			_ = updateCfg(func(c *Config) { c.CkUser = name })
+			c := loadCfg()
 			say("✅ Đã đăng nhập: <b>" + esc(c.CkUser) + "</b>\nMỗi ngày lúc " + esc(c.ckAt()) + " em gửi <code>" + esc(c.ckText()) + "</code> cho " +
 				esc(c.ckBot()) + " rồi báo anh bot trả lời gì. Thử ngay: /checkin thu")
 		case l.Err != "":

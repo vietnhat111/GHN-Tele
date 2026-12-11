@@ -56,9 +56,32 @@ func saveCfg(c Config) error {
 
 var cfgMu sync.Mutex
 
+// freshCfg: cấu hình mới nhất trên đĩa; đọc hỏng (tệp trống / đang lỗi) thì giữ bản đang có.
+func freshCfg(old Config) Config {
+	c := loadCfg()
+	if c.TelegramToken == "" && old.TelegramToken != "" {
+		return old
+	}
+	return c
+}
+
+// cfgEditMu: mỗi lần chỉ 1 nơi làm "đọc → sửa → ghi" cấu hình (updateCfg).
+var cfgEditMu sync.Mutex
+
+// updateCfg: sửa cấu hình an toàn giữa các luồng — đọc bản mới nhất, sửa, ghi, không chen ngang nhau.
+func updateCfg(edit func(c *Config)) error {
+	cfgEditMu.Lock()
+	defer cfgEditMu.Unlock()
+	c := loadCfg()
+	edit(&c)
+	return saveCfg(c)
+}
+
 // saveSession: chỉ ghi SESSION (và mã kho nếu trước đó trống) vào config trên đĩa —
 // không ghi đè thay đổi khác mà lệnh bot vừa lưu (/bangiao, /gio…) trong lúc đang quét.
 func saveSession(c *Config) error {
+	cfgEditMu.Lock()
+	defer cfgEditMu.Unlock()
 	disk := loadCfg()
 	disk.Session = c.Session
 	if disk.LocationID == "" {

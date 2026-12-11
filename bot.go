@@ -202,6 +202,9 @@ func botLoop(stop <-chan struct{}) {
 			}
 			// lưu vị trí TRƯỚC khi xử lý: tin gây lỗi lạ không bị xử lý lại mãi
 			saveBotState(st)
+			// đọc lại cấu hình NGAY trước khi xử lý: bản đọc trước lúc chờ tin (tới 50 giây) có thể đã cũ —
+			// lệnh nào lưu cấu hình bằng bản cũ sẽ ghi đè mất SESSION vừa gia hạn, key vừa nhập, đăng nhập check-in…
+			cfg = freshCfg(cfg)
 			if u.Callback != nil {
 				cb := u.Callback
 				safeRun("nút bấm", func() { handleCallback(cfg, cb, time.Now()) })
