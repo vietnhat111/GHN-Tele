@@ -383,6 +383,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên
 		return
 	}
+	if ckGuardSecret(cfg, m, now) { // lỡ gõ mật khẩu / mã quanh lúc đăng nhập check-in khi bot chưa hỏi → xoá, không đưa AI
+		return
+	}
 	if owner && chatID == cfg.TelegramPersonal && m.Sticker != nil { // chủ app gửi sticker → dùng cho tin xe đến kho
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID}, setArrivalSticker(m.Sticker), true)
 		return

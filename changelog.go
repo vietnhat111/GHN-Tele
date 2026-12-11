@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.2",
+		Fixed: []string{
+			"🎁 /checkin thu (gửi thử bằng tay) không còn tính là lần gửi của ngày — tới giờ hẹn máy vẫn tự gửi.",
+			"Bot kia trả lời «đã nhận rồi» thì báo rõ «bot báo đã nhận rồi, lần này không có thêm điểm» thay vì báo như nhận thành công.",
+			"🔐 Quanh lúc đăng nhập check-in (đang đăng nhập và 10 phút sau), chủ app lỡ gõ thứ trông như mật khẩu / mã khi bot chưa hỏi → bot xoá tin đó ngay và không đưa cho AI trả lời.",
+		},
+	},
 	{Ver: "2.55.1",
 		Fixed: []string{
 			"🎁 Check-in: vừa đăng nhập xong gõ /checkin thu lại báo «Chưa đăng nhập» — bot đọc cấu hình cũ. Đã sửa.",

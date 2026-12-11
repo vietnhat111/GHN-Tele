@@ -180,6 +180,13 @@ func TestCkSendNowReportsReply(t *testing.T) {
 	if st := loadCkState(); !st.Done || ckBusy {
 		t.Error("đánh dấu đã gửi, nhả cờ bận")
 	}
+	// gửi thử bằng tay: không tính là lần gửi của ngày
+	saveCkState(ckState{})
+	ckBusy = true
+	ckSendNow(cfg, true)
+	if loadCkState().Done {
+		t.Error("gửi tay không được đánh dấu đã gửi hôm nay")
+	}
 	// phiên bị huỷ → báo đăng nhập lại ngay, không thử lại
 	t.Setenv("GHN_CK_FAIL", "1")
 	saveCkState(ckState{})
@@ -271,5 +278,42 @@ func TestCheckinPackInstall(t *testing.T) {
 	ver, err := installCheckinPack(pack(ckManifestURL, ckHelperName, self))
 	if err != nil || ver != "1.0.0" || !ckHelperReady() {
 		t.Fatalf("cài gói đúng: %q %v", ver, err)
+	}
+}
+
+func TestCkAlreadyAndSecretLike(t *testing.T) {
+	if !ckAlready("Bạn đã nhận rồi. Quà đặt lại vào 12 giờ trưa (giờ Bắc Kinh), lúc đó quay lại nhé~ Hiện bạn có 70 điểm") || ckAlready("Điểm danh thành công +10 điểm") {
+		t.Error("nhận diện «đã nhận rồi»")
+	}
+	for s, want := range map[string]bool{"30111987": true, "1 2 3 4 5": true, "Meo123!x": true, "matkhau": false,
+		"xe MT mấy kiện": false, "/checkin thu": false, "ca 2": false, "123": false, "ok": false} {
+		if ckSecretLike(s) != want {
+			t.Errorf("ckSecretLike(%q) phải = %v", s, want)
+		}
+	}
+}
+
+func TestCkGuardSecret(t *testing.T) {
+	cfg, sent, done := ckFakeSetup(t)
+	defer done()
+	now := time.Now()
+	msg := func(text, from, chat string) *tgIncoming {
+		return &tgIncoming{MessageID: 5, Text: text, From: user(from), Chat: tgChat{ID: json.RawMessage(chat)}}
+	}
+	ckLoginMu.Lock()
+	ckGuardUntil = time.Time{}
+	ckLoginMu.Unlock()
+	if ckGuardSecret(cfg, msg("30111987", "42", "42"), now) {
+		t.Error("không quanh lúc đăng nhập thì không chặn (vd. hỏi mã đơn)")
+	}
+	ckGuardTouch(now)
+	if !ckGuardSecret(cfg, msg("30111987", "42", "42"), now) || len(*sent) != 1 || !strings.Contains((*sent)[0], "vừa xoá tin") {
+		t.Errorf("quanh lúc đăng nhập: xoá + nhắc: %v", *sent)
+	}
+	if ckGuardSecret(cfg, msg("xe MT mấy kiện", "42", "42"), now) || ckGuardSecret(cfg, msg("30111987", "7", "-100"), now) {
+		t.Error("câu hỏi thường / người khác / trong nhóm thì không chặn")
+	}
+	if ckGuardSecret(cfg, msg("30111987", "42", "42"), now.Add(11*time.Minute)) {
+		t.Error("quá 10 phút thì thôi canh")
 	}
 }

@@ -178,6 +178,50 @@ func ckStatusText(cfg Config, helper bool, st ckState, now time.Time) string {
 	return b.String()
 }
 
+// ckAlready: bot trả lời kiểu "đã nhận rồi / đã điểm danh" (không phải nhận thành công).
+func ckAlready(reply string) bool {
+	return hasAnyFold(" "+foldVi(reply)+" ", "da nhan roi", "da diem danh", "da check", "da nhan qua", "da nhan thuong", "already", "nhan roi", "quay lai sau", "quay lai nhe")
+}
+
+// ckSecretLike: tin trông như mật khẩu / mã đăng nhập: 1 cụm liền có chữ số, hoặc toàn số cách nhau ("1 2 3 4 5").
+func ckSecretLike(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" || strings.HasPrefix(text, "/") || strings.Contains(text, "\n") || len([]rune(text)) > 64 {
+		return false
+	}
+	if digits := strings.ReplaceAll(text, " ", ""); regexp.MustCompile(`^\d{4,}$`).MatchString(digits) {
+		return true
+	}
+	return !strings.Contains(text, " ") && len([]rune(text)) >= 6 && strings.ContainsAny(text, "0123456789")
+}
+
+const ckGuardAfter = 10 * time.Minute // sau lần đăng nhập gần nhất, còn canh tin trông như mật khẩu bấy lâu
+
+var ckGuardUntil time.Time // dùng chung ckLoginMu
+
+func ckGuardTouch(now time.Time) {
+	ckLoginMu.Lock()
+	ckGuardUntil = now.Add(ckGuardAfter)
+	ckLoginMu.Unlock()
+}
+
+// ckGuardSecret: quanh lúc đăng nhập check-in, chủ app lỡ gõ mật khẩu / mã khi bot KHÔNG hỏi → xoá tin, không đưa cho AI. true = đã chặn.
+func ckGuardSecret(cfg Config, m *tgIncoming, now time.Time) bool {
+	chatID := rawIDString(m.Chat.ID)
+	if !isOwner(cfg, m.From) || chatID != cfg.TelegramPersonal || !ckSecretLike(m.Text) {
+		return false
+	}
+	ckLoginMu.Lock()
+	on := ckLoginCur != nil || now.Before(ckGuardUntil)
+	ckLoginMu.Unlock()
+	if !on {
+		return false
+	}
+	_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
+	_ = sendTelegramAt(cfg, chatTarget{chat: chatID}, "🔐 Em vừa xoá tin của anh vì trông như mật khẩu / mã đăng nhập mà em chưa hỏi. Khi cần, em sẽ hỏi rõ «gõ mật khẩu» hoặc «gõ mã» rồi anh mới gõ nha.", true)
+	return true
+}
+
 // ckLine: 1 dòng JSON chương trình phụ in ra.
 type ckLine struct {
 	OK      *bool  `json:"ok"`
@@ -287,11 +331,20 @@ func ckSendNow(cfg Config, manual bool) {
 	st := ckToday(loadCkState(), now)
 	owner := chatTarget{chat: cfg.TelegramPersonal}
 	if err == nil {
-		st.Done, st.Next = true, time.Time{}
+		already := ckAlready(l.Reply)
+		if !manual { // gửi thử bằng tay không tính là lần gửi tự động của ngày
+			st.Done, st.Next = true, time.Time{}
+		}
 		st.Last = now.Format("15:04 02/01") + " ✅"
+		if already {
+			st.Last = now.Format("15:04 02/01") + " ℹ️ bot báo đã nhận rồi"
+		}
 		saveCkState(st)
 		ckMu.Unlock()
 		msg := "🎁 Đã gửi <code>" + esc(cfg.ckText()) + "</code> cho " + esc(cfg.ckBot()) + " lúc " + now.Format("15:04") + "."
+		if already {
+			msg = "ℹ️ Đã gửi <code>" + esc(cfg.ckText()) + "</code> cho " + esc(cfg.ckBot()) + " lúc " + now.Format("15:04") + " — bot báo <b>đã nhận rồi</b>, lần này không có thêm điểm."
+		}
 		if r := strings.TrimSpace(l.Reply); r != "" {
 			msg += "\n💬 Bot trả lời: «" + esc(clip(r, ckReplyClip)) + "»"
 		} else {
@@ -370,6 +423,8 @@ func ckFeed(s string) bool {
 // ckLogin: đăng nhập bằng QR (phone == "") hoặc bằng mã gửi về Telegram (phone = "+84…").
 func ckLogin(cfg Config, uid, phone string) {
 	ckLoginStop() // đang đăng nhập dở kiểu khác → bỏ, làm lại
+	ckGuardTouch(time.Now())
+	defer func() { ckGuardTouch(time.Now()) }()
 	ckMu.Lock()
 	if ckBusy {
 		ckMu.Unlock()
