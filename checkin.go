@@ -160,7 +160,7 @@ func ckStatusText(cfg Config, helper bool, st ckState, now time.Time) string {
 		b.WriteString("\n2️⃣ Chưa có mã API Telegram của anh: gõ /checkin api để em hướng dẫn.")
 		return b.String()
 	case cfg.CkUser == "":
-		b.WriteString("\n3️⃣ Chưa đăng nhập tài khoản Telegram: gõ /checkin dangnhap (đăng nhập bằng nút, khỏi gõ mã).")
+		b.WriteString("\n3️⃣ Chưa đăng nhập tài khoản Telegram: gõ /checkin sdt +84… (số của anh), hoặc /checkin dangnhap để quét mã QR từ màn hình khác.")
 		return b.String()
 	}
 	b.WriteString("• Tài khoản: " + esc(cfg.CkUser) + "\n")
@@ -326,14 +326,35 @@ func ckSendNow(cfg Config, manual bool) {
 // ---------------------------------------------------------------- đăng nhập
 
 type ckLoginRun struct {
-	in    io.WriteCloser
-	photo int64 // tin ảnh QR đang hiện (để xoá khi có mã mới)
+	cancel context.CancelFunc
+	in     io.WriteCloser
+	photo  int64 // tin ảnh QR đang hiện (để xoá khi có mã mới)
 }
 
 var (
 	ckLoginMu  sync.Mutex
 	ckLoginCur *ckLoginRun
 )
+
+// ckLoginStop: dừng lần đăng nhập đang chạy (để bắt đầu lần mới), chờ nó dọn xong.
+func ckLoginStop() {
+	ckLoginMu.Lock()
+	cur := ckLoginCur
+	ckLoginMu.Unlock()
+	if cur == nil {
+		return
+	}
+	cur.cancel()
+	for i := 0; i < 100; i++ {
+		ckMu.Lock()
+		busy := ckBusy
+		ckMu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
 
 // ckFeed: gửi mã / mật khẩu cho lần đăng nhập đang chạy.
 func ckFeed(s string) bool {
@@ -348,6 +369,7 @@ func ckFeed(s string) bool {
 
 // ckLogin: đăng nhập bằng QR (phone == "") hoặc bằng mã gửi về Telegram (phone = "+84…").
 func ckLogin(cfg Config, uid, phone string) {
+	ckLoginStop() // đang đăng nhập dở kiểu khác → bỏ, làm lại
 	ckMu.Lock()
 	if ckBusy {
 		ckMu.Unlock()
@@ -394,7 +416,7 @@ func ckLogin(cfg Config, uid, phone string) {
 		say("❌ Không chạy được chương trình phụ: " + esc(err.Error()))
 		return
 	}
-	run := &ckLoginRun{in: in}
+	run := &ckLoginRun{in: in, cancel: cancel}
 	ckLoginMu.Lock()
 	ckLoginCur = run
 	ckLoginMu.Unlock()
@@ -412,6 +434,7 @@ func ckLogin(cfg Config, uid, phone string) {
 	sc := bufio.NewScanner(outP)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	done := false
+	stopped := false
 	for sc.Scan() {
 		l, ok := parseCkLine(sc.Text())
 		if !ok {
@@ -453,7 +476,8 @@ func ckLogin(cfg Config, uid, phone string) {
 			say("❌ Đăng nhập không được: " + esc(l.Err) + "\nThử lại: /checkin dangnhap")
 		}
 	}
-	if !done {
+	stopped = ctx.Err() == context.Canceled
+	if !done && !stopped {
 		say("⌛ Hết giờ đăng nhập (5 phút). Thử lại: /checkin dangnhap")
 	}
 }
@@ -461,9 +485,8 @@ func ckLogin(cfg Config, uid, phone string) {
 // ckSendQR: gửi ảnh QR + nút bấm đăng nhập. Trả id tin ảnh.
 var ckSendQR = func(cfg Config, chat, link, png string) (int64, error) {
 	cap := "🔑 <b>Đăng nhập Telegram cho việc tự check-in</b>\n" +
-		"• Trên điện thoại này: bấm nút bên dưới → Telegram hỏi xác nhận → Đồng ý.\n" +
-		"• Hoặc trên máy khác: Telegram → Cài đặt → Thiết bị → <b>Liên kết thiết bị máy tính</b> → quét mã này.\n" +
-		"<i>Mã đổi mới sau khoảng 30 giây. Không đăng nhập được thì dùng: /checkin sdt +84…</i>"
+		"Mở tin này trên MÀN HÌNH KHÁC (máy tính / điện thoại khác), rồi trên điện thoại của anh: Telegram → Cài đặt → Thiết bị → <b>Liên kết thiết bị máy tính</b> → quét mã.\n" +
+		"<i>Mã đổi mới sau khoảng 30 giây. Chỉ có 1 điện thoại thì dùng: /checkin sdt +84… (gõ được ngay, không cần chờ)</i>"
 	kbJSON, _ := json.Marshal(map[string]interface{}{"inline_keyboard": [][]map[string]string{{{"text": "🔑 Bấm để đăng nhập", "url": link}}}})
 	data, err := os.ReadFile(png)
 	if err != nil {
@@ -501,8 +524,8 @@ var ckSendQR = func(cfg Config, chat, link, png string) (int64, error) {
 		}
 		return r.Result.MessageID, nil
 	}
-	id, err := send(true)
-	if err != nil { // Telegram không nhận nút tg:// → gửi ảnh không nút, kèm link dạng chữ
+	id, err := send(false)
+	if err != nil && false { // Telegram không nhận nút tg:// → gửi ảnh không nút, kèm link dạng chữ
 		logf("[checkin] Gửi QR có nút lỗi (%v) → gửi không nút", err)
 		cap += "\nLink: " + esc(link)
 		return send(false)
@@ -582,6 +605,7 @@ func checkinCommand(cfg Config, m *tgIncoming, args []string, now time.Time) str
 	if !isOwner(cfg, m.From) {
 		return "🔒 Lệnh này chỉ chủ app dùng được."
 	}
+	cfg = loadCfg() // luôn đọc cấu hình mới nhất (vừa đăng nhập / vừa lưu mã API xong)
 	if chatID != cfg.TelegramPersonal {
 		return "🔐 Cài đặt check-in trong CHAT RIÊNG với bot."
 	}
@@ -591,6 +615,9 @@ func checkinCommand(cfg Config, m *tgIncoming, args []string, now time.Time) str
 		sub = foldVi(args[0])
 	}
 	rest := strings.TrimSpace(strings.Join(args[min(1, len(args)):], " "))
+	if regexp.MustCompile(`^\+?\d{9,15}$`).MatchString(strings.ReplaceAll(strings.Join(args, ""), ".", "")) { // "/checkin +84…" quên chữ sdt
+		sub, rest = "sdt", strings.Join(args, "")
+	}
 	switch sub {
 	case "":
 		return ckStatusText(cfg, ckHelperReady(), ckToday(loadCkState(), now), now)

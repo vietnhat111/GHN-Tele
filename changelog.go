@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.1",
+		Fixed: []string{
+			"🎁 Check-in: vừa đăng nhập xong gõ /checkin thu lại báo «Chưa đăng nhập» — bot đọc cấu hình cũ. Đã sửa.",
+			"Bỏ nút «Bấm để đăng nhập» (Telegram điện thoại không cho đăng nhập kiểu này); hướng dẫn rõ: quét QR từ màn hình khác, hoặc /checkin sdt +84….",
+			"Gõ /checkin sdt (hoặc /checkin dangnhap) khi đang đăng nhập dở thì bot bỏ lần cũ và làm lại ngay, không còn báo «đang bận». Gõ /checkin +84… quên chữ sdt cũng hiểu.",
+		},
+	},
 	{Ver: "2.55.0",
 		New: []string{
 			"🎁 Tự check-in nhận điểm thưởng: mỗi ngày lúc 12:05, máy kho dùng TÀI KHOẢN Telegram của chủ app gửi /checkin cho @zakadeep3_bot, rồi báo vào chat riêng bot đó trả lời gì. Gửi hỏng thì tự thử lại (tối đa 3 lần/ngày); máy bật trễ vẫn gửi bù trong ngày.",
