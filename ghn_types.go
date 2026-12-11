@@ -1,0 +1,181 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Kiểu dữ liệu GHN (chuyến xe, số kiện) và các lần gọi GHN phụ: chuyến đã rời, thông tin xe.
+
+type WillDropOff struct {
+	NumOfPkg        int `json:"numOfPkg"`
+	NumOfPkgFwd     int `json:"numOfPkgFwd"`
+	NumOfPkgBulky   int `json:"numOfPkgBulky"`
+	NumOfPkgFragile int `json:"numOfPkgFragile"`
+}
+
+type Transport struct {
+	PartnerTransportationCode string      `json:"partnerTransportationCode"`
+	RouteScheduleName         string      `json:"routeScheduleName"`
+	TypeOps                   string      `json:"typeOps"`
+	VehiclePlate              string      `json:"vehiclePlate"`
+	Capacity                  interface{} `json:"capacity"`
+	DriverName                string      `json:"driverName"`
+	DriverPhone               string      `json:"driverPhone"`
+	ArrivalTime               string      `json:"arrivalTime"`
+	ExpectedArrivalTime       string      `json:"expectedArrivalTime"`
+	ExpectedDepartureTime     string      `json:"expectedDepartureTime"`
+	StopSessionStatus         string      `json:"stopSessionStatus"`
+	WillDropOff               WillDropOff `json:"willDropOff"`
+	NumberOfRemainingStops    int         `json:"numberOfRemainingStops"`
+	IncludeSortGroupCodes     []string    `json:"includeSortGroupCodes"` // "Thuộc các nhóm"
+	ExcludeSortGroupCodes     []string    `json:"excludeSortGroupCodes"` // "Ngoại trừ các nhóm"
+}
+
+// DepartedTrip: một dòng ở tab "Đã rời kho" (GET transportation-transporting-list).
+type DepartedTrip struct {
+	PartnerTransportationCode string   `json:"partnerTransportationCode"`
+	Code                      string   `json:"code"`
+	ArrivalTime               flexTime `json:"arrivalTime"`
+	DepartureTime             flexTime `json:"departureTime"`
+	PartnerVehicleNumber      string   `json:"partnerVehicleNumber"`
+	PartnerStaffName          string   `json:"partnerStaffName"`
+}
+
+// flexTime: GHN có thể trả giờ dạng chuỗi ISO, số mili-giây hoặc null → luôn về chuỗi ISO.
+type flexTime string
+
+func (f *flexTime) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*f = flexTime(s)
+		return nil
+	}
+	var n float64
+	if json.Unmarshal(b, &n) == nil && n > 0 {
+		*f = flexTime(time.UnixMilli(int64(n)).Format(time.RFC3339))
+		return nil
+	}
+	*f = ""
+	return nil
+}
+
+// fetchDeparted: tab "Đã rời kho". Trang web gọi GET kèm locationId/locationType/source
+// trên query string (newRequestInside tự gắn). Chỉ gọi khi có chuyến biến mất.
+func fetchDeparted(c Config) (map[string]DepartedTrip, error) {
+	out := map[string]DepartedTrip{}
+	const limit, maxRows = 50, 200
+	for offset := 0; offset < maxRows; offset += limit {
+		q := url.Values{}
+		q.Set("getTotal", "true")
+		q.Set("offset", strconv.Itoa(offset))
+		q.Set("limit", strconv.Itoa(limit))
+		q.Set("locationId", c.LocationID)
+		q.Set("locationType", "GHN_HUB")
+		q.Set("source", "INSIDE_WEB_APP/ktc-van-tai/transport/transporting")
+		code, data, err := httpJSON("GET", apiBase+"/tms/v1/transportation-transporting-list?"+q.Encode(), map[string]string{
+			"Authorization": "Bearer " + c.Session,
+			"Origin":        "https://nhanh.ghn.vn",
+			"Referer":       "https://nhanh.ghn.vn/ktc-van-tai/transport/transporting",
+		}, nil)
+		if err != nil {
+			return out, err
+		}
+		var r struct {
+			Status  string         `json:"status"`
+			Message string         `json:"message"`
+			Total   int            `json:"total"`
+			Data    []DepartedTrip `json:"data"`
+		}
+		if err := json.Unmarshal(data, &r); err != nil {
+			return out, fmt.Errorf("Đã rời kho: phản hồi lạ (http %d)", code)
+		}
+		if r.Status != "OK" {
+			return out, fmt.Errorf("Đã rời kho: %s (http %d)", r.Message, code)
+		}
+		for _, t := range r.Data {
+			if t.PartnerTransportationCode == "" {
+				continue
+			}
+			// cùng mã có thể có nhiều lượt (đi / về) → giữ lượt rời kho muộn nhất
+			if old, ok := out[t.PartnerTransportationCode]; ok && !laterDeparture(t, old) {
+				continue
+			}
+			out[t.PartnerTransportationCode] = t
+		}
+		if len(r.Data) < limit || (r.Total > 0 && offset+len(r.Data) >= r.Total) {
+			break
+		}
+	}
+	return out, nil
+}
+
+func laterDeparture(a, b DepartedTrip) bool {
+	ta, okA := parseISO(string(a.DepartureTime))
+	tb, okB := parseISO(string(b.DepartureTime))
+	if !okA || !okB {
+		return okA
+	}
+	return ta.After(tb)
+}
+
+// fetchVehicleMap: vị trí xe hiện tại (API nút bản đồ ở tab Sắp đến) → link Google Maps.
+// Lỗi / không có toạ độ → "".
+func fetchVehicleMap(c Config, plate string) string {
+	if blank(plate) {
+		return ""
+	}
+	code, data, err := httpJSON("POST", apiBase+"/tms/v1/transportation/get-vehicle-location", map[string]string{
+		"Authorization": "Bearer " + c.Session,
+		"Origin":        "https://nhanh.ghn.vn",
+		"Referer":       "https://nhanh.ghn.vn/ktc-van-tai/transport/initialization",
+	}, map[string]string{"vehiclePlate": strings.TrimSpace(plate)})
+	if err != nil || code != 200 {
+		return ""
+	}
+	var r struct {
+		Status string `json:"status"`
+		Data   []struct {
+			Latitude  float64 `json:"latitude"`
+			Longitude float64 `json:"longitude"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(data, &r) != nil || r.Status != "OK" || len(r.Data) == 0 {
+		return ""
+	}
+	la, lo := r.Data[0].Latitude, r.Data[0].Longitude
+	if la == 0 && lo == 0 {
+		return ""
+	}
+	return fmt.Sprintf("https://maps.google.com/?q=%.6f,%.6f", la, lo)
+}
+
+type ArrivedData struct {
+	TotalWillDropOff WillDropOff `json:"totalWillDropOff"`
+	List             []Transport `json:"list"`
+}
+
+type ArrivedResp struct {
+	Status  string        `json:"status"`
+	Message string        `json:"message"`
+	Total   int           `json:"total"`
+	Data    []ArrivedData `json:"data"`
+}
+
+func (r *ArrivedResp) list() []Transport {
+	if r == nil || len(r.Data) == 0 {
+		return nil
+	}
+	return r.Data[0].List
+}
+
+func (r *ArrivedResp) totalWill() WillDropOff {
+	if r == nil || len(r.Data) == 0 {
+		return WillDropOff{}
+	}
+	return r.Data[0].TotalWillDropOff
+}

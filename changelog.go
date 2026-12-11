@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.4",
+		Fixed: []string{
+			"🧹 Dọn mã tiếp, không đổi cách bot chạy: tách main.go (1.500 dòng) thành kiểu dữ liệu GHN, cấu hình, kiểu dữ liệu Telegram, cài đặt lần đầu, menu máy kho.",
+		},
+	},
 	{Ver: "2.55.3",
 		Fixed: []string{
 			"🧹 Dọn mã, không đổi cách bot chạy: tách tệp ai.go (1.300 dòng) thành các phần riêng — Gemini, Claude, ngữ cảnh, nhận tin và trả lời, trả lời nhanh từ số liệu, tải tệp Telegram, trả lời về xe.",
