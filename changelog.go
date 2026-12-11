@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.3",
+		Fixed: []string{
+			"🧹 Dọn mã, không đổi cách bot chạy: tách tệp ai.go (1.300 dòng) thành các phần riêng — Gemini, Claude, ngữ cảnh, nhận tin và trả lời, trả lời nhanh từ số liệu, tải tệp Telegram, trả lời về xe.",
+		},
+	},
 	{Ver: "2.55.2",
 		Fixed: []string{
 			"🎁 /checkin thu (gửi thử bằng tay) không còn tính là lần gửi của ngày — tới giờ hẹn máy vẫn tự gửi.",

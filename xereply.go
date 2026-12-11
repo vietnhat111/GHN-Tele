@@ -1,0 +1,53 @@
+package main
+
+import "time"
+
+// Gửi câu trả lời về xe: câu tự ghép từ số liệu, nhờ AI nói lại cho tự nhiên khi được (đã kiểm số).
+
+// answerXe: trả lời câu hỏi tình hình xe. Có AI (và chưa hỏi dồn dập) thì nhờ AI nói lại cho tự nhiên;
+// AI lỗi / chậm / lệch số → dùng câu tự ghép từ số liệu.
+func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xeSel, s snapshot, phoneOK bool, now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("[ai] LỖI LẠ khi trả lời tình hình xe (đã chặn): %v", r)
+		}
+	}()
+	xeRemember(t.chat, sel, now)
+	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now)
+	if e := xeEmptyShift(cfg, sel, s, now); e != "" { // ca không có xe → nói rõ, kèm xe sắp đến gần nhất
+		html = e
+	}
+	if len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
+		html = xeSay(cfg, t, m, q, html, xeMust(a, sel.List, phoneOK), sel.List, now)
+	}
+	html += staleNote(s, now)
+	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
+	aiReply(cfg, t, m.MessageID, html)
+}
+
+// xeSay: nhờ AI nói lại câu tự ghép cho tự nhiên (đang bật AI, chưa tắt trong cài đặt, người hỏi không hỏi dồn dập).
+// Không được / AI lệch số liệu → trả lại nguyên câu tự ghép.
+func xeSay(cfg Config, t chatTarget, m *tgIncoming, q, html string, must []string, phones []Transport, now time.Time) string {
+	if !cfg.AIEnabled || cfg.XePlain || aiRate(rawIDString(m.From.ID), now) != 0 {
+		return html
+	}
+	stop := aiTyping(cfg, t)
+	said := xePhrase(cfg, html, must, m.From.display(), q, now)
+	close(stop)
+	if said == "" {
+		return html
+	}
+	return xeLinkPhones(esc(scrubAnswer(fixReplyStart(said), m.From)), phones)
+}
+
+// answerPast: trả lời câu hỏi về số xe / số kiện của ngày đã qua (từ lịch sử ca).
+func answerPast(cfg Config, t chatTarget, m *tgIncoming, q, html string, now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("[ai] LỖI LẠ khi trả lời số liệu ngày cũ (đã chặn): %v", r)
+		}
+	}()
+	html = xeSay(cfg, t, m, q, html, nil, nil, now)
+	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
+	aiReply(cfg, t, m.MessageID, html)
+}
