@@ -54,8 +54,10 @@ func TestMoodReactions(t *testing.T) {
 		!strings.Contains(toJSON(reacts[1]["reaction"]), "👏") {
 		t.Fatalf("thả cảm xúc sai: %v", reacts)
 	}
-	if (Config{}).groupAllows("xetai") {
-		t.Error("sticker mặc định tắt")
+	for _, m := range diffMessages(scanDiff{Arrived: []Transport{trip("A", 1)}}, time.Now()) {
+		if m.Sticker {
+			t.Error("không còn gửi sticker xe tải kèm tin xe đến")
+		}
 	}
 }
 

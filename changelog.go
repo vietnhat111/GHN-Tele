@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.8",
+		Fixed: []string{
+			"Bỏ hẳn sticker xe tải động gửi kèm tin xe đến kho (cả nhóm lẫn chat riêng), bỏ luôn mục cài đặt của nó.",
+			"Câu trả lời khi hỏi về xe, lời hỏi lại của /xe và tổng kết ghi mã chuyến ĐẦY ĐỦ: «MT_HU_01 (E261209NAANUV66)» thay cho «(…UV66)». Riêng nút bấm chọn xe vẫn ghi ngắn vì Telegram giới hạn độ dài nút.",
+		},
+	},
 	{Ver: "2.55.7",
 		Fixed: []string{
 			"Tin đổi số kiện ghi mã chuyến ĐẦY ĐỦ, không viết tắt kiểu «(…0I6J)»: dòng «🚚 Chuyến: E261211…0I6J» và dòng «🛣 Tuyến: QB_HU_01 (Giao)» như tin xe đến kho. Tin nhiều xe đổi cùng lúc cũng ghi mã đầy đủ.",

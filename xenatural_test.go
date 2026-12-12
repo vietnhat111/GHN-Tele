@@ -28,10 +28,10 @@ func TestXeNatural(t *testing.T) {
 		q, want string
 		phone   bool
 	}{
-		{"tài xế xe MT là ai", "Dạ, xe MT_HU_01 (…KG3Y) dự kiến " + eta + " tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334142566.", true},
-		{"sđt tài xế xe MT", "Dạ, xe MT_HU_01 (…KG3Y) dự kiến " + eta + " tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng.", false},
-		{"xe QB_HU_01 mấy kiện, nhiều không", "Dạ, xe QB_HU_01 (…N64W) vào kho từ " + in + " rồi. Cần nhận 112 kiện, trong đó 94 cồng kềnh — mức vừa thôi.", true},
-		{"biển số xe MT", "Dạ, xe MT_HU_01 (…KG3Y) dự kiến " + eta + " tới, còn khoảng 1 tiếng 27 phút nữa. Biển số 43H-02327.", true},
+		{"tài xế xe MT là ai", "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến " + eta + " tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334142566.", true},
+		{"sđt tài xế xe MT", "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến " + eta + " tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng.", false},
+		{"xe QB_HU_01 mấy kiện, nhiều không", "Dạ, xe QB_HU_01 (E261205OD0TN64W) vào kho từ " + in + " rồi. Cần nhận 112 kiện, trong đó 94 cồng kềnh — mức vừa thôi.", true},
+		{"biển số xe MT", "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến " + eta + " tới, còn khoảng 1 tiếng 27 phút nữa. Biển số 43H-02327.", true},
 		{"tài xế xe QB_HU_DN_01", "Chưa gán tài xế.", true},
 	} {
 		if a := natural(t, Config{}, c.q, s, c.phone, now); !strings.Contains(a, c.want) {
@@ -40,18 +40,18 @@ func TestXeNatural(t *testing.T) {
 	}
 	// nhiều xe: 1 câu mở đầu + mỗi xe 1 dòng
 	a := natural(t, Config{}, "xe sắp đến mấy kiện", s, true, now)
-	if !strings.HasPrefix(a, "Dạ, có 2 xe sắp đến, tổng 2 kiện:") || !strings.Contains(a, "• MT_HU_01 (…KG3Y): dự kiến "+eta+" tới; 2 kiện") ||
-		!strings.Contains(a, "• QB_HU_DN_01 (…E1L5):") || strings.Contains(a, "📦") || strings.Contains(a, "🕐") {
+	if !strings.HasPrefix(a, "Dạ, có 2 xe sắp đến, tổng 2 kiện:") || !strings.Contains(a, "• MT_HU_01 (E2612011TNIKG3Y): dự kiến "+eta+" tới; 2 kiện") ||
+		!strings.Contains(a, "• QB_HU_DN_01 (E2612013I36E1L5):") || strings.Contains(a, "📦") || strings.Contains(a, "🕐") {
 		t.Errorf("nhiều xe:\n%s", a)
 	}
 	// nhóm chỉ có 1 xe → nói liền một mạch, không lặp tổng
-	if a := natural(t, Config{}, "xe trong kho bao nhiêu kiện", s, true, now); a != "Dạ, có 1 xe đang trong kho là QB_HU_01 (…N64W), vào kho từ "+in+" rồi, chưa bàn giao. Cần nhận 112 kiện, trong đó 94 cồng kềnh." &&
-		a != "Dạ, có 1 xe đang trong kho là QB_HU_01 (…N64W), vào kho từ "+in+" rồi. Cần nhận 112 kiện, trong đó 94 cồng kềnh." {
+	if a := natural(t, Config{}, "xe trong kho bao nhiêu kiện", s, true, now); a != "Dạ, có 1 xe đang trong kho là QB_HU_01 (E261205OD0TN64W), vào kho từ "+in+" rồi, chưa bàn giao. Cần nhận 112 kiện, trong đó 94 cồng kềnh." &&
+		a != "Dạ, có 1 xe đang trong kho là QB_HU_01 (E261205OD0TN64W), vào kho từ "+in+" rồi. Cần nhận 112 kiện, trong đó 94 cồng kềnh." {
 		t.Errorf("nhóm 1 xe: %q", a)
 	}
 	// hỏi chung về ca, không có chữ "xe"
 	for _, q := range []string{"ca 2 thế nào bot", "ca 2 sao rồi", "tình hình ca 2"} {
-		if a := natural(t, Config{}, q, s, true, now); !strings.HasPrefix(a, "Dạ, ca 2 (11:00–18:00) có 1 xe là QB_HU_01 (…N64W), vào kho từ "+in+" rồi") || !strings.Contains(a, "Cần nhận 112 kiện") {
+		if a := natural(t, Config{}, q, s, true, now); !strings.HasPrefix(a, "Dạ, ca 2 (11:00–18:00) có 1 xe là QB_HU_01 (E261205OD0TN64W), vào kho từ "+in+" rồi") || !strings.Contains(a, "Cần nhận 112 kiện") {
 			t.Errorf("%q: %q", q, a)
 		}
 	}
@@ -75,7 +75,7 @@ func TestXeNatural(t *testing.T) {
 }
 
 func TestXeSaysTrue(t *testing.T) {
-	facts := "Dạ, xe MT_HU_01 (…KG3Y) dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334142566."
+	facts := "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334142566."
 	must := []string{"MT_HU_01", "Đạt Minh Đăng", "0334142566"}
 	for ans, want := range map[string]bool{
 		"Dạ anh Thành, xe MT_HU_01 đuôi KG3Y 19:30 mới tới, còn 1 tiếng 27 phút nữa. Anh Đạt Minh Đăng lái, số 0334142566 nha.": true,
@@ -311,7 +311,7 @@ func TestPastXeDetail(t *testing.T) {
 	in := y.Add(-30 * time.Minute).Format("15:04")
 	eta := y.Add(87 * time.Minute).Format("15:04")
 	// chưa quét lần nào hôm nay → vẫn đọc được từ sổ trong ngày của hôm qua
-	want := "Dạ, hôm qua (06/12) xe MT_HU_01 (…KG3Y) dự kiến " + eta + ", em không ghi được giờ vào kho. Tài xế là Đạt Minh Đăng, số 0334142566."
+	want := "Dạ, hôm qua (06/12) xe MT_HU_01 (E2612011TNIKG3Y) dự kiến " + eta + ", em không ghi được giờ vào kho. Tài xế là Đạt Minh Đăng, số 0334142566."
 	if g := plain(xePast(cfg, "hôm qua ai lái xe MT", true, now)); g != want {
 		t.Errorf("trước lần quét đầu ngày:\n có: %s\ncần: %s", g, want)
 	}
@@ -321,10 +321,10 @@ func TestPastXeDetail(t *testing.T) {
 	}
 	for q, w := range map[string]string{
 		"hôm qua ai lái xe MT":         want,
-		"hôm qua xe QB_HU_01 mấy kiện": "Dạ, hôm qua (06/12) xe QB_HU_01 (…N64W) vào kho lúc " + in + " (dự kiến " + y.Add(-20*time.Minute).Format("15:04") + "). Xe chở 112 kiện, trong đó 94 cồng kềnh.",
+		"hôm qua xe QB_HU_01 mấy kiện": "Dạ, hôm qua (06/12) xe QB_HU_01 (E261205OD0TN64W) vào kho lúc " + in + " (dự kiến " + y.Add(-20*time.Minute).Format("15:04") + "). Xe chở 112 kiện, trong đó 94 cồng kềnh.",
 		"hôm qua biển số xe MT":        "Biển số 43H-02327.",
-		"hôm qua ca 2 mấy kiện":        "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 1 xe, tổng 112 kiện (94 cồng kềnh):\n• QB_HU_01 (…N64W): vào kho lúc " + in + "; 112 kiện, trong đó 94 cồng kềnh",
-		"hôm qua tài xế nào chạy":      "• QB_HU_DN_01 (…E1L5): dự kiến",
+		"hôm qua ca 2 mấy kiện":        "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 1 xe, tổng 112 kiện (94 cồng kềnh):\n• QB_HU_01 (E261205OD0TN64W): vào kho lúc " + in + "; 112 kiện, trong đó 94 cồng kềnh",
+		"hôm qua tài xế nào chạy":      "• QB_HU_DN_01 (E2612013I36E1L5): dự kiến",
 	} {
 		if g := plain(xePast(cfg, q, true, now)); !strings.Contains(g, w) {
 			t.Errorf("%q:\n có: %s\ncần: %s", q, g, w)
@@ -359,7 +359,7 @@ func TestShiftReportQuestion(t *testing.T) {
 			continue
 		}
 		g := plain(xeEmptyShift(cfg, sel, s, now))
-		if g != "Dạ, ca 2 (11:00–18:00) chưa có xe nào. Xe sắp đến gần nhất là MT_HU_01 (…4SLS), dự kiến 19:30 tới, còn khoảng 8 tiếng 30 phút nữa — thuộc ca 3." {
+		if g != "Dạ, ca 2 (11:00–18:00) chưa có xe nào. Xe sắp đến gần nhất là MT_HU_01 (E261206H4KL4SLS), dự kiến 19:30 tới, còn khoảng 8 tiếng 30 phút nữa — thuộc ca 3." {
 			t.Errorf("%q:\n%s", q, g)
 		}
 	}

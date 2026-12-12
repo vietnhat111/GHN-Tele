@@ -22,7 +22,6 @@ var msgKinds = []msgKind{
 	{"tangmanh", "🤯 Tăng mạnh số kiện", true, false, false},
 	{"tre", "⏰ Xe trễ", true, false, false},
 	{"den", "🟠 Xe đã đến kho", true, false, false},
-	{"xetai", "🚚 Sticker xe tải động kèm tin xe đến", false, false, false},
 	{"bangiao", "⏳ Kẹt bàn giao", true, false, false},
 	{"xong", "✅ Bàn giao xong (1 dòng, không chuông)", false, true, false},
 	{"mat", "❔ Chuyến biến mất", true, false, false},

@@ -92,10 +92,20 @@ func xeName(it Transport) string {
 	if r == "-" {
 		return "<b>" + esc(code) + "</b>"
 	}
+	return "<b>" + esc(r) + "</b> (" + esc(code) + ")" // mã chuyến đầy đủ, không viết tắt
+}
+
+// xeNameShort: tên ngắn cho NÚT BẤM (Telegram giới hạn độ dài): "MT_HU_01 (…KG3Y)".
+func xeNameShort(it Transport) string {
+	code := strings.TrimSpace(it.PartnerTransportationCode)
+	r := routeName(it)
+	if r == "-" {
+		return code
+	}
 	if rs := []rune(code); len(rs) > xeCodeTail {
 		code = "…" + string(rs[len(rs)-xeCodeTail:])
 	}
-	return "<b>" + esc(r) + "</b> (" + esc(code) + ")"
+	return r + " (" + code + ")"
 }
 
 func rateVi(n, hot int) string {

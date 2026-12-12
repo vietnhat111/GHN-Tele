@@ -72,7 +72,7 @@ func TestArrivedGrouping(t *testing.T) {
 	}
 	all3 := diffMessages(scanDiff{Arrived: []Transport{trip("A", 1), trip("B", 2), trip("C", 3)}}, now)
 	three := noSticker(all3)
-	if len(all3) != 4 || !all3[3].Sticker {
+	if len(all3) != 3 {
 		t.Errorf("3 xe đến cùng lúc chỉ 1 sticker, ở cuối: %d tin", len(all3))
 	}
 	if len(three) != 3 {

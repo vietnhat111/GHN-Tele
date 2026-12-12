@@ -11,13 +11,13 @@ func TestXeAskBack(t *testing.T) {
 	s := xeSnap(now)
 	eta := now.Add(87 * time.Minute).Format("15:04")
 	a := plain(xeAskBack(s, "", topicAll, now))
-	if !strings.HasPrefix(a, "Dạ, hiện có 1 xe trong kho và 2 xe sắp đến (gần nhất MT_HU_01 (…KG3Y), dự kiến "+eta+" tới).") ||
+	if !strings.HasPrefix(a, "Dạ, hiện có 1 xe trong kho và 2 xe sắp đến (gần nhất MT_HU_01 (E2612011TNIKG3Y), dự kiến "+eta+" tới).") ||
 		!strings.Contains(a, "Anh muốn hỏi xe nào, chuyện gì ạ") || strings.Contains(a, "Đang có:") {
 		t.Errorf("/xe trơn:\n%s", a)
 	}
 	a = plain(xeAskBack(s, "zzz", topicAll, now))
 	if !strings.HasPrefix(a, "Dạ, em chưa thấy xe nào khớp «zzz». Hiện có 1 xe trong kho") ||
-		!strings.Contains(a, "Đang có: QB_HU_01 (…N64W), MT_HU_01 (…KG3Y), QB_HU_DN_01 (…E1L5).") {
+		!strings.Contains(a, "Đang có: QB_HU_01 (E261205OD0TN64W), MT_HU_01 (E2612011TNIKG3Y), QB_HU_DN_01 (E2612013I36E1L5).") {
 		t.Errorf("/xe zzz:\n%s", a)
 	}
 	if a := plain(xeAskBack(snapshot{At: now}, "", topicAll, now)); a != "Dạ, hiện không có xe nào trong kho hay sắp đến." {
@@ -46,7 +46,7 @@ func TestXeLooseAndQuick(t *testing.T) {
 		return plain(xeNatural(a, sel, true, 150, xeHist{}, now))
 	}
 	// chỉ nêu xe → tổng quan giờ + kiện
-	if g := loose("MT"); !strings.Contains(g, "Dạ, xe MT_HU_01 (…KG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") {
+	if g := loose("MT"); !strings.Contains(g, "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") {
 		t.Errorf("MT: %q", g)
 	}
 	if g := loose("ca 2"); !strings.Contains(g, "ca 2 (11:00–18:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
@@ -172,7 +172,7 @@ func TestXeCarButtons(t *testing.T) {
 	setSnapshotForTest(s)
 	defer setSnapshotForTest(snapshot{})
 	g := plain(xeQuickAnswer(Config{}, "xq:g:x:E2612011TNIKG3Y", true, now))
-	if !strings.Contains(g, "Dạ, xe MT_HU_01 (…KG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") || !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") ||
+	if !strings.Contains(g, "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") || !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") ||
 		!strings.Contains(g, "Biển số 43H-02327") {
 		t.Errorf("nút xe (lệnh /xe): %s", g)
 	}

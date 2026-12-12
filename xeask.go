@@ -207,7 +207,7 @@ func xeAskButtons(cfg Config, s snapshot, topic string) map[string]interface{} {
 			if i >= xeAskCarMax || code == "" || len(pre)+2+len(code) > tgCallbackMax {
 				continue
 			}
-			row = append(row, btn{"🚚 " + htmlToPlain(xeName(it)), pre + "x:" + code})
+			row = append(row, btn{"🚚 " + xeNameShort(it), pre + "x:" + code})
 			if len(row) == xeAskCarPerRow {
 				rows, row = append(rows, row), nil
 			}
