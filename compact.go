@@ -51,6 +51,42 @@ func changeLine(it Transport, o, n WillDropOff, now time.Time) string {
 	return head + "\n" + strings.Join(p, " · ")
 }
 
+// changeCard: tin 1 xe đổi số kiện — cùng kiểu với tin xe đến kho, mỗi ý 1 dòng ngắn (không bị xuống dòng giữa chừng):
+//
+//	🔄 TĂNG 34 KIỆN
+//	🚚 QB_HU_01 (…0I6J)
+//	🕐 Dự kiến 13:15 · còn 40p
+//	📦 Tổng: 4 → 38 kiện
+//	   • Bao cần rã: 18
+//	   • Cồng kềnh: 20
+func changeCard(it Transport, o, n WillDropOff, big bool, now time.Time) string {
+	d := totalPkg(n) - totalPkg(o)
+	title := fmt.Sprintf("🔄 <b>TĂNG %d KIỆN</b>", d)
+	switch {
+	case big:
+		title = fmt.Sprintf("🔥 <b>TĂNG MẠNH %d KIỆN</b>", d)
+	case d < 0:
+		title = fmt.Sprintf("🔄 <b>GIẢM %d KIỆN</b>", -d)
+	case d == 0:
+		title = "🔄 <b>ĐỔI LOẠI KIỆN</b>"
+	}
+	l := []string{title, "🚚 " + tripName(it)}
+	if !blank(it.ExpectedArrivalTime) {
+		when := "🕐 Dự kiến <b>" + fmtTimeShort(it.ExpectedArrivalTime) + "</b>"
+		if eta, ok := parseISO(it.ExpectedArrivalTime); ok && eta.Sub(now) <= classicSoonMin*time.Minute {
+			if left := leftShort(it.ExpectedArrivalTime, now); left != "" {
+				when += " · " + left
+			}
+		}
+		l = append(l, when)
+	}
+	l = append(l, fmt.Sprintf("📦 Tổng: %d → <b>%d</b> kiện", totalPkg(o), totalPkg(n)))
+	for _, r := range pkgRows(n) {
+		l = append(l, "   "+r)
+	}
+	return strings.Join(l, "\n")
+}
+
 // changesMsg: 1 hoặc nhiều xe đổi số kiện → 1 tin gọn. Tăng mạnh → dòng tiêu đề nổi bật.
 func changesMsg(list []pkgChange, now time.Time) string {
 	if len(list) == 0 {
@@ -59,16 +95,7 @@ func changesMsg(list []pkgChange, now time.Time) string {
 	big := anyBigIncrease(list)
 	if len(list) == 1 {
 		c := list[0]
-		o, n := sigToPkg(c.Old), sigToPkg(c.New)
-		line := changeLine(c.It, o, n, now)
-		switch d := totalPkg(n) - totalPkg(o); {
-		case big:
-			return fmt.Sprintf("🔄 <b>TĂNG MẠNH +%d KIỆN</b>\n", d) + line
-		case d < 0:
-			return "🔄 <b>GIẢM SỐ KIỆN</b>\n" + line
-		default:
-			return "🔄 <b>CẬP NHẬT SỐ KIỆN</b>\n" + line
-		}
+		return changeCard(c.It, sigToPkg(c.Old), sigToPkg(c.New), big, now)
 	}
 	var b strings.Builder
 	if big {

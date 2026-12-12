@@ -12,16 +12,16 @@ func TestCompactChangeLine(t *testing.T) {
 		ExpectedArrivalTime: time.Date(2026, 12, 9, 6, 25, 0, 0, time.Local).UTC().Format(time.RFC3339),
 		DriverName:          "Trần Công Tân", DriverPhone: "0812020220", VehiclePlate: "43H-08145"}
 	m := plain(changesMsg([]pkgChange{{It: it, Old: "4 0 0 0", New: "29 147 0 0"}}, now))
-	if m != "🔄 TĂNG MẠNH +172 KIỆN\n🚚 QB_HU_DN_01 (…LK14) · dự kiến 06:25 (còn 44p)\n📦 4 → 176 kiện (+172) · bao 29 · kềnh 147" {
+	if m != "🔥 TĂNG MẠNH 172 KIỆN\n🚚 QB_HU_DN_01 (…LK14)\n🕐 Dự kiến 06:25 · còn 44p\n📦 Tổng: 4 → 176 kiện\n   • Bao cần rã: 29\n   • Cồng kềnh: 147" {
 		t.Errorf("tin tăng mạnh gọn:\n%s", m)
 	}
 	// GHN chưa đặt tên tuyến → mã chuyến đầy đủ, không "chưa có tên"
 	noRoute := Transport{PartnerTransportationCode: "E261210VOI159L2", TypeOps: "delivery",
 		ExpectedArrivalTime: time.Date(2026, 12, 9, 13, 15, 0, 0, time.Local).UTC().Format(time.RFC3339)}
-	if m := plain(changesMsg([]pkgChange{{It: noRoute, Old: "0 0 0 0", New: "2 0 0 0"}}, now)); m != "🔄 CẬP NHẬT SỐ KIỆN\n🚚 E261210VOI159L2 · dự kiến 13:15\n📦 0 → 2 kiện (+2) · bao 2" {
+	if m := plain(changesMsg([]pkgChange{{It: noRoute, Old: "0 0 0 0", New: "2 0 0 0"}}, now)); m != "🔄 TĂNG 2 KIỆN\n🚚 E261210VOI159L2\n🕐 Dự kiến 13:15\n📦 Tổng: 0 → 2 kiện\n   • Bao cần rã: 2" {
 		t.Errorf("đổi ít, chưa có tuyến: %q", m)
 	}
-	if m := plain(changesMsg([]pkgChange{{It: noRoute, Old: "9 0 0 0", New: "5 0 0 0"}}, now)); !strings.HasPrefix(m, "🔄 GIẢM SỐ KIỆN\n") {
+	if m := plain(changesMsg([]pkgChange{{It: noRoute, Old: "9 0 0 0", New: "5 0 0 0"}}, now)); !strings.HasPrefix(m, "🔄 GIẢM 4 KIỆN\n") {
 		t.Errorf("giảm kiện: %q", m)
 	}
 	if h := plain(tripHead(noRoute)); strings.Contains(h, "chưa có tên") || strings.Contains(h, "Tuyến") {
