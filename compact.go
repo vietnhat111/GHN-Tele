@@ -18,8 +18,14 @@ const (
 	changeListMax  = 10
 )
 
-// tripName: tên gọi 1 xe trong tin gọn — "QB_HU_DN_01 (…LK14)"; chưa có tuyến → mã chuyến đầy đủ.
-func tripName(it Transport) string { return xeName(it) }
+// tripName: tên 1 xe trong tin gọn — mã chuyến ĐẦY ĐỦ + tuyến: "E261207HMBCLK14 — QB_HU_DN_01".
+func tripName(it Transport) string {
+	code := "<b>" + esc(strings.TrimSpace(it.PartnerTransportationCode)) + "</b>"
+	if !blank(it.RouteScheduleName) {
+		return code + " — " + esc(it.RouteScheduleName)
+	}
+	return code
+}
 
 // changeLine: 2 dòng —
 //
@@ -70,7 +76,7 @@ func changeCard(it Transport, o, n WillDropOff, big bool, now time.Time) string 
 	case d == 0:
 		title = "🔄 <b>ĐỔI LOẠI KIỆN</b>"
 	}
-	l := []string{title, "🚚 " + tripName(it)}
+	l := []string{title, tripHead(it)} // mã chuyến đầy đủ + tuyến, như tin xe đến kho
 	if !blank(it.ExpectedArrivalTime) {
 		when := "🕐 Dự kiến <b>" + fmtTimeShort(it.ExpectedArrivalTime) + "</b>"
 		if eta, ok := parseISO(it.ExpectedArrivalTime); ok && eta.Sub(now) <= classicSoonMin*time.Minute {

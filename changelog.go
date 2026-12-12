@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.7",
+		Fixed: []string{
+			"Tin đổi số kiện ghi mã chuyến ĐẦY ĐỦ, không viết tắt kiểu «(…0I6J)»: dòng «🚚 Chuyến: E261211…0I6J» và dòng «🛣 Tuyến: QB_HU_01 (Giao)» như tin xe đến kho. Tin nhiều xe đổi cùng lúc cũng ghi mã đầy đủ.",
+		},
+	},
 	{Ver: "2.55.6",
 		Fixed: []string{
 			"🔄 Làm lại tin đổi số kiện cho dễ nhìn, cùng kiểu với tin xe đến kho — mỗi ý một dòng ngắn, không còn bị xuống dòng giữa chừng: tiêu đề «TĂNG 34 KIỆN» / «🔥 TĂNG MẠNH 180 KIỆN» / «GIẢM 4 KIỆN» · 🚚 xe · 🕐 giờ dự kiến · 📦 tổng cũ → mới · từng dòng bao cần rã, cồng kềnh.",
