@@ -135,6 +135,7 @@ var botCommands = []struct{ cmd, desc string }{
 var ownerCommands = []struct{ cmd, desc string }{
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
+	{"dohinh", "Xem cấu trúc kết quả một API GHN (gọi 1 lần)"},
 	{"tat", "Tạm dừng báo — /tat PIN"},
 	{"bat", "Báo lại"},
 }
@@ -468,6 +469,11 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "checkin" { // 🎁 tự gửi /checkin nhận thưởng (chủ app, chat riêng)
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, checkinCommand(cfg, m, args, now), true)
+		return
+	}
+	if owner && cmd == "dohinh" && chatID == cfg.TelegramPersonal { // 🔎 xem cấu trúc kết quả API GHN (chủ app, chat riêng, gọi 1 lần)
+		tgt := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		safeGo("dohinh", func() { _ = sendTelegramAt(cfg, tgt, dohinhCommand(freshCfg(cfg), args, time.Now()), true) })
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.9",
+		New: []string{
+			"🔎 Lệnh /dohinh (chỉ chủ app, chat riêng): gõ kèm địa chỉ API của GHN, app gọi ĐÚNG 1 lần bằng SESSION đã có rồi báo cấu trúc kết quả (tên trường, kiểu, số dòng), đã che token, SĐT, tên. Chỉ nhận máy chủ GHN đã biết, tối đa 1 lần mỗi 2 phút, không tự gọi, không lưu. Dùng để chốt API tồn đọng trước khi làm /ton.",
+		},
+	},
 	{Ver: "2.55.8",
 		Fixed: []string{
 			"Bỏ hẳn sticker xe tải động gửi kèm tin xe đến kho (cả nhóm lẫn chat riêng), bỏ luôn mục cài đặt của nó.",
