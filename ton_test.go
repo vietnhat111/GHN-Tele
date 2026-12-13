@@ -95,3 +95,23 @@ func TestTonReplyRateLimit(t *testing.T) {
 		t.Fatalf("thiếu session: %s", r)
 	}
 }
+
+func TestTonSortShiftKg(t *testing.T) {
+	g := []tonGroup{{OrderType: "DELIVER", TotalOrder: 1490, TotalWeight: 3614700,
+		Buckets: []tonBucket{{Duration: "24_36", TotalOrder: 3}, {Duration: "0_6", TotalOrder: 1478}, {Duration: "72_96", TotalOrder: 2}, {Duration: "12_24", TotalOrder: 1}},
+		Shifts:  []tonShift{{Shift: "in_day", TotalOrder: 2}, {Shift: "some_new", TotalOrder: 1}}}}
+	msg := tonMsg(g, time.Now(), false)
+	if !strings.Contains(msg, "3.614,7 kg") {
+		t.Errorf("kg phải có dấu ngăn nghìn:\n%s", msg)
+	}
+	i0, i12, i24, i72 := strings.Index(msg, "0–6 giờ"), strings.Index(msg, "12–24 giờ"), strings.Index(msg, "24–36 giờ"), strings.Index(msg, "72–96 giờ")
+	if !(i0 < i12 && i12 < i24 && i24 < i72) {
+		t.Errorf("nhóm giờ phải xếp tăng dần:\n%s", msg)
+	}
+	if !strings.Contains(msg, "Hạn theo ca: trong ngày 2 · some new 1") || strings.Contains(msg, "in_day") {
+		t.Errorf("ca phải dịch sang tiếng Việt:\n%s", msg)
+	}
+	if tonKg(6270) != "6,3 kg" || tonKg(0) != "0,0 kg" {
+		t.Errorf("tonKg: %s %s", tonKg(6270), tonKg(0))
+	}
+}

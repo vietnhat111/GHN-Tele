@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,7 +72,8 @@ var tonTypeVi = map[string]string{
 	"RETURN":           "↩️ Trả",
 }
 
-var tonShiftVi = map[string]string{"MORNING": "sáng", "AFTERNOON": "chiều", "EVENING": "tối", "NIGHT": "đêm"}
+var tonShiftVi = map[string]string{"MORNING": "sáng", "AFTERNOON": "chiều", "EVENING": "tối", "NIGHT": "đêm",
+	"IN_DAY": "trong ngày", "NEXT_DAY": "ngày mai", "OVERDUE": "quá hạn"}
 
 // tonAsk: câu hỏi về tồn đọng ("tồn bao nhiêu", "còn tồn không", "tồn giao sao rồi").
 func tonAsk(q string) bool {
@@ -98,8 +100,21 @@ func tonDuration(d string) (label string, from int) {
 	return fmt.Sprintf("trên %d giờ", a), a
 }
 
+// tonKg: gam → "3.614,7 kg" (dấu chấm ngăn nghìn, dấu phẩy thập phân).
 func tonKg(gram float64) string {
-	return strings.Replace(strconv.FormatFloat(gram/tonGramPerKg, 'f', 1, 64), ".", ",", 1) + " kg"
+	tenths := int(gram/tonGramPerKg*10 + 0.5)
+	return fmt.Sprintf("%s,%d kg", thousands(tenths/10), tenths%10)
+}
+
+// tonSorted: các nhóm giờ xếp từ mới tồn tới tồn lâu (GHN trả không theo thứ tự).
+func tonSorted(in []tonBucket) []tonBucket {
+	out := append([]tonBucket(nil), in...)
+	sort.SliceStable(out, func(i, j int) bool {
+		_, a := tonDuration(out[i].Duration)
+		_, b := tonDuration(out[j].Duration)
+		return a < b
+	})
+	return out
 }
 
 // tonMsg: thuần — dựng tin từ số liệu. stale: đang dùng bản nhớ (chưa đủ 2 phút).
@@ -120,7 +135,7 @@ func tonMsg(groups []tonGroup, at time.Time, stale bool) string {
 			continue
 		}
 		fmt.Fprintf(&b, "%s: <b>%s</b> đơn · %s\n", name, thousands(g.TotalOrder), tonKg(g.TotalWeight))
-		for _, k := range g.Buckets {
+		for _, k := range tonSorted(g.Buckets) {
 			if k.TotalOrder == 0 {
 				continue
 			}
@@ -136,9 +151,9 @@ func tonMsg(groups []tonGroup, at time.Time, stale bool) string {
 			if s.TotalOrder == 0 {
 				continue
 			}
-			n := tonShiftVi[s.Shift]
+			n := tonShiftVi[strings.ToUpper(s.Shift)]
 			if n == "" {
-				n = strings.ToLower(s.Shift)
+				n = strings.ReplaceAll(strings.ToLower(s.Shift), "_", " ")
 			}
 			sh = append(sh, fmt.Sprintf("%s %d", esc(n), s.TotalOrder))
 		}
