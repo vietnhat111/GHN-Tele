@@ -132,14 +132,18 @@ func yesterdayLine(today dayTotals, day time.Time, past []dayTotals) string {
 // "↕️ Kiện: tăng 11% so với hôm qua (735 → 823) · cao hơn 8% so với 7 ngày qua". Thiếu vế nào bỏ vế đó; thiếu cả hai → "".
 func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
 	var parts []string
+	icon := "📊" // chưa rõ chiều (chỉ có vế trung bình) → đổi bên dưới
 	if n := len(past); n > 0 {
 		if y := past[n-1]; y.Day != "" && y.Day == day.AddDate(0, 0, -1).Format("2006-01-02") && y.Kien > 0 {
 			switch p := (today.Kien - y.Kien) * 100 / y.Kien; {
 			case p > 0:
+				icon = "📈"
 				parts = append(parts, fmt.Sprintf("<b>tăng %d%%</b> so với hôm qua (%s → %s)", p, thousands(y.Kien), thousands(today.Kien)))
 			case p < 0:
+				icon = "📉"
 				parts = append(parts, fmt.Sprintf("<b>giảm %d%%</b> so với hôm qua (%s → %s)", -p, thousands(y.Kien), thousands(today.Kien)))
 			default:
+				icon = "➖"
 				parts = append(parts, fmt.Sprintf("gần bằng hôm qua (%s → %s)", thousands(y.Kien), thousands(today.Kien)))
 			}
 		}
@@ -153,7 +157,18 @@ func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
 		for _, p := range recent {
 			kien += p.Kien
 		}
-		if w := pctWord(float64(today.Kien), float64(kien)/float64(len(recent))); w == sameWord {
+		w := pctWord(float64(today.Kien), float64(kien)/float64(len(recent)))
+		if icon == "📊" { // không có số hôm qua → biểu tượng theo vế trung bình
+			switch {
+			case strings.HasPrefix(w, "cao hơn"):
+				icon = "📈"
+			case strings.HasPrefix(w, "thấp hơn"):
+				icon = "📉"
+			default:
+				icon = "➖"
+			}
+		}
+		if w == sameWord {
 			parts = append(parts, fmt.Sprintf("ngang mức %d ngày qua", len(recent)))
 		} else {
 			parts = append(parts, fmt.Sprintf("%s so với %d ngày qua", w, len(recent)))
@@ -162,7 +177,7 @@ func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "↕️ Kiện: " + strings.Join(parts, " · ")
+	return icon + " Kiện: " + strings.Join(parts, " · ")
 }
 
 // compareLine: so hôm nay với trung bình các ngày trước ("" nếu chưa đủ lịch sử).
@@ -266,11 +281,11 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		}
 		b.WriteString(shiftSplitLines(cfg, d))
 		if s.Xe > 1 && s.TopKien > 0 {
-			top := s.TopCode
-			if rt := d.Routes[s.TopCode]; rt != "" { // có tuyến → gọi theo tuyến + mấy ký tự cuối mã cho gọn
-				top = xeName(Transport{PartnerTransportationCode: s.TopCode, RouteScheduleName: rt})
+			top := s.TopCode // dòng này chỉ ghi TÊN TUYẾN cho vừa một dòng trên điện thoại; không có tuyến mới ghi mã (đầy đủ)
+			if rt := strings.TrimSpace(d.Routes[s.TopCode]); rt != "" {
+				top = rt
 			}
-			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", esc(htmlToPlain(top)), s.TopKien))
+			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", esc(top), s.TopKien))
 		}
 		if s.Pend > 0 { // chỉ nhắc khi còn xe CHƯA bàn giao xong (thời gian bàn giao không báo nữa)
 			shown, more := s.Pending, ""
@@ -303,8 +318,8 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		tm := dayStart(day).AddDate(0, 0, 1)
 		// tên để riêng 1 dòng: nhóm 3–4 người vẫn gọn, điện thoại không cắt ngang giữa "nhóm" và tên
 		g2 := r.groupOn(tm)
-		b.WriteString(fmt.Sprintf("\n📅 Trực hôm nay: <b>nhóm %d</b>\n   %s\n", g, esc(r.members(g))))
-		b.WriteString(fmt.Sprintf("📅 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
+		b.WriteString(fmt.Sprintf("\n👥 Trực hôm nay: <b>nhóm %d</b>\n   %s\n", g, esc(r.members(g))))
+		b.WriteString(fmt.Sprintf("👥 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
 	}
 	out := strings.TrimRight(b.String(), "\n")
 	if !fullDay(cfg) {

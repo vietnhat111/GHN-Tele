@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.7",
+		Fixed: []string{
+			"📊 Tổng kết đổi biểu tượng cho dễ nhìn: dòng so sánh dùng 📈 khi tăng, 📉 khi giảm, ➖ khi gần bằng; tồn đọng dùng 🗂 (không trùng 📦 của tổng kiện); lịch trực dùng 👥.",
+			"🏆 Dòng «Nhiều nhất» chỉ ghi tên tuyến và số kiện cho vừa một dòng trên điện thoại (không có tên tuyến mới ghi mã chuyến đầy đủ).",
+		},
+	},
 	{Ver: "2.58.6",
 		Fixed: []string{
 			"📊 Tổng kết: hai dòng so sánh gộp thành một — «↕️ Kiện: tăng 11% so với hôm qua (735 → 823) · cao hơn 8% so với 7 ngày qua». Thiếu số liệu vế nào thì bỏ vế đó.",

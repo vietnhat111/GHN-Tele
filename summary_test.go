@@ -16,9 +16,9 @@ func TestSummaryLayout(t *testing.T) {
 	r := roster{Groups: [][]string{{"An", "Bình"}, {"Dũng", "Em"}, {"Hải"}, {"Minh"}}, Anchor: "2026-12-06", AnchorGroup: 4}
 	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past, r))
 	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n🚚 Xe vào kho: 3 xe",
-		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 (E1) · 155 kiện",
-		"↕️ Kiện: cao hơn 12% so với 3 ngày qua",
-		"📅 Trực hôm nay: nhóm 4\n   Minh\n📅 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
+		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 · 155 kiện",
+		"📈 Kiện: cao hơn 12% so với 3 ngày qua",
+		"👥 Trực hôm nay: nhóm 4\n   Minh\n👥 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
@@ -119,10 +119,10 @@ func TestTrendLineAndRemarkPlace(t *testing.T) {
 	}
 	week = append(week, dayTotals{Xe: 6, Kien: 735, Day: "2026-12-12"})
 	got := trendLine(dayTotals{Xe: 5, Kien: 823}, day, week)
-	if !strings.HasPrefix(got, "↕️ Kiện: <b>tăng 11%</b> so với hôm qua (735 → 823) · cao hơn ") || !strings.HasSuffix(got, " so với 7 ngày qua") {
+	if !strings.HasPrefix(got, "📈 Kiện: <b>tăng 11%</b> so với hôm qua (735 → 823) · cao hơn ") || !strings.HasSuffix(got, " so với 7 ngày qua") {
 		t.Errorf("gộp 2 vế: %s", got)
 	}
-	if got := trendLine(dayTotals{Kien: 823}, day, []dayTotals{{Xe: 6, Kien: 735, Day: "2026-12-12"}}); got != "↕️ Kiện: <b>tăng 11%</b> so với hôm qua (735 → 823)" {
+	if got := trendLine(dayTotals{Kien: 823}, day, []dayTotals{{Xe: 6, Kien: 735, Day: "2026-12-12"}}); got != "📈 Kiện: <b>tăng 11%</b> so với hôm qua (735 → 823)" {
 		t.Errorf("chỉ có hôm qua: %s", got)
 	}
 	noY := week[:len(week)-1]
@@ -133,7 +133,7 @@ func TestTrendLineAndRemarkPlace(t *testing.T) {
 		t.Error("không có lịch sử thì không có dòng")
 	}
 	msg := summaryMsgFull(Config{LocationID: "1"}, DayStats{Arrived: map[string]int{"A": 823}, Done: map[string]int{}}, day.Add(21*time.Hour), week, roster{}, "")
-	if strings.Count(msg, "ngày qua") != 1 || strings.Contains(msg, "📈") {
+	if strings.Count(msg, "ngày qua") != 1 || strings.Count(msg, "📈") != 1 {
 		t.Errorf("tổng kết chỉ còn 1 dòng so sánh:\n%s", msg)
 	}
 	base := "📊 X\n🚚 Y\n\n😴 Bot nghỉ, quét lại lúc 05:00"
@@ -142,5 +142,19 @@ func TestTrendLineAndRemarkPlace(t *testing.T) {
 	}
 	if got := withRemark("📊 X", "ổn"); got != "📊 X\n\n💬 <i>ổn</i>" {
 		t.Errorf("không có dòng nghỉ: %q", got)
+	}
+}
+
+func TestTrendIcons(t *testing.T) {
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.Local)
+	y := func(k int) []dayTotals { return []dayTotals{{Xe: 5, Kien: k, Day: "2026-12-12"}} }
+	for want, past := range map[string][]dayTotals{"📈": y(700), "📉": y(1000), "➖": y(823)} {
+		if got := trendLine(dayTotals{Kien: 823}, day, past); !strings.HasPrefix(got, want+" Kiện: ") {
+			t.Errorf("muốn %s, được %s", want, got)
+		}
+	}
+	old := []dayTotals{{Kien: 1000, Day: "2026-12-01"}, {Kien: 1000, Day: "2026-12-02"}, {Kien: 1000, Day: "2026-12-03"}}
+	if got := trendLine(dayTotals{Kien: 500}, day, old); !strings.HasPrefix(got, "📉 Kiện: thấp hơn") {
+		t.Errorf("không có hôm qua → biểu tượng theo trung bình: %s", got)
 	}
 }

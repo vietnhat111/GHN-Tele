@@ -253,7 +253,7 @@ func tonShort(groups []tonGroup) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "📦 Tồn đọng: " + strings.Join(parts, " · ")
+	return "🗂 Tồn đọng: " + strings.Join(parts, " · ")
 }
 
 // tonSummaryLine: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).
