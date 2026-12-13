@@ -84,10 +84,6 @@ func routeName(it Transport) string {
 	return "-"
 }
 
-func aiChatBlock(chatID string, now time.Time) string {
-	return aiChatBlockN(chatID, now, aiChatContextChar)
-}
-
 func aiChatBlockN(chatID string, now time.Time, maxChars int) string {
 	lines := chatRecent(chatID, 120, maxChars, now)
 	if len(lines) == 0 {

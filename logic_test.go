@@ -34,16 +34,7 @@ func TestInSpan(t *testing.T) {
 	}
 }
 
-func TestHasCargo(t *testing.T) {
-	if hasCargo(Transport{}) {
-		t.Error("xe rỗng không có hàng")
-	}
-	if !hasCargo(Transport{WillDropOff: WillDropOff{NumOfPkg: 1}}) {
-		t.Error("1 kiện là có hàng")
-	}
-	if !hasCargo(Transport{WillDropOff: WillDropOff{NumOfPkgFwd: 2}}) {
-		t.Error("kiện chuyển tiếp cũng là có hàng")
-	}
+func TestTotalPkg(t *testing.T) {
 	if got := totalPkg(WillDropOff{NumOfPkg: 1, NumOfPkgBulky: 2, NumOfPkgFwd: 3, NumOfPkgFragile: 9}); got != 6 {
 		t.Errorf("totalPkg = %d", got)
 	}

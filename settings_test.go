@@ -148,11 +148,11 @@ func TestFreshCfgKeepsBackgroundSaves(t *testing.T) {
 	defer botTestDir(t)()
 	stale := Config{TelegramToken: "t", TelegramPersonal: "42", Session: "cũ"}
 	_ = saveCfg(stale)
-	_ = updateCfg(func(c *Config) { c.Session, c.CkUser = "mới", "Nhật Lê" }) // luồng nền lưu trong lúc bot chờ tin
+	_ = updateCfg(func(c *Config) { c.Session, c.WeatherPlace = "mới", "Nhật Lê" }) // luồng nền lưu trong lúc bot chờ tin
 	cfg := freshCfg(stale)
 	cfg.Paused = true // lệnh /tat lưu cấu hình
 	_ = saveCfg(cfg)
-	if c := loadCfg(); c.Session != "mới" || c.CkUser != "Nhật Lê" || !c.Paused {
+	if c := loadCfg(); c.Session != "mới" || c.WeatherPlace != "Nhật Lê" || !c.Paused {
 		t.Errorf("mất dữ liệu luồng nền vừa lưu: %+v", c)
 	}
 	_ = os.WriteFile(cfgPath, nil, 0644) // tệp đọc hỏng → giữ bản đang có

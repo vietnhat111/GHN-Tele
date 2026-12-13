@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.56.2",
+		Fixed: []string{
+			"🧹 Gỡ hẳn tính năng tự gửi /checkin tới bot khác: bỏ lệnh /checkin, bỏ chương trình phụ. Lên bản này app tự xoá tệp phiên đăng nhập Telegram của anh (thư mục ckphien), ghn-checkin.exe và các khoá check-in trong config. Anh nên vào Telegram → Cài đặt → Thiết bị để kết thúc phiên đăng nhập cũ.",
+			"🧹 Gỡ lệnh chẩn đoán /dohinh (đã xong việc tìm API tồn đọng) và dừng hẳn việc tra cứu đơn. /ton giữ nguyên.",
+			"🧹 Dọn mã thừa: toàn bộ phần sticker xe tải (kèm tệp hình nhúng trong app), lệnh /stickergoc và 7 hàm không còn ai gọi. App nhẹ hơn, hành vi báo xe không đổi.",
+		},
+	},
 	{Ver: "2.56.1",
 		Fixed: []string{
 			"🪶 Giảm tải cho máy chủ GHN: nhịp quét nhanh (khi có xe sắp tới trong 30 phút) mặc định 5 phút thay cho 2 phút; xe quá giờ dự kiến chỉ được quét nhanh thêm 30 phút thay cho 1 giờ. Thêm lệnh /quetnhanh N cho chủ app (2–30 phút, 0 = tắt). Nhịp thường vẫn đổi bằng /quet N.",

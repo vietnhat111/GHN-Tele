@@ -136,7 +136,6 @@ var botCommands = []struct{ cmd, desc string }{
 var ownerCommands = []struct{ cmd, desc string }{
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
-	{"dohinh", "Xem cấu trúc kết quả một API GHN (gọi 1 lần)"},
 	{"tat", "Tạm dừng báo — /tat PIN"},
 	{"bat", "Báo lại"},
 }
@@ -374,11 +373,6 @@ func allowedChat(cfg Config, chatID string) bool {
 	return chatID != "" && (chatID == cfg.TelegramChat || chatID == cfg.TelegramPersonal || chatID == cfg.TechChat)
 }
 
-var (
-	xeMu   sync.Mutex
-	xeLast = map[string]time.Time{}
-)
-
 func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if m.Date > 0 && now.Sub(time.Unix(m.Date, 0)) > 3*time.Minute {
 		return // tin cũ (app vừa bật lại) — không thực hiện
@@ -388,13 +382,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên
 		return
 	}
-	if ckGuardSecret(cfg, m, now) { // lỡ gõ mật khẩu / mã quanh lúc đăng nhập check-in khi bot chưa hỏi → xoá, không đưa AI
-		return
-	}
 	if (allowedChat(cfg, chatID) || owner) && handleBackupFile(cfg, m, now) { // tệp sao lưu .ghnbak → khôi phục
-		return
-	}
-	if owner && handleCheckinPack(cfg, m) { // gói chương trình phụ tự check-in (.ghnchk)
 		return
 	}
 	if allowedChat(cfg, chatID) && handleUpdateFile(cfg, m, now) { // gói cập nhật gửi qua Telegram
@@ -452,13 +440,6 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		})
 		return
 	}
-	if cmd == "stickergoc" && owner {
-		c := loadCfg()
-		c.ArrivalSticker = ""
-		_ = saveCfg(c)
-		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, "🚚 Đã quay về sticker xe tải có sẵn của bot.", true)
-		return
-	}
 	if cmd == "saoluu" {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdBackup(cfg, m, now), true)
 		return
@@ -470,15 +451,6 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if topic, isXe := xeCmdTopic[cmd]; isXe { // /xe /kien /taixe /caxe: có câu hỏi thì trả lời bằng lời thường, không thì hỏi lại cho rõ
 		handleXeCmd(cfg, m, args, topic, now)
-		return
-	}
-	if cmd == "checkin" { // 🎁 tự gửi /checkin nhận thưởng (chủ app, chat riêng)
-		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, checkinCommand(cfg, m, args, now), true)
-		return
-	}
-	if owner && cmd == "dohinh" && chatID == cfg.TelegramPersonal { // 🔎 xem cấu trúc kết quả API GHN (chủ app, chat riêng, gọi 1 lần)
-		tgt := chatTarget{chat: chatID, thread: m.MessageThreadID}
-		safeGo("dohinh", func() { _ = sendTelegramAt(cfg, tgt, dohinhCommand(freshCfg(cfg), args, time.Now()), true) })
 		return
 	}
 	if cmd == "ton" { // 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi

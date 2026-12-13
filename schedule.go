@@ -23,11 +23,6 @@ func parseHHMM(s string) (int, bool) {
 	return hh*60 + mm, true
 }
 
-// có hàng trong xe = có ít nhất 1 kiện
-func hasCargo(it Transport) bool {
-	return totalPkg(it.WillDropOff) != 0
-}
-
 func hhmmToMin(s string) int {
 	if m, ok := parseHHMM(s); ok {
 		return m

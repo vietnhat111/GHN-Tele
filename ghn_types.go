@@ -172,10 +172,3 @@ func (r *ArrivedResp) list() []Transport {
 	}
 	return r.Data[0].List
 }
-
-func (r *ArrivedResp) totalWill() WillDropOff {
-	if r == nil || len(r.Data) == 0 {
-		return WillDropOff{}
-	}
-	return r.Data[0].TotalWillDropOff
-}

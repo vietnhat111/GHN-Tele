@@ -203,20 +203,6 @@ func menuSession() {
 
 // menuBot: bật/tắt bot 2 chiều.
 
-func onOff(b bool) string {
-	if b {
-		return "bật"
-	}
-	return "tắt"
-}
-
-func boolStr(b bool) string {
-	if b {
-		return "Y"
-	}
-	return "N"
-}
-
 func printHelp() {
 	fmt.Println(appTitle + " v" + version)
 	fmt.Println()

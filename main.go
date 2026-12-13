@@ -13,7 +13,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.56.1"
+var version = "2.56.2"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -103,10 +103,6 @@ func main() {
 			return
 		case "--notes-json": // bản cũ hỏi trước khi cài: "có gì mới" của chính exe này
 			cmdNotesJSON(os.Args[2:])
-			return
-		case "--sign-checkin": // ký gói chương trình phụ tự check-in (.ghnchk)
-			signCheckin = true
-			cmdSignUpdate(os.Args[2:])
 			return
 		case "--sign-update":
 			cmdSignUpdate(os.Args[2:])

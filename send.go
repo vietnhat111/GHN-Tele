@@ -19,7 +19,7 @@ type outMsg struct {
 	Short   string       `json:",omitempty"` // bản 1 dòng cho nhóm khi bật 🤫 hỏi mới trả lời
 	Mood    string       `json:",omitempty"` // thả cảm xúc theo tình hình: den / tangmanh / tre / huy / ket
 	Kien    int          `json:",omitempty"` // số kiện (chọn cảm xúc cho tin xe đến)
-	Sticker bool         `json:",omitempty"` // tin là sticker xe tải động (gửi kèm tin xe đến kho)
+	Sticker bool         `json:",omitempty"` // CŨ: tin sticker xe tải (đã bỏ từ 2.55.8) — giữ trường để nhận ra và bỏ qua tin sót lại
 	Done    []doneHit    `json:",omitempty"` // không gửi tin mới: sửa các tin xe đến kho thành ✅ đã bàn giao xong
 }
 
@@ -40,8 +40,7 @@ func deliver(c Config, m outMsg) {
 		editDone(c, m.Done)
 		return
 	}
-	if m.Sticker {
-		sendArrivalSticker(c, m)
+	if m.Sticker { // tin sticker còn sót trong hộp thư chờ của bản cũ — đã bỏ tính năng, không gửi
 		return
 	}
 	targets := m.To
@@ -82,8 +81,6 @@ func deliver(c Config, m outMsg) {
 	}
 }
 
-func sendLive(cfg Config, text string) { enqueue(loud(text)) }
-
 // drainQueue: chờ hàng đợi gửi hết (trước khi thoát để cập nhật).
 func drainQueue(max time.Duration) {
 	end := time.Now().Add(max)
@@ -92,7 +89,6 @@ func drainQueue(max time.Duration) {
 	}
 	time.Sleep(1500 * time.Millisecond) // tin đang gửi dở
 }
-func sendQuiet(cfg Config, text string) { enqueue(quiet(text)) }
 
 // watchWake: đánh thức vòng theo dõi (vd. chủ app bấm "Cài ngay").
 var watchWake = make(chan struct{}, 1)

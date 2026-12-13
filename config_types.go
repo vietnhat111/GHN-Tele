@@ -42,25 +42,15 @@ type Config struct {
 	ClaudeModel      string          `json:"claudeModel,omitempty"`
 	GeminiDaily      int             `json:"geminiDaily,omitempty"` // giới hạn lượt/ngày (0 = mặc định)
 	ClaudeDaily      int             `json:"claudeDaily,omitempty"`
-	GroqKey          string          `json:"groqKey,omitempty"`        // AI dự phòng (mã hoá)
-	TavilyKey        string          `json:"tavilyKey,omitempty"`      // key tra web Tavily (mã hoá)
-	CkAPIID          string          `json:"ckApiId,omitempty"`        // 🎁 tự /checkin: api_id Telegram của chủ app
-	CkAPIHash        string          `json:"ckApiHash,omitempty"`      // api_hash (mã hoá)
-	CkKey            string          `json:"ckKey,omitempty"`          // khoá mã hoá phiên đăng nhập (mã hoá)
-	CkBot            string          `json:"ckBot,omitempty"`          // bot nhận /checkin
-	CkText           string          `json:"ckText,omitempty"`         // nội dung gửi
-	CkAt             string          `json:"ckAt,omitempty"`           // giờ gửi mỗi ngày "12:05"
-	CkOff            bool            `json:"ckOff,omitempty"`          // tạm tắt
-	CkUser           string          `json:"ckUser,omitempty"`         // tên tài khoản đã đăng nhập
-	BuiltinSticker   string          `json:"builtinSticker,omitempty"` // mã Telegram của sticker xe tải có sẵn (sau lần tải lên đầu)
-	AskOnly          bool            `json:"askOnly,omitempty"`        // 🤫 hỏi mới trả lời: không tự đăng tin xe vào nhóm
-	XePlain          bool            `json:"xePlain,omitempty"`        // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
-	AskKeep          map[string]bool `json:"askKeep,omitempty"`        // loại tin vẫn đăng nhóm khi AskOnly
-	AutoDelHours     int             `json:"autoDelHours,omitempty"`   // tự dọn tin cũ sau N giờ (0 = tắt)
-	NoReact          bool            `json:"noReact,omitempty"`        // tắt thả cảm xúc theo tình hình xe
-	ReactHot         int             `json:"reactHot,omitempty"`       // mốc "nhiều kiện" (🔥), mặc định 150
-	ArrivalSticker   string          `json:"arrivalSticker,omitempty"` // sticker gửi kèm tin xe đến kho (trống = xe tải động mặc định)
-	NoAISummary      bool            `json:"noAISummary,omitempty"`    // tắt lời bình AI trong tổng kết cuối ngày
+	GroqKey          string          `json:"groqKey,omitempty"`      // AI dự phòng (mã hoá)
+	TavilyKey        string          `json:"tavilyKey,omitempty"`    // key tra web Tavily (mã hoá)
+	AskOnly          bool            `json:"askOnly,omitempty"`      // 🤫 hỏi mới trả lời: không tự đăng tin xe vào nhóm
+	XePlain          bool            `json:"xePlain,omitempty"`      // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
+	AskKeep          map[string]bool `json:"askKeep,omitempty"`      // loại tin vẫn đăng nhóm khi AskOnly
+	AutoDelHours     int             `json:"autoDelHours,omitempty"` // tự dọn tin cũ sau N giờ (0 = tắt)
+	NoReact          bool            `json:"noReact,omitempty"`      // tắt thả cảm xúc theo tình hình xe
+	ReactHot         int             `json:"reactHot,omitempty"`     // mốc "nhiều kiện" (🔥), mặc định 150
+	NoAISummary      bool            `json:"noAISummary,omitempty"`  // tắt lời bình AI trong tổng kết cuối ngày
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`
 	AITone           string          `json:"aiTone,omitempty"`       // giọng bot: nghiem / vui / cute
