@@ -278,7 +278,7 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 			if rt := strings.TrimSpace(d.Routes[s.TopCode]); rt != "" {
 				top = rt
 			}
-			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s · <b>%d</b> kiện\n", esc(top), s.TopKien))
+			b.WriteString(fmt.Sprintf("🏆 Nhiều nhất: %s (<b>%d</b>)\n", esc(top), s.TopKien)) // "(204)" thay "· 204 kiện": vừa 1 dòng
 		}
 		if s.Pend > 0 { // chỉ nhắc khi còn xe CHƯA bàn giao xong (thời gian bàn giao không báo nữa)
 			shown, more := s.Pending, ""

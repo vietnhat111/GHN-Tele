@@ -16,7 +16,7 @@ func TestSummaryLayout(t *testing.T) {
 	r := roster{Groups: [][]string{{"An", "Bình"}, {"Dũng", "Em"}, {"Hải"}, {"Minh"}}, Anchor: "2026-12-06", AnchorGroup: 4}
 	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past, r))
 	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n🚚 Xe vào kho: 3 xe",
-		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 · 155 kiện",
+		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 (155)",
 		"📈 Kiện cao hơn 12% so với 3 ngày qua",
 		"👥 Trực hôm nay: nhóm 4\n   Minh\n👥 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
 		if !strings.Contains(m, w) {
@@ -79,6 +79,14 @@ func TestRemarkRejectsCliches(t *testing.T) {
 		if remarkOK(bad) {
 			t.Errorf("câu sáo rỗng phải bị loại: %q", bad)
 		}
+	}
+	for _, bad := range []string{"Tuyến QB hôm nay “đè” cả kho với 204 kiện, khiến không gian bỗng chật hơn bình thường", "Anh em hít thở nhẹ trước khi tắt đèn nhé"} {
+		if remarkOK(bad) {
+			t.Errorf("câu vẽ cảnh phải bị loại: %q", bad)
+		}
+	}
+	if !remarkOK("Hôm nay gần hết là hàng cồng kềnh, riêng tuyến Quảng Bình đã hơn hai trăm kiện. Anh em bốc nặng rồi, nghỉ cho lại sức.") {
+		t.Error("câu nói thật theo số liệu phải đạt")
 	}
 	if !remarkOK("Ca sáng gánh gần hết xe, chiều tối lại thưa hẳn. Mai đầu tuần, chắc tuyến Quảng Bình lại nặng.") {
 		t.Error("câu quan sát cụ thể phải đạt")

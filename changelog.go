@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.11",
+		Fixed: []string{
+			"🏆 Dòng «Nhiều nhất» ghi «QB_HU_DN_01 (204)» để không rớt chữ «kiện» xuống hàng.",
+			"💬 Lời bình cuối ngày: bắt AI nói thật theo số liệu, ngắn hơn (tối đa 30 chữ), không tả cảnh, không ẩn dụ, không chữ trong ngoặc kép; các câu kiểu «không gian chật hơn», «hít thở trước khi tắt đèn» bị loại và bắt viết lại. AI được biết thêm tỉ lệ hàng cồng kềnh.",
+		},
+	},
 	{Ver: "2.58.10",
 		Fixed: []string{
 			"Tổng kết: dòng Backlog chỉ còn «lấy, giao, trả» trên một dòng, bỏ mục ưu tiên. Lệnh /backlog vẫn hiện đủ chi tiết.",

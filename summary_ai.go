@@ -37,6 +37,9 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 	s := daySums(d)
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Ngày: %s %s\nXe vào kho: %d · Tổng kiện: %d · Cồng kềnh: %d\n", weekdayVi(now), now.Format("02/01/2006"), s.Xe, s.Kien, s.Bulky))
+	if s.Kien > 0 && s.Bulky > 0 {
+		b.WriteString(fmt.Sprintf("Cồng kềnh chiếm %d%% số kiện\n", s.Bulky*100/s.Kien))
+	}
 	if cfg.lateMin() > 0 && d.Late > 0 {
 		b.WriteString(fmt.Sprintf("Xe đến trễ: %d\n", d.Late))
 	}
@@ -65,7 +68,7 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 // remarkOK: lời bình phải là câu nói chuyện tiếng Việt, không liệt kê lại số liệu / viết tắt tiếng Anh.
 func remarkOK(r string) bool {
 	low := strings.ToLower(r)
-	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời"} { // + câu sáo rỗng → bắt viết lại
+	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "“", "\""} { // + câu sáo rỗng → bắt viết lại
 		if strings.Contains(low, bad) {
 			return false
 		}
@@ -83,10 +86,13 @@ func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) stri
 	sys := tonePrompt(cfg) + "\n\nBạn là một người trong nhóm kho GHN, đứng cùng anh em cả ngày. Nhiệm vụ lúc này: viết LỜI BÌNH cuối ngày — " +
 		"một nhận xét ngắn của người tinh ý, đọc lên thấy đúng là ngày hôm nay chứ không phải ngày nào cũng dùng được."
 	prompt := "[TÌNH HÌNH HÔM NAY — bảng số đã hiện đầy đủ ngay phía trên lời bình]\n" + summaryFacts(cfg, d, now, past) +
-		"\nViết lời bình 1–2 câu (tối đa 40 chữ) bằng tiếng Việt tự nhiên.\n" +
+		"\nViết lời bình 1–2 câu NGẮN (tối đa 30 chữ) bằng tiếng Việt đời thường, như anh em trong kho nhắn nhau.\n" +
 		"CÁCH VIẾT: chọn MỘT chi tiết đáng nói nhất của riêng hôm nay (ca nào dồn xe, ca nào thưa, một tuyến nặng hẳn, hàng cồng kềnh nhiều, " +
 		"đông hay vắng hơn mọi ngày, ngày cuối tuần…) rồi nói về nó như người chứng kiến: cụ thể, nhẹ nhàng, có chút quan sát riêng. " +
 		"Câu kết khép lại ngày làm việc một cách tự nhiên, ấm vừa đủ — ghi nhận công sức mà không tâng bốc, không hô khẩu hiệu.\n" +
+		"NÓI THẬT, KHÔNG VẼ CẢNH: chỉ nói điều suy ra được từ số liệu ở trên. Không tả không gian, ánh đèn, hơi thở, cảm xúc của ai; " +
+		"không ẩn dụ, không văn thơ, không chữ trong ngoặc kép kiểu «đè», «gánh». Ví dụ ĐẠT: «Hôm nay gần hết là hàng cồng kềnh, riêng tuyến Quảng Bình đã hơn hai trăm kiện. Anh em bốc nặng rồi, nghỉ cho lại sức.» " +
+		"Ví dụ KHÔNG ĐẠT: «không gian bỗng chật hơn», «hít thở nhẹ trước khi tắt đèn».\n" +
 		"TRÁNH: câu sáo rỗng dùng ngày nào cũng được («cảm ơn anh em đã vất vả», «chúc anh em ngủ ngon», «cố gắng lên», «một ngày tuyệt vời»); " +
 		"dấu chấm than liên tiếp; quá một biểu tượng cảm xúc; giọng quảng cáo hay giọng sếp huấn thị.\n" +
 		"QUY TẮC: KHÔNG đọc lại bảng số (nhiều nhất nhắc 1 con số nổi bật); không viết tắt tiếng Anh (avg, KPI…); " +
