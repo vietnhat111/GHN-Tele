@@ -103,12 +103,12 @@ func TestAskOnlyMode(t *testing.T) {
 		}
 		return false
 	}
-	for kind, want := range map[string]bool{"moi": false, "doikien": false, "ca": false, "mat": false, "bangiao": false, "xetai": false,
+	for kind, want := range map[string]bool{"moi": false, "doikien": false, "ca": false, "mat": false, "bangiao": false,
 		"tre": false, "tangmanh": false, "tongket": false, "den": false, "moinhom": false, "caidat": false, "batapp": false} {
 		if inGroup(c, kind) != want {
 			t.Errorf("🤫 loại %s vào nhóm = %v, muốn %v", kind, !want, want)
 		}
-		if kind != "moinhom" && kind != "xetai" {
+		if kind != "moinhom" {
 			got := false
 			for _, tg := range c.targetsFor(kind) {
 				got = got || tg.chat == "42"

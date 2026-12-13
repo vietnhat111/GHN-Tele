@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.1",
+		Fixed: []string{
+			"🔒 Lưu cài đặt theo từng mục: 31 chỗ trong lệnh bot và nút /caidat trước đây ghi nguyên cả tệp cấu hình, có thể đè mất thay đổi nơi khác vừa lưu (vd. SESSION mới do vòng quét lấy). Giờ chỉ mục thực sự đổi mới được ghi lên cấu hình mới nhất trên đĩa.",
+			"🧹 /caidat → Tin vào nhóm: bỏ mục «🔄 Đổi số kiện», vì kể từ bản 2.57.0 chỉ còn tin tăng mạnh, và tên loại tin sticker cũ. Mục «🔥 Tăng mạnh số kiện» giữ nguyên trạng thái anh đã đặt.",
+		},
+	},
 	{Ver: "2.58.0",
 		New: []string{
 			"🧠 Tự học nhịp xe của kho: bot ghi nhớ khung giờ xe thường ĐẾN và thường XONG / RỜI KHO (theo ô 30 phút, 28 ngày gần nhất; vốn ban đầu lấy từ sổ xe đã có). Vào giờ vắng theo thói quen, bot tự quét thưa gấp đôi (tối đa 30 phút một lần) để nhẹ tải GHN. Không giãn khi còn xe dự kiến trong 60 phút tới, xe đang trễ, hoặc xe trong kho chưa bàn giao xong. Chỉ làm thưa đi, không bao giờ quét dày hơn mức anh đặt.",

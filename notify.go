@@ -18,8 +18,7 @@ type msgKind struct {
 
 var msgKinds = []msgKind{
 	{"moi", "🔵 Xe mới sắp đến", true, false, false},
-	{"doikien", "🔄 Đổi số kiện", true, false, false},
-	{"tangmanh", "🤯 Tăng mạnh số kiện", true, false, false},
+	{"tangmanh", "🔥 Tăng mạnh số kiện (từ 50 kiện)", true, false, false},
 	{"tre", "⏰ Xe trễ", true, false, false},
 	{"den", "🟠 Xe đã đến kho", true, false, false},
 	{"bangiao", "⏳ Kẹt bàn giao", true, false, false},
@@ -56,7 +55,7 @@ func (c Config) groupAllows(key string) bool {
 	if v, ok := c.GroupMsg[key]; ok {
 		return v
 	}
-	if key == "tangmanh" { // chưa chỉnh riêng → theo "đổi số kiện"
+	if key == "tangmanh" { // chưa chỉnh riêng → theo mục "đổi số kiện" cũ (đã bỏ khỏi /caidat từ 2.58.1)
 		if v, ok := c.GroupMsg["doikien"]; ok {
 			return v
 		}

@@ -266,6 +266,7 @@ func openSettings(cfg Config, t chatTarget) {
 
 // applySetting: bấm nút đổi giá trị → (câu báo ngắn, tin báo nhóm).
 func applySetting(cfg Config, key, val string, from *tgUser, now time.Time) (string, string) {
+	base := cloneCfg(cfg) // bản lúc đầu lệnh — chỉ lưu những mục đổi so với bản này
 	by := " (bởi " + esc(from.name()) + ")"
 	switch key {
 	case "gio":
@@ -277,29 +278,29 @@ func applySetting(cfg Config, key, val string, from *tgUser, now time.Time) (str
 		return runCommand(cfg, key, []string{val}, from, true, now)
 	case "kythuat":
 		cfg.TechChat, cfg.TechThread = "", 0
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Tin kỹ thuật gửi về chat riêng", ""
 	case "duyet":
 		v := val == "1"
 		cfg.UpdateApprove = &v
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if v {
 			return "✅ Bản mới phải chờ anh duyệt mới cài", ""
 		}
 		return "⚡ Bản mới tự cài ngoài giờ, không cần duyệt", ""
 	case "hb":
 		cfg.HeartbeatURL = ""
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "🗑 Đã tắt báo máy kho tắt — nhớ tắt check trên healthchecks.io để khỏi bị báo nhầm", ""
 	case "dung":
 		if val == "1" && !cfg.Paused {
 			cfg.Paused = true
-			_ = saveCfg(cfg)
+			_ = saveCfgEdit(base, cfg)
 			return "⏸ Đã tạm dừng báo", "⏸ <b>Tạm dừng báo xe</b>" + by + " lúc " + now.Format("15:04") + "."
 		}
 		if val == "0" && cfg.Paused {
 			cfg.Paused = false
-			_ = saveCfg(cfg)
+			_ = saveCfgEdit(base, cfg)
 			return "▶️ Đã báo lại", "▶️ <b>Báo xe trở lại</b>" + by + " lúc " + now.Format("15:04") + "."
 		}
 	}
@@ -308,6 +309,7 @@ func applySetting(cfg Config, key, val string, from *tgUser, now time.Time) (str
 
 // handleCallback: xử lý bấm nút trong /caidat.
 func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
+	base := cloneCfg(cfg) // bản lúc đầu lệnh — chỉ lưu những mục đổi so với bản này
 	answer := func(text string) {
 		p := map[string]interface{}{"callback_query_id": cb.ID}
 		if text != "" {
@@ -429,7 +431,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				}
 				toast = map[bool]string{true: "✅ Nhóm sẽ nhận: ", false: "⬜ Nhóm không nhận: "}[v] + k.Label
 			}
-			_ = saveCfg(cfg)
+			_ = saveCfgEdit(base, cfg)
 		}
 	case "set":
 		if len(parts) >= 3 {
@@ -466,9 +468,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 
 // techCommand: /kythuat gõ trong một nhóm → tin kỹ thuật chuyển vào nhóm đó.
 func techCommand(cfg Config, args []string, chatID string, thread int, name string) string {
+	base := cloneCfg(cfg) // bản lúc đầu lệnh — chỉ lưu những mục đổi so với bản này
 	if len(args) > 0 && strings.EqualFold(args[0], "tat") || chatID == cfg.TelegramPersonal {
 		cfg.TechChat, cfg.TechThread = "", 0
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Tin kỹ thuật (🆕 cập nhật, ⚠️ lỗi, 🔧…) gửi về <b>chat riêng</b> của anh."
 	}
 	if chatID == cfg.TelegramChat {
@@ -476,7 +479,7 @@ func techCommand(cfg Config, args []string, chatID string, thread int, name stri
 			"Gõ <code>/kythuat</code> trong một nhóm KHÁC để chuyển tin kỹ thuật sang đó."
 	}
 	cfg.TechChat, cfg.TechThread = chatID, thread
-	_ = saveCfg(cfg)
+	_ = saveCfgEdit(base, cfg)
 	return "✅ Từ giờ tin kỹ thuật (🆕 cập nhật, ⚠️ lỗi, 🔧…) gửi vào <b>" + esc(name) + "</b>.\n" +
 		"Về chat riêng: <code>/kythuat tat</code>"
 }

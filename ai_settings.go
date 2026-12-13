@@ -124,10 +124,11 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 			return true
 		}
 		c := loadCfg()
+		cBase := cloneCfg(c)
 		c.PinHash = hashPIN(text)
 		rememberBackupKey(&c, text)
 		c.BackupPin = c.PinHash
-		_ = saveCfg(c)
+		_ = saveCfgEdit(cBase, c)
 		say("✅ Đã đổi PIN dừng app.")
 	case "saoluu":
 		setPending(uid, pendingIn{})
@@ -169,8 +170,9 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 			return true
 		}
 		c := loadCfg()
+		cBase := cloneCfg(c)
 		c.HeartbeatURL = strings.TrimSpace(text)
-		_ = saveCfg(c)
+		_ = saveCfgEdit(cBase, c)
 		say("✅ Đã lưu link. App gửi \"còn sống\" mỗi 5 phút — vào healthchecks.io sẽ thấy check chuyển sang <b>up</b> trong vài phút.")
 		return true
 	case "quanly":
@@ -211,6 +213,7 @@ func saveAIKey(provider, key string) string {
 		return "❌ Không mã hoá được key trên máy kho: " + esc(err.Error())
 	}
 	c := loadCfg()
+	cBase := cloneCfg(c)
 	name := "Gemini"
 	switch provider {
 	case "gemini":
@@ -221,7 +224,7 @@ func saveAIKey(provider, key string) string {
 		c.ClaudeKey, c.ClaudeModel, name = sealed, model, "Claude"
 	}
 	c.AIEnabled = true
-	if err := saveCfg(c); err != nil {
+	if err := saveCfgEdit(cBase, c); err != nil {
 		return "❌ Không lưu được: " + esc(err.Error())
 	}
 	return "✅ Đã lưu key " + name + " <code>" + maskKey(key) + "</code> (mã hoá trên máy kho)\n" +
@@ -295,13 +298,14 @@ func aiSettingsView(cfg Config, now time.Time) (string, map[string]interface{}) 
 }
 
 func applyAISetting(cfg Config, key, val string) string {
+	base := cloneCfg(cfg) // bản lúc đầu lệnh — chỉ lưu những mục đổi so với bản này
 	switch key {
 	case "ai":
 		if val == "1" && cfg.GeminiKey == "" && cfg.ClaudeKey == "" && cfg.GroqKey == "" {
 			return "🔑 Nhập ít nhất một API key trước"
 		}
 		cfg.AIEnabled = val == "1"
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if cfg.AIEnabled {
 			return "▶️ Đã bật trợ lý AI"
 		}
@@ -310,7 +314,7 @@ func applyAISetting(cfg Config, key, val string) string {
 		switch val {
 		case "tavily":
 			cfg.TavilyKey = ""
-			_ = saveCfg(cfg)
+			_ = saveCfgEdit(base, cfg)
 			return "🗑 Đã xoá key tra web"
 		case "gemini":
 			cfg.GeminiKey, cfg.GeminiModel = "", ""
@@ -322,18 +326,18 @@ func applyAISetting(cfg Config, key, val string) string {
 		if cfg.GeminiKey == "" && cfg.ClaudeKey == "" && cfg.GroqKey == "" {
 			cfg.AIEnabled = false
 		}
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "🗑 Đã xoá key"
 	case "xeai":
 		cfg.XePlain = val != "1"
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if cfg.XePlain {
 			return "💬 Đã tắt: bot trả lời về xe tức thì bằng câu tự ghép"
 		}
 		return "💬 Đã bật: AI nói lại câu trả lời về xe cho tự nhiên"
 	case "askonly":
 		cfg.AskOnly = val == "1"
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if cfg.AskOnly {
 			return "🤫 Đã bật: bot im lặng trong nhóm, hỏi mới trả lời"
 		}
@@ -344,11 +348,11 @@ func applyAISetting(cfg Config, key, val string) string {
 			n = 0
 		}
 		cfg.AutoDelHours = n
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "🧹 Tự dọn tin cũ: " + autoDelLabel(cfg)
 	case "react":
 		cfg.NoReact = val != "1"
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if cfg.NoReact {
 			return "😀 Đã tắt thả cảm xúc"
 		}
@@ -359,18 +363,18 @@ func applyAISetting(cfg Config, key, val string) string {
 			n = defReactHot
 		}
 		cfg.ReactHot = n
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "🔥 Xe từ " + strconv.Itoa(n) + " kiện trở lên là nhiều"
 	case "aitk":
 		cfg.NoAISummary = val != "1"
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if cfg.NoAISummary {
 			return "📊 Tổng kết: không có lời bình AI"
 		}
 		return "📊 Tổng kết: có lời bình AI"
 	case "tone":
 		cfg.AITone = toneByKey(val).Key
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "🎭 Giọng: " + cfg.toneLabel()
 	case "tonelvl":
 		n, _ := strconv.Atoi(val)
@@ -378,7 +382,7 @@ func applyAISetting(cfg Config, key, val string) string {
 			n = 2
 		}
 		cfg.AIToneLvl = n
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "🎭 Giọng: " + cfg.toneLabel()
 	case "cldaily", "gmdaily", "gqdaily":
 		n, _ := strconv.Atoi(val)
@@ -390,11 +394,11 @@ func applyAISetting(cfg Config, key, val string) string {
 		default:
 			cfg.GeminiDaily = n
 		}
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Giới hạn: " + val + " lượt/ngày"
 	case "noinhan":
 		cfg.NotifyMode = val
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Tin công việc gửi tới: " + cfg.groupLabel()
 	}
 	return ""

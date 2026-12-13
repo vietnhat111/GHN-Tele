@@ -250,8 +250,9 @@ func saveSearchKey(key string) string {
 		return "❌ Không mã hoá được key trên máy kho: " + esc(err.Error())
 	}
 	c := loadCfg()
+	cBase := cloneCfg(c)
 	c.TavilyKey = sealed
-	if err := saveCfg(c); err != nil {
+	if err := saveCfgEdit(cBase, c); err != nil {
 		return "❌ Không lưu được: " + esc(err.Error())
 	}
 	webOffMu.Lock()

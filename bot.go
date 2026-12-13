@@ -279,6 +279,7 @@ func fillManager(cfg Config) {
 		return
 	}
 	c := loadCfg()
+	cBase := cloneCfg(c)
 	changed := false
 	if c.ManagerName == "" {
 		if n := strings.TrimSpace(r.Result.FirstName + " " + r.Result.LastName); n != "" {
@@ -289,7 +290,7 @@ func fillManager(cfg Config) {
 		c.ManagerUser, changed = r.Result.Username, true
 	}
 	if changed {
-		_ = saveCfg(c)
+		_ = saveCfgEdit(cBase, c)
 	}
 }
 
@@ -496,6 +497,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 
 // runCommand: hàm (gần) thuần — trả về câu trả lời + tin báo nhóm khi đổi cài đặt.
 func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool, now time.Time) (reply, notify string) {
+	base := cloneCfg(cfg) // bản lúc đầu lệnh — chỉ lưu những mục đổi so với bản này
 	ownerOnly := map[string]bool{"caidat": true, "kythuat": true, "tat": true, "bat": true, "gio": true, "ca": true, "tre": true, "quet": true, "quetnhanh": true, "quanly": true, "bangiao": true, "capnhat": true}
 	if ownerOnly[cmd] && !owner {
 		if cfg.TelegramPersonal == "" {
@@ -539,7 +541,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "⏸ App đang tạm dừng rồi. Gõ /bat để báo lại.", ""
 		}
 		cfg.Paused = true
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "⏸ Đã tạm dừng báo. Gõ /bat để báo lại (sẽ bù các thay đổi trong lúc dừng).",
 			"⏸ <b>Tạm dừng báo xe</b>" + by + " lúc " + now.Format("15:04") + "."
 	case "bat":
@@ -547,7 +549,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "▶️ App đang báo bình thường.", ""
 		}
 		cfg.Paused = false
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "▶️ Đã bật lại — lần quét tới sẽ bù các thay đổi trong lúc dừng.",
 			"▶️ <b>Báo xe trở lại</b>" + by + " lúc " + now.Format("15:04") + "."
 	case "gio":
@@ -556,7 +558,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 				cfg.watchFrom() + "–" + cfg.watchTo(), ""
 		}
 		cfg.WatchFrom, cfg.WatchTo, cfg.WatchSet = normHHMM(args[0]), normHHMM(args[1]), true
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Khung giờ: " + cfg.watchFrom() + "–" + cfg.watchTo(),
 			"⚙️ Đổi khung giờ theo dõi thành <b>" + cfg.watchFrom() + "–" + cfg.watchTo() + "</b>" + by + "."
 	case "ca":
@@ -571,7 +573,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 		} else {
 			cfg.Shifts = v
 		}
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Ca: " + esc(cfg.shiftsRaw()), "⚙️ Đổi tin đầu ca thành <b>" + esc(cfg.shiftsRaw()) + "</b>" + by + "."
 	case "tre":
 		n, err := firstInt(args)
@@ -579,7 +581,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "Cách dùng: <code>/tre 30</code> (0 = tắt báo trễ)\nHiện tại: " + minOrOff(cfg.lateMin()), ""
 		}
 		cfg.LateMin = intPtr(n)
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Báo xe trễ: " + minOrOff(cfg.lateMin()), "⚙️ Đổi ngưỡng báo xe trễ thành <b>" + minOrOff(cfg.lateMin()) + "</b>" + by + "."
 	case "capnhat":
 		r, n := updateCommand(cfg, args, now)
@@ -593,7 +595,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "Cách dùng: <code>/bangiao 90</code> (0 = tắt)\nHiện tại: " + minOrOff(cfg.handoverMin()), ""
 		}
 		cfg.HandoverMin = intPtr(n)
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Báo xe kẹt bàn giao: " + minOrOff(cfg.handoverMin()),
 			"⚙️ Đổi ngưỡng báo xe kẹt bàn giao thành <b>" + minOrOff(cfg.handoverMin()) + "</b>" + by + "."
 	case "quanly":
@@ -605,7 +607,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 		if from != nil && from.Username != "" {
 			cfg.ManagerUser = from.Username
 		}
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "✅ Người quản lý bot: " + managerLink(cfg),
 			"⚙️ Đổi người quản lý bot thành " + managerLink(cfg) + by + "."
 	case "quet":
@@ -614,7 +616,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "Cách dùng: <code>/quet 5</code> (2–60 phút)\nHiện tại: " + strconv.Itoa(cfg.liveMin()) + " phút", ""
 		}
 		cfg.LiveMin = intPtr(n)
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return fmt.Sprintf("✅ Quét mỗi %d phút (áp dụng từ vòng sau).", n),
 			fmt.Sprintf("⚙️ Đổi chu kỳ quét thành <b>%d phút</b>%s.", n, by)
 	case "nhip": // 🧠 nhịp xe đã học + bật/tắt tự giãn nhịp quét
@@ -642,7 +644,7 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "Cách dùng: <code>/quetnhanh 5</code> (2–30 phút, 0 = tắt) — nhịp quét khi có xe sắp tới trong 30 phút\nHiện tại: " + minOrOff(cfg.fastMin()), ""
 		}
 		cfg.FastMin = intPtr(n)
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		if cfg.fastMin() == 0 && n > 0 {
 			return fmt.Sprintf("✅ Đã lưu %d phút, nhưng không nhanh hơn nhịp thường (%d phút) nên coi như tắt quét nhanh.", n, cfg.liveMin()), ""
 		}
@@ -697,8 +699,8 @@ func introText(cfg Config) string {
 		b.WriteString("⚠️ <b>Sự cố</b> — bot mất kết nối GHN quá 1 giờ hoặc bị tắt ngang (lúc đó bot không báo được, xem trên web)\n")
 	}
 	b.WriteString("\n🔕 <b>TIN IM LẶNG — xem khi cần</b>\n")
-	if on("doikien") {
-		b.WriteString("🔄 Số kiện của chuyến sắp đến thay đổi\n")
+	if on("tangmanh") {
+		b.WriteString("🔥 Số kiện của chuyến sắp đến tăng mạnh (từ 50 kiện — tin này có chuông)\n")
 	}
 	if !cfg.shiftsOff() && on("ca") {
 		b.WriteString("🕐 Tóm tắt đầu ca: xe trong kho + xe sắp đến\n")

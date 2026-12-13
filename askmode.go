@@ -10,7 +10,7 @@ import "strconv"
 // askKinds: các loại tin công việc chịu ảnh hưởng của chế độ này → mặc định còn đăng nhóm hay không.
 // Mặc định IM LẶNG HOÀN TOÀN: không loại nào tự vào nhóm; muốn giữ loại nào thì bật riêng trong /caidat.
 var askKinds = map[string]bool{
-	"moi": false, "doikien": false, "tangmanh": false, "tre": false, "den": false, "xetai": false,
+	"moi": false, "doikien": false, "tangmanh": false, "tre": false, "den": false,
 	"bangiao": false, "mat": false, "ca": false, "tongket": false, "batapp": false, "caidat": false, "moinhom": false,
 }
 

@@ -642,6 +642,7 @@ func rollback(st *updateState) bool {
 // ---------------------------------------------------------------- lệnh /capnhat
 
 func updateCommand(cfg Config, args []string, now time.Time) (string, string) {
+	base := cloneCfg(cfg) // bản lúc đầu lệnh — chỉ lưu những mục đổi so với bản này
 	sub := ""
 	if len(args) > 0 {
 		sub = strings.ToLower(args[0])
@@ -671,12 +672,12 @@ func updateCommand(cfg Config, args []string, now time.Time) (string, string) {
 		return "⏭ Bỏ qua v" + esc(latest.Version) + ". Bản sau mới hơn vẫn tự cài.", ""
 	case "tat":
 		cfg.AutoUpdate = boolPtr(false)
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		return "⏸ Đã tắt tự cập nhật. Có bản mới bot vẫn báo; muốn cài gõ /capnhat ngay.",
 			"⚙️ Tắt tự cập nhật app."
 	case "bat":
 		cfg.AutoUpdate = boolPtr(true)
-		_ = saveCfg(cfg)
+		_ = saveCfgEdit(base, cfg)
 		upd.requestNow(false)
 		return "▶️ Đã bật tự cập nhật (cài ngoài giờ theo dõi).", "⚙️ Bật tự cập nhật app."
 	}

@@ -347,9 +347,10 @@ func doBackupWithPIN(cfg Config, pin string, now time.Time) string {
 		return "❌ Sai PIN — chưa sao lưu. Gõ /saoluu để thử lại."
 	}
 	c := loadCfg()
+	cBase := cloneCfg(c)
 	rememberBackupKey(&c, pin)
 	c.BackupPin = c.PinHash
-	_ = saveCfg(c)
+	_ = saveCfgEdit(cBase, c)
 	key, salt, _ := storedBackupKey(&c)
 	if err := sendBackup(c, key, salt, now, false); err != nil {
 		return "❌ Không gửi được tệp sao lưu: " + esc(err.Error())

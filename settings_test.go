@@ -31,8 +31,8 @@ func TestTargetsForRouting(t *testing.T) {
 	if got := chats(c.targetsFor("loidai")); got != "-100,42" {
 		t.Errorf("mất kết nối ≥1h → nhóm + chủ app, được %s", got)
 	}
-	c.GroupMsg = map[string]bool{"doikien": false, "capnhat": true}
-	if got := chats(c.targetsFor("doikien")); got != "" {
+	c.GroupMsg = map[string]bool{"tre": false, "capnhat": true}
+	if got := chats(c.targetsFor("tre")); got != "" {
 		t.Errorf("tắt 🔄 cho nhóm → không gửi, được %s", got)
 	}
 	if got := chats(c.targetsFor("capnhat")); got != "-100,42" {
@@ -90,15 +90,15 @@ func TestSettingsCallbacks(t *testing.T) {
 		handleCallback(loadCfg(), &tgCallback{ID: "x", From: u, Message: msg, Data: data}, time.Now())
 	}
 
-	click(other, "cd:g:doikien")
-	if !loadCfg().groupAllows("doikien") {
+	click(other, "cd:g:tre")
+	if !loadCfg().groupAllows("tre") {
 		t.Fatal("người khác không được đổi cài đặt")
 	}
-	click(owner, "cd:g:doikien")
-	if loadCfg().groupAllows("doikien") {
-		t.Fatal("chủ app bấm → tắt 🔄 cho nhóm")
+	click(owner, "cd:g:tre")
+	if loadCfg().groupAllows("tre") {
+		t.Fatal("chủ app bấm → tắt ⏰ cho nhóm")
 	}
-	if !strings.Contains(lastText, "⬜ 🔄 Đổi số kiện") {
+	if !strings.Contains(lastText, "⬜ ⏰ Xe trễ") {
 		t.Errorf("trang phải hiện trạng thái mới: %s", lastText)
 	}
 	click(owner, "cd:set:bangiao:90")
@@ -118,7 +118,7 @@ func TestSettingsCallbacks(t *testing.T) {
 		t.Error("báo lại bằng nút")
 	}
 	click(owner, "cd:g:reset")
-	if !loadCfg().groupAllows("doikien") {
+	if !loadCfg().groupAllows("tre") {
 		t.Error("về mặc định")
 	}
 	for _, page := range []string{"main", "nhom", "gio", "ca", "tre", "bangiao", "quet", "capnhat", "kythuat", "dung", "ai", "noinhan", "hb"} {
