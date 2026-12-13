@@ -523,7 +523,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 
 // runCommand: hàm (gần) thuần — trả về câu trả lời + tin báo nhóm khi đổi cài đặt.
 func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool, now time.Time) (reply, notify string) {
-	ownerOnly := map[string]bool{"caidat": true, "kythuat": true, "tat": true, "bat": true, "gio": true, "ca": true, "tre": true, "quet": true, "quanly": true, "bangiao": true, "capnhat": true}
+	ownerOnly := map[string]bool{"caidat": true, "kythuat": true, "tat": true, "bat": true, "gio": true, "ca": true, "tre": true, "quet": true, "quetnhanh": true, "quanly": true, "bangiao": true, "capnhat": true}
 	if ownerOnly[cmd] && !owner {
 		if cfg.TelegramPersonal == "" {
 			return "🔒 Lệnh này chỉ chủ app dùng được — chưa cài chat riêng của chủ app (mục 4 trên máy kho).", ""
@@ -644,6 +644,18 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 		_ = saveCfg(cfg)
 		return fmt.Sprintf("✅ Quét mỗi %d phút (áp dụng từ vòng sau).", n),
 			fmt.Sprintf("⚙️ Đổi chu kỳ quét thành <b>%d phút</b>%s.", n, by)
+	case "quetnhanh":
+		n, err := firstInt(args)
+		if err != nil || n < 0 || n == 1 || n > 30 {
+			return "Cách dùng: <code>/quetnhanh 5</code> (2–30 phút, 0 = tắt) — nhịp quét khi có xe sắp tới trong 30 phút\nHiện tại: " + minOrOff(cfg.fastMin()), ""
+		}
+		cfg.FastMin = intPtr(n)
+		_ = saveCfg(cfg)
+		if cfg.fastMin() == 0 && n > 0 {
+			return fmt.Sprintf("✅ Đã lưu %d phút, nhưng không nhanh hơn nhịp thường (%d phút) nên coi như tắt quét nhanh.", n, cfg.liveMin()), ""
+		}
+		return "✅ Quét nhanh: " + minOrOff(cfg.fastMin()) + " (áp dụng từ vòng sau).",
+			"⚙️ Đổi nhịp quét nhanh thành <b>" + minOrOff(cfg.fastMin()) + "</b>" + by + "."
 	}
 	return "", "" // lệnh lạ: im lặng
 }

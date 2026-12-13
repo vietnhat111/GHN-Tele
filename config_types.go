@@ -86,10 +86,13 @@ func (c Config) lateMin() int {
 	return *c.LateMin
 }
 
-// fastMin: chu kỳ quét khi có xe sắp tới trong 30 phút (mặc định 2, 0 = tắt).
+// defaultFastMin: nhịp quét nhanh mặc định. Trước 2.56.1 là 2 phút — nâng lên 5 để nhẹ tải cho máy chủ GHN.
+const defaultFastMin = 5
+
+// fastMin: chu kỳ quét khi có xe sắp tới trong 30 phút (mặc định 5, 0 = tắt).
 // Không bao giờ chậm hơn liveMin.
 func (c Config) fastMin() int {
-	f := 2
+	f := defaultFastMin
 	if c.FastMin != nil {
 		f = *c.FastMin
 	}

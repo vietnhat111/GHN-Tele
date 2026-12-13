@@ -351,7 +351,12 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	return out
 }
 
-// nextSleep: có xe dự kiến tới trong 30 phút tới (hoặc trễ dưới 1 giờ)
+const (
+	fastAhead = 30 * time.Minute // xe dự kiến tới trong khoảng này → quét nhanh
+	fastLate  = 30 * time.Minute // xe đã quá giờ dự kiến chưa quá mức này → vẫn quét nhanh (trước 2.56.1 là 1 giờ)
+)
+
+// nextSleep: có xe dự kiến tới trong 30 phút tới (hoặc trễ dưới 30 phút)
 // thì quét nhanh để báo 🟠 sớm; còn lại quét theo liveMin.
 func nextSleep(cfg Config, up []Transport, now time.Time) time.Duration {
 	normal := time.Duration(cfg.liveMin()) * time.Minute
@@ -364,7 +369,7 @@ func nextSleep(cfg Config, up []Transport, now time.Time) time.Duration {
 		if !ok {
 			continue
 		}
-		if d := eta.Sub(now); d <= 30*time.Minute && d >= -time.Hour {
+		if d := eta.Sub(now); d <= fastAhead && d >= -fastLate {
 			return time.Duration(fast) * time.Minute
 		}
 	}

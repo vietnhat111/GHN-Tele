@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.56.1",
+		Fixed: []string{
+			"🪶 Giảm tải cho máy chủ GHN: nhịp quét nhanh (khi có xe sắp tới trong 30 phút) mặc định 5 phút thay cho 2 phút; xe quá giờ dự kiến chỉ được quét nhanh thêm 30 phút thay cho 1 giờ. Thêm lệnh /quetnhanh N cho chủ app (2–30 phút, 0 = tắt). Nhịp thường vẫn đổi bằng /quet N.",
+		},
+	},
 	{Ver: "2.56.0",
 		New: []string{
 			"📦 Lệnh /ton (hoặc gọi «bot ơi tồn bao nhiêu», «còn tồn không»): báo tồn đọng lấy · giao · giao ưu tiên · trả của kho — số đơn, cân nặng, chia theo số giờ đã tồn; nhóm tồn từ 24 giờ trở lên có dấu ⚠️. Chỉ hỏi GHN khi có người hỏi, tối đa 1 lần mỗi 2 phút (hỏi dồn thì dùng lại số vừa lấy, có ghi giờ). Không tự báo, không quét định kỳ.",

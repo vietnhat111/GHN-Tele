@@ -155,7 +155,7 @@ func TestSummaryMsg(t *testing.T) {
 
 func TestNextSleep(t *testing.T) {
 	now := time.Now()
-	cfg := Config{LiveMin: intPtr(5)}
+	cfg := Config{LiveMin: intPtr(5), FastMin: intPtr(2)}
 	if got := nextSleep(cfg, []Transport{tripAt("A", now.Add(2*time.Hour))}, now); got != 5*time.Minute {
 		t.Errorf("không có xe gần → 5 phút, được %v", got)
 	}
@@ -247,5 +247,28 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	}
 	if one := plain(classicBlocks(nil, []Transport{a}, 4, 4, now)); !strings.Contains(one, "3 kiện: kềnh 1") {
 		t.Errorf("1 xe → ghi chi tiết:\n%s", one)
+	}
+}
+
+func TestFastDefaultsLighter(t *testing.T) {
+	c := Config{LiveMin: intPtr(15)}
+	if c.fastMin() != 5 {
+		t.Fatalf("mặc định quét nhanh phải 5 phút, được %d", c.fastMin())
+	}
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.Local)
+	at := func(d time.Duration) []Transport {
+		return []Transport{{ExpectedArrivalTime: now.Add(d).Format(time.RFC3339)}}
+	}
+	if got := nextSleep(c, at(20*time.Minute), now); got != 5*time.Minute {
+		t.Errorf("xe tới trong 20' phải quét nhanh, được %v", got)
+	}
+	if got := nextSleep(c, at(-20*time.Minute), now); got != 5*time.Minute {
+		t.Errorf("xe trễ 20' vẫn quét nhanh, được %v", got)
+	}
+	if got := nextSleep(c, at(-45*time.Minute), now); got != 15*time.Minute {
+		t.Errorf("xe trễ 45' phải về nhịp thường, được %v", got)
+	}
+	if got := nextSleep(c, at(2*time.Hour), now); got != 15*time.Minute {
+		t.Errorf("xe còn xa phải nhịp thường, được %v", got)
 	}
 }
