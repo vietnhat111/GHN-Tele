@@ -24,7 +24,7 @@ func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	select {
 	case r := <-ch:
 		if r != "" {
-			return base + "\n\n💬 <i>" + esc(r) + "</i>"
+			return withRemark(base, r)
 		}
 	case <-time.After(summaryAIWait):
 		logf("[ai] Lời bình tổng kết quá %v → gửi tổng kết không lời bình", summaryAIWait)
@@ -116,4 +116,16 @@ func dayOf(d DayStats, now time.Time) time.Time {
 		return time.UnixMilli(d.From)
 	}
 	return now
+}
+
+// sleepMark: đầu dòng "bot nghỉ" ở cuối tổng kết (summaryMsgFull thêm khi không theo dõi cả ngày).
+const sleepMark = "\n\n😴 "
+
+// withRemark: chèn lời bình vào TRƯỚC dòng "😴 Bot nghỉ…", dòng đó nằm ngay dưới lời bình (không dòng trống).
+func withRemark(base, remark string) string {
+	line := "\n\n💬 <i>" + esc(remark) + "</i>"
+	if i := strings.LastIndex(base, sleepMark); i >= 0 {
+		return base[:i] + line + "\n" + strings.TrimPrefix(base[i:], "\n\n")
+	}
+	return base + line
 }

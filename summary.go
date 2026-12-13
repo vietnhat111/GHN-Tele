@@ -128,6 +128,43 @@ func yesterdayLine(today dayTotals, day time.Time, past []dayTotals) string {
 	return fmt.Sprintf("↕️ So với hôm qua: kiện <b>%s</b> (%s → %s) · xe %d → %d", word, thousands(y.Kien), thousands(today.Kien), y.Xe, today.Xe)
 }
 
+// trendLine: MỘT dòng xu hướng số kiện trong tổng kết —
+// "↕️ Kiện: tăng 11% so với hôm qua (735 → 823) · cao hơn 8% so với 7 ngày qua". Thiếu vế nào bỏ vế đó; thiếu cả hai → "".
+func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
+	var parts []string
+	if n := len(past); n > 0 {
+		if y := past[n-1]; y.Day != "" && y.Day == day.AddDate(0, 0, -1).Format("2006-01-02") && y.Kien > 0 {
+			switch p := (today.Kien - y.Kien) * 100 / y.Kien; {
+			case p > 0:
+				parts = append(parts, fmt.Sprintf("<b>tăng %d%%</b> so với hôm qua (%s → %s)", p, thousands(y.Kien), thousands(today.Kien)))
+			case p < 0:
+				parts = append(parts, fmt.Sprintf("<b>giảm %d%%</b> so với hôm qua (%s → %s)", -p, thousands(y.Kien), thousands(today.Kien)))
+			default:
+				parts = append(parts, fmt.Sprintf("gần bằng hôm qua (%s → %s)", thousands(y.Kien), thousands(today.Kien)))
+			}
+		}
+	}
+	if len(past) >= sumCompareMin {
+		recent := past
+		if len(recent) > sumCompareDays {
+			recent = recent[len(recent)-sumCompareDays:]
+		}
+		kien := 0
+		for _, p := range recent {
+			kien += p.Kien
+		}
+		if w := pctWord(float64(today.Kien), float64(kien)/float64(len(recent))); w == sameWord {
+			parts = append(parts, fmt.Sprintf("ngang mức %d ngày qua", len(recent)))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s so với %d ngày qua", w, len(recent)))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "↕️ Kiện: " + strings.Join(parts, " · ")
+}
+
 // compareLine: so hôm nay với trung bình các ngày trước ("" nếu chưa đủ lịch sử).
 func compareLine(today dayTotals, past []dayTotals) string {
 	if len(past) < sumCompareMin {
@@ -144,6 +181,8 @@ func compareLine(today dayTotals, past []dayTotals) string {
 	avgXe, avgKien := float64(xe)/float64(len(past)), float64(kien)/float64(len(past))
 	return fmt.Sprintf("📈 So với %d ngày qua: kiện %s · xe %s", len(past), pctWord(float64(today.Kien), avgKien), pctWord(float64(today.Xe), avgXe))
 }
+
+const sameWord = "ngang mức thường"
 
 func pctWord(v, avg float64) string {
 	if avg <= 0 {
@@ -254,11 +293,8 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		}
 		b.WriteString(line + "\n")
 	}
-	if y := yesterdayLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, day, past); y != "" {
-		b.WriteString(y + "\n")
-	}
-	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
-		b.WriteString(c + "\n")
+	if tl := trendLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, day, past); tl != "" {
+		b.WriteString(tl + "\n")
 	}
 	if extra != "" {
 		b.WriteString(extra + "\n")

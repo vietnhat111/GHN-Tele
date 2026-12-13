@@ -289,7 +289,7 @@ func TestSummaryWithAIRemark(t *testing.T) {
 	cfg := Config{LocationID: "22127000", GeminiKey: g, GeminiModel: "gemini-2.5-flash", AIEnabled: true}
 	d := DayStats{Arrived: map[string]int{"A": 155, "B": 360}, Done: map[string]int{"A": 40, "B": 64}, From: time.Now().Add(-10 * time.Hour).UnixMilli()}
 	m := summaryWithAI(cfg, d, time.Now())
-	if !strings.Contains(m, "TỔNG KẾT") || !strings.HasSuffix(m, "\n\n💬 <i>Hôm nay 4 xe, 515 kiện &lt;ngon&gt; Anh em nghỉ ngơi nha!</i>") {
+	if !strings.Contains(m, "TỔNG KẾT") || !strings.Contains(m, "\n\n💬 <i>Hôm nay 4 xe, 515 kiện &lt;ngon&gt; Anh em nghỉ ngơi nha!</i>\n😴 Bot nghỉ") {
 		t.Fatalf("tổng kết + lời bình sai:\n%s", m)
 	}
 	for _, w := range []string{"Xe vào kho: 2", "Tổng kiện: 515", "KHÔNG nhắc chuyện bàn giao", "không thêm số"} {

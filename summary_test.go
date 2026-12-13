@@ -17,7 +17,7 @@ func TestSummaryLayout(t *testing.T) {
 	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past, r))
 	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n🚚 Xe vào kho: 3 xe",
 		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 (E1) · 155 kiện",
-		"📈 So với 3 ngày qua: kiện cao hơn 12% · xe ngang mức thường",
+		"↕️ Kiện: cao hơn 12% so với 3 ngày qua",
 		"📅 Trực hôm nay: nhóm 4\n   Minh\n📅 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
@@ -108,5 +108,39 @@ func TestYesterdayLine(t *testing.T) {
 		if got := yesterdayLine(dayTotals{Xe: 5, Kien: 823}, day, past); got != "" {
 			t.Errorf("%s: phải bỏ dòng, được %s", name, got)
 		}
+	}
+}
+
+func TestTrendLineAndRemarkPlace(t *testing.T) {
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.Local)
+	var week []dayTotals
+	for i := 7; i >= 2; i-- {
+		week = append(week, dayTotals{Xe: 5, Kien: 700, Day: day.AddDate(0, 0, -i).Format("2006-01-02")})
+	}
+	week = append(week, dayTotals{Xe: 6, Kien: 735, Day: "2026-12-12"})
+	got := trendLine(dayTotals{Xe: 5, Kien: 823}, day, week)
+	if !strings.HasPrefix(got, "↕️ Kiện: <b>tăng 11%</b> so với hôm qua (735 → 823) · cao hơn ") || !strings.HasSuffix(got, " so với 7 ngày qua") {
+		t.Errorf("gộp 2 vế: %s", got)
+	}
+	if got := trendLine(dayTotals{Kien: 823}, day, []dayTotals{{Xe: 6, Kien: 735, Day: "2026-12-12"}}); got != "↕️ Kiện: <b>tăng 11%</b> so với hôm qua (735 → 823)" {
+		t.Errorf("chỉ có hôm qua: %s", got)
+	}
+	noY := week[:len(week)-1]
+	if got := trendLine(dayTotals{Kien: 823}, day, noY); strings.Contains(got, "hôm qua") || !strings.Contains(got, "ngày qua") {
+		t.Errorf("không có hôm qua thì chỉ còn vế trung bình: %s", got)
+	}
+	if trendLine(dayTotals{Kien: 823}, day, nil) != "" {
+		t.Error("không có lịch sử thì không có dòng")
+	}
+	msg := summaryMsgFull(Config{LocationID: "1"}, DayStats{Arrived: map[string]int{"A": 823}, Done: map[string]int{}}, day.Add(21*time.Hour), week, roster{}, "")
+	if strings.Count(msg, "ngày qua") != 1 || strings.Contains(msg, "📈") {
+		t.Errorf("tổng kết chỉ còn 1 dòng so sánh:\n%s", msg)
+	}
+	base := "📊 X\n🚚 Y\n\n😴 Bot nghỉ, quét lại lúc 05:00"
+	if got := withRemark(base, "Hôm nay <ổn>."); got != "📊 X\n🚚 Y\n\n💬 <i>Hôm nay &lt;ổn&gt;.</i>\n😴 Bot nghỉ, quét lại lúc 05:00" {
+		t.Errorf("vị trí lời bình: %q", got)
+	}
+	if got := withRemark("📊 X", "ổn"); got != "📊 X\n\n💬 <i>ổn</i>" {
+		t.Errorf("không có dòng nghỉ: %q", got)
 	}
 }

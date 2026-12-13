@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.6",
+		Fixed: []string{
+			"📊 Tổng kết: hai dòng so sánh gộp thành một — «↕️ Kiện: tăng 11% so với hôm qua (735 → 823) · cao hơn 8% so với 7 ngày qua». Thiếu số liệu vế nào thì bỏ vế đó.",
+			"💬 Lời bình của AI chuyển lên trước dòng «😴 Bot nghỉ…», và dòng đó nằm ngay dưới lời bình, không còn dòng trống ở giữa.",
+		},
+	},
 	{Ver: "2.58.5",
 		New: []string{
 			"📊 Tổng kết cuối ngày thêm dòng so với hôm qua: «↕️ So với hôm qua: kiện tăng 12% (735 → 823) · xe 6 → 5». Hôm qua bot không có số liệu (không chạy hoặc không có xe) thì bỏ dòng này. Dòng so với trung bình các ngày gần đây vẫn giữ.",
