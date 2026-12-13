@@ -191,7 +191,7 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		day = time.UnixMilli(d.From)
 	}
 	var b strings.Builder
-	b.WriteString("📊 <b>TỔNG KẾT NGÀY " + day.Format("02/01") + "</b> (" + weekdayVi(day) + ")\n\n")
+	b.WriteString("📊 <b>TỔNG KẾT NGÀY " + day.Format("02/01") + "</b> (" + weekdayVi(day) + ")\n")
 
 	if s.Xe == 0 {
 		b.WriteString("🚚 Hôm nay không có xe nào vào kho.\n")

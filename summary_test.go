@@ -15,7 +15,7 @@ func TestSummaryLayout(t *testing.T) {
 	d.Routes = map[string]string{"E1": "MT_HU_01"}
 	r := roster{Groups: [][]string{{"An", "Bình"}, {"Dũng", "Em"}, {"Hải"}, {"Minh"}}, Anchor: "2026-12-06", AnchorGroup: 4}
 	m := plain(summaryMsgWith(Config{LocationID: "22127000"}, d, now, past, r))
-	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n\n🚚 Xe vào kho: 3 xe",
+	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n🚚 Xe vào kho: 3 xe",
 		"📦 Tổng kiện: 303 kiện", "• Cồng kềnh: 129", "• Bao, kiện thường: 174", "🏆 Nhiều nhất: MT_HU_01 (E1) · 155 kiện",
 		"📈 So với 3 ngày qua: kiện cao hơn 12% · xe ngang mức thường",
 		"📅 Trực hôm nay: nhóm 4\n   Minh\n📅 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
@@ -71,5 +71,16 @@ func TestDayHistory(t *testing.T) {
 	}
 	if d, ok := dayTotalOf(base.AddDate(0, 0, 5)); !ok || d.Kien != 105 {
 		t.Errorf("phải còn nhớ đủ 90 ngày: %+v %v", d, ok)
+	}
+}
+
+func TestRemarkRejectsCliches(t *testing.T) {
+	for _, bad := range []string{"Cảm ơn anh em đã vất vả cả ngày hôm nay nhé", "Hôm nay làm tốt lắm, chúc anh em ngủ ngon", "Một ngày tuyệt vời của cả kho mình"} {
+		if remarkOK(bad) {
+			t.Errorf("câu sáo rỗng phải bị loại: %q", bad)
+		}
+	}
+	if !remarkOK("Ca sáng gánh gần hết xe, chiều tối lại thưa hẳn. Mai đầu tuần, chắc tuyến Quảng Bình lại nặng.") {
+		t.Error("câu quan sát cụ thể phải đạt")
 	}
 }

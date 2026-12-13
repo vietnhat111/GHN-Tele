@@ -46,13 +46,23 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(strings.TrimPrefix(c, "📈 ") + "\n")
 	}
+	if sp := shiftSplitLines(cfg, d); sp != "" { // ca nào dồn xe, ca nào thưa — chất liệu cho lời bình
+		b.WriteString("Chia theo ca:\n" + strings.NewReplacer("<b>", "", "</b>", "").Replace(sp))
+	}
+	if s.Xe > 1 && s.TopKien > 0 {
+		top := d.Routes[s.TopCode]
+		if blank(top) {
+			top = s.TopCode
+		}
+		b.WriteString(fmt.Sprintf("Xe nặng nhất: tuyến %s, %d kiện\n", top, s.TopKien))
+	}
 	return b.String()
 }
 
 // remarkOK: lời bình phải là câu nói chuyện tiếng Việt, không liệt kê lại số liệu / viết tắt tiếng Anh.
 func remarkOK(r string) bool {
 	low := strings.ToLower(r)
-	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•"} {
+	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời"} { // + câu sáo rỗng → bắt viết lại
 		if strings.Contains(low, bad) {
 			return false
 		}
@@ -67,10 +77,15 @@ func remarkOK(r string) bool {
 }
 
 func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) string {
-	sys := tonePrompt(cfg) + "\n\nBạn là trợ lý của nhóm kho GHN. Nhiệm vụ lúc này: viết LỜI BÌNH cuối ngày, nói với anh em như người trong nhóm."
+	sys := tonePrompt(cfg) + "\n\nBạn là một người trong nhóm kho GHN, đứng cùng anh em cả ngày. Nhiệm vụ lúc này: viết LỜI BÌNH cuối ngày — " +
+		"một nhận xét ngắn của người tinh ý, đọc lên thấy đúng là ngày hôm nay chứ không phải ngày nào cũng dùng được."
 	prompt := "[TÌNH HÌNH HÔM NAY — bảng số đã hiện đầy đủ ngay phía trên lời bình]\n" + summaryFacts(cfg, d, now, past) +
-		"\nViết lời bình 1–2 câu (tối đa 40 chữ) bằng tiếng Việt tự nhiên: NHẬN XÉT ngày hôm nay (đông hay vắng, " +
-		"so với mọi ngày thế nào, hàng cồng kềnh nhiều hay ít) rồi cảm ơn / động viên / chúc nghỉ ngơi hợp giọng điệu. " +
+		"\nViết lời bình 1–2 câu (tối đa 40 chữ) bằng tiếng Việt tự nhiên.\n" +
+		"CÁCH VIẾT: chọn MỘT chi tiết đáng nói nhất của riêng hôm nay (ca nào dồn xe, ca nào thưa, một tuyến nặng hẳn, hàng cồng kềnh nhiều, " +
+		"đông hay vắng hơn mọi ngày, ngày cuối tuần…) rồi nói về nó như người chứng kiến: cụ thể, nhẹ nhàng, có chút quan sát riêng. " +
+		"Câu kết khép lại ngày làm việc một cách tự nhiên, ấm vừa đủ — ghi nhận công sức mà không tâng bốc, không hô khẩu hiệu.\n" +
+		"TRÁNH: câu sáo rỗng dùng ngày nào cũng được («cảm ơn anh em đã vất vả», «chúc anh em ngủ ngon», «cố gắng lên», «một ngày tuyệt vời»); " +
+		"dấu chấm than liên tiếp; quá một biểu tượng cảm xúc; giọng quảng cáo hay giọng sếp huấn thị.\n" +
 		"QUY TẮC: KHÔNG đọc lại bảng số (nhiều nhất nhắc 1 con số nổi bật); không viết tắt tiếng Anh (avg, KPI…); " +
 		"không thêm số hay sự việc không có ở trên; KHÔNG nhắc chuyện bàn giao nhanh hay chậm; không chê trách cá nhân; không mở đầu bằng \"Dạ\"; " +
 		"không dùng ** hay gạch đầu dòng; viết liền một đoạn. Kể cả giọng nghiêm túc cũng phải là câu nói chuyện đủ ý, không cộc lốc."
@@ -87,7 +102,7 @@ func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) stri
 			return clip(ans, 400)
 		}
 		logf("[ai] Lời bình tổng kết chưa đạt (%q) → viết lại", clip(ans, 80))
-		prompt += "\nLần trước bạn viết chưa đạt (liệt kê số / viết tắt). Viết lại thành câu nói chuyện bình thường."
+		prompt += "\nLần trước bạn viết chưa đạt (liệt kê số, viết tắt hoặc dùng câu sáo rỗng). Viết lại: một quan sát cụ thể về hôm nay, lời lẽ bình thường."
 	}
 	return ""
 }

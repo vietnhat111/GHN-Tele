@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.4",
+		Fixed: []string{
+			"📊 Tổng kết cuối ngày gửi CÓ CHUÔNG, và bỏ dòng trống ngay dưới tiêu đề.",
+			"💬 Lời bình cuối ngày của AI viết lại cách ra đề: chọn một chi tiết riêng của hôm đó (ca nào dồn xe, tuyến nào nặng, đông hay vắng hơn mọi ngày) để nói như người chứng kiến; câu sáo rỗng kiểu «cảm ơn anh em đã vất vả», «chúc ngủ ngon» bị loại và bắt viết lại. AI được biết thêm số xe theo ca và tuyến nặng nhất.",
+		},
+	},
 	{Ver: "2.58.3",
 		Fixed: []string{
 			"/backlog: các dòng số giờ tồn xếp tăng dần (0–6, 6–12, 12–24…) thay vì lộn xộn theo thứ tự GHN trả về; «in_day» ghi thành «trong ngày»; cân nặng lớn có dấu ngăn nghìn (3.614,7 kg).",
