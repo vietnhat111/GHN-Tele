@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.9",
+		Fixed: []string{
+			"📊 Tổng kết: các dòng dài được viết lại cho vừa màn hình điện thoại, không tự xuống hàng giữa chừng — dòng so sánh thành «📈 Kiện tăng 11% so với hôm qua (735)», vế «so với 7 ngày qua» chỉ hiện (ở dòng thụt bên dưới) khi hôm đó lệch rõ so với mức thường; Backlog tách 2 dòng ngắn (lấy · giao / ưu tiên · trả); khung giờ ca ghi gọn «Ca 1 (05–08h)».",
+		},
+	},
 	{Ver: "2.58.8",
 		Fixed: []string{
 			"Tổng kết cuối ngày: dòng tồn đọng ghi là «🗂 Backlog: lấy · giao · ưu tiên · trả» cho khớp với lệnh /backlog.",

@@ -241,19 +241,25 @@ func handleTon(cfg Config, t chatTarget) {
 	safeGo("ton", func() { _ = sendTelegramAt(cfg, t, tonReply(freshCfg(cfg), time.Now()), true) })
 }
 
-// tonShort: thuần — 1 dòng cho tổng kết cuối ngày: "📦 Tồn đọng: lấy 11 · giao 42 · ưu tiên 4 · trả 0".
+// tonShort: thuần — 2 dòng ngắn cho tổng kết cuối ngày (1 dòng thì dài quá màn hình điện thoại):
+//
+//	🗂 Backlog: lấy 117 · giao 1.490
+//	   • ưu tiên 2 · trả 25
 func tonShort(groups []tonGroup) string {
-	short := map[string]string{"PICK": "lấy", "DELIVER": "giao", "DELIVER_PRIORITY": "ưu tiên", "RETURN": "trả"}
-	var parts []string
+	n := map[string]string{}
 	for _, g := range groups {
-		if n := short[g.OrderType]; n != "" {
-			parts = append(parts, fmt.Sprintf("%s <b>%s</b>", n, thousands(g.TotalOrder)))
-		}
+		n[g.OrderType] = "<b>" + thousands(g.TotalOrder) + "</b>"
 	}
-	if len(parts) == 0 {
+	if len(n) == 0 {
 		return ""
 	}
-	return "🗂 Backlog: " + strings.Join(parts, " · ")
+	val := func(k string) string {
+		if v, ok := n[k]; ok {
+			return v
+		}
+		return "?"
+	}
+	return fmt.Sprintf("🗂 Backlog: lấy %s · giao %s\n   • ưu tiên %s · trả %s", val("PICK"), val("DELIVER"), val("DELIVER_PRIORITY"), val("RETURN"))
 }
 
 // tonSummaryLine: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).

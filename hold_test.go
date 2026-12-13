@@ -126,8 +126,8 @@ func TestSummaryShiftSplitAndTon(t *testing.T) {
 	d := DayStats{From: at(5), Arrived: map[string]int{"A": 204, "B": 164, "C": 220, "D": 50},
 		At: map[string]int64{"A": at(6), "B": at(7), "C": at(12), "D": at(9)}, Done: map[string]int{}}
 	msg := summaryMsgFull(cfg, d, day.Add(21*time.Hour), nil, roster{}, "📦 Tồn đọng: lấy <b>11</b>")
-	for _, want := range []string{"Ca 1 (05:00-08:00): <b>2</b> xe · 368 kiện", "Ca 2 (11:00-14:00): <b>1</b> xe · 220 kiện",
-		"Ca 3 (18:00-21:00): <b>0</b> xe · 0 kiện", "Ngoài ca: <b>1</b> xe · 50 kiện", "📦 Tồn đọng: lấy <b>11</b>"} {
+	for _, want := range []string{"Ca 1 (05–08h): <b>2</b> xe · 368 kiện", "Ca 2 (11–14h): <b>1</b> xe · 220 kiện",
+		"Ca 3 (18–21h): <b>0</b> xe · 0 kiện", "Ngoài ca: <b>1</b> xe · 50 kiện", "📦 Tồn đọng: lấy <b>11</b>"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("thiếu %q:\n%s", want, msg)
 		}
@@ -137,7 +137,7 @@ func TestSummaryShiftSplitAndTon(t *testing.T) {
 		t.Errorf("thiếu giờ thì không chia ca, không dòng tồn:\n%s", m)
 	}
 	g, _ := tonParse(200, []byte(tonSample))
-	if s := tonShort(g); s != "🗂 Backlog: lấy <b>11</b> · giao <b>1.042</b> · ưu tiên <b>4</b> · trả <b>0</b>" {
+	if s := tonShort(g); s != "🗂 Backlog: lấy <b>11</b> · giao <b>1.042</b>\n   • ưu tiên <b>4</b> · trả <b>0</b>" {
 		t.Errorf("tonShort: %s", s)
 	}
 	if tonShort(nil) != "" {

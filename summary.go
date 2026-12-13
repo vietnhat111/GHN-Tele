@@ -128,56 +128,49 @@ func yesterdayLine(today dayTotals, day time.Time, past []dayTotals) string {
 	return fmt.Sprintf("↕️ So với hôm qua: kiện <b>%s</b> (%s → %s) · xe %d → %d", word, thousands(y.Kien), thousands(today.Kien), y.Xe, today.Xe)
 }
 
-// trendLine: MỘT dòng xu hướng số kiện trong tổng kết —
-// "↕️ Kiện: tăng 11% so với hôm qua (735 → 823) · cao hơn 8% so với 7 ngày qua". Thiếu vế nào bỏ vế đó; thiếu cả hai → "".
+// trendLine: xu hướng số kiện trong tổng kết, mỗi dòng ngắn vừa màn hình điện thoại (~36 ký tự):
+//
+//	📈 Kiện tăng 11% so với hôm qua (735)
+//	   • cao hơn 25% so với 7 ngày qua      ← chỉ hiện khi LỆCH RÕ so với mức thường
+//
+// Không có số hôm qua → chỉ còn vế trung bình ("➖ Kiện ngang mức 7 ngày qua"). Thiếu cả hai → "".
 func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
-	var parts []string
-	icon := "📊" // chưa rõ chiều (chỉ có vế trung bình) → đổi bên dưới
+	head := ""
 	if n := len(past); n > 0 {
 		if y := past[n-1]; y.Day != "" && y.Day == day.AddDate(0, 0, -1).Format("2006-01-02") && y.Kien > 0 {
 			switch p := (today.Kien - y.Kien) * 100 / y.Kien; {
 			case p > 0:
-				icon = "📈"
-				parts = append(parts, fmt.Sprintf("<b>tăng %d%%</b> so với hôm qua (%s → %s)", p, thousands(y.Kien), thousands(today.Kien)))
+				head = fmt.Sprintf("📈 Kiện <b>tăng %d%%</b> so với hôm qua (%s)", p, thousands(y.Kien))
 			case p < 0:
-				icon = "📉"
-				parts = append(parts, fmt.Sprintf("<b>giảm %d%%</b> so với hôm qua (%s → %s)", -p, thousands(y.Kien), thousands(today.Kien)))
+				head = fmt.Sprintf("📉 Kiện <b>giảm %d%%</b> so với hôm qua (%s)", -p, thousands(y.Kien))
 			default:
-				icon = "➖"
-				parts = append(parts, fmt.Sprintf("gần bằng hôm qua (%s → %s)", thousands(y.Kien), thousands(today.Kien)))
+				head = fmt.Sprintf("➖ Kiện gần bằng hôm qua (%s)", thousands(y.Kien))
 			}
 		}
 	}
-	if len(past) >= sumCompareMin {
-		recent := past
-		if len(recent) > sumCompareDays {
-			recent = recent[len(recent)-sumCompareDays:]
-		}
-		kien := 0
-		for _, p := range recent {
-			kien += p.Kien
-		}
-		w := pctWord(float64(today.Kien), float64(kien)/float64(len(recent)))
-		if icon == "📊" { // không có số hôm qua → biểu tượng theo vế trung bình
-			switch {
-			case strings.HasPrefix(w, "cao hơn"):
-				icon = "📈"
-			case strings.HasPrefix(w, "thấp hơn"):
-				icon = "📉"
-			default:
-				icon = "➖"
-			}
-		}
-		if w == sameWord {
-			parts = append(parts, fmt.Sprintf("ngang mức %d ngày qua", len(recent)))
-		} else {
-			parts = append(parts, fmt.Sprintf("%s so với %d ngày qua", w, len(recent)))
-		}
+	if len(past) < sumCompareMin {
+		return head
 	}
-	if len(parts) == 0 {
-		return ""
+	recent := past
+	if len(recent) > sumCompareDays {
+		recent = recent[len(recent)-sumCompareDays:]
 	}
-	return icon + " Kiện: " + strings.Join(parts, " · ")
+	kien := 0
+	for _, p := range recent {
+		kien += p.Kien
+	}
+	w := pctWord(float64(today.Kien), float64(kien)/float64(len(recent)))
+	switch {
+	case head != "" && w == sameWord:
+		return head // ngày bình thường: vế trung bình không thêm thông tin → bỏ cho gọn
+	case head != "":
+		return head + fmt.Sprintf("\n   • %s so với %d ngày qua", w, len(recent))
+	case w == sameWord:
+		return fmt.Sprintf("➖ Kiện ngang mức %d ngày qua", len(recent))
+	case strings.HasPrefix(w, "cao hơn"):
+		return fmt.Sprintf("📈 Kiện %s so với %d ngày qua", w, len(recent))
+	}
+	return fmt.Sprintf("📉 Kiện %s so với %d ngày qua", w, len(recent))
 }
 
 // compareLine: so hôm nay với trung bình các ngày trước ("" nếu chưa đủ lịch sử).
@@ -251,7 +244,7 @@ func shiftSplitLines(cfg Config, d DayStats) string {
 	}
 	var b strings.Builder
 	for i, sh := range shifts {
-		b.WriteString(fmt.Sprintf("   • Ca %d (%s): <b>%d</b> xe · %d kiện\n", i+1, esc(sh.Name), xe[i], kien[i]))
+		b.WriteString(fmt.Sprintf("   • Ca %d (%s): <b>%d</b> xe · %d kiện\n", i+1, shiftShort(sh.Start, sh.End), xe[i], kien[i]))
 	}
 	if xe[len(shifts)] > 0 {
 		b.WriteString(fmt.Sprintf("   • Ngoài ca: <b>%d</b> xe · %d kiện\n", xe[len(shifts)], kien[len(shifts)]))
@@ -326,4 +319,12 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		out += "\n\n😴 Bot nghỉ, quét lại lúc " + cfg.watchFrom()
 	}
 	return out
+}
+
+// shiftShort: khung giờ ca viết gọn cho vừa dòng: 05:00-08:00 → "05–08h"; lẻ phút → "05:30–08:00".
+func shiftShort(startMin, endMin int) string {
+	if startMin%60 == 0 && endMin%60 == 0 {
+		return fmt.Sprintf("%02d–%02dh", startMin/60, endMin/60)
+	}
+	return fmt.Sprintf("%02d:%02d–%02d:%02d", startMin/60, startMin%60, endMin/60, endMin%60)
 }
