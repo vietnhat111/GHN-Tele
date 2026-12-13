@@ -16,7 +16,7 @@ const tonSample = `{"data":[{"general_infos":[
 "errorCode":"","message":"ok","status":"OK","total":1}`
 
 func TestTonAsk(t *testing.T) {
-	for _, q := range []string{"tồn bao nhiêu", "Tồn đọng sao rồi?", "còn tồn không", "hàng tồn nhiều không", "tồn giao mấy đơn", "tồn"} {
+	for _, q := range []string{"tồn bao nhiêu", "Tồn đọng sao rồi?", "còn tồn không", "hàng tồn nhiều không", "tồn giao mấy đơn", "tồn", "backlog bao nhiêu rồi", "Backlog?"} {
 		if !tonAsk(q) {
 			t.Errorf("phải hiểu là hỏi tồn: %q", q)
 		}

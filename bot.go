@@ -124,7 +124,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"taixe", "Tài xế + SĐT · /taixe MT, /taixe 19h30"},
 	{"caxe", "Xe theo ca · /caxe 2, /caxe tối"},
 	{"truc", "Lịch trực · /truc mai, /truc thứ 7"},
-	{"ton", "Tồn đọng lấy · giao · trả của kho"},
+	{"backlog", "Tồn đọng (backlog) lấy · giao · trả của kho"},
 	{"nhip", "Giờ xe hay đến / đi bot đã học, nhịp quét"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
@@ -455,7 +455,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		handleXeCmd(cfg, m, args, topic, now)
 		return
 	}
-	if cmd == "ton" { // 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi
+	if cmd == "backlog" || cmd == "ton" { // (/ton: tên cũ, vẫn nhận) 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi
 		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 		return
 	}

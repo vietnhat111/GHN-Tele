@@ -1,6 +1,6 @@
 package main
 
-// /ton — tồn đọng lấy · giao · trả của kho (báo cáo "Tồn đọng lấy - giao - trả" trên nhanh.ghn.vn).
+// /backlog (tên cũ /ton) — tồn đọng lấy · giao · trả của kho (báo cáo "Tồn đọng lấy - giao - trả" trên nhanh.ghn.vn).
 // QUY ƯỚC dùng API bên thứ ba: CHỈ gọi khi có người hỏi (không quét định kỳ, không tự báo),
 // tối đa 1 lần mỗi 2 phút — hỏi dồn thì trả bản đã nhớ kèm giờ lấy. Chỉ đọc.
 
@@ -61,7 +61,7 @@ var (
 	tonAt      time.Time // giờ lấy bản nhớ
 	tonTried   time.Time // giờ gọi gần nhất (kể cả lỗi) — lỗi cũng không gọi dồn
 
-	tonAskRe = regexp.MustCompile(`(^| )ton (dong|kho|bao nhieu|lay|giao|tra|may|the nao|sao|nhieu)( |$)|(^| )(hang|don|con|kho|bao cao|xem|check|coi) ton( |$)|^ton$`)
+	tonAskRe = regexp.MustCompile(`(^| )ton (dong|kho|bao nhieu|lay|giao|tra|may|the nao|sao|nhieu)( |$)|(^| )backlog( |$)|(^| )(hang|don|con|kho|bao cao|xem|check|coi) ton( |$)|^ton$`)
 )
 
 var tonTypeVi = map[string]string{
@@ -105,7 +105,7 @@ func tonKg(gram float64) string {
 // tonMsg: thuần — dựng tin từ số liệu. stale: đang dùng bản nhớ (chưa đủ 2 phút).
 func tonMsg(groups []tonGroup, at time.Time, stale bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "📦 <b>TỒN ĐỌNG KHO</b> · lấy lúc %s\n", at.Format("15:04"))
+	fmt.Fprintf(&b, "📦 <b>BACKLOG · TỒN ĐỌNG KHO</b> · lấy lúc %s\n", at.Format("15:04"))
 	if len(groups) == 0 {
 		b.WriteString("GHN không trả số liệu nào.")
 		return b.String()

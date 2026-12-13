@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.2",
+		Fixed: []string{
+			"Lệnh xem tồn đọng đổi tên thành /backlog (trong menu lệnh chỉ còn tên này; gõ /ton theo thói quen cũ vẫn được). Gọi «bot ơi backlog bao nhiêu» cũng hiểu.",
+		},
+		Team: []string{
+			"📦 Lệnh xem tồn đọng giờ là /backlog.",
+		},
+	},
 	{Ver: "2.58.1",
 		Fixed: []string{
 			"🔒 Lưu cài đặt theo từng mục: 31 chỗ trong lệnh bot và nút /caidat trước đây ghi nguyên cả tệp cấu hình, có thể đè mất thay đổi nơi khác vừa lưu (vd. SESSION mới do vòng quét lấy). Giờ chỉ mục thực sự đổi mới được ghi lên cấu hình mới nhất trên đĩa.",
