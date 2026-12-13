@@ -125,6 +125,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"caxe", "Xe theo ca · /caxe 2, /caxe tối"},
 	{"truc", "Lịch trực · /truc mai, /truc thứ 7"},
 	{"ton", "Tồn đọng lấy · giao · trả của kho"},
+	{"nhip", "Giờ xe hay đến / đi bot đã học, nhịp quét"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
@@ -616,6 +617,25 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 		_ = saveCfg(cfg)
 		return fmt.Sprintf("✅ Quét mỗi %d phút (áp dụng từ vòng sau).", n),
 			fmt.Sprintf("⚙️ Đổi chu kỳ quét thành <b>%d phút</b>%s.", n, by)
+	case "nhip": // 🧠 nhịp xe đã học + bật/tắt tự giãn nhịp quét
+		if len(args) > 0 {
+			if !owner {
+				return "🔒 Chỉ chủ app bật / tắt được. Gõ /nhip để xem.", ""
+			}
+			var off bool
+			switch strings.ToLower(args[0]) {
+			case "tat", "tắt", "off":
+				off = true
+			case "bat", "bật", "on":
+			default:
+				return "Cách dùng: /nhip · /nhip tat · /nhip bat", ""
+			}
+			if err := updateCfg(func(c *Config) { c.NoAdapt = off }); err != nil {
+				return "⚠️ Không lưu được cài đặt: " + esc(err.Error()), ""
+			}
+			cfg.NoAdapt = off
+		}
+		return nhipReport(cfg, nhipSnapshot(), pendingHandover(loadSeen()), getSnapshot().Up, now), ""
 	case "quetnhanh":
 		n, err := firstInt(args)
 		if err != nil || n < 0 || n == 1 || n > 30 {
@@ -816,7 +836,7 @@ func statusApp(cfg Config, now time.Time) string {
 	}
 	b.WriteString(sessionLine(cfg, now) + "\n")
 	b.WriteString("⏱ Khung giờ: " + cfg.watchFrom() + "–" + cfg.watchTo() +
-		fmt.Sprintf(" · quét %d phút (nhanh %s)\n", cfg.liveMin(), minOrOff(cfg.fastMin())))
+		fmt.Sprintf(" · quét %d phút (nhanh %s%s)\n", cfg.liveMin(), minOrOff(cfg.fastMin()), adaptNote(cfg)))
 	b.WriteString("🕐 Tin đầu ca: " + esc(cfg.shiftsRaw()) + "\n")
 	b.WriteString("⏰ Báo xe trễ: " + minOrOff(cfg.lateMin()) + "\n")
 	b.WriteString("⏳ Báo kẹt bàn giao: " + minOrOff(cfg.handoverMin()) + "\n")

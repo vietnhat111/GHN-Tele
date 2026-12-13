@@ -489,6 +489,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	if upOK {
 		d.Surge = surgeNotes(*cfg, arr, up, d.NewTrips, now) // học số xe mỗi ca + đánh dấu xe tăng cường
 	}
+	nhipNote(nhipTimes(d, now)) // 🧠 học giờ xe đến / đi
 	if seen.Told == nil {
 		seen.Told = map[string]string{}
 	}

@@ -50,6 +50,7 @@ type Config struct {
 	AutoDelHours     int             `json:"autoDelHours,omitempty"` // tự dọn tin cũ sau N giờ (0 = tắt)
 	NoReact          bool            `json:"noReact,omitempty"`      // tắt thả cảm xúc theo tình hình xe
 	ReactHot         int             `json:"reactHot,omitempty"`     // mốc "nhiều kiện" (🔥), mặc định 150
+	NoAdapt          bool            `json:"noAdapt,omitempty"`      // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
 	NoAISummary      bool            `json:"noAISummary,omitempty"`  // tắt lời bình AI trong tổng kết cuối ngày
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`

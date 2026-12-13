@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.0",
+		New: []string{
+			"🧠 Tự học nhịp xe của kho: bot ghi nhớ khung giờ xe thường ĐẾN và thường XONG / RỜI KHO (theo ô 30 phút, 28 ngày gần nhất; vốn ban đầu lấy từ sổ xe đã có). Vào giờ vắng theo thói quen, bot tự quét thưa gấp đôi (tối đa 30 phút một lần) để nhẹ tải GHN. Không giãn khi còn xe dự kiến trong 60 phút tới, xe đang trễ, hoặc xe trong kho chưa bàn giao xong. Chỉ làm thưa đi, không bao giờ quét dày hơn mức anh đặt.",
+			"Lệnh /nhip: xem giờ xe hay đến, hay đi, giờ vắng và nhịp quét lúc này. Chủ app: /nhip tat · /nhip bat.",
+		},
+	},
 	{Ver: "2.57.0",
 		New: []string{
 			"📅 Báo cáo trong ngày gọn lại: xe mới thêm và chuyến biến mất thuộc CA SAU không còn báo lẻ — tin đầu ca kế tiếp sẽ ghi «🆕 mới thêm» cạnh xe đó và dòng «❌ Không còn: tuyến (dự kiến giờ)». Xe của ca đang chạy, hoặc xe tới trước tin đầu ca kế, vẫn báo ngay như cũ.",

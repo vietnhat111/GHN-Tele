@@ -194,7 +194,7 @@ func watch() {
 			// quét lỗi: không đổi ca, không gửi tóm tắt rỗng — vòng sau thử lại
 		}
 		select { // ngủ tới vòng sau — "Cài ngay" đánh thức sớm
-		case <-time.After(nextSleep(cfg, up, time.Now())):
+		case <-time.After(sleepFor(cfg, seen, up, time.Now())):
 		case <-watchWake:
 		}
 
@@ -461,4 +461,20 @@ func dropNewIfShift(msgs []outMsg, shiftDue bool) []outMsg {
 		out = append(out, m)
 	}
 	return out
+}
+
+// sleepFor: nhịp ngủ tới vòng sau, có tính thói quen xe đã học; ghi log khi đổi giữa nhịp thường ↔ giờ vắng.
+var lastStretched bool
+
+func sleepFor(cfg Config, seen *SeenStore, up []Transport, now time.Time) time.Duration {
+	d, stretched := scanSleep(cfg, nhipSnapshot(), pendingHandover(seen), up, now)
+	if stretched != lastStretched {
+		lastStretched = stretched
+		if stretched {
+			logf("[nhịp] Giờ vắng theo thói quen đã học → quét thưa %v/lần", d)
+		} else {
+			logf("[nhịp] Hết giờ vắng / có xe → về nhịp %v", d)
+		}
+	}
+	return d
 }
