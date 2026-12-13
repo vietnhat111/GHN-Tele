@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.8",
+		Fixed: []string{
+			"Tổng kết cuối ngày: dòng tồn đọng ghi là «🗂 Backlog: lấy · giao · ưu tiên · trả» cho khớp với lệnh /backlog.",
+		},
+	},
 	{Ver: "2.58.7",
 		Fixed: []string{
 			"📊 Tổng kết đổi biểu tượng cho dễ nhìn: dòng so sánh dùng 📈 khi tăng, 📉 khi giảm, ➖ khi gần bằng; tồn đọng dùng 🗂 (không trùng 📦 của tổng kiện); lịch trực dùng 👥.",
