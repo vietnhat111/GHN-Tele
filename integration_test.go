@@ -80,6 +80,7 @@ func TestPollLiveOverHTTP(t *testing.T) {
 		Session:    "h." + base64.RawURLEncoding.EncodeToString([]byte(exp)) + ".s",
 		LocationID: "1", TelegramToken: "t", TelegramChat: "-1",
 		AutoSession: boolPtr(false),
+		Shifts:      "off", // không chia ca → không dồn tin theo ca, test không phụ thuộc giờ chạy
 	}
 	seen := newSeen()
 	alertsClear()
@@ -95,11 +96,11 @@ func TestPollLiveOverHTTP(t *testing.T) {
 
 	// 2. xe B mới + A đổi kiện
 	a2 := tripAt("A", now.Add(time.Hour))
-	a2.WillDropOff.NumOfPkg = 9
+	a2.WillDropOff.NumOfPkg = 63
 	ghn.set([]Transport{trip("OLD", 1)}, []Transport{a2, tripAt("B", now.Add(2*time.Hour))})
 	_, _, msgs, ok = pollLive(&cfg, seen, false)
 	joined := strings.Join(texts(msgs), "\n---\n")
-	if !ok || len(msgs) != 2 || !strings.Contains(joined, "XE SẮP ĐẾN KHO") || !strings.Contains(joined, "🔄 <b>TĂNG 6 KIỆN</b>\n🚚 Chuyến: <b>A</b>\n") || !strings.Contains(joined, "📦 Tổng: 3 → <b>9</b> kiện\n   • Bao cần rã: <b>9</b>") {
+	if !ok || len(msgs) != 2 || !strings.Contains(joined, "XE SẮP ĐẾN KHO") || !strings.Contains(joined, "TĂNG MẠNH 60 KIỆN</b>\n🚚 Chuyến: <b>A</b>\n") || !strings.Contains(joined, "📦 Tổng: 3 → <b>63</b> kiện\n   • Bao cần rã: <b>63</b>") {
 		t.Fatalf("vòng 2 sai:\n%s", joined)
 	}
 
@@ -142,7 +143,7 @@ func TestPollLiveOverHTTP(t *testing.T) {
 	if !ok || !strings.Contains(joined, "Đã kết nối lại") || !strings.Contains(joined, "ĐÃ ĐẾN KHO") {
 		t.Fatalf("vòng 4 sai:\n%s", joined)
 	}
-	if seen.Day.Arrived["A"] != 9 || !seen.Day.Pending {
+	if seen.Day.Arrived["A"] != 63 || !seen.Day.Pending {
 		t.Errorf("số liệu tổng kết sai: %+v", seen.Day)
 	}
 

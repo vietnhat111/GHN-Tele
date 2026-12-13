@@ -184,6 +184,37 @@ func laterLine(later []Transport) string {
 
 // shiftBlocks: phần thân tin đầu ca — trong kho + xe trong ca + 1 dòng xe ca sau.
 func shiftBlocks(arr, up []Transport, name string, maxArr, maxUp int, now time.Time) string {
+	return shiftBlocksHeld(arr, up, name, maxArr, maxUp, now, nil)
+}
+
+const (
+	freshNote    = "🆕 mới thêm"
+	goneHeldShow = 5 // số chuyến huỷ in ra tối đa trong tin đầu ca
+)
+
+// goneHeldLines: "❌ Huỷ / đổi lịch: QB_HU_01 (dự kiến 13:15)".
+func goneHeldLines(gone []heldGone) string {
+	var b strings.Builder
+	for i, g := range gone {
+		if i >= goneHeldShow {
+			b.WriteString(fmt.Sprintf("… và %d chuyến khác không còn\n", len(gone)-i))
+			break
+		}
+		name := g.Route
+		if blank(name) {
+			name = g.Code
+		}
+		line := "❌ Không còn: <b>" + esc(name) + "</b>"
+		if _, ok := parseISO(g.ETA); ok {
+			line += " (dự kiến " + fmtTimeShort(g.ETA) + ")"
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
+}
+
+// shiftBlocksHeld: như shiftBlocks, xe có mã trong fresh được ghi chú "🆕 mới thêm".
+func shiftBlocksHeld(arr, up []Transport, name string, maxArr, maxUp int, now time.Time, fresh map[string]bool) string {
 	end, ok := shiftWindow(name, now)
 	if !ok {
 		return classicBlocks(arr, up, maxArr, maxUp, now)
@@ -204,10 +235,27 @@ func shiftBlocks(arr, up []Transport, name string, maxArr, maxUp int, now time.T
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(in)-i))
 			break
 		}
-		b.WriteString(bulletUp(it, now, "", len(in) == 1))
+		note := ""
+		if fresh[it.PartnerTransportationCode] {
+			note = freshNote
+		}
+		b.WriteString(bulletUp(it, now, note, len(in) == 1))
 	}
 	if l := laterLine(later); l != "" {
+		if n := countFresh(later, fresh); n > 0 {
+			l += fmt.Sprintf(" · 🆕 %d mới", n)
+		}
 		b.WriteString(l + "\n")
 	}
 	return b.String()
+}
+
+func countFresh(list []Transport, fresh map[string]bool) int {
+	n := 0
+	for _, it := range list {
+		if fresh[it.PartnerTransportationCode] {
+			n++
+		}
+	}
+	return n
 }

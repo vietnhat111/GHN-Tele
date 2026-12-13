@@ -86,7 +86,7 @@ func TestVanishOverHTTP(t *testing.T) {
 
 	exp := `{"expired":"` + now.Add(48*time.Hour).Format(time.RFC3339) + `"}`
 	cfg := Config{Session: "h." + base64.RawURLEncoding.EncodeToString([]byte(exp)) + ".s",
-		LocationID: "22127000", TelegramToken: "t", TelegramChat: "-1", AutoSession: boolPtr(false)}
+		LocationID: "22127000", TelegramToken: "t", TelegramChat: "-1", AutoSession: boolPtr(false), Shifts: "off"}
 	seen := newSeen()
 	alertsClear()
 

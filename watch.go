@@ -185,7 +185,10 @@ func watch() {
 					curShift = "" // ra khỏi ca → ca sau lại báo đầu ca
 				case shiftDue:
 					curShift = sh.Name
-					enqueue(quiet(shiftMsg(cfg, sh.Name, arr, up)).as("ca")) // qua hàng đợi để đúng thứ tự
+					fresh, gone := heldView(seen, arr, up)
+					enqueue(quiet(shiftMsgHeld(cfg, sh.Name, arr, up, fresh, gone)).as("ca")) // qua hàng đợi để đúng thứ tự
+					heldClear(seen)
+					saveSeen(seen)
 				}
 			}
 			// quét lỗi: không đổi ca, không gửi tóm tắt rỗng — vòng sau thử lại

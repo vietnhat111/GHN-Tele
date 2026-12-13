@@ -146,6 +146,45 @@ func summaryMsg(cfg Config, d DayStats, now time.Time) string {
 }
 
 func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals, r roster) string {
+	return summaryMsgFull(cfg, d, now, past, r, "")
+}
+
+// shiftSplitLines: "   • Ca 1 (05:00-08:00): 2 xe · 368 kiện" — xe vào kho chia theo ca (theo giờ vào kho).
+// Xe vào ngoài mọi ca gom vào dòng "Ngoài ca". Không đủ dữ liệu giờ (bản cũ) hoặc chỉ 1 ca → không in.
+func shiftSplitLines(cfg Config, d DayStats) string {
+	shifts := parseShifts(cfg.shiftsRaw())
+	if cfg.shiftsOff() || len(shifts) < 2 || len(d.At) == 0 {
+		return ""
+	}
+	xe, kien := make([]int, len(shifts)+1), make([]int, len(shifts)+1)
+	for code, n := range d.Arrived {
+		ms, ok := d.At[code]
+		if !ok {
+			return "" // thiếu giờ của một xe → không chia, tránh số lệch với tổng
+		}
+		t := time.UnixMilli(ms)
+		nm, idx := t.Hour()*60+t.Minute(), len(shifts)
+		for i, sh := range shifts {
+			if inSpan(nm, sh.Start, sh.End) {
+				idx = i
+				break
+			}
+		}
+		xe[idx]++
+		kien[idx] += n
+	}
+	var b strings.Builder
+	for i, sh := range shifts {
+		b.WriteString(fmt.Sprintf("   • Ca %d (%s): <b>%d</b> xe · %d kiện\n", i+1, esc(sh.Name), xe[i], kien[i]))
+	}
+	if xe[len(shifts)] > 0 {
+		b.WriteString(fmt.Sprintf("   • Ngoài ca: <b>%d</b> xe · %d kiện\n", xe[len(shifts)], kien[len(shifts)]))
+	}
+	return b.String()
+}
+
+// summaryMsgFull: extra = dòng thêm (vd. 📦 tồn đọng) chèn trước lịch trực; "" thì bỏ.
+func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r roster, extra string) string {
 	s := daySums(d)
 	day := now
 	if d.From > 0 {
@@ -164,6 +203,7 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		} else if s.Bulky > 0 {
 			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n", s.Bulky))
 		}
+		b.WriteString(shiftSplitLines(cfg, d))
 		if s.Xe > 1 && s.TopKien > 0 {
 			top := s.TopCode
 			if rt := d.Routes[s.TopCode]; rt != "" { // có tuyến → gọi theo tuyến + mấy ký tự cuối mã cho gọn
@@ -194,6 +234,9 @@ func summaryMsgWith(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 	}
 	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(c + "\n")
+	}
+	if extra != "" {
+		b.WriteString(extra + "\n")
 	}
 	if g := r.groupOn(day); g > 0 { // 📅 lịch trực: hôm nay + ngày mai
 		tm := dayStart(day).AddDate(0, 0, 1)

@@ -22,6 +22,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.57.0",
+		New: []string{
+			"📅 Báo cáo trong ngày gọn lại: xe mới thêm và chuyến biến mất thuộc CA SAU không còn báo lẻ — tin đầu ca kế tiếp sẽ ghi «🆕 mới thêm» cạnh xe đó và dòng «❌ Không còn: tuyến (dự kiến giờ)». Xe của ca đang chạy, hoặc xe tới trước tin đầu ca kế, vẫn báo ngay như cũ.",
+			"🔄 Đổi số kiện: chỉ báo khi TĂNG MẠNH (thêm từ 50 kiện hoặc 30 kiện cồng kềnh) tính từ con số đã báo gần nhất — tăng lắt nhắt nhiều lần được cộng dồn, đủ mức thì báo một tin «cũ → mới». Đổi nhỏ và giảm kiện không báo nữa.",
+			"📊 Tổng kết cuối ngày thêm số xe và số kiện theo từng ca (theo giờ xe vào kho), và một dòng «📦 Tồn đọng: lấy · giao · ưu tiên · trả». Dòng tồn đọng là lần duy nhất bot tự hỏi GHN về tồn (1 lần/ngày, anh đã đồng ý); lấy không được thì bỏ dòng đó.",
+		},
+		Team: []string{
+			"📅 Từ nay nhóm bớt tin lẻ: xe mới thêm / chuyến huỷ của ca sau được gom vào tin đầu ca; đổi số kiện chỉ báo khi tăng mạnh. Tổng kết cuối ngày có thêm số xe theo ca và tồn đọng.",
+		},
+	},
 	{Ver: "2.56.2",
 		Fixed: []string{
 			"🧹 Gỡ hẳn tính năng tự gửi /checkin tới bot khác: bỏ lệnh /checkin, bỏ chương trình phụ. Lên bản này app tự xoá tệp phiên đăng nhập Telegram của anh (thư mục ckphien), ghn-checkin.exe và các khoá check-in trong config. Anh nên vào Telegram → Cài đặt → Thiết bị để kết thúc phiên đăng nhập cũ.",

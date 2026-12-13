@@ -20,6 +20,10 @@ type SeenStore struct {
 	Gone    map[string]int64     `json:"gone"`    // chuyến đã báo ❔ (biến mất) — vẫn báo 🟠 nếu sau đó vào kho
 	Visit   map[string]int64     `json:"visit"`   // mã chuyến quay lại lượt mới → lần cuối ở kho của lượt trước
 
+	Told     map[string]string   `json:"told,omitempty"`     // mã chuyến → số kiện đã BÁO gần nhất (mốc tính "tăng mạnh")
+	HeldNew  map[string]int64    `json:"heldNew,omitempty"`  // xe mới thuộc ca sau — chờ tin đầu ca nhắc
+	HeldGone map[string]heldGone `json:"heldGone,omitempty"` // chuyến biến mất thuộc ca sau — chờ tin đầu ca nhắc
+
 	JustDone []doneHit `json:"-"` // xe vừa bàn giao xong ở lần quét này (chỉ trong RAM)
 
 	// số liệu cho 📊 tổng kết — cộng dồn trong khung giờ, xoá khi đã gửi
@@ -37,6 +41,7 @@ type DayStats struct {
 	LateNow int               `json:"lateNow"`          // trong đó đang trễ
 	Bulky   map[string]int    `json:"bulky,omitempty"`  // mã chuyến → số kiện cồng kềnh
 	Routes  map[string]string `json:"routes,omitempty"` // mã chuyến → tuyến
+	At      map[string]int64  `json:"at,omitempty"`     // mã chuyến → lúc vào kho (ms) — chia theo ca trong tổng kết
 	LateBy  map[string]int    `json:"lateBy,omitempty"` // tuyến → số lần báo trễ
 }
 
@@ -59,6 +64,16 @@ func (d *DayStats) noteArrived(it Transport) {
 	}
 	code := it.PartnerTransportationCode
 	d.Arrived[code] = totalPkg(it.WillDropOff)
+	if d.At == nil {
+		d.At = map[string]int64{}
+	}
+	if _, had := d.At[code]; !had {
+		at := time.Now()
+		if t, ok := parseISO(it.ArrivalTime); ok {
+			at = t
+		}
+		d.At[code] = at.UnixMilli()
+	}
 	if b := it.WillDropOff.NumOfPkgBulky; b > 0 {
 		d.Bulky[code] = b
 	}
@@ -113,6 +128,9 @@ func loadSeen() *SeenStore {
 	}
 	if s.Visit == nil {
 		s.Visit = map[string]int64{}
+	}
+	if s.Told == nil {
+		s.Told = map[string]string{}
 	}
 	if s.Day.Done == nil {
 		s.Day.Done = map[string]int{}

@@ -738,13 +738,19 @@ func summaryDue(cfg Config, d DayStats, now time.Time, inWindow bool) bool {
 
 // shiftMsg: tóm tắt đầu ca — lặp lại mỗi ca.
 func shiftMsg(cfg Config, name string, arr, up []Transport) string {
+	return shiftMsgHeld(cfg, name, arr, up, nil, nil)
+}
+
+// shiftMsgHeld: tin đầu ca kèm việc dồn lại từ ca trước — 🆕 xe mới thêm, ❌ chuyến huỷ.
+func shiftMsgHeld(cfg Config, name string, arr, up []Transport, fresh map[string]bool, gone []heldGone) string {
 	var b strings.Builder
 	b.WriteString("🕐 <b>BẮT ĐẦU CA " + esc(name) + "</b>\n")
 	b.WriteString("🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n")
 	if sv := surgeSummary(cfg, time.Now()); sv != "" {
 		b.WriteString(sv + "\n")
 	}
-	b.WriteString(shiftBlocks(arr, up, name, 6, 8, time.Now()))
+	b.WriteString(shiftBlocksHeld(arr, up, name, 6, 8, time.Now(), fresh))
+	b.WriteString(goneHeldLines(gone))
 	return strings.TrimRight(b.String(), "\n")
 }
 

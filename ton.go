@@ -225,3 +225,47 @@ func tonReply(cfg Config, now time.Time) string {
 func handleTon(cfg Config, t chatTarget) {
 	safeGo("ton", func() { _ = sendTelegramAt(cfg, t, tonReply(freshCfg(cfg), time.Now()), true) })
 }
+
+// tonShort: thuần — 1 dòng cho tổng kết cuối ngày: "📦 Tồn đọng: lấy 11 · giao 42 · ưu tiên 4 · trả 0".
+func tonShort(groups []tonGroup) string {
+	short := map[string]string{"PICK": "lấy", "DELIVER": "giao", "DELIVER_PRIORITY": "ưu tiên", "RETURN": "trả"}
+	var parts []string
+	for _, g := range groups {
+		if n := short[g.OrderType]; n != "" {
+			parts = append(parts, fmt.Sprintf("%s <b>%s</b>", n, thousands(g.TotalOrder)))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "📦 Tồn đọng: " + strings.Join(parts, " · ")
+}
+
+// tonSummaryLine: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).
+// Vẫn theo giới hạn 2 phút: vừa có người hỏi thì dùng lại số đó. Lỗi → bỏ dòng, không làm hỏng tổng kết.
+func tonSummaryLine(cfg Config, now time.Time) string {
+	tonFetchMu.Lock()
+	defer tonFetchMu.Unlock()
+	tonMu.Lock()
+	recent := !tonTried.IsZero() && now.Sub(tonTried) < tonMinGap
+	cache, at := tonCache, tonAt
+	if !recent {
+		tonTried = now
+	}
+	tonMu.Unlock()
+	if recent {
+		if at.IsZero() {
+			return ""
+		}
+		return tonShort(cache)
+	}
+	groups, err := tonFetch(cfg)
+	if err != nil {
+		logf("[ton] Tổng kết: không lấy được tồn đọng: %v", err)
+		return ""
+	}
+	tonMu.Lock()
+	tonCache, tonAt = groups, now
+	tonMu.Unlock()
+	return tonShort(groups)
+}

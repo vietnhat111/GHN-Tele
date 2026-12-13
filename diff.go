@@ -489,6 +489,12 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	if upOK {
 		d.Surge = surgeNotes(*cfg, arr, up, d.NewTrips, now) // học số xe mỗi ca + đánh dấu xe tăng cường
 	}
+	if seen.Told == nil {
+		seen.Told = map[string]string{}
+	}
+	d.Changes = bigChangesOnly(seen.Told, d.Changes) // đổi kiện nhỏ: không báo, cộng dồn tới khi tăng mạnh
+	holdOffShift(*cfg, seen, &d, now)                // xe mới / xe huỷ của ca sau: để tin đầu ca nhắc
+	saveSeen(seen)
 	msgs = diffMessages(d, now)
 	down := netRecovered(now)
 	if alertsClear() && !silent {

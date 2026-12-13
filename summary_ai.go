@@ -14,7 +14,7 @@ var summaryAIWait = 25 * time.Second
 func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	day := dayOf(d, now)
 	past := pastTotals(day)
-	base := summaryMsgWith(cfg, d, now, past, loadRoster())
+	base := summaryMsgFull(cfg, d, now, past, loadRoster(), tonSummaryLine(cfg, now))
 	recordDay(day, totalsOf(d)) // lưu để các ngày sau so sánh + tổng kết tuần
 	if !cfg.AIEnabled || cfg.NoAISummary {
 		return base
