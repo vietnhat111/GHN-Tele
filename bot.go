@@ -124,6 +124,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"taixe", "Tài xế + SĐT · /taixe MT, /taixe 19h30"},
 	{"caxe", "Xe theo ca · /caxe 2, /caxe tối"},
 	{"truc", "Lịch trực · /truc mai, /truc thứ 7"},
+	{"ton", "Tồn đọng lấy · giao · trả của kho"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
@@ -410,6 +411,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		if cmd == "" {
 			recordChat(cfg, m, now) // nhật ký trò chuyện trong ngày cho trợ lý AI
 		}
+		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
+			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+			return
+		}
 		if !maybeAI(cfg, m, now) && cmd != "" {
 			_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID},
 				"🤖 Trợ lý AI đang tắt — chủ app bật trong /caidat → 🤖 Trợ lý AI.", true)
@@ -474,6 +479,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if owner && cmd == "dohinh" && chatID == cfg.TelegramPersonal { // 🔎 xem cấu trúc kết quả API GHN (chủ app, chat riêng, gọi 1 lần)
 		tgt := chatTarget{chat: chatID, thread: m.MessageThreadID}
 		safeGo("dohinh", func() { _ = sendTelegramAt(cfg, tgt, dohinhCommand(freshCfg(cfg), args, time.Now()), true) })
+		return
+	}
+	if cmd == "ton" { // 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi
+		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

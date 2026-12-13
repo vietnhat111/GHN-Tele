@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.56.0",
+		New: []string{
+			"📦 Lệnh /ton (hoặc gọi «bot ơi tồn bao nhiêu», «còn tồn không»): báo tồn đọng lấy · giao · giao ưu tiên · trả của kho — số đơn, cân nặng, chia theo số giờ đã tồn; nhóm tồn từ 24 giờ trở lên có dấu ⚠️. Chỉ hỏi GHN khi có người hỏi, tối đa 1 lần mỗi 2 phút (hỏi dồn thì dùng lại số vừa lấy, có ghi giờ). Không tự báo, không quét định kỳ.",
+		},
+		Team: []string{
+			"📦 Gõ /ton hoặc «bot ơi tồn bao nhiêu» để xem tồn đọng lấy · giao · trả của kho.",
+		},
+	},
 	{Ver: "2.55.10",
 		Fixed: []string{
 			"/dohinh: hiện đủ từng dòng của danh sách ngắn (tối đa 6 dòng) và đi sâu hơn vào cấu trúc; lời báo lỗi của GHN hiện dài hơn, không bị cắt mất tên trường; gõ nhầm «[{22127000}]» thay vì «[{kho}]» vẫn hiểu đúng.",
