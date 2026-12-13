@@ -89,3 +89,21 @@ func TestDohinhRateLimitAndCall(t *testing.T) {
 		t.Fatalf("thiếu hướng dẫn: %s", r)
 	}
 }
+
+func TestDohinhBraceNumAndRows(t *testing.T) {
+	_, _, b, err := dohinhParse([]string{"POST", "https://fe-nhanh-api.ghn.vn/a", `{"hub_ids":["{22127000}"],"n":[{22127000}]}`}, "1")
+	if err != nil || b == nil {
+		t.Fatalf("phải chấp nhận {số}: %v", err)
+	}
+	data := []byte(`{"data":[{"g":[{"order_type":"PICK","inv":[{"a":1,"b":2}]},{"order_type":"DELIVER","inv":[{"a":3}]}]}],"message":"` + strings.Repeat("x", 100) + `"}`)
+	out := dohinhReport("POST", "https://fe-nhanh-api.ghn.vn/a", 200, data)
+	if !strings.Contains(out, "PICK") || !strings.Contains(out, "DELIVER") {
+		t.Fatalf("phải thấy cả hai dòng: %s", out)
+	}
+	if !strings.Contains(out, "a: 1, b: 2") {
+		t.Fatalf("phải thấy tên trường tầng sâu: %s", out)
+	}
+	if strings.Contains(out, "…") {
+		t.Fatalf("message 100 ký tự không được bị cắt: %s", out)
+	}
+}

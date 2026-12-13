@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.55.10",
+		Fixed: []string{
+			"/dohinh: hiện đủ từng dòng của danh sách ngắn (tối đa 6 dòng) và đi sâu hơn vào cấu trúc; lời báo lỗi của GHN hiện dài hơn, không bị cắt mất tên trường; gõ nhầm «[{22127000}]» thay vì «[{kho}]» vẫn hiểu đúng.",
+		},
+	},
 	{Ver: "2.55.9",
 		New: []string{
 			"🔎 Lệnh /dohinh (chỉ chủ app, chat riêng): gõ kèm địa chỉ API của GHN, app gọi ĐÚNG 1 lần bằng SESSION đã có rồi báo cấu trúc kết quả (tên trường, kiểu, số dòng), đã che token, SĐT, tên. Chỉ nhận máy chủ GHN đã biết, tối đa 1 lần mỗi 2 phút, không tự gọi, không lưu. Dùng để chốt API tồn đọng trước khi làm /ton.",

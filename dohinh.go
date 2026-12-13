@@ -20,9 +20,12 @@ import (
 const (
 	dohinhMinGap    = 2 * time.Minute // tối đa 1 lần gọi mỗi 2 phút (quy ước dùng API bên thứ ba)
 	dohinhMaxReply  = 3200            // giữ tin trả lời gọn, dưới giới hạn Telegram
-	dohinhMaxDepth  = 6
+	dohinhMaxDepth  = 9
 	dohinhMaxKeys   = 24
 	dohinhStrSample = 28
+	dohinhMsgSample = 160     // lời báo lỗi/thông điệp của máy chủ: cho dài hơn để đọc đủ
+	dohinhAllRows   = 6       // mảng ngắn hơn mức này thì cho xem từng dòng
+	dohinhRowsDepth = 3       // chỉ ở các tầng nông; tầng sâu chỉ lấy dòng mẫu đầu
 	dohinhHubToken  = "{kho}" // trong payload, thay bằng mã kho của app
 	dohinhMask      = "***"
 )
@@ -42,6 +45,7 @@ var (
 	reDohinhSecretKey = regexp.MustCompile(`(?i)token|session|authorization|password|secret|cookie`)
 	reDohinhPersonKey = regexp.MustCompile(`(?i)phone|mobile|sdt|name|ten|address|diachi|email|driver|customer|receiver|contact`)
 	reDohinhDigits    = regexp.MustCompile(`\d{7,}`)
+	reDohinhBraceNum  = regexp.MustCompile(`\{(\d+)\}`) // {22127000} gõ nhầm từ {kho} → 22127000
 )
 
 // dohinhParse: [GET|POST] <URL> [payload JSON]. Có payload thì mặc định POST.
@@ -70,6 +74,7 @@ func dohinhParse(args []string, hub string) (method, target string, body interfa
 	raw := strings.TrimSpace(strings.Join(args[1:], " "))
 	if raw != "" {
 		raw = strings.ReplaceAll(raw, dohinhHubToken, hub)
+		raw = reDohinhBraceNum.ReplaceAllString(raw, "$1")
 		var v interface{}
 		if jerr := json.Unmarshal([]byte(raw), &v); jerr != nil {
 			return "", "", nil, errors.New("payload không phải JSON hợp lệ")
@@ -102,8 +107,12 @@ func dohinhMaskStr(key, s string) string {
 		}
 		return d[:2] + strings.Repeat("*", len(d)-4) + d[len(d)-2:]
 	})
-	if r := []rune(s); len(r) > dohinhStrSample {
-		s = string(r[:dohinhStrSample]) + "…"
+	lim := dohinhStrSample
+	if k := strings.ToLower(key); k == "message" || k == "msg" || k == "error" || k == "errormessage" {
+		lim = dohinhMsgSample
+	}
+	if r := []rune(s); len(r) > lim {
+		s = string(r[:lim]) + "…"
 	}
 	return s
 }
@@ -131,6 +140,13 @@ func dohinhShape(v interface{}, key string, depth int) string {
 		}
 		if depth >= dohinhMaxDepth {
 			return fmt.Sprintf("[%d dòng]", len(t))
+		}
+		if len(t) <= dohinhAllRows && depth <= dohinhRowsDepth {
+			rows := make([]string, len(t))
+			for i, it := range t {
+				rows[i] = dohinhShape(it, key, depth+1)
+			}
+			return fmt.Sprintf("[%d dòng] ", len(t)) + strings.Join(rows, " | ")
 		}
 		return fmt.Sprintf("[%d dòng] mẫu: %s", len(t), dohinhShape(t[0], key, depth+1))
 	case map[string]interface{}:
