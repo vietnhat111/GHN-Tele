@@ -84,3 +84,29 @@ func TestRemarkRejectsCliches(t *testing.T) {
 		t.Error("câu quan sát cụ thể phải đạt")
 	}
 }
+
+func TestYesterdayLine(t *testing.T) {
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.Local)
+	y := func(xe, kien int) []dayTotals {
+		return []dayTotals{{Xe: 9, Kien: 9, Day: "2026-12-10"}, {Xe: xe, Kien: kien, Day: "2026-12-12"}}
+	}
+	if got := yesterdayLine(dayTotals{Xe: 5, Kien: 823}, day, y(6, 735)); got != "↕️ So với hôm qua: kiện <b>tăng 11%</b> (735 → 823) · xe 6 → 5" {
+		t.Errorf("tăng: %s", got)
+	}
+	if got := yesterdayLine(dayTotals{Xe: 3, Kien: 500}, day, y(6, 1000)); !strings.Contains(got, "giảm 50%</b> (1.000 → 500) · xe 6 → 3") {
+		t.Errorf("giảm: %s", got)
+	}
+	if got := yesterdayLine(dayTotals{Xe: 6, Kien: 735}, day, y(6, 735)); !strings.Contains(got, "bằng hôm qua") {
+		t.Errorf("bằng: %s", got)
+	}
+	for name, past := range map[string][]dayTotals{
+		"không có lịch sử":                 nil,
+		"ngày gần nhất không phải hôm qua": {{Xe: 6, Kien: 735, Day: "2026-12-11"}},
+		"không rõ ngày":                    {{Xe: 6, Kien: 735}},
+		"hôm qua 0 kiện":                   {{Xe: 1, Kien: 0, Day: "2026-12-12"}},
+	} {
+		if got := yesterdayLine(dayTotals{Xe: 5, Kien: 823}, day, past); got != "" {
+			t.Errorf("%s: phải bỏ dòng, được %s", name, got)
+		}
+	}
+}

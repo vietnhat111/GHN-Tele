@@ -43,6 +43,9 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 	if s.Xe > 0 && s.Pend > 0 {
 		b.WriteString(fmt.Sprintf("Còn %d xe chưa bàn giao xong\n", s.Pend))
 	}
+	if y := yesterdayLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, dayOf(d, now), past); y != "" {
+		b.WriteString(strings.NewReplacer("↕️ ", "", "<b>", "", "</b>", "").Replace(y) + "\n")
+	}
 	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(strings.TrimPrefix(c, "📈 ") + "\n")
 	}

@@ -40,6 +40,7 @@ type dayTotals struct {
 	AvgMin int            `json:"avgMin,omitempty"` // bàn giao trung bình (phút), 0 = không rõ
 	Timed  int            `json:"timed,omitempty"`  // số xe có thời gian bàn giao
 	LateBy map[string]int `json:"lateBy,omitempty"` // tuyến → số lần trễ
+	Day    string         `json:"-"`                // ngày (2006-01-02) — pastTotals điền, không ghi đĩa
 }
 
 // totalsOf: tổng của 1 ngày để lưu lịch sử.
@@ -104,6 +105,27 @@ func daySums(d DayStats) sumNumbers {
 	}
 	s.Pend = len(s.Pending)
 	return s
+}
+
+// yesterdayLine: so với ĐÚNG ngày hôm qua — "↕️ So với hôm qua: kiện tăng 12% (735 → 823) · xe 6 → 5".
+// "" nếu hôm qua bot không có số liệu (không chạy, hoặc không có xe).
+func yesterdayLine(today dayTotals, day time.Time, past []dayTotals) string {
+	if len(past) == 0 {
+		return ""
+	}
+	y := past[len(past)-1]
+	if y.Day == "" || y.Day != day.AddDate(0, 0, -1).Format("2006-01-02") || y.Kien <= 0 {
+		return ""
+	}
+	p := (today.Kien - y.Kien) * 100 / y.Kien
+	word := "bằng hôm qua"
+	switch {
+	case p > 0:
+		word = fmt.Sprintf("tăng %d%%", p)
+	case p < 0:
+		word = fmt.Sprintf("giảm %d%%", -p)
+	}
+	return fmt.Sprintf("↕️ So với hôm qua: kiện <b>%s</b> (%s → %s) · xe %d → %d", word, thousands(y.Kien), thousands(today.Kien), y.Xe, today.Xe)
 }
 
 // compareLine: so hôm nay với trung bình các ngày trước ("" nếu chưa đủ lịch sử).
@@ -231,6 +253,9 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 			line += fmt.Sprintf(" (trễ %d)", d.LateNow)
 		}
 		b.WriteString(line + "\n")
+	}
+	if y := yesterdayLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, day, past); y != "" {
+		b.WriteString(y + "\n")
 	}
 	if c := compareLine(dayTotals{Xe: s.Xe, Kien: s.Kien}, past); c != "" {
 		b.WriteString(c + "\n")

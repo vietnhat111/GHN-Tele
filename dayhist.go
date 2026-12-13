@@ -43,7 +43,9 @@ func pastTotals(day time.Time) []dayTotals {
 	}
 	out := make([]dayTotals, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, h[k])
+		t := h[k]
+		t.Day = k
+		out = append(out, t)
 	}
 	return out
 }

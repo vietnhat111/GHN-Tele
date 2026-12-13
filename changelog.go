@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.58.5",
+		New: []string{
+			"📊 Tổng kết cuối ngày thêm dòng so với hôm qua: «↕️ So với hôm qua: kiện tăng 12% (735 → 823) · xe 6 → 5». Hôm qua bot không có số liệu (không chạy hoặc không có xe) thì bỏ dòng này. Dòng so với trung bình các ngày gần đây vẫn giữ.",
+		},
+	},
 	{Ver: "2.58.4",
 		Fixed: []string{
 			"📊 Tổng kết cuối ngày gửi CÓ CHUÔNG, và bỏ dòng trống ngay dưới tiêu đề.",
