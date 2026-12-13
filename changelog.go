@@ -24,7 +24,7 @@ type relNote struct {
 var changelog = []relNote{
 	{Ver: "2.58.10",
 		Fixed: []string{
-			"Tổng kết: dòng Backlog chỉ còn «lấy · giao · trả» trên một dòng, bỏ mục ưu tiên. Lệnh /backlog vẫn hiện đủ chi tiết.",
+			"Tổng kết: dòng Backlog chỉ còn «lấy, giao, trả» trên một dòng, bỏ mục ưu tiên. Lệnh /backlog vẫn hiện đủ chi tiết.",
 		},
 	},
 	{Ver: "2.58.9",

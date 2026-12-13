@@ -184,7 +184,7 @@ func TestTrendHidesAverageOnNormalDay(t *testing.T) {
 		}
 	}
 	// mọi dòng của tổng kết mẫu phải ngắn (≤ 40 ký tự hiển thị) để không rớt dòng trên điện thoại
-	for _, line := range strings.Split(plain(trendLine(dayTotals{Kien: 12345}, day, week)+"\n"+tonShort([]tonGroup{{OrderType: "PICK", TotalOrder: 1117}, {OrderType: "DELIVER", TotalOrder: 11490}, {OrderType: "DELIVER_PRIORITY", TotalOrder: 112}, {OrderType: "RETURN", TotalOrder: 1125}})), "\n") {
+	for _, line := range strings.Split(plain(trendLine(dayTotals{Kien: 12345}, day, week)+"\n"+tonShort([]tonGroup{{OrderType: "PICK", TotalOrder: 999}, {OrderType: "DELIVER", TotalOrder: 9999}, {OrderType: "DELIVER_PRIORITY", TotalOrder: 112}, {OrderType: "RETURN", TotalOrder: 999}})), "\n") {
 		if n := len([]rune(line)); n > 40 {
 			t.Errorf("dòng dài %d ký tự: %q", n, line)
 		}

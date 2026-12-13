@@ -241,10 +241,8 @@ func handleTon(cfg Config, t chatTarget) {
 	safeGo("ton", func() { _ = sendTelegramAt(cfg, t, tonReply(freshCfg(cfg), time.Now()), true) })
 }
 
-// tonShort: thuần — 2 dòng ngắn cho tổng kết cuối ngày (1 dòng thì dài quá màn hình điện thoại):
-//
-//	🗂 Backlog: lấy 117 · giao 1.490
-//	   • ưu tiên 2 · trả 25
+// tonShort: thuần — 1 dòng cho tổng kết cuối ngày, chỉ lấy · giao · trả (chủ app không cần "ưu tiên" ở đây).
+// Dùng dấu phẩy cho ngắn, vừa một dòng trên điện thoại: "🗂 Backlog: lấy 117, giao 1.490, trả 25".
 func tonShort(groups []tonGroup) string {
 	n := map[string]string{}
 	for _, g := range groups {
@@ -259,7 +257,7 @@ func tonShort(groups []tonGroup) string {
 		}
 		return "?"
 	}
-	return fmt.Sprintf("🗂 Backlog: lấy %s · giao %s · trả %s", val("PICK"), val("DELIVER"), val("RETURN"))
+	return fmt.Sprintf("🗂 Backlog: lấy %s, giao %s, trả %s", val("PICK"), val("DELIVER"), val("RETURN"))
 }
 
 // tonSummaryLine: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).
