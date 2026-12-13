@@ -259,7 +259,7 @@ func tonShort(groups []tonGroup) string {
 		}
 		return "?"
 	}
-	return fmt.Sprintf("🗂 Backlog: lấy %s · giao %s\n   • ưu tiên %s · trả %s", val("PICK"), val("DELIVER"), val("DELIVER_PRIORITY"), val("RETURN"))
+	return fmt.Sprintf("🗂 Backlog: lấy %s · giao %s · trả %s", val("PICK"), val("DELIVER"), val("RETURN"))
 }
 
 // tonSummaryLine: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).
