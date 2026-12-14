@@ -112,22 +112,60 @@ func recordDone(seen *SeenStore, code string, k inKho) {
 	seen.Day.Done[code] = mins
 }
 
-// stuckMsg: ⏳ một xe kẹt bàn giao.
+// stuckMsg: ⏳ một xe kẹt bàn giao — gọn 5 dòng, mỗi dòng vừa màn hình điện thoại:
+//
+//	⏳ KẸT BÀN GIAO · 1h35p
+//	🚚 MT_HU_01 (E261213WFCEQ6T0)
+//	🕐 Vào kho 19:21 · Đang bàn giao
+//	👤 Năm Thắng Minh Đăng · 📞 0966378343
+//	📦 232 kiện · bao 20 · cồng kềnh 212
 func stuckMsg(it Transport, now time.Time, handoverMin int) string {
-	msg := fmt.Sprintf("⏳ <b>XE TRONG KHO QUÁ %d PHÚT CHƯA BÀN GIAO XONG</b>\n", handoverMin) +
-		tripHead(it) + "\n" +
-		"🕐 Đến kho lúc: " + fmtTime(it.ArrivalTime)
+	head := fmt.Sprintf("⏳ <b>KẸT BÀN GIAO</b> · quá %dp", handoverMin)
 	if t, ok := parseISO(it.ArrivalTime); ok {
-		msg += " (đã " + durVi(now.Sub(t)) + ")"
+		head = "⏳ <b>KẸT BÀN GIAO</b> · <b>" + shortDur(int(now.Sub(t).Round(time.Minute).Minutes())) + "</b>"
 	}
-	msg += "\n📋 Bàn giao: " + esc(statusVi(it.StopSessionStatus)) + "\n" +
-		driverLine(it) + "\n" + cargoLine(it)
-	return msg
+	lines := []string{head, "🚚 " + xeName(it),
+		"🕐 Vào kho " + fmtTimeShort(it.ArrivalTime) + " · " + esc(statusVi(it.StopSessionStatus))}
+	if who := stuckWho(it); who != "" {
+		lines = append(lines, who)
+	}
+	lines = append(lines, stuckCargo(it.WillDropOff))
+	return strings.Join(lines, "\n")
+}
+
+// stuckWho: "👤 Tên · 📞 số" (thiếu phần nào bỏ phần đó; cả hai trống → "").
+func stuckWho(it Transport) string {
+	var p []string
+	if !blank(it.DriverName) {
+		p = append(p, "👤 "+esc(strings.TrimSpace(it.DriverName)))
+	}
+	if !blank(it.DriverPhone) {
+		p = append(p, "📞 "+phoneLink(it.DriverPhone))
+	}
+	return strings.Join(p, " · ")
+}
+
+// stuckCargo: "📦 232 kiện · bao 20 · cồng kềnh 212" (+ chuyển tiếp, dễ vỡ nếu có).
+func stuckCargo(w WillDropOff) string {
+	n := totalPkg(w)
+	if n == 0 {
+		return "📦 chưa có kiện"
+	}
+	s := fmt.Sprintf("📦 <b>%d</b> kiện", n)
+	for _, r := range []struct {
+		label string
+		v     int
+	}{{"bao", w.NumOfPkg}, {"cồng kềnh", w.NumOfPkgBulky}, {"chuyển tiếp", w.NumOfPkgFwd}, {"⚠️ dễ vỡ", w.NumOfPkgFragile}} {
+		if r.v > 0 && r.v != n {
+			s += fmt.Sprintf(" · %s %d", r.label, r.v)
+		}
+	}
+	return s
 }
 
 func stuckListMsg(list []Transport, now time.Time, handoverMin int) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("⏳ <b>%d XE TRONG KHO QUÁ %d PHÚT CHƯA BÀN GIAO XONG</b>\n", len(list), handoverMin))
+	b.WriteString(fmt.Sprintf("⏳ <b>%d XE KẸT BÀN GIAO</b> · quá %dp\n", len(list), handoverMin))
 	for i, it := range list {
 		if i >= 10 {
 			b.WriteString(fmt.Sprintf("… và %d xe khác\n", len(list)-i))

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.1",
+		Fixed: []string{
+			"⏳ Tin xe kẹt bàn giao rút gọn còn 5 dòng: «⏳ KẸT BÀN GIAO · 1h35p» / tuyến (mã chuyến) / giờ vào kho · trạng thái / tài xế · số điện thoại / số kiện · bao · cồng kềnh. Bỏ biển số, tải trọng và tiêu đề dài bị rớt dòng.",
+		},
+	},
 	{Ver: "2.59.0",
 		New: []string{
 			"😁 Bot thỉnh thoảng thả cảm xúc vào tin của anh em trong nhóm cho vui: 🤣 khi cười, 👏 khi xong việc, 🙏 khi cảm ơn, 🫡 khi than mệt, 🎉 khi có chuyện vui. Không nhắn chữ, không dùng AI (chỉ dò kiểu câu), câu hỏi hay câu phủ định («xong chưa?», «chưa xong») thì bỏ qua. Không phải lần nào cũng thả; mỗi người cách nhau ít nhất 30 phút, cả nhóm tối đa 8 lần/ngày; tự im khi nhóm đang 🤫 hỏi mới trả lời.",

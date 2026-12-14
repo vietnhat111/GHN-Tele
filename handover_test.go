@@ -100,13 +100,13 @@ func TestStuckMessages(t *testing.T) {
 	now := time.Date(2026, 11, 22, 14, 20, 0, 0, time.Local)
 	a := inWarehouse("E261122BWA53MVY", now.Add(-85*time.Minute), "TRANSFERRING")
 	m := plain(stuckMsg(a, now, 60))
-	for _, want := range []string{"XE TRONG KHO QUÁ 60 PHÚT CHƯA BÀN GIAO XONG", "(đã 1 giờ 25 phút)", "Bàn giao: Đang bàn giao", "📞 0966123132"} {
+	for _, want := range []string{"⏳ KẸT BÀN GIAO · 1h25p\n", "Vào kho 12:55 · Đang bàn giao", "📞 0966123132"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
 		}
 	}
 	msgs := diffMessages(scanDiff{Stuck: []Transport{a, a}, StuckMin: 60}, now)
-	if len(msgs) != 1 || msgs[0].Quiet || !strings.Contains(msgs[0].Text, "2 XE TRONG KHO QUÁ 60 PHÚT") {
+	if len(msgs) != 1 || msgs[0].Quiet || !strings.Contains(msgs[0].Text, "2 XE KẸT BÀN GIAO</b> · quá 60p") {
 		t.Errorf("nhiều xe kẹt → 1 tin có chuông: %v", msgs)
 	}
 }
@@ -134,5 +134,25 @@ func TestHandoverGlitchNoDoubleStuck(t *testing.T) {
 	}
 	if _, done := s.Day.Done["G"]; done {
 		t.Error("chưa rời kho thật thì chưa tính bàn giao xong")
+	}
+}
+
+func TestStuckMsgCompact(t *testing.T) {
+	now := time.Date(2026, 12, 14, 20, 56, 0, 0, time.Local)
+	it := Transport{PartnerTransportationCode: "E261213WFCEQ6T0", RouteScheduleName: "MT_HU_01", TypeOps: "DELIVER",
+		ArrivalTime: now.Add(-95 * time.Minute).Format(time.RFC3339), StopSessionStatus: "TRANSFERRING",
+		DriverName: "Năm Thắng Minh Đăng", DriverPhone: "0966378343", WillDropOff: WillDropOff{NumOfPkg: 20, NumOfPkgBulky: 212}}
+	m := plain(stuckMsg(it, now, 90))
+	want := "⏳ KẸT BÀN GIAO · 1h35p\n🚚 MT_HU_01 (E261213WFCEQ6T0)\n🕐 Vào kho 19:21 · Đang bàn giao\n👤 Năm Thắng Minh Đăng · 📞 0966378343\n📦 232 kiện · bao 20 · cồng kềnh 212"
+	if m != want {
+		t.Fatalf("tin kẹt bàn giao:\n%s\n--- muốn ---\n%s", m, want)
+	}
+	if strings.Count(m, "\n") != 4 {
+		t.Error("phải gọn 5 dòng")
+	}
+	it.DriverName, it.DriverPhone, it.WillDropOff = "", "", WillDropOff{NumOfPkgBulky: 7}
+	m = plain(stuckMsg(it, now, 90))
+	if strings.Contains(m, "👤") || !strings.HasSuffix(m, "📦 7 kiện") {
+		t.Errorf("thiếu tài xế thì bỏ dòng; chỉ 1 loại kiện thì khỏi tách:\n%s", m)
 	}
 }
