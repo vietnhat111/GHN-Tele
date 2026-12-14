@@ -176,7 +176,7 @@ func TestAskOnlyShortArrivalInGroup(t *testing.T) {
 	if gt := g["text"].(string); !strings.HasPrefix(gt, "🟠 Xe đến kho:") || strings.Contains(gt, "Tài xế") || g["disable_notification"] != true {
 		t.Errorf("nhóm: 1 dòng, không chuông: %v", g)
 	}
-	if pt := p["text"].(string); !strings.Contains(pt, "XE ĐÃ ĐẾN KHO") || !strings.Contains(pt, "CẦN NHẬN") {
+	if pt := p["text"].(string); !strings.Contains(pt, "XE ĐÃ ĐẾN KHO") || !strings.Contains(pt, "📦 ") {
 		t.Errorf("chủ app nhận bản đầy đủ: %s", pt)
 	}
 }

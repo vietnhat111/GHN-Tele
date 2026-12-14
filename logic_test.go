@@ -114,7 +114,7 @@ func TestCurrentShift(t *testing.T) {
 func TestArrivedMsg(t *testing.T) {
 	it := sampleArrived()
 	msg := plain(arrivedMsg(it))
-	for _, want := range []string{"ĐÃ ĐẾN KHO", it.PartnerTransportationCode, "15 kiện", "Chưa bàn giao"} {
+	for _, want := range []string{"ĐÃ ĐẾN KHO · 15 KIỆN", it.PartnerTransportationCode, "Chưa bàn giao"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("thiếu %q:\n%s", want, msg)
 		}
@@ -304,5 +304,30 @@ func TestCfgReady(t *testing.T) {
 	}
 	if cfgReady(Config{LocationID: "1", TelegramToken: "t"}) {
 		t.Error("không có nơi nhận thì chưa đủ")
+	}
+}
+
+func TestArrivedMsgCompact(t *testing.T) {
+	today := time.Now()
+	at := time.Date(today.Year(), today.Month(), today.Day(), 5, 52, 0, 0, time.Local)
+	it := Transport{PartnerTransportationCode: "E261211LTSSJF5V", RouteScheduleName: "QB_HU_DN_01", TypeOps: "delivery_and_pickup",
+		ArrivalTime: at.Format(time.RFC3339), ExpectedArrivalTime: at.Add(33 * time.Minute).Format(time.RFC3339),
+		DriverName: "Trần Công Tân", DriverPhone: "0812020220", VehiclePlate: "43H-08145", StopSessionStatus: "TRANSFERRING",
+		WillDropOff: WillDropOff{NumOfPkg: 17, NumOfPkgBulky: 187}}
+	m := plain(arrivedMsg(it))
+	want := "🟠 XE ĐÃ ĐẾN KHO · 204 KIỆN\n🚚 QB_HU_DN_01 (E261211LTSSJF5V)\n🕐 05:52 · sớm 33p\n👤 Trần Công Tân · 📞 0812020220\n📦 Bao 17 · cồng kềnh 187\n📋 Đang bàn giao"
+	if m != want {
+		t.Fatalf("tin xe đến:\n%s\n--- muốn ---\n%s", m, want)
+	}
+	if strings.Contains(m, "43H") {
+		t.Error("đã bỏ biển số")
+	}
+	done := plain(withDone(arrivedMsg(it), doneHit{At: at.Add(48 * time.Minute).UnixMilli(), Mins: 48}))
+	if !strings.HasSuffix(done, "📦 Bao 17 · cồng kềnh 187\n✅ Đã bàn giao xong 06:40 · 48p") {
+		t.Errorf("bàn giao xong thay dòng cuối:\n%s", done)
+	}
+	it.RouteScheduleName, it.TypeOps, it.WillDropOff = "", "pickup", WillDropOff{}
+	if m := plain(arrivedMsg(it)); !strings.Contains(m, "🚚 E261211LTSSJF5V · Lấy\n") || !strings.Contains(m, "📦 Chưa có kiện") {
+		t.Errorf("chưa có tuyến / chưa có kiện:\n%s", m)
 	}
 }

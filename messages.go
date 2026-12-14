@@ -608,7 +608,7 @@ func etaParen(iso string) string {
 
 // arrivedMsg: xe đã vào kho — chốt, không báo nữa.
 func arrivedMsg(it Transport) string {
-	t := "🕐 Đến kho: <b>" + fmtTime(it.ArrivalTime) + "</b>"
+	t := "🕐 <b>" + clockShort(it.ArrivalTime) + "</b>"
 	if a, ok1 := parseISO(it.ArrivalTime); ok1 {
 		if e, ok2 := parseISO(it.ExpectedArrivalTime); ok2 {
 			switch d := int(a.Sub(e).Round(time.Minute).Minutes()); {
@@ -619,11 +619,47 @@ func arrivedMsg(it Transport) string {
 			}
 		}
 	}
-	msg := "🟠 <b>XE ĐÃ ĐẾN KHO" + titleKien(it.WillDropOff) + "</b>\n" + tripHead(it) + "\n" + t + "\n" + driverLine(it) + "\n" + cargoLine(it)
+	lines := []string{"🟠 <b>XE ĐÃ ĐẾN KHO" + titleKien(it.WillDropOff) + "</b>", tripShort(it), t}
+	if who := stuckWho(it); who != "" {
+		lines = append(lines, who)
+	}
+	lines = append(lines, kindsLine(it.WillDropOff)+extraLines(it))
+	msg := strings.Join(lines, "\n")
 	if st := statusVi(it.StopSessionStatus); st != "-" {
-		msg += "\n📋 " + esc(st)
+		msg += "\n📋 " + esc(st) // dòng cuối: bàn giao xong thì withDone thay bằng ✅
 	}
 	return msg
+}
+
+// tripShort: 1 dòng "🚚 QB_HU_DN_01 (E261211LTSSJF5V)"; chưa có tuyến → "🚚 E261214QBE2VF7N · Lấy".
+func tripShort(it Transport) string {
+	code := "<b>" + esc(strings.TrimSpace(it.PartnerTransportationCode)) + "</b>"
+	if !blank(it.RouteScheduleName) {
+		return "🚚 <b>" + esc(strings.TrimSpace(it.RouteScheduleName)) + "</b> (" + esc(strings.TrimSpace(it.PartnerTransportationCode)) + ")"
+	}
+	if t := typeOpsVi(it.TypeOps); t != "-" {
+		return "🚚 " + code + " · " + esc(t)
+	}
+	return "🚚 " + code
+}
+
+// kindsLine: các loại kiện trên 1 dòng (tổng đã ở tiêu đề): "📦 Bao 17 · cồng kềnh 187".
+// Chỉ 1 loại thì ghi tên loại đó; 0 kiện → "📦 Chưa có kiện".
+func kindsLine(w WillDropOff) string {
+	var p []string
+	for _, r := range []struct {
+		label string
+		v     int
+	}{{"bao", w.NumOfPkg}, {"cồng kềnh", w.NumOfPkgBulky}, {"chuyển tiếp", w.NumOfPkgFwd}, {"⚠️ dễ vỡ", w.NumOfPkgFragile}} {
+		if r.v > 0 {
+			p = append(p, fmt.Sprintf("%s <b>%d</b>", r.label, r.v))
+		}
+	}
+	if len(p) == 0 {
+		return "📦 Chưa có kiện"
+	}
+	s := strings.Join(p, " · ")
+	return "📦 " + strings.ToUpper(s[:1]) + s[1:]
 }
 
 // startMsg: tin duy nhất khi mới bật theo dõi (chưa có dữ liệu cũ).

@@ -188,6 +188,11 @@ func fmtTime(iso string) string {
 	return dayClock(t.Local(), time.Now())
 }
 
+// clockShort: hôm nay → "17:19" (bỏ chữ "hôm nay" cho gọn); ngày khác → như fmtTime ("20:05 hôm qua").
+func clockShort(iso string) string {
+	return strings.TrimSuffix(fmtTime(iso), " hôm nay")
+}
+
 // dayClock: "17:19 hôm nay" · "20:05 hôm qua" · "06:25 ngày mai" · "17:19 ngày 25/11" — đọc nhanh hơn ngày/tháng/năm.
 func dayClock(t, now time.Time) string {
 	y1, m1, d1 := t.Date()

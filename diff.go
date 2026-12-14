@@ -222,16 +222,25 @@ func findVanished(seen *SeenStore, arr, up []Transport, now time.Time) []Transpo
 // departedMsg: xe đã vào rồi rời kho giữa 2 lần quét — vẫn là tin 🟠 (có chuông).
 func departedMsg(h departedHit) string {
 	it := h.It
-	msg := "🟠 <b>XE ĐÃ ĐẾN KHO" + titleKien(it.WillDropOff) + "</b>\n" +
-		"<i>(xe vào rồi rời kho nhanh giữa 2 lần quét)</i>\n" +
-		tripHead(it) + "\n"
-	if t := string(h.Dep.ArrivalTime); t != "" {
-		msg += "🕐 Đến kho lúc: <b>" + fmtTime(t) + "</b>\n"
+	lines := []string{"🟠 <b>XE ĐÃ ĐẾN KHO" + titleKien(it.WillDropOff) + "</b>", tripShort(it)}
+	t := ""
+	if a := string(h.Dep.ArrivalTime); a != "" {
+		t = "🕐 <b>" + clockShort(a) + "</b>"
 	}
-	if t := string(h.Dep.DepartureTime); t != "" {
-		msg += "🚪 Rời kho lúc: " + fmtTime(t) + "\n"
+	if r := string(h.Dep.DepartureTime); r != "" {
+		if t != "" {
+			t += " · "
+		}
+		t += "🚪 rời " + clockShort(r)
 	}
-	return msg + driverLine(it) + "\n" + cargoLine(it)
+	if t != "" {
+		lines = append(lines, t)
+	}
+	lines = append(lines, "<i>(vào rồi rời kho nhanh giữa 2 lần quét)</i>")
+	if who := stuckWho(it); who != "" {
+		lines = append(lines, who)
+	}
+	return strings.Join(append(lines, kindsLine(it.WillDropOff)+extraLines(it)), "\n")
 }
 
 // goneMsg: chuyến biến mất, không thấy ở Đã đến / Đã rời kho — tin im lặng.

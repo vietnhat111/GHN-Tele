@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.2",
+		Fixed: []string{
+			"🟠 Tin xe đến kho rút gọn từ 10 dòng còn 6: tiêu đề có tổng kiện / tuyến (mã chuyến) / giờ đến · sớm hay trễ / tài xế · số điện thoại / bao · cồng kềnh / trạng thái bàn giao (xong thì thành ✅ như cũ). Bỏ biển số, tải trọng và chữ «hôm nay»; xe đến từ hôm trước vẫn ghi ngày.",
+		},
+	},
 	{Ver: "2.59.1",
 		Fixed: []string{
 			"⏳ Tin xe kẹt bàn giao rút gọn còn 5 dòng: «⏳ KẸT BÀN GIAO · 1h35p» / tuyến (mã chuyến) / giờ vào kho · trạng thái / tài xế · số điện thoại / số kiện · bao · cồng kềnh. Bỏ biển số, tải trọng và tiêu đề dài bị rớt dòng.",
