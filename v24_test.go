@@ -191,11 +191,11 @@ func TestShiftsOff(t *testing.T) {
 func TestLateMsgs(t *testing.T) {
 	now := time.Now()
 	a := tripAt("A", now.Add(-45*time.Minute))
-	if m := plain(lateMsg(a, now, "")); !strings.Contains(m, "XE TRỄ 45 PHÚT") || !strings.Contains(m, "0900000000") {
+	if m := plain(lateMsg(a, now, "")); !strings.Contains(m, "XE TRỄ 45p · CHƯA VÀO KHO") || !strings.Contains(m, "0900000000") {
 		t.Errorf("tin trễ sai:\n%s", m)
 	}
 	m := plain(lateListMsg([]Transport{a, tripAt("B", now.Add(-time.Hour))}, now, nil))
-	if !strings.Contains(m, "2 XE TRỄ") || !strings.Contains(m, "trễ 1 giờ") {
+	if !strings.Contains(m, "2 XE TRỄ") || !strings.Contains(m, "trễ 1h") {
 		t.Errorf("tin trễ gộp sai:\n%s", m)
 	}
 }
@@ -233,10 +233,8 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	sh := now.Format("15:04") + "-" + now.Add(3*time.Hour).Format("15:04") // ca đang diễn ra, dài 3 tiếng
 	m := plain(shiftMsg(Config{LocationID: "1"}, sh, []Transport{in}, []Transport{a, z}))
 	for _, want := range []string{
-		"🟠 Đang trong kho: 1 xe · 217 kiện\n• E261128IN\n  Đến ",
-		" · 217 kiện: kềnh 19 · Đang bàn giao\n",
-		"🔵 Sắp đến trong ca: 1 xe · 3 kiện\n• E261126WRE4VF6I — QB_HU_DN_01\n  Dự kiến ",
-		"(còn 1h) · 3 kiện: kềnh 1\n⏭ +1 xe ca sau (" + now.Add(8*time.Hour).Format("15:04") + ")",
+		"🟠 Đang trong kho: 1 xe · 217 kiện\n• " + now.Add(-20*time.Minute).Format("15:04") + " E261128IN · 217 kiện\n  kềnh 19 · Đang bàn giao\n",
+		"🔵 Sắp đến trong ca: 1 xe · 3 kiện\n• " + now.Add(time.Hour).Format("15:04") + " QB_HU_DN_01 · 3 kiện\n  E261126WRE4VF6I · còn 1h · kềnh 1\n⏭ +1 xe ca sau (" + now.Add(8*time.Hour).Format("15:04") + ")",
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("tin đầu ca thiếu %q:\n%s", want, m)
@@ -245,7 +243,7 @@ func TestListsShowPkgBreakdown(t *testing.T) {
 	if n := plain(newTripsMsgAt([]Transport{a, z}, now)); !strings.Contains(n, "· 3 kiện\n") || strings.Contains(n, "kềnh") {
 		t.Errorf("nhiều xe → chỉ ghi tổng kiện:\n%s", n)
 	}
-	if one := plain(classicBlocks(nil, []Transport{a}, 4, 4, now)); !strings.Contains(one, "3 kiện: kềnh 1") {
+	if one := plain(classicBlocks(nil, []Transport{a}, 4, 4, now)); !strings.Contains(one, "· 3 kiện\n  E261126WRE4VF6I · còn 1h · kềnh 1") {
 		t.Errorf("1 xe → ghi chi tiết:\n%s", one)
 	}
 }
@@ -270,5 +268,26 @@ func TestFastDefaultsLighter(t *testing.T) {
 	}
 	if got := nextSleep(c, at(2*time.Hour), now); got != 15*time.Minute {
 		t.Errorf("xe còn xa phải nhịp thường, được %v", got)
+	}
+}
+
+func TestShiftTitleAndLateCompact(t *testing.T) {
+	cfg := Config{Shifts: "05:00-08:00,11:00-14:00,18:00-21:00"}
+	if got := plain(shiftTitle(cfg, "11:00-14:00")); got != "🕐 BẮT ĐẦU CA 2 · 11–14h" {
+		t.Errorf("tiêu đề ca: %q", got)
+	}
+	if got := plain(shiftTitle(cfg, "09:00-10:00")); got != "🕐 BẮT ĐẦU CA 09:00-10:00" {
+		t.Errorf("ca lạ giữ khung giờ: %q", got)
+	}
+	if m := plain(shiftMsg(Config{LocationID: "22127000", Shifts: cfg.Shifts}, "05:00-08:00", nil, nil)); strings.Contains(m, "Kho:") {
+		t.Errorf("tin đầu ca bỏ dòng mã kho:\n%s", m)
+	}
+	now := time.Date(2026, 12, 15, 7, 10, 0, 0, time.Local)
+	it := Transport{PartnerTransportationCode: "E2612123SVRLY6F", RouteScheduleName: "QB_HU_01",
+		ExpectedArrivalTime: now.Add(-45 * time.Minute).Format(time.RFC3339), DriverName: "Lâm", DriverPhone: "0964450437",
+		WillDropOff: WillDropOff{NumOfPkg: 16, NumOfPkgBulky: 148}}
+	want := "⏰ XE TRỄ 45p · CHƯA VÀO KHO\n🚚 QB_HU_01 (E2612123SVRLY6F)\n🕐 Dự kiến 06:25\n👤 Lâm · 📞 0964450437\n📦 164 kiện · bao 16 · cồng kềnh 148"
+	if got := plain(lateMsg(it, now, "")); got != want {
+		t.Errorf("tin trễ:\n%s\n--- muốn ---\n%s", got, want)
 	}
 }

@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.3",
+		Fixed: []string{
+			"🕐 Tin đầu ca gọn lại: tiêu đề «BẮT ĐẦU CA 1 · 05–08h», bỏ dòng mã kho; mỗi xe 2 dòng ngắn — «• 06:25 QB_HU_01 · 164 kiện» rồi «mã chuyến · còn 33p / trạng thái». Kiểu này dùng chung cho /xe, tin xe mới sắp đến và danh sách xe trễ.",
+			"⏰ Tin xe trễ gọn như tin xe đến: «⏰ XE TRỄ 45p · CHƯA VÀO KHO» / tuyến (mã chuyến) / giờ dự kiến / tài xế · số điện thoại / số kiện · bao · cồng kềnh / link vị trí xe.",
+		},
+	},
 	{Ver: "2.59.2",
 		Fixed: []string{
 			"🟠 Tin xe đến kho rút gọn từ 10 dòng còn 6: tiêu đề có tổng kiện / tuyến (mã chuyến) / giờ đến · sớm hay trễ / tài xế · số điện thoại / bao · cồng kềnh / trạng thái bàn giao (xong thì thành ✅ như cũ). Bỏ biển số, tải trọng và chữ «hôm nay»; xe đến từ hôm trước vẫn ghi ngày.",

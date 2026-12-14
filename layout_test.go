@@ -17,9 +17,9 @@ func TestListLayoutClean(t *testing.T) {
 	list := []Transport{mk("E261127I33DMH8B", "QB_HU_DN_01", 6, 25, 2), mk("E261128DGWCWFV4", "QB_HU_01", 13, 15, 0), mk("E2611285ZK5QHDK", "MT_HU_01", 19, 30, 0)}
 	m := plain(newTripsMsgAt(list, now))
 	for _, w := range []string{
-		"🔵 3 XE MỚI SẮP ĐẾN KHO · 2 kiện\n• E261127I33DMH8B — QB_HU_DN_01\n  Dự kiến 06:25 (còn 1h22p) · 2 kiện\n",
-		"• E261128DGWCWFV4 — QB_HU_01\n  Dự kiến 13:15 · 0 kiện\n",
-		"• E2611285ZK5QHDK — MT_HU_01\n  Dự kiến 19:30 · 0 kiện",
+		"🔵 3 XE MỚI SẮP ĐẾN KHO · 2 kiện\n• 06:25 QB_HU_DN_01 · 2 kiện\n  E261127I33DMH8B · còn 1h22p\n",
+		"• 13:15 QB_HU_01 · 0 kiện\n  E261128DGWCWFV4\n",
+		"• 19:30 MT_HU_01 · 0 kiện\n  E2611285ZK5QHDK",
 	} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)

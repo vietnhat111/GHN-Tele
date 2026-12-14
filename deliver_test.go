@@ -105,7 +105,7 @@ func TestVehicleMapAndExtras(t *testing.T) {
 	it.WillDropOff.NumOfPkgFragile = 2
 	it.IncludeSortGroupCodes = []string{"HUE-01", "-", "HUE-02"}
 	m := lateMsg(it, time.Now(), u)
-	for _, want := range []string{`<a href="https://maps.google.com/?q=16.463700,107.590900">`, "⚠️ Dễ vỡ: <b>2</b>", "Thuộc nhóm: HUE-01, HUE-02"} {
+	for _, want := range []string{`<a href="https://maps.google.com/?q=16.463700,107.590900">`, "⚠️ dễ vỡ 2", "Thuộc nhóm: HUE-01, HUE-02"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
 		}

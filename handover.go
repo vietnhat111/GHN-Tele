@@ -125,7 +125,7 @@ func stuckMsg(it Transport, now time.Time, handoverMin int) string {
 		head = "⏳ <b>KẸT BÀN GIAO</b> · <b>" + shortDur(int(now.Sub(t).Round(time.Minute).Minutes())) + "</b>"
 	}
 	lines := []string{head, "🚚 " + xeName(it),
-		"🕐 Vào kho " + clockShort(it.ArrivalTime) + " · " + esc(statusVi(it.StopSessionStatus))}
+		"🕐 Vào kho " + clockShortAt(it.ArrivalTime, now) + " · " + esc(statusVi(it.StopSessionStatus))}
 	if who := stuckWho(it); who != "" {
 		lines = append(lines, who)
 	}

@@ -709,36 +709,69 @@ func lateBy(it Transport, now time.Time) string {
 	return strings.TrimPrefix(l, "trễ ")
 }
 
-// lateMsg: xe quá giờ dự kiến mà chưa vào kho — báo 1 lần, kèm SĐT tài xế để gọi
-// và link vị trí xe hiện tại (nếu GHN có toạ độ).
-func lateMsg(it Transport, now time.Time, mapURL string) string {
-	msg := "⏰ <b>XE TRỄ " + strings.ToUpper(esc(lateBy(it, now))) + " — CHƯA VÀO KHO</b>\n" +
-		tripHead(it) + "\n" +
-		"🕐 Dự kiến đến: " + fmtTime(it.ExpectedArrivalTime) + "\n" +
-		driverLine(it) + "\n" +
-		cargoUp(it)
-	if mapURL != "" {
-		msg += "\n📍 <a href=\"" + esc(mapURL) + "\">Xem xe đang ở đâu</a>"
+// shiftTitle: "🕐 BẮT ĐẦU CA 1 · 05–08h" (không xác định được số ca thì ghi khung giờ).
+func shiftTitle(cfg Config, name string) string {
+	for i, sh := range parseShifts(cfg.shiftsRaw()) {
+		if sh.Name == name {
+			return fmt.Sprintf("🕐 <b>BẮT ĐẦU CA %d</b> · %s", i+1, shiftShort(sh.Start, sh.End))
+		}
 	}
-	return msg
+	return "🕐 <b>BẮT ĐẦU CA " + esc(name) + "</b>"
 }
 
+// lateShort: số phút xe đã quá giờ dự kiến, viết gọn "45p" / "1h10p" ("" nếu không rõ).
+func lateShort(it Transport, now time.Time) string {
+	eta, ok := parseISO(it.ExpectedArrivalTime)
+	if !ok || !now.After(eta) {
+		return ""
+	}
+	return shortDur(int(now.Sub(eta).Round(time.Minute).Minutes()))
+}
+
+// lateMsg: xe quá giờ dự kiến mà chưa vào kho — báo 1 lần, gọn như tin xe đến:
+//
+//	⏰ XE TRỄ 45p · CHƯA VÀO KHO
+//	🚚 QB_HU_01 (E2612123SVRLY6F)
+//	🕐 Dự kiến 06:25
+//	👤 Tên · 📞 số
+//	📦 164 kiện · bao 16 · cồng kềnh 148
+//	📍 Xem xe đang ở đâu
+func lateMsg(it Transport, now time.Time, mapURL string) string {
+	title := "⏰ <b>XE TRỄ"
+	if l := lateShort(it, now); l != "" {
+		title += " " + l
+	}
+	lines := []string{title + " · CHƯA VÀO KHO</b>", tripShort(it), "🕐 Dự kiến " + clockShortAt(it.ExpectedArrivalTime, now)}
+	if who := stuckWho(it); who != "" {
+		lines = append(lines, who)
+	}
+	lines = append(lines, stuckCargo(it.WillDropOff)+extraLines(it))
+	if mapURL != "" {
+		lines = append(lines, "📍 <a href=\""+esc(mapURL)+"\">Xem xe đang ở đâu</a>")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// lateListMsg: nhiều xe trễ — mỗi xe 2 dòng: "• 06:25 QB_HU_01 · 164 kiện" / "  mã · trễ 45p · 📞 số · 📍".
 func lateListMsg(list []Transport, now time.Time, maps map[string]string) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("⏰ <b>%d XE TRỄ — CHƯA VÀO KHO</b>\n", len(list)))
+	b.WriteString(fmt.Sprintf("⏰ <b>%d XE TRỄ · CHƯA VÀO KHO</b>\n", len(list)))
 	for i, it := range list {
 		if i >= 10 {
 			b.WriteString(fmt.Sprintf("… và %d chuyến khác\n", len(list)-i))
 			break
 		}
-		d := "Dự kiến đến " + fmtTimeShort(it.ExpectedArrivalTime) + ", đã trễ " + esc(lateBy(it, now))
+		var tail []string
+		if l := lateShort(it, now); l != "" {
+			tail = append(tail, "trễ "+l)
+		}
 		if !blank(it.DriverPhone) {
-			d += "\n   📞 SĐT: " + esc(strings.TrimSpace(it.DriverPhone))
+			tail = append(tail, "📞 "+phoneLink(it.DriverPhone))
 		}
 		if u := maps[it.PartnerTransportationCode]; u != "" {
-			d += " · <a href=\"" + esc(u) + "\">📍 vị trí xe</a>"
+			tail = append(tail, "<a href=\""+esc(u)+"\">📍</a>")
 		}
-		b.WriteString(listItem(it, d))
+		b.WriteString(bulletLines(fmtTimeShort(it.ExpectedArrivalTime), it, it.WillDropOff, tail))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -780,8 +813,7 @@ func shiftMsg(cfg Config, name string, arr, up []Transport) string {
 // shiftMsgHeld: tin đầu ca kèm việc dồn lại từ ca trước — 🆕 xe mới thêm, ❌ chuyến huỷ.
 func shiftMsgHeld(cfg Config, name string, arr, up []Transport, fresh map[string]bool, gone []heldGone) string {
 	var b strings.Builder
-	b.WriteString("🕐 <b>BẮT ĐẦU CA " + esc(name) + "</b>\n")
-	b.WriteString("🏭 Kho: <code>" + esc(cfg.LocationID) + "</code>\n")
+	b.WriteString(shiftTitle(cfg, name) + "\n")
 	if sv := surgeSummary(cfg, time.Now()); sv != "" {
 		b.WriteString(sv + "\n")
 	}

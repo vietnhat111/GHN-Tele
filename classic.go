@@ -43,47 +43,65 @@ func bulletHead(it Transport) string {
 	return l
 }
 
-// bulletUp: xe sắp đến.
+// bulletLines: 2 dòng ngắn cho 1 xe trong danh sách (vừa màn hình điện thoại):
+//
+//   - 06:25 QB_HU_01 · 164 kiện
+//     E2612123SVRLY6F · còn 33p
+//
+// Chưa có tuyến → dòng 1 ghi mã chuyến, dòng 2 chỉ còn phần ghi chú (bỏ nếu trống).
+func bulletLines(clock string, it Transport, w WillDropOff, tail []string) string {
+	code := esc(strings.TrimSpace(it.PartnerTransportationCode))
+	head := "• <b>" + clock + "</b> "
+	var second []string
+	if blank(it.RouteScheduleName) {
+		head += "<b>" + code + "</b>"
+	} else {
+		head += "<b>" + esc(strings.TrimSpace(it.RouteScheduleName)) + "</b>"
+		second = append(second, code)
+	}
+	head += " · " + strconv.Itoa(totalPkg(w)) + " kiện"
+	second = append(second, tail...)
+	if len(second) == 0 {
+		return head + "\n"
+	}
+	return head + "\n  " + strings.Join(second, " · ") + "\n"
+}
+
+// bulletUp: xe sắp đến. detail (1 xe): thêm các loại kiện.
 func bulletUp(it Transport, now time.Time, note string, detail bool) string {
-	t := "  Dự kiến " + fmtTimeShort(it.ExpectedArrivalTime)
+	var tail []string
 	if eta, ok := parseISO(it.ExpectedArrivalTime); ok {
 		d := int(eta.Sub(now).Round(time.Minute).Minutes())
 		switch {
 		case d < 0:
-			t += " (⏰ trễ " + shortDur(-d) + ")"
+			tail = append(tail, "⏰ trễ "+shortDur(-d))
 		case d <= classicSoonMin:
-			t += " (còn " + shortDur(d) + ")"
+			tail = append(tail, "còn "+shortDur(d))
 		}
 	}
-	b := bulletHead(it) + "\n" + t + " · " + pkgMini(it.WillDropOff, detail) + "\n"
-	if note != "" {
-		b += "  " + note + "\n"
+	if d := pkgMiniDetail(it.WillDropOff); detail && d != "" {
+		tail = append(tail, d)
 	}
-	return b
+	if note != "" {
+		tail = append(tail, note)
+	}
+	return bulletLines(fmtTimeShort(it.ExpectedArrivalTime), it, it.WillDropOff, tail)
 }
 
 // bulletIn: xe đã vào kho. withStatus: kèm trạng thái bàn giao (tin đầu ca, /xe).
 func bulletIn(it Transport, detail bool) string { return bulletInS(it, true, detail) }
 
 func bulletInS(it Transport, withStatus, detail bool) string {
-	t := "  Đến " + fmtTimeShort(it.ArrivalTime)
-	if a, ok1 := parseISO(it.ArrivalTime); ok1 {
-		if e, ok2 := parseISO(it.ExpectedArrivalTime); ok2 {
-			switch d := int(a.Sub(e).Round(time.Minute).Minutes()); {
-			case d >= 5:
-				t += " (trễ " + shortDur(d) + ")"
-			case d <= -5:
-				t += " (sớm " + shortDur(-d) + ")"
-			}
-		}
+	var tail []string
+	if d := pkgMiniDetail(it.WillDropOff); detail && d != "" {
+		tail = append(tail, d)
 	}
-	t += " · " + pkgMini(it.WillDropOff, detail)
 	if withStatus {
 		if st := statusVi(it.StopSessionStatus); st != "-" {
-			t += " · " + esc(st)
+			tail = append(tail, esc(st))
 		}
 	}
-	return bulletHead(it) + "\n" + t + "\n"
+	return bulletLines(fmtTimeShort(it.ArrivalTime), it, it.WillDropOff, tail)
 }
 
 // bulletChange: xe đổi số kiện (tin gộp nhiều chuyến).
