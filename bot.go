@@ -400,6 +400,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if cmd == "" || cmd == "hoi" || cmd == "gemini" || cmd == "claude" || cmd == "groq" {
 		if cmd == "" {
 			recordChat(cfg, m, now) // nhật ký trò chuyện trong ngày cho trợ lý AI
+			if _, _, called := aiTrigger(cfg, m); !called {
+				maybeChatReact(cfg, m, now) // 😁 thỉnh thoảng thả cảm xúc vào tin anh em cho vui
+			}
 		}
 		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
 			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
@@ -619,6 +622,31 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 		_ = saveCfgEdit(base, cfg)
 		return fmt.Sprintf("✅ Quét mỗi %d phút (áp dụng từ vòng sau).", n),
 			fmt.Sprintf("⚙️ Đổi chu kỳ quét thành <b>%d phút</b>%s.", n, by)
+	case "camxuc": // 😁 thả cảm xúc vào tin anh em trong nhóm
+		if len(args) > 0 {
+			if !owner {
+				return "🔒 Chỉ chủ app bật / tắt được.", ""
+			}
+			var off bool
+			switch strings.ToLower(args[0]) {
+			case "tat", "tắt", "off":
+				off = true
+			case "bat", "bật", "on":
+			default:
+				return "Cách dùng: /camxuc · /camxuc tat · /camxuc bat", ""
+			}
+			if err := updateCfg(func(c *Config) { c.NoChatReact = off }); err != nil {
+				return "⚠️ Không lưu được cài đặt: " + esc(err.Error()), ""
+			}
+			cfg.NoChatReact = off
+		}
+		state := "<b>đang bật</b> · tắt: /camxuc tat"
+		if cfg.NoChatReact {
+			state = "<b>đang tắt</b> · bật: /camxuc bat"
+		}
+		return "😁 Thả cảm xúc vào tin anh em: " + state + "\n" +
+			"Bot thỉnh thoảng thả 🤣 khi cười · 👏 khi xong việc · 🙏 khi cảm ơn · 🫡 khi than mệt · 🎉 khi có chuyện vui. " +
+			"Không nhắn chữ; mỗi người cách nhau ít nhất 30 phút, cả nhóm tối đa 8 lần/ngày; tự im khi nhóm đang 🤫 hỏi mới trả lời.", ""
 	case "nhip": // 🧠 nhịp xe đã học + bật/tắt tự giãn nhịp quét
 		if len(args) > 0 {
 			if !owner {

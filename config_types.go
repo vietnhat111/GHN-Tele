@@ -48,10 +48,11 @@ type Config struct {
 	XePlain          bool            `json:"xePlain,omitempty"`      // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
 	AskKeep          map[string]bool `json:"askKeep,omitempty"`      // loại tin vẫn đăng nhóm khi AskOnly
 	AutoDelHours     int             `json:"autoDelHours,omitempty"` // tự dọn tin cũ sau N giờ (0 = tắt)
-	NoReact          bool            `json:"noReact,omitempty"`      // tắt thả cảm xúc theo tình hình xe
-	ReactHot         int             `json:"reactHot,omitempty"`     // mốc "nhiều kiện" (🔥), mặc định 150
-	NoAdapt          bool            `json:"noAdapt,omitempty"`      // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
-	NoAISummary      bool            `json:"noAISummary,omitempty"`  // tắt lời bình AI trong tổng kết cuối ngày
+	NoReact          bool            `json:"noReact,omitempty"`
+	NoChatReact      bool            `json:"noChatReact,omitempty"` // tắt thả cảm xúc vào tin của anh em (/camxuc tat)      // tắt thả cảm xúc theo tình hình xe
+	ReactHot         int             `json:"reactHot,omitempty"`    // mốc "nhiều kiện" (🔥), mặc định 150
+	NoAdapt          bool            `json:"noAdapt,omitempty"`     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
+	NoAISummary      bool            `json:"noAISummary,omitempty"` // tắt lời bình AI trong tổng kết cuối ngày
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`
 	AITone           string          `json:"aiTone,omitempty"`       // giọng bot: nghiem / vui / cute

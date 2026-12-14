@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.0",
+		New: []string{
+			"😁 Bot thỉnh thoảng thả cảm xúc vào tin của anh em trong nhóm cho vui: 🤣 khi cười, 👏 khi xong việc, 🙏 khi cảm ơn, 🫡 khi than mệt, 🎉 khi có chuyện vui. Không nhắn chữ, không dùng AI (chỉ dò kiểu câu), câu hỏi hay câu phủ định («xong chưa?», «chưa xong») thì bỏ qua. Không phải lần nào cũng thả; mỗi người cách nhau ít nhất 30 phút, cả nhóm tối đa 8 lần/ngày; tự im khi nhóm đang 🤫 hỏi mới trả lời.",
+			"Lệnh /camxuc xem trạng thái; chủ app tắt / bật bằng /camxuc tat · /camxuc bat.",
+		},
+		Team: []string{
+			"😁 Từ nay bot thỉnh thoảng thả cảm xúc vào tin của anh em (cười, xong việc, cảm ơn…) cho vui — chỉ thả biểu tượng, không chen vào nói chuyện.",
+		},
+	},
 	{Ver: "2.58.11",
 		Fixed: []string{
 			"🏆 Dòng «Nhiều nhất» ghi «QB_HU_DN_01 (204)» để không rớt chữ «kiện» xuống hàng.",
