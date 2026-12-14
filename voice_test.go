@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,14 +15,18 @@ import (
 func TestVoiceFlow(t *testing.T) {
 	f, cfg := setupAI(t)
 	var whisper int32
-	var lastAudio string
+	var audioMu sync.Mutex // máy chủ giả ghi trong luồng riêng, test đọc ở luồng chính
+	var lastAudioV string
+	lastAudio := func() string { audioMu.Lock(); defer audioMu.Unlock(); return lastAudioV }
 	gq := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/audio/transcriptions") {
-			atomic.AddInt32(&whisper, 1)
 			_ = r.ParseMultipartForm(1 << 20)
 			fl, _, _ := r.FormFile("file")
 			b, _ := io.ReadAll(fl)
-			lastAudio = string(b) + "|" + r.FormValue("language") + "|" + r.FormValue("model")
+			audioMu.Lock()
+			lastAudioV = string(b) + "|" + r.FormValue("language") + "|" + r.FormValue("model")
+			audioMu.Unlock()
+			atomic.AddInt32(&whisper, 1) // tăng SAU khi ghi xong, để test chờ đếm rồi đọc là thấy bản mới
 			text := "bot ơi hôm nay mấy xe"
 			if strings.Contains(string(b), "JPEG") && r.Header.Get("X-Quiet") != "" {
 				text = ""
@@ -48,8 +53,8 @@ func TestVoiceFlow(t *testing.T) {
 	handleMessage(cfg, &tgIncoming{MessageID: 1, Chat: grp, From: u, Date: now.Unix(),
 		Voice: &tgVoice{FileID: "v1", Duration: 4, MimeType: "audio/ogg", FileSize: 9000}}, now)
 	waitFor(t, f, func() bool { return strings.Contains(strings.Join(f.sent, "\n"), "«bot ơi hôm nay mấy xe»") })
-	if atomic.LoadInt32(&whisper) != 1 || !strings.Contains(lastAudio, "|vi|whisper-large-v3-turbo") {
-		t.Errorf("chép lời tiếng Việt bằng Whisper: %q", lastAudio)
+	if atomic.LoadInt32(&whisper) != 1 || !strings.Contains(lastAudio(), "|vi|whisper-large-v3-turbo") {
+		t.Errorf("chép lời tiếng Việt bằng Whisper: %q", lastAudio())
 	}
 	if lines := chatRecent("-100", 10, 9999, now); len(lines) == 0 || !strings.Contains(lines[0].Text, "🎤 bot ơi hôm nay mấy xe") {
 		t.Errorf("lời thoại vào nhật ký trò chuyện: %+v", lines)
@@ -58,7 +63,7 @@ func TestVoiceFlow(t *testing.T) {
 	handleMessage(cfg, &tgIncoming{MessageID: 9, Chat: grp, From: &tgUser{ID: json.RawMessage(`11`), FirstName: "Bình"}, Date: now.Unix(),
 		VideoNote: &tgVoice{FileID: "vn1", Duration: 6, FileSize: 400000}}, now)
 	waitFor(t, f, func() bool { return atomic.LoadInt32(&whisper) == 2 })
-	if !strings.Contains(lastAudio, "|vi|") {
+	if !strings.Contains(lastAudio(), "|vi|") {
 		t.Error("video tròn → chép lời")
 	}
 	// tin thoại quá dài khi gọi trực tiếp (trả lời tin bot) → báo dài quá
