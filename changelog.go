@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.9",
+		Fixed: []string{
+			"Tổng kết: lịch trực ngày mai dùng biểu tượng 🔔 (sáng màu, dễ thấy trên nền tối).",
+		},
+	},
 	{Ver: "2.59.8",
 		Fixed: []string{
 			"Tổng kết: lịch trực ngày mai dùng biểu tượng 🔜 (sắp tới).",
