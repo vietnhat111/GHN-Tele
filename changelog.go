@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.7",
+		Fixed: []string{
+			"Tổng kết: dòng loại kiện ghi «Cồng kềnh 637 · bao 72»; lịch trực ngày mai dùng 🌅 (bình minh) cho dễ phân biệt với 📅 hôm nay.",
+		},
+	},
 	{Ver: "2.59.6",
 		Fixed: []string{
 			"Tổng kết: lịch trực dùng biểu tượng lịch — «📅 Trực hôm nay» và «🗓 Trực ngày mai».",

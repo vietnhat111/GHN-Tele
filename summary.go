@@ -268,7 +268,7 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		// Bố cục theo nhóm: tổng → loại kiện → theo ca → điểm nhấn → so sánh → backlog
 		b.WriteString(fmt.Sprintf("🚚 <b>%d</b> xe · 📦 <b>%s</b> kiện\n", s.Xe, thousands(s.Kien)))
 		if s.Bulky > 0 && s.Bulky < s.Kien {
-			b.WriteString(fmt.Sprintf("   • Cồng kềnh <b>%s</b> · thường <b>%s</b>\n", thousands(s.Bulky), thousands(s.Kien-s.Bulky)))
+			b.WriteString(fmt.Sprintf("   • Cồng kềnh <b>%s</b> · bao <b>%s</b>\n", thousands(s.Bulky), thousands(s.Kien-s.Bulky)))
 		} else if s.Bulky > 0 {
 			b.WriteString(fmt.Sprintf("   • Toàn bộ cồng kềnh\n"))
 		}
@@ -318,7 +318,7 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		// tên để riêng 1 dòng: nhóm 3–4 người vẫn gọn, điện thoại không cắt ngang giữa "nhóm" và tên
 		g2 := r.groupOn(tm)
 		b.WriteString(fmt.Sprintf("\n📅 Trực hôm nay: <b>nhóm %d</b>\n   %s\n", g, esc(r.members(g))))
-		b.WriteString(fmt.Sprintf("🗓 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
+		b.WriteString(fmt.Sprintf("🌅 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
 	}
 	out := strings.TrimRight(b.String(), "\n")
 	if !fullDay(cfg) {
