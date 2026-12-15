@@ -18,7 +18,7 @@ func TestSummaryLayout(t *testing.T) {
 	for _, w := range []string{"TỔNG KẾT NGÀY 06/12 (Chủ nhật)\n🚚 3 xe · 📦 303 kiện\n",
 		"   • Cồng kềnh 129 · bao 174\n", "🏆 Nhiều nhất: MT_HU_01 (155)",
 		"🔺 Kiện cao hơn 12% so với 3 ngày qua",
-		"📅 Trực hôm nay: nhóm 4\n   Minh\n🌅 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
+		"📅 Trực hôm nay: nhóm 4\n   Minh\n🔜 Trực ngày mai (thứ hai): nhóm 1\n   An, Bình\n\n😴 Bot nghỉ", "😴 Bot nghỉ"} {
 		if !strings.Contains(m, w) {
 			t.Errorf("thiếu %q:\n%s", w, m)
 		}
