@@ -137,7 +137,7 @@ func TestSummaryShiftSplitAndTon(t *testing.T) {
 		t.Errorf("thiếu giờ thì không chia ca, không dòng tồn:\n%s", m)
 	}
 	g, _ := tonParse(200, []byte(tonSample))
-	if s := tonShort(g); s != "🗂 Backlog: lấy <b>11</b>, giao <b>1.042</b>, trả <b>0</b>" {
+	if s := tonShort(g); s != "📌 Backlog: lấy <b>11</b>, giao <b>1.042</b>, trả <b>0</b>" {
 		t.Errorf("tonShort: %s", s)
 	}
 	if tonShort(nil) != "" {

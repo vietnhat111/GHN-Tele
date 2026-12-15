@@ -140,9 +140,9 @@ func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
 		if y := past[n-1]; y.Day != "" && y.Day == day.AddDate(0, 0, -1).Format("2006-01-02") && y.Kien > 0 {
 			switch p := (today.Kien - y.Kien) * 100 / y.Kien; {
 			case p > 0:
-				head = fmt.Sprintf("📈 Kiện <b>tăng %d%%</b> so với hôm qua (%s)", p, thousands(y.Kien))
+				head = fmt.Sprintf("🔺 Kiện <b>tăng %d%%</b> so với hôm qua (%s)", p, thousands(y.Kien))
 			case p < 0:
-				head = fmt.Sprintf("📉 Kiện <b>giảm %d%%</b> so với hôm qua (%s)", -p, thousands(y.Kien))
+				head = fmt.Sprintf("🔻 Kiện <b>giảm %d%%</b> so với hôm qua (%s)", -p, thousands(y.Kien))
 			default:
 				head = fmt.Sprintf("➖ Kiện gần bằng hôm qua (%s)", thousands(y.Kien))
 			}
@@ -168,9 +168,9 @@ func trendLine(today dayTotals, day time.Time, past []dayTotals) string {
 	case w == sameWord:
 		return fmt.Sprintf("➖ Kiện ngang mức %d ngày qua", len(recent))
 	case strings.HasPrefix(w, "cao hơn"):
-		return fmt.Sprintf("📈 Kiện %s so với %d ngày qua", w, len(recent))
+		return fmt.Sprintf("🔺 Kiện %s so với %d ngày qua", w, len(recent))
 	}
-	return fmt.Sprintf("📉 Kiện %s so với %d ngày qua", w, len(recent))
+	return fmt.Sprintf("🔻 Kiện %s so với %d ngày qua", w, len(recent))
 }
 
 // compareLine: so hôm nay với trung bình các ngày trước ("" nếu chưa đủ lịch sử).
@@ -265,14 +265,16 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 	if s.Xe == 0 {
 		b.WriteString("🚚 Hôm nay không có xe nào vào kho.\n")
 	} else {
-		b.WriteString(fmt.Sprintf("🚚 Xe vào kho: <b>%d</b> xe\n", s.Xe))
-		b.WriteString(fmt.Sprintf("📦 Tổng kiện: <b>%d</b> kiện\n", s.Kien))
+		// Bố cục theo nhóm: tổng → loại kiện → theo ca → điểm nhấn → so sánh → backlog
+		b.WriteString(fmt.Sprintf("🚚 <b>%d</b> xe · 📦 <b>%s</b> kiện\n", s.Xe, thousands(s.Kien)))
 		if s.Bulky > 0 && s.Bulky < s.Kien {
-			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n   • Bao, kiện thường: <b>%d</b>\n", s.Bulky, s.Kien-s.Bulky))
+			b.WriteString(fmt.Sprintf("   • Cồng kềnh <b>%s</b> · thường <b>%s</b>\n", thousands(s.Bulky), thousands(s.Kien-s.Bulky)))
 		} else if s.Bulky > 0 {
-			b.WriteString(fmt.Sprintf("   • Cồng kềnh: <b>%d</b>\n", s.Bulky))
+			b.WriteString(fmt.Sprintf("   • Toàn bộ cồng kềnh\n"))
 		}
-		b.WriteString(shiftSplitLines(cfg, d))
+		if sp := shiftSplitLines(cfg, d); sp != "" {
+			b.WriteString("🕐 Theo ca\n" + sp)
+		}
 		if s.Xe > 1 && s.TopKien > 0 {
 			top := s.TopCode // dòng này chỉ ghi TÊN TUYẾN cho vừa một dòng trên điện thoại; không có tuyến mới ghi mã (đầy đủ)
 			if rt := strings.TrimSpace(d.Routes[s.TopCode]); rt != "" {
@@ -286,9 +288,13 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 				shown, more = shown[:sumPendingShow], fmt.Sprintf(" +%d xe", s.Pend-sumPendingShow)
 			}
 			for i := range shown {
-				shown[i] = esc(shown[i])
+				name := shown[i] // có tên tuyến thì ghi tuyến cho ngắn, không thì mã đầy đủ
+				if rt := strings.TrimSpace(d.Routes[name]); rt != "" {
+					name = rt
+				}
+				shown[i] = esc(name)
 			}
-			b.WriteString("⏳ Chưa bàn giao xong: " + strings.Join(shown, ", ") + more + "\n")
+			b.WriteString("⏳ Chưa bàn giao: " + strings.Join(shown, ", ") + more + "\n")
 		}
 	}
 	if cfg.lateMin() > 0 && d.Late > 0 { // chỉ nhắc khi CÓ xe đến trễ

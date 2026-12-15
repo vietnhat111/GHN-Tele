@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.4",
+		Fixed: []string{
+			"📊 Tổng kết sắp lại bố cục: dòng đầu «🚚 5 xe · 📦 709 kiện», loại kiện gộp 1 dòng ngay dưới, phần chia ca có tiêu đề «🕐 Theo ca» riêng (không còn lẫn với loại kiện). «⏳ Chưa bàn giao» ghi tên tuyến thay vì mã dài bị rớt dòng.",
+			"Đổi biểu tượng cho rõ trên Android: so sánh dùng 🔺 tăng / 🔻 giảm / ➖ ngang; Backlog dùng 📌.",
+		},
+	},
 	{Ver: "2.59.3",
 		Fixed: []string{
 			"🕐 Tin đầu ca gọn lại: tiêu đề «BẮT ĐẦU CA 1 · 05–08h», bỏ dòng mã kho; mỗi xe 2 dòng ngắn — «• 06:25 QB_HU_01 · 164 kiện» rồi «mã chuyến · còn 33p / trạng thái». Kiểu này dùng chung cho /xe, tin xe mới sắp đến và danh sách xe trễ.",
