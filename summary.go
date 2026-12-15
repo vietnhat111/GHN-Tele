@@ -317,8 +317,8 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		tm := dayStart(day).AddDate(0, 0, 1)
 		// tên để riêng 1 dòng: nhóm 3–4 người vẫn gọn, điện thoại không cắt ngang giữa "nhóm" và tên
 		g2 := r.groupOn(tm)
-		b.WriteString(fmt.Sprintf("\n👥 Trực hôm nay: <b>nhóm %d</b>\n   %s\n", g, esc(r.members(g))))
-		b.WriteString(fmt.Sprintf("👥 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
+		b.WriteString(fmt.Sprintf("\n👷 Trực hôm nay: <b>nhóm %d</b>\n   %s\n", g, esc(r.members(g))))
+		b.WriteString(fmt.Sprintf("🔜 Trực ngày mai (%s): <b>nhóm %d</b>\n   %s\n", strings.ToLower(weekdayVi(tm)), g2, esc(r.members(g2))))
 	}
 	out := strings.TrimRight(b.String(), "\n")
 	if !fullDay(cfg) {

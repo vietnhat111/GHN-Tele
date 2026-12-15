@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.5",
+		Fixed: []string{
+			"Tổng kết: lịch trực đổi biểu tượng — «👷 Trực hôm nay» và «🔜 Trực ngày mai» (thay cho 👥 ở cả hai dòng).",
+		},
+	},
 	{Ver: "2.59.4",
 		Fixed: []string{
 			"📊 Tổng kết sắp lại bố cục: dòng đầu «🚚 5 xe · 📦 709 kiện», loại kiện gộp 1 dòng ngay dưới, phần chia ca có tiêu đề «🕐 Theo ca» riêng (không còn lẫn với loại kiện). «⏳ Chưa bàn giao» ghi tên tuyến thay vì mã dài bị rớt dòng.",
