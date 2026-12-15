@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.6",
+		Fixed: []string{
+			"Tổng kết: lịch trực dùng biểu tượng lịch — «📅 Trực hôm nay» và «🗓 Trực ngày mai».",
+		},
+	},
 	{Ver: "2.59.5",
 		Fixed: []string{
 			"Tổng kết: lịch trực đổi biểu tượng — «👷 Trực hôm nay» và «🔜 Trực ngày mai» (thay cho 👥 ở cả hai dòng).",
