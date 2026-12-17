@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.60.1",
+		Fixed: []string{
+			"🛡 Tin «gửi bù» không còn trùng: hộp thư chờ giữ mã chuyến của tin xe đến kho, mỗi chuyến chỉ giữ 1 tin cho mỗi nơi nhận, và lúc gửi bù bỏ qua nơi đã nhận rồi.",
+			"Gửi tin mà Telegram trả lời quá lâu: không gửi lại ngay trong vài giây nữa (Telegram có thể đã nhận) — đây là nguyên nhân tin xe đến kho bị lặp khi mạng kho chập chờn.",
+		},
+	},
 	{Ver: "2.60.0",
 		New: []string{
 			"📜 Lệnh /nhatky (chỉ chủ app, chỉ trong chat riêng): xem nhật ký máy kho ngay trên điện thoại — /nhatky (40 dòng mới nhất), /nhatky loi (chỉ dòng lỗi), /nhatky <mã chuyến hoặc chữ bất kỳ>. Token bot, SESSION, key AI, mật khẩu được che trước khi gửi.",

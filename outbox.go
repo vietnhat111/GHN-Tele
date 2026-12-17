@@ -24,6 +24,8 @@ type outboxItem struct {
 	Quiet bool           `json:"quiet,omitempty"`
 	To    []outboxTarget `json:"to"`
 	At    int64          `json:"at"`
+	Ref   string         `json:"ref,omitempty"`  // mã chuyến (tin xe đến kho) — chặn gửi trùng
+	Kind  string         `json:"kind,omitempty"` // loại tin
 }
 
 var outboxMu sync.Mutex
@@ -51,11 +53,19 @@ func outboxSave(items []outboxItem) {
 func outboxAdd(m outMsg) {
 	outboxMu.Lock()
 	defer outboxMu.Unlock()
-	it := outboxItem{Text: m.Text, Quiet: m.Quiet, At: m.At}
+	it := outboxItem{Text: m.Text, Quiet: m.Quiet, At: m.At, Ref: m.Ref, Kind: m.Kind}
 	for _, t := range m.To {
 		it.To = append(it.To, outboxTarget{t.chat, t.thread})
 	}
-	items := append(outboxLoad(), it)
+	items := outboxLoad()
+	if it.Ref != "" {
+		for _, old := range items {
+			if old.Ref == it.Ref && sameTargets(old.To, it.To) {
+				return // tin xe đến kho của chuyến này đã nằm trong hộp thư chờ rồi
+			}
+		}
+	}
+	items = append(items, it)
 	if len(items) > 200 {
 		items = items[len(items)-200:]
 	}
@@ -80,7 +90,7 @@ func outboxTake(now time.Time) []outMsg {
 			dropped++
 			continue
 		}
-		m := outMsg{Text: it.Text, Quiet: true, At: it.At} // gửi bù: không rung chuông dồn dập
+		m := outMsg{Text: it.Text, Quiet: true, At: it.At, Ref: it.Ref, Kind: it.Kind} // gửi bù: không rung chuông dồn dập; giữ Ref để không gửi trùng
 		if len(it.Text) < 3 || it.Text[:3] != "⌛" {
 			m.Text = "⌛ <i>Gửi bù — tin lúc " + at.Format("15:04 02/01") + " (mất kết nối Telegram)</i>\n" + it.Text
 		}
@@ -117,4 +127,16 @@ func writeFileAtomic(path string, b []byte) error {
 		return os.WriteFile(path, b, 0600)
 	}
 	return nil
+}
+
+func sameTargets(a, b []outboxTarget) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

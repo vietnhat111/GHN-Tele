@@ -33,6 +33,9 @@ func tgCallResult(token, method string, params map[string]interface{}) (json.Raw
 		code, data, err := httpJSONTimeout("POST", tgBase+"/bot"+token+"/"+method, nil, params, tgTimeout(method))
 		if err != nil {
 			last = err
+			if tgTimeout(method) == tgSendTimeout && isTimeoutErr(err) {
+				break // gửi tin mà quá hạn chờ: Telegram có thể ĐÃ nhận → không gửi lại ngay (tránh tin trùng)
+			}
 			time.Sleep(time.Duration(try+1) * 2 * time.Second)
 			continue
 		}
@@ -249,4 +252,14 @@ func tgTimeout(method string) time.Duration {
 		return tgSendTimeout
 	}
 	return httpTimeo
+}
+
+// isTimeoutErr: lỗi hết thời gian chờ trả lời (yêu cầu có thể đã tới nơi).
+func isTimeoutErr(err error) bool {
+	var ne interface{ Timeout() bool }
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "timeout") || strings.Contains(s, "deadline exceeded")
 }
