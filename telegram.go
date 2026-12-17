@@ -141,6 +141,7 @@ func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, e
 		if err != nil && isPermanent(err) {
 			// HTML lỗi (vd. tên tài xế có ký tự lạ) → gửi lại dạng chữ thường thay vì mất tin
 			if strings.Contains(strings.ToLower(err.Error()), "parse entities") {
+				logf("[telegram] Tin lỗi định dạng (%v) → gửi dạng chữ thường", err)
 				p := tgSendParams(t.chat, t.thread, htmlToPlain(part), quiet)
 				delete(p, "parse_mode")
 				res, err = tgCallResult(c.TelegramToken, "sendMessage", p)
@@ -153,7 +154,8 @@ func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, e
 		if err != nil {
 			return 0, err
 		}
-		if len(parts) == 1 && !plain {
+		_ = plain
+		if len(parts) == 1 { // cả khi gửi dạng chữ thường vẫn lấy mã tin — để nhớ, sửa, và không gửi trùng
 			var m struct {
 				ID int64 `json:"message_id"`
 			}
@@ -174,6 +176,10 @@ func sendTelegramTo(c Config, targets []chatTarget, text string, quiet bool) (fa
 // sendTelegramToMsg: gửi tin + nhớ để sửa (Ref) + thả cảm xúc theo tình hình (Mood).
 func sendTelegramToMsg(c Config, targets []chatTarget, m outMsg) (failed []chatTarget, errs []error) {
 	for _, t := range targets {
+		if m.Ref != "" && sentRecently(m.Ref, t.chat, time.Now()) {
+			logf("[telegram] Bỏ tin trùng: xe %s đã báo tới %s", m.Ref, t.chat)
+			continue // đã gửi tin "xe đến kho" của chuyến này tới nơi này rồi → không gửi lần nữa
+		}
 		text, quiet := m.Text, m.Quiet
 		if c.AskOnly && m.Short != "" && t.chat == c.TelegramChat && t.chat != c.TelegramPersonal {
 			text, quiet = m.Short, true // nhóm chỉ nhận 1 dòng, không chuông

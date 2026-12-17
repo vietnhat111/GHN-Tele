@@ -21,6 +21,7 @@ type SeenStore struct {
 	Visit   map[string]int64     `json:"visit"`   // mã chuyến quay lại lượt mới → lần cuối ở kho của lượt trước
 
 	Told     map[string]string   `json:"told,omitempty"`     // mã chuyến → số kiện đã BÁO gần nhất (mốc tính "tăng mạnh")
+	Said     map[string]int64    `json:"said,omitempty"`     // mã chuyến → lúc đã báo 🟠 xe đến kho (chặn báo trùng)
 	HeldNew  map[string]int64    `json:"heldNew,omitempty"`  // xe mới thuộc ca sau — chờ tin đầu ca nhắc
 	HeldGone map[string]heldGone `json:"heldGone,omitempty"` // chuyến biến mất thuộc ca sau — chờ tin đầu ca nhắc
 

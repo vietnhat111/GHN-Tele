@@ -157,3 +157,31 @@ func heldView(seen *SeenStore, arr, up []Transport) (fresh map[string]bool, gone
 func heldClear(seen *SeenStore) {
 	seen.HeldNew, seen.HeldGone = map[string]int64{}, map[string]heldGone{}
 }
+
+// arrivalRepeatGap: cùng 1 chuyến đã báo 🟠 trong khoảng này thì không báo lại (lượt về thật của
+// tuyến "Giao và lấy" luôn cách xa hơn — xem revisitGap). Chặn báo trùng khi GHN trả dữ liệu chập chờn.
+const arrivalRepeatGap = revisitGap
+
+// dropRepeatArrivals: bỏ các xe vừa báo 🟠 gần đây; ghi nhớ xe sắp báo. Dọn mục cũ quá 1 ngày.
+func dropRepeatArrivals(seen *SeenStore, list []Transport, now time.Time) []Transport {
+	if seen.Said == nil {
+		seen.Said = map[string]int64{}
+	}
+	ms := now.UnixMilli()
+	out := list[:0:0]
+	for _, it := range list {
+		code := it.PartnerTransportationCode
+		if at, ok := seen.Said[code]; ok && ms-at < arrivalRepeatGap.Milliseconds() {
+			logf("[watch] Bỏ báo trùng xe đến kho %s (đã báo lúc %s)", code, time.UnixMilli(at).Format("15:04"))
+			continue
+		}
+		seen.Said[code] = ms
+		out = append(out, it)
+	}
+	for k, at := range seen.Said {
+		if ms-at > (24 * time.Hour).Milliseconds() {
+			delete(seen.Said, k)
+		}
+	}
+	return out
+}

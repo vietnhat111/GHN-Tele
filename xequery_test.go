@@ -167,7 +167,7 @@ func TestAskOnlyShortArrivalInGroup(t *testing.T) {
 		t.Fatalf("im lặng hoàn toàn: nhóm không nhận, chủ app vẫn nhận: %v", got)
 	}
 	got = map[string]map[string]interface{}{}
-	sentRefs = nil
+	takeSent("E1", time.Now()) // quên tin lần trước (thử lại cùng chuyến với cấu hình khác)
 	deliver(cfg, m)
 	g, p := got["-100"], got["42"]
 	if g == nil || p == nil {

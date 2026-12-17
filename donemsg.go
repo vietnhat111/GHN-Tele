@@ -165,3 +165,19 @@ func editDone(c Config, list []doneHit) {
 		}
 	}
 }
+
+// sentDupWindow: trong khoảng này đã gửi tin "xe đến kho" của 1 chuyến tới 1 nơi thì không gửi lại.
+const sentDupWindow = revisitGap // lượt về thật của tuyến "Giao và lấy" luôn cách xa hơn
+
+// sentRecently: đã có tin "xe đến kho" của chuyến code gửi tới chat trong sentDupWindow chưa.
+func sentRecently(code, chat string, now time.Time) bool {
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	loadSentLocked()
+	for _, r := range sentRefs[code] {
+		if r.Chat == chat && now.Sub(time.UnixMilli(r.At)) < sentDupWindow {
+			return true
+		}
+	}
+	return false
+}

@@ -502,8 +502,9 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	if seen.Told == nil {
 		seen.Told = map[string]string{}
 	}
-	d.Changes = bigChangesOnly(seen.Told, d.Changes) // đổi kiện nhỏ: không báo, cộng dồn tới khi tăng mạnh
-	holdOffShift(*cfg, seen, &d, now)                // xe mới / xe huỷ của ca sau: để tin đầu ca nhắc
+	d.Changes = bigChangesOnly(seen.Told, d.Changes)     // đổi kiện nhỏ: không báo, cộng dồn tới khi tăng mạnh
+	holdOffShift(*cfg, seen, &d, now)                    // xe mới / xe huỷ của ca sau: để tin đầu ca nhắc
+	d.Arrived = dropRepeatArrivals(seen, d.Arrived, now) // 🛡 không báo 🟠 cùng 1 chuyến 2 lần trong thời gian ngắn
 	saveSeen(seen)
 	msgs = diffMessages(d, now)
 	down := netRecovered(now)

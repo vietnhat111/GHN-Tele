@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.59.10",
+		Fixed: []string{
+			"🛡 Sửa lỗi tin «xe đã đến kho» bị gửi lặp nhiều lần vào chat riêng của chủ app. Thêm 2 lớp chặn: (1) cùng 1 chuyến đã báo 🟠 trong 60 phút thì không báo lại, dù GHN trả dữ liệu chập chờn; (2) đã gửi tin xe đến kho của chuyến tới một nơi rồi thì lần gửi lại tới nơi đó bị bỏ. Tin phải gửi dạng chữ thường (do lỗi định dạng) nay vẫn được nhớ, nên vẫn sửa thành ✅ khi bàn giao xong và được thả cảm xúc; nhật ký ghi rõ lỗi định dạng để dò nguyên nhân.",
+		},
+	},
 	{Ver: "2.59.9",
 		Fixed: []string{
 			"Tổng kết: lịch trực ngày mai dùng biểu tượng 🔔 (sáng màu, dễ thấy trên nền tối).",
