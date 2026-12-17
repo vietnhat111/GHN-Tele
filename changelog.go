@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.60.0",
+		New: []string{
+			"📜 Lệnh /nhatky (chỉ chủ app, chỉ trong chat riêng): xem nhật ký máy kho ngay trên điện thoại — /nhatky (40 dòng mới nhất), /nhatky loi (chỉ dòng lỗi), /nhatky <mã chuyến hoặc chữ bất kỳ>. Token bot, SESSION, key AI, mật khẩu được che trước khi gửi.",
+		},
+		Fixed: []string{
+			"Tin bị Telegram từ chối định dạng: thử lại bỏ link gọi điện (giữ in đậm) trước, vẫn lỗi mới gửi dạng chữ thường; nhật ký ghi rõ lỗi và đoạn đầu tin để dò nguyên nhân.",
+			"Gửi tin chờ Telegram trả lời tới 45 giây (trước 20 giây): mạng kho chậm làm app tưởng gửi lỗi rồi gửi lại — một nguyên nhân có thể của tin trùng.",
+		},
+	},
 	{Ver: "2.59.10",
 		Fixed: []string{
 			"🛡 Sửa lỗi tin «xe đã đến kho» bị gửi lặp nhiều lần vào chat riêng của chủ app. Thêm 2 lớp chặn: (1) cùng 1 chuyến đã báo 🟠 trong 60 phút thì không báo lại, dù GHN trả dữ liệu chập chờn; (2) đã gửi tin xe đến kho của chuyến tới một nơi rồi thì lần gửi lại tới nơi đó bị bỏ. Tin phải gửi dạng chữ thường (do lỗi định dạng) nay vẫn được nhớ, nên vẫn sửa thành ✅ khi bàn giao xong và được thả cảm xúc; nhật ký ghi rõ lỗi định dạng để dò nguyên nhân.",

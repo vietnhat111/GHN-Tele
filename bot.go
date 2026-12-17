@@ -126,6 +126,7 @@ var botCommands = []struct{ cmd, desc string }{
 	{"truc", "Lịch trực · /truc mai, /truc thứ 7"},
 	{"backlog", "Tồn đọng (backlog) lấy · giao · trả của kho"},
 	{"nhip", "Giờ xe hay đến / đi bot đã học, nhịp quét"},
+	{"nhatky", "Nhật ký máy kho (chủ app, chat riêng)"},
 	{"hoi", "Hỏi trợ lý AI (hoặc gõ \"bot ơi …\")"},
 	{"gioithieu", "Bot báo gì, ý nghĩa ký hiệu"},
 	{"moi", "Bot vừa nâng cấp có gì mới"},
@@ -447,6 +448,15 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "saoluu" {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdBackup(cfg, m, now), true)
+		return
+	}
+	if cmd == "nhatky" { // 📜 nhật ký máy kho — chỉ chủ app, chỉ chat riêng (đã che bí mật)
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if !owner || chatID != cfg.TelegramPersonal {
+			_ = sendTelegramAt(cfg, t, "🔒 Nhật ký chỉ chủ app xem được, trong chat riêng với bot.", true)
+			return
+		}
+		nhatkyCommand(cfg, t, args)
 		return
 	}
 	if owner && cmd == "kythuat" {

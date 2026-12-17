@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -29,7 +30,7 @@ func tgCall(token, method string, params map[string]interface{}) error {
 func tgCallResult(token, method string, params map[string]interface{}) (json.RawMessage, error) {
 	var last error
 	for try := 0; try < tgRetries; try++ {
-		code, data, err := httpJSON("POST", tgBase+"/bot"+token+"/"+method, nil, params)
+		code, data, err := httpJSONTimeout("POST", tgBase+"/bot"+token+"/"+method, nil, params, tgTimeout(method))
 		if err != nil {
 			last = err
 			time.Sleep(time.Duration(try+1) * 2 * time.Second)
@@ -141,11 +142,17 @@ func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, e
 		if err != nil && isPermanent(err) {
 			// HTML lỗi (vd. tên tài xế có ký tự lạ) → gửi lại dạng chữ thường thay vì mất tin
 			if strings.Contains(strings.ToLower(err.Error()), "parse entities") {
-				logf("[telegram] Tin lỗi định dạng (%v) → gửi dạng chữ thường", err)
-				p := tgSendParams(t.chat, t.thread, htmlToPlain(part), quiet)
-				delete(p, "parse_mode")
-				res, err = tgCallResult(c.TelegramToken, "sendMessage", p)
-				plain = true
+				logf("[telegram] Tin lỗi định dạng (%v) — đoạn đầu: %q", err, truncate(part, 160))
+				// 1) bỏ link gọi điện (thủ phạm hay gặp), giữ in đậm… 2) vẫn lỗi → chữ thường
+				if nt := stripTelLinks(part); nt != part {
+					res, err = tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, nt, quiet))
+				}
+				if err != nil {
+					p := tgSendParams(t.chat, t.thread, htmlToPlain(part), quiet)
+					delete(p, "parse_mode")
+					res, err = tgCallResult(c.TelegramToken, "sendMessage", p)
+					plain = true
+				}
 			} else if t.thread > 0 && strings.Contains(strings.ToLower(err.Error()), "thread not found") {
 				// topic bị xoá → gửi vào nhóm chung
 				res, err = tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, 0, part, quiet))
@@ -225,4 +232,21 @@ func sendTelegram(c Config, text string) error {
 		return errs[0]
 	}
 	return nil
+}
+
+var reTelLink = regexp.MustCompile(`<a href="tel:[^"]*">([^<]*)</a>`)
+
+// stripTelLinks: thuần — bỏ thẻ link gọi điện, giữ số (Telegram tự nhận số điện thoại).
+func stripTelLinks(html string) string { return reTelLink.ReplaceAllString(html, "$1") }
+
+// tgSendTimeout: gửi tin chờ lâu hơn bình thường — mạng kho chậm, Telegram đã nhận tin nhưng trả lời
+// muộn mà app tưởng lỗi rồi gửi lại thì nhóm / chat riêng nhận tin TRÙNG.
+const tgSendTimeout = 45 * time.Second
+
+func tgTimeout(method string) time.Duration {
+	switch method {
+	case "sendMessage", "editMessageText", "sendPhoto", "sendDocument":
+		return tgSendTimeout
+	}
+	return httpTimeo
 }
