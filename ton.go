@@ -260,9 +260,59 @@ func tonShort(groups []tonGroup) string {
 	return fmt.Sprintf("📌 Backlog: lấy %s, giao %s, trả %s", val("PICK"), val("DELIVER"), val("RETURN"))
 }
 
-// tonSummaryLine: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).
-// Vẫn theo giới hạn 2 phút: vừa có người hỏi thì dùng lại số đó. Lỗi → bỏ dòng, không làm hỏng tổng kết.
-func tonSummaryLine(cfg Config, now time.Time) string {
+// blTotals: số đơn backlog lúc tổng kết — lưu theo ngày để so với hôm sau.
+type blTotals struct {
+	Pick    int `json:"pick"`
+	Deliver int `json:"deliver"`
+	Return  int `json:"return"`
+}
+
+func blOf(groups []tonGroup) *blTotals {
+	if len(groups) == 0 {
+		return nil
+	}
+	b := &blTotals{}
+	for _, g := range groups {
+		switch g.OrderType {
+		case "PICK":
+			b.Pick = g.TotalOrder
+		case "DELIVER":
+			b.Deliver = g.TotalOrder
+		case "RETURN":
+			b.Return = g.TotalOrder
+		}
+	}
+	return b
+}
+
+// blDelta: "+8" / "−63" / "=".
+func blDelta(now, prev int) string {
+	switch d := now - prev; {
+	case d > 0:
+		return "+" + thousands(d)
+	case d < 0:
+		return "−" + thousands(-d)
+	}
+	return "="
+}
+
+// tonDaily: thuần — dòng backlog trong tổng kết + dòng so với hôm qua (nếu hôm qua có số):
+//
+//	📌 Backlog: lấy 121, giao 1.081, trả 21
+//	   • so hôm qua: lấy +8, giao −63, trả =
+func tonDaily(groups []tonGroup, prev *blTotals) string {
+	line := tonShort(groups)
+	cur := blOf(groups)
+	if line == "" || cur == nil || prev == nil {
+		return line
+	}
+	return line + fmt.Sprintf("\n   • so hôm qua: lấy %s, giao %s, trả %s",
+		blDelta(cur.Pick, prev.Pick), blDelta(cur.Deliver, prev.Deliver), blDelta(cur.Return, prev.Return))
+}
+
+// tonSummaryGroups: lần gọi GHN TỰ ĐỘNG duy nhất của phần tồn đọng — 1 lần/ngày lúc tổng kết (chủ app đã đồng ý).
+// Vẫn theo giới hạn 2 phút: vừa có người hỏi thì dùng lại số đó. Lỗi → nil, không làm hỏng tổng kết.
+func tonSummaryGroups(cfg Config, now time.Time) []tonGroup {
 	tonFetchMu.Lock()
 	defer tonFetchMu.Unlock()
 	tonMu.Lock()
@@ -274,17 +324,17 @@ func tonSummaryLine(cfg Config, now time.Time) string {
 	tonMu.Unlock()
 	if recent {
 		if at.IsZero() {
-			return ""
+			return nil
 		}
-		return tonShort(cache)
+		return cache
 	}
 	groups, err := tonFetch(cfg)
 	if err != nil {
 		logf("[ton] Tổng kết: không lấy được tồn đọng: %v", err)
-		return ""
+		return nil
 	}
 	tonMu.Lock()
 	tonCache, tonAt = groups, now
 	tonMu.Unlock()
-	return tonShort(groups)
+	return groups
 }

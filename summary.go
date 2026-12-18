@@ -40,6 +40,7 @@ type dayTotals struct {
 	AvgMin int            `json:"avgMin,omitempty"` // bàn giao trung bình (phút), 0 = không rõ
 	Timed  int            `json:"timed,omitempty"`  // số xe có thời gian bàn giao
 	LateBy map[string]int `json:"lateBy,omitempty"` // tuyến → số lần trễ
+	Bl     *blTotals      `json:"bl,omitempty"`     // backlog lúc tổng kết (nil = không lấy được)
 	Day    string         `json:"-"`                // ngày (2006-01-02) — pastTotals điền, không ghi đĩa
 }
 

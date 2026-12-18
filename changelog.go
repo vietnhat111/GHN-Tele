@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.61.0",
+		New: []string{
+			"🌦 Tin đầu ca có thêm 1 dòng thời tiết trong khung giờ của ca: nhiệt độ và khả năng mưa; mưa từ 60% thì ghi giờ mưa nhiều nhất và nhắc «che hàng cồng kềnh». Nguồn Open-Meteo như /thoitiet; lỗi mạng thì bỏ dòng. Chủ app tắt / bật: /thoitietca tat · /thoitietca bat.",
+			"📌 Backlog theo ngày: tổng kết cuối ngày lưu số backlog lấy · giao · trả và thêm dòng «so hôm qua: lấy +8, giao −63, trả =». Không gọi GHN thêm lần nào (vẫn 1 lần lúc tổng kết).",
+		},
+		Team: []string{
+			"🌦 Tin đầu ca giờ có dòng thời tiết trong ca, mưa thì bot nhắc che hàng.",
+		},
+	},
 	{Ver: "2.60.1",
 		Fixed: []string{
 			"🛡 Tin «gửi bù» không còn trùng: hộp thư chờ giữ mã chuyến của tin xe đến kho, mỗi chuyến chỉ giữ 1 tin cho mỗi nơi nhận, và lúc gửi bù bỏ qua nơi đã nhận rồi.",

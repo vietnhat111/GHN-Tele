@@ -186,7 +186,11 @@ func watch() {
 				case shiftDue:
 					curShift = sh.Name
 					fresh, gone := heldView(seen, arr, up)
-					enqueue(quiet(shiftMsgHeld(cfg, sh.Name, arr, up, fresh, gone)).as("ca")) // qua hàng đợi để đúng thứ tự
+					msg := shiftMsgHeld(cfg, sh.Name, arr, up, fresh, gone)
+					if wx := shiftWeatherLine(cfg, sh.Name, now); wx != "" { // 🌦 thời tiết trong ca
+						msg += "\n" + wx
+					}
+					enqueue(quiet(msg).as("ca")) // qua hàng đợi để đúng thứ tự
 					heldClear(seen)
 					saveSeen(seen)
 				}

@@ -51,8 +51,9 @@ type Config struct {
 	NoReact          bool            `json:"noReact,omitempty"`
 	NoChatReact      bool            `json:"noChatReact,omitempty"` // tắt thả cảm xúc vào tin của anh em (/camxuc tat)      // tắt thả cảm xúc theo tình hình xe
 	ReactHot         int             `json:"reactHot,omitempty"`    // mốc "nhiều kiện" (🔥), mặc định 150
-	NoAdapt          bool            `json:"noAdapt,omitempty"`     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
-	NoAISummary      bool            `json:"noAISummary,omitempty"` // tắt lời bình AI trong tổng kết cuối ngày
+	NoAdapt          bool            `json:"noAdapt,omitempty"`
+	NoShiftWeather   bool            `json:"noShiftWeather,omitempty"` // tắt dòng thời tiết trong tin đầu ca (/thoitietca tat)     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
+	NoAISummary      bool            `json:"noAISummary,omitempty"`    // tắt lời bình AI trong tổng kết cuối ngày
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`
 	AITone           string          `json:"aiTone,omitempty"`       // giọng bot: nghiem / vui / cute
