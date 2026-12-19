@@ -43,7 +43,6 @@ func watch() {
 		c.Handover90 = true
 		_ = saveCfg(c)
 	}
-	safeGo("dọn tính năng đã gỡ", cleanupRetiredAll)
 	cfg := loadCfg()
 	if !cfgReady(cfg) {
 		fmt.Println("Chưa đủ cấu hình. Mở exe (không tham số) để cài trước.")
@@ -124,6 +123,7 @@ func watch() {
 			}
 		}
 		trucRemindTick(now) // 🔔 tới giờ thì nhắc nhóm trực (1 lần/ngày)
+		ckTick(now)         // 🎁 tới giờ thì tự nhận quà mỗi ngày (chạy nền)
 		var up []Transport
 		inWin := inWatchWindow(now, cfg)
 		if summaryDue(cfg, seen.Day, now, inWin) {

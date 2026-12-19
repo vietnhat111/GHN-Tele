@@ -385,6 +385,12 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên
 		return
 	}
+	if ckGuardSecret(cfg, m, now) { // lỡ gõ mật khẩu / mã quanh lúc đăng nhập nhận quà khi bot chưa hỏi → xoá, không đưa AI
+		return
+	}
+	if owner && handleCheckinPack(cfg, m) { // gói chương trình phụ tự nhận quà (.ghnchk)
+		return
+	}
 	if (allowedChat(cfg, chatID) || owner) && handleBackupFile(cfg, m, now) { // tệp sao lưu .ghnbak → khôi phục
 		return
 	}
@@ -448,6 +454,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "saoluu" {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, cmdBackup(cfg, m, now), true)
+		return
+	}
+	if cmd == "checkin" || cmd == "qua" { // 🎁 tự nhận quà mỗi ngày ở bot khác (chủ app, chat riêng)
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, checkinCommand(cfg, m, args, now), true)
 		return
 	}
 	if cmd == "nhatky" { // 📜 nhật ký máy kho — chỉ chủ app, chỉ chat riêng (đã che bí mật)

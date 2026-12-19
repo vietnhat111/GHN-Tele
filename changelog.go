@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.62.0",
+		New: []string{
+			"🎁 Khôi phục tự nhận quà mỗi ngày (chủ app, chat riêng: /checkin) theo cách mới của bot Zaka: gửi /me rồi bấm đúng nút «Quà mỗi ngày» dưới tin trả lời, đọc câu bot báo rồi gửi anh. Chỉ bấm nút có đúng chữ đó — không bấm «Mua điểm» hay «Xóa hết»; nút mở trang / ứng dụng hoặc đòi mật khẩu thì không bấm và báo anh. Đổi chữ nút: /checkin nut <chữ> · chỉ gửi lệnh không bấm: /checkin nut -. Cần cài lại chương trình phụ (tệp .ghnchk, bản 1.1.0) và đăng nhập lại.",
+		},
+		Fixed: []string{
+			"Bỏ phần tự xoá tệp phiên nhận quà lúc khởi động (thêm ở 2.56.2 khi gỡ tính năng).",
+		},
+	},
 	{Ver: "2.61.0",
 		New: []string{
 			"🌦 Tin đầu ca có thêm 1 dòng thời tiết trong khung giờ của ca: nhiệt độ và khả năng mưa; mưa từ 60% thì ghi giờ mưa nhiều nhất và nhắc «che hàng cồng kềnh». Nguồn Open-Meteo như /thoitiet; lỗi mạng thì bỏ dòng. Chủ app tắt / bật: /thoitietca tat · /thoitietca bat.",

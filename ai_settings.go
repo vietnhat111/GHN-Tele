@@ -90,6 +90,9 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 	if c, _ := cmdArgs(text); c != "" {
 		setPending(uid, pendingIn{})
 		if c == "huy" {
+			if strings.HasPrefix(p.What, "ck") {
+				ckFeed("") // dừng lần đăng nhập đang chờ
+			}
 			say("↩️ Đã huỷ.")
 			return true
 		}
@@ -99,6 +102,14 @@ func handlePending(cfg Config, m *tgIncoming, now time.Time) bool {
 		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
 	}
 	switch p.What {
+	case "ckapi":
+		setPending(uid, pendingIn{})
+		say(saveCkAPI(text))
+	case "ckpw", "ckcode":
+		setPending(uid, pendingIn{})
+		if !ckFeed(text) {
+			say("⌛ Lần đăng nhập đã kết thúc. Thử lại: /checkin dangnhap")
+		}
 	case "gemini", "claude", "groq":
 		setPending(uid, pendingIn{})
 		key := strings.Join(strings.Fields(text), "")

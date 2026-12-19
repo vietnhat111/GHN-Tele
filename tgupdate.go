@@ -51,7 +51,11 @@ func writePack(path string, manifest []byte, exeName string, exe []byte) error {
 
 // readUpdatePack: mở gói cập nhật app chính, kiểm chữ ký + SHA-256 + dung lượng.
 func readUpdatePack(b []byte) (updateManifest, []byte, error) {
-	return readPack(b, updateAssetExe)
+	m, exe, err := readPack(b, updateAssetExe)
+	if err == nil && m.URL == ckManifestURL {
+		return m, nil, errors.New("đây là gói chương trình check-in, không phải bản cập nhật app")
+	}
+	return m, exe, err
 }
 
 // readPack: mở gói (update.json đã ký + 1 tệp exe tên exeName), kiểm chữ ký + SHA-256 + dung lượng.

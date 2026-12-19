@@ -44,6 +44,15 @@ type Config struct {
 	ClaudeDaily      int             `json:"claudeDaily,omitempty"`
 	GroqKey          string          `json:"groqKey,omitempty"`      // AI dự phòng (mã hoá)
 	TavilyKey        string          `json:"tavilyKey,omitempty"`    // key tra web Tavily (mã hoá)
+	CkAPIID          string          `json:"ckApiId,omitempty"`      // 🎁 tự nhận quà: api_id Telegram của chủ app
+	CkAPIHash        string          `json:"ckApiHash,omitempty"`    // api_hash (mã hoá)
+	CkKey            string          `json:"ckKey,omitempty"`        // khoá mã hoá phiên đăng nhập (mã hoá)
+	CkBot            string          `json:"ckBot,omitempty"`        // bot nhận quà
+	CkText           string          `json:"ckText,omitempty"`       // lệnh gửi để bot hiện nút (mặc định /me)
+	CkButton         string          `json:"ckButton,omitempty"`     // chữ trên nút cần bấm (mặc định "Quà mỗi ngày"; "-" = chỉ gửi lệnh, không bấm)
+	CkAt             string          `json:"ckAt,omitempty"`         // giờ chạy mỗi ngày "12:05"
+	CkOff            bool            `json:"ckOff,omitempty"`        // tạm tắt
+	CkUser           string          `json:"ckUser,omitempty"`       // tên tài khoản đã đăng nhập
 	AskOnly          bool            `json:"askOnly,omitempty"`      // 🤫 hỏi mới trả lời: không tự đăng tin xe vào nhóm
 	XePlain          bool            `json:"xePlain,omitempty"`      // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
 	AskKeep          map[string]bool `json:"askKeep,omitempty"`      // loại tin vẫn đăng nhóm khi AskOnly
