@@ -253,17 +253,29 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 				req.PreNote = note
 			}
 		}
+		var st *aiStreamer
+		if !cfg.NoAIStream {
+			st = newAIStreamer(cfg, t, m.MessageID, start)
+			req.OnText = st.OnText
+			defer st.stop() // lỗi lạ giữa chừng → vẫn dừng luồng đẩy
+		}
+		reply := func(html string) { // có tin đang hiện dần trong nhóm → sửa thành bản cuối; không thì gửi mới
+			if st != nil && st.finish(cfg, html) {
+				return
+			}
+			aiReply(cfg, t, m.MessageID, html)
+		}
 		ans, who, err := aiAnswer(cfg, req, q, force, start)
 		switch {
 		case errors.Is(err, errAILimit):
-			aiReply(cfg, t, m.MessageID, "🔋 Hôm nay em nói nhiều quá hết pin rồi 😅 Mai em lại tám tiếp nha!")
+			reply("🔋 Hôm nay em nói nhiều quá hết pin rồi 😅 Mai em lại tám tiếp nha!")
 		case err != nil:
 			logf("[ai] Không trả lời được sau %v: %v", time.Since(start).Round(time.Second), err)
 			msg := "🤕 Em đang bị lag não, chưa trả lời được. Hỏi lại em chút nữa nha!"
 			if owner && chatID == cfg.TelegramPersonal { // chỉ chủ app (chat riêng) thấy lý do
 				msg += "\n\n🔧 <i>" + esc(clip(err.Error(), 300)) + "</i>"
 			}
-			aiReply(cfg, t, m.MessageID, msg)
+			reply(msg)
 		default:
 			ans = scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
@@ -273,7 +285,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			if m.heard != "" { // trả lời tin thoại: ghi lại em nghe được gì
 				out = "🎤 <i>«" + esc(clip(m.heard, 200)) + "»</i>\n" + out
 			}
-			aiReply(cfg, t, m.MessageID, out)
+			reply(out)
 		}
 	}()
 	return true

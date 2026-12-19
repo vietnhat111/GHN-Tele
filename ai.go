@@ -62,13 +62,14 @@ type aiRequest struct {
 	Prompt   string
 	Image    *aiImage
 	MaxToken int
-	Usage    *aiUsage  // AI ghi số token đã dùng vào đây (để thống kê)
-	Short    string    // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
-	Search   bool      // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
-	MustWeb  bool      // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
-	Fast     bool      // ưu tiên AI nhanh nhất (Groq) — dùng cho câu đã có sẵn kết quả tra web
-	PreNote  string    // lý do bot tự tra web (Tavily) không được — đưa vào báo cáo cho chủ app
-	Diag     *[]string // ghi chú chẩn đoán tra web (báo chủ app khi không AI nào tra được)
+	Usage    *aiUsage          // AI ghi số token đã dùng vào đây (để thống kê)
+	Short    string            // prompt rút gọn (ít trò chuyện) cho AI giới hạn token/phút (Groq)
+	Search   bool              // câu cần thông tin mới (thời tiết, giá, tin tức…) → Gemini tra Google / Groq Compound
+	MustWeb  bool              // bắt buộc có tra web (giá vàng, tin tức…; thời tiết đã có số liệu riêng thì không)
+	Fast     bool              // ưu tiên AI nhanh nhất (Groq) — dùng cho câu đã có sẵn kết quả tra web
+	PreNote  string            // lý do bot tự tra web (Tavily) không được — đưa vào báo cáo cho chủ app
+	Diag     *[]string         // ghi chú chẩn đoán tra web (báo chủ app khi không AI nào tra được)
+	OnText   func(full string) // có → AI gửi chữ dần (stream), mỗi mẩu mới gọi với toàn bộ chữ đã có
 }
 
 type aiProvider interface {

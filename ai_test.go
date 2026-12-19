@@ -174,7 +174,8 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 	oldWait, oldGap, oldYield := aiRetryWait, aiGroupGap, aiYieldMax
 	aiRetryWait, aiGroupGap, aiYieldMax = 0, 0, 0
 	t.Cleanup(func() { aiRetryWait, aiGroupGap, aiYieldMax = oldWait, oldGap, oldYield })
-	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", LocationID: "22127000", ManagerName: "Lê Nhật"}
+	cfg := Config{TelegramToken: "t", TelegramChat: "-100", TelegramPersonal: "42", LocationID: "22127000", ManagerName: "Lê Nhật",
+		NoAIStream: true} // máy giả trả JSON thường; hiện dần có test riêng (aistream_test.go)
 	_ = saveCfg(cfg)
 	return f, cfg
 }

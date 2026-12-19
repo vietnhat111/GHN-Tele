@@ -32,6 +32,11 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 	}
 	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
 	hdr := map[string]string{"x-goog-api-key": g.key}
+	if streamable(r) {
+		if ans, ok, err := g.stream(r, body, hdr); ok {
+			return ans, err
+		}
+	}
 	timeout := geminiTimeout
 	useSearch := r.Search && !webOff("gemini", time.Now())
 	if useSearch {

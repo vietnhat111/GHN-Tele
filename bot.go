@@ -664,6 +664,28 @@ func runCommand(cfg Config, cmd string, args []string, from *tgUser, owner bool,
 			return "🌦 Thời tiết trong tin đầu ca: <b>đang tắt</b> · bật: /thoitietca bat", ""
 		}
 		return "🌦 Thời tiết trong tin đầu ca: <b>đang bật</b> — nhiệt độ và khả năng mưa trong khung giờ của ca; mưa từ 60% thì nhắc che hàng. Tắt: /thoitietca tat", ""
+	case "hiendan": // ✍️ AI trả lời hiện dần từng chữ
+		if len(args) > 0 {
+			if !owner {
+				return "🔒 Chỉ chủ app bật / tắt được.", ""
+			}
+			var off bool
+			switch strings.ToLower(args[0]) {
+			case "tat", "tắt", "off":
+				off = true
+			case "bat", "bật", "on":
+			default:
+				return "Cách dùng: /hiendan · /hiendan tat · /hiendan bat", ""
+			}
+			if err := updateCfg(func(c *Config) { c.NoAIStream = off }); err != nil {
+				return "⚠️ Không lưu được cài đặt: " + esc(err.Error()), ""
+			}
+			cfg.NoAIStream = off
+		}
+		if cfg.NoAIStream {
+			return "✍️ AI trả lời hiện dần: <b>đang tắt</b> · bật: /hiendan bat", ""
+		}
+		return "✍️ AI trả lời hiện dần: <b>đang bật</b> — chat riêng: chữ chạy dần như ChatGPT; nhóm: câu dài mới hiện dần (sửa tin tối đa 8 lần). Câu cần tra web vẫn trả lời một lần. Tắt: /hiendan tat", ""
 	case "camxuc": // 😁 thả cảm xúc vào tin anh em trong nhóm
 		if len(args) > 0 {
 			if !owner {

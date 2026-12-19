@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.63.0",
+		New: []string{
+			"✍️ AI trả lời hiện dần từng chữ: trong chat riêng chữ chạy dần như ChatGPT (bản nháp động của Telegram), xong thì thành tin chính thức. Trong nhóm (Telegram chưa cho bản nháp): câu dài, AI viết lâu thì bot gửi trước rồi sửa dần, tối đa 8 lần, vẫn nhường tin báo xe; câu ngắn trả lời 1 lần như cũ.",
+			"Câu cần tra web (giá vàng, tin tức…) vẫn trả lời 1 lần. Mạng hỏng giữa chừng thì tự hỏi lại kiểu cũ. Chủ app tắt / bật: /hiendan tat · /hiendan bat.",
+		},
+	},
 	{Ver: "2.62.3",
 		Fixed: []string{
 			"📥 Tải tệp cập nhật / sao lưu khi mạng kho chập chờn: đứt giữa chừng thì lần sau tải TIẾP phần còn lại, không tải lại từ đầu; lần nào tải thêm được thì không tính là hỏng.",

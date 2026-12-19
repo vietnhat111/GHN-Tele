@@ -52,6 +52,14 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 	if strings.Contains(g.model, "gpt-oss") {
 		body["reasoning_effort"] = "low" // nghĩ ít → trả lời nhanh
 	}
+	if streamable(r) {
+		if ans, ok, err := g.stream(r, body); ok {
+			if errors.Is(err, errModelGone) {
+				return "", errModelGone
+			}
+			return ans, err
+		}
+	}
 	if r.Search && webOff("groq", time.Now()) {
 		r.note("Groq: tài khoản không dùng được model tra web (compound)")
 	} else if r.Search {

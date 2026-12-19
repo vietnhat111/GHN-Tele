@@ -30,6 +30,11 @@ func (c claudeAI) ask(r aiRequest) (string, error) {
 		"model": c.model, "max_tokens": r.MaxToken, "system": r.System,
 		"messages": []map[string]interface{}{{"role": "user", "content": content}},
 	}
+	if streamable(r) {
+		if ans, ok, err := c.stream(r, body); ok {
+			return ans, err
+		}
+	}
 	if r.Search {
 		// công cụ tra web chạy phía Anthropic (tính vào tín dụng API)
 		body["tools"] = []map[string]interface{}{{"type": "web_search_20250305", "name": "web_search", "max_uses": 3,
