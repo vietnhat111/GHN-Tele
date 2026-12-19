@@ -23,8 +23,9 @@ import (
 // Chỉ chủ app; mỗi lần 1 mã; cùng mã trong 1 phút phải gõ «/in MÃ lai» (tránh bấm nhầm in 2 tem).
 
 var (
-	intemBase = "https://nhanh-api.ghn.vn" // biến để test thay được
-	intemOpen = openPrintWindow            // mở trình duyệt in thẳng (proc_*.go); test thay được
+	intemBase     = "https://nhanh-api.ghn.vn" // biến để test thay được
+	intemOpen     = openPrintWindow            // mở trình duyệt in thẳng (printwin_*.go); test thay được
+	intemMenuSync = syncGroupMenu
 )
 
 const (
@@ -37,24 +38,39 @@ const (
 
 var intemCodeRe = regexp.MustCompile(`^[A-Z0-9]{6,16}$`)
 
-// intemArgs: thuần — "/in grl7euwe", "/in GRL7EUWE lai" → mã (viết hoa), có xác nhận in lại không.
-func intemArgs(args []string) (code string, again bool, err error) {
-	if len(args) == 0 {
-		return "", false, errors.New("thiếu mã đơn")
+const intemMaxCodes = 10 // tối đa mã / lần (1 album Telegram tối đa 10 ảnh)
+
+// intemArgs: thuần — "/in grl7euwe", "/in M1 M2 M3", "/in M1 lai" → các mã (viết hoa, bỏ trùng), có xác nhận in lại không.
+// Mã cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng.
+func intemArgs(args []string) (codes []string, again bool, err error) {
+	var toks []string
+	for _, a := range args {
+		toks = append(toks, strings.FieldsFunc(a, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == ' ' })...)
 	}
-	code = strings.ToUpper(strings.TrimSpace(args[0]))
-	if !intemCodeRe.MatchString(code) {
-		return "", false, fmt.Errorf("mã «%s» không giống mã đơn GHN", clip(args[0], 20))
-	}
-	if len(args) > 1 {
-		switch strings.ToLower(args[1]) {
+	if n := len(toks); n > 0 {
+		switch strings.ToLower(toks[n-1]) {
 		case "lai", "lại", "again":
-			again = true
-		default:
-			return "", false, errors.New("mỗi lần chỉ in 1 mã")
+			again, toks = true, toks[:n-1]
 		}
 	}
-	return code, again, nil
+	if len(toks) == 0 {
+		return nil, false, errors.New("thiếu mã đơn")
+	}
+	seen := map[string]bool{}
+	for _, t := range toks {
+		c := strings.ToUpper(strings.TrimSpace(t))
+		if !intemCodeRe.MatchString(c) {
+			return nil, false, fmt.Errorf("mã «%s» không giống mã đơn GHN", clip(t, 20))
+		}
+		if !seen[c] {
+			seen[c] = true
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) > intemMaxCodes {
+		return nil, false, fmt.Errorf("mỗi lần tối đa %d mã (anh gửi %d)", intemMaxCodes, len(codes))
+	}
+	return codes, again, nil
 }
 
 // intemParse: thuần — đọc trả lời GHN, chỉ nhận link tem của đúng máy chủ in GHN.
@@ -107,17 +123,6 @@ var (
 	intemAny  time.Time
 )
 
-// intemGate: thuần theo trạng thái — chặn dồn dập; in GIẤY cùng mã trong 1 phút phải xác nhận (tránh 2 tờ).
-func intemGate(code string, again, paper bool, now time.Time) string {
-	if now.Sub(intemAny) < intemMinGap {
-		return "⏳ Em đang lấy tem trước, anh chờ vài giây rồi gõ lại."
-	}
-	if t, ok := intemLast[code]; paper && ok && now.Sub(t) < intemRepeatGap && !again {
-		return fmt.Sprintf("🖨 Tem <b>%s</b> vừa in giấy lúc %s. In thêm tờ nữa thì gõ: <code>/in %s lai</code>", code, t.Format("15:04"), code)
-	}
-	return ""
-}
-
 // intemWho: ai gõ /in, gõ ở đâu (bot.go quyết định quyền).
 type intemWho struct {
 	chat   chatTarget // nơi gõ lệnh
@@ -133,8 +138,8 @@ func (w intemWho) photoTo(cfg Config) chatTarget {
 	return chatTarget{chat: cfg.TelegramPersonal}
 }
 
-// intemReply: lấy tem → gửi ẢNH tem; chủ app bật «in máy kho» thì CHỈ lệnh của chủ app in giấy thêm.
-// Trả "" khi không cần nhắn thêm (ảnh đã gửi ngay chỗ gõ lệnh).
+// intemReply: lấy tem từng mã → gửi ẢNH tem (nhiều mã = 1 album); chủ app bật «in máy kho» thì CHỈ lệnh
+// của chủ app in giấy thêm. Ảnh tem trong nhóm tự xoá sau 24 giờ. Trả "" khi không cần nhắn thêm.
 func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if len(args) > 0 {
 		switch args[0] {
@@ -148,45 +153,67 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			return intemTeamSetting(cfg, args[1:])
 		}
 	}
-	code, again, err := intemArgs(args)
+	codes, again, err := intemArgs(args)
 	if err != nil {
-		return "🧾 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> — gửi ảnh tem nhiệt 80×80."
+		return "🧾 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
 	}
 	paper := cfg.PrintPaper && who.owner
 	to := who.photoTo(cfg)
 	intemMu.Lock()
 	defer intemMu.Unlock()
-	if msg := intemGate(code, again, paper, now); msg != "" {
-		return msg
+	if now.Sub(intemAny) < intemMinGap {
+		return "⏳ Em đang lấy tem trước, anh chờ vài giây rồi gõ lại."
 	}
-	if !who.owner && intemHourCount(now) >= intemTeamHourMax {
+	if !who.owner && intemHourCount(now)+len(codes) > intemTeamHourMax {
 		return "⏳ Cả nhóm đã lấy nhiều tem trong 1 giờ qua, anh em chờ chút rồi gõ lại nha."
 	}
 	intemAny = now
-	intemHits = append(intemHits, now)
-	link, err := intemFetch(cfg, code)
-	if err != nil {
-		logf("[in] Tem %s: %v", code, err)
-		return "⚠️ Chưa lấy được tem <b>" + code + "</b>: " + esc(err.Error())
+	if len(codes) > 2 {
+		_ = sendTelegramAt(cfg, who.chat, fmt.Sprintf("⏳ Em đang lấy %d tem…", len(codes)), true)
 	}
 	var lines []string
-	if paper {
-		if err := intemOpen(link, intemWindowLife); err != nil {
-			logf("[in] Mở trình duyệt in tem %s lỗi: %v", code, err)
-			lines = append(lines, "⚠️ Không in giấy được: "+esc(err.Error()))
-		} else {
-			intemLast[code] = now
-			logf("[in] Đã gửi tem %s ra máy in", code)
-			lines = append(lines, "🖨 Đã gửi tem <b>"+code+"</b> ra máy in kho.")
+	var shots []temShot
+	for _, code := range codes {
+		intemHits = append(intemHits, now)
+		link, err := intemFetch(cfg, code)
+		if err != nil {
+			logf("[in] Tem %s: %v", code, err)
+			lines = append(lines, "⚠️ <b>"+code+"</b>: "+esc(err.Error()))
+			continue
+		}
+		if paper {
+			lines = append(lines, intemPaper(code, link, again, now)...)
+		}
+		img, err := intemShot(link)
+		if err != nil {
+			logf("[in] Không chụp được tem %s: %v", code, err)
+			lines = append(lines, "⚠️ <b>"+code+"</b>: chưa chụp được tem ("+esc(err.Error())+")")
+			continue
+		}
+		shots = append(shots, temShot{code, img})
+	}
+	if len(shots) > 0 {
+		if err := intemSendShots(cfg, to, shots, now); err != nil {
+			lines = append(lines, "⚠️ Chưa gửi được ảnh tem: "+esc(err.Error()))
+		} else if to.chat != who.chat.chat {
+			lines = append(lines, fmt.Sprintf("📷 %d ảnh tem em gửi vào chat riêng của anh (tem có thông tin khách).", len(shots)))
 		}
 	}
-	switch err := intemSendSnap(cfg, to, code, link, now); {
-	case err != nil:
-		lines = append(lines, "⚠️ Chưa gửi được ảnh tem <b>"+code+"</b>: "+esc(err.Error()))
-	case to.chat != who.chat.chat:
-		lines = append(lines, "📷 Ảnh tem <b>"+code+"</b> em gửi vào chat riêng của anh (tem có thông tin khách).")
-	}
 	return strings.Join(lines, "\n")
+}
+
+// intemPaper: in giấy 1 tem (giữ intemMu). Cùng mã trong 1 phút phải «lai».
+func intemPaper(code, link string, again bool, now time.Time) []string {
+	if t, ok := intemLast[code]; ok && now.Sub(t) < intemRepeatGap && !again {
+		return []string{fmt.Sprintf("🖨 <b>%s</b> vừa in giấy lúc %s — in thêm: <code>/in %s lai</code>", code, t.Format("15:04"), code)}
+	}
+	if err := intemOpen(link, intemWindowLife); err != nil {
+		logf("[in] Mở trình duyệt in tem %s lỗi: %v", code, err)
+		return []string{"⚠️ <b>" + code + "</b>: không in giấy được: " + esc(err.Error())}
+	}
+	intemLast[code] = now
+	logf("[in] Đã gửi tem %s ra máy in", code)
+	return []string{"🖨 Đã gửi tem <b>" + code + "</b> ra máy in kho."}
 }
 
 var intemHits []time.Time // các lần lấy tem trong 1 giờ qua (giữ intemMu)
@@ -228,6 +255,8 @@ func intemTeamSetting(cfg Config, args []string) string {
 			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
 		}
 		cfg.PrintGroup = on
+		c, menu := cfg, intemMenuSync
+		safeGo("menu-nhom", func() { menu(c) }) // thêm / bỏ /in trong menu "/" của nhóm
 	}
 	if cfg.PrintGroup {
 		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ thì ảnh tem gửi thẳng vào nhóm (chỉ ảnh, không in giấy; tối đa 40 tem/giờ). Tắt: /in nhom tat"

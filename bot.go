@@ -311,6 +311,7 @@ func registerCommands(cfg Config) {
 		_ = tgCall(cfg.TelegramToken, "setMyCommands", map[string]interface{}{"commands": all,
 			"scope": map[string]interface{}{"type": "chat", "chat_id": cfg.TelegramPersonal}})
 	}
+	syncGroupMenu(cfg)
 	// hiện khi mở hồ sơ bot / chat với bot lần đầu
 	_ = tgCall(cfg.TelegramToken, "setMyShortDescription", map[string]interface{}{
 		"short_description": "Báo xe sắp đến / đã đến kho GHN vào nhóm Telegram. Gõ /gioithieu để xem chi tiết."})
@@ -318,6 +319,27 @@ func registerCommands(cfg Config) {
 		"description": "Bot tự canh xe sắp đến và xe đã đến kho GHN rồi nhắn vào nhóm: " +
 			"xe sắp đến, số kiện thay đổi, xe trễ, xe đã đến kho, tổng kết cuối ngày.\n\n" +
 			"Gõ /gioithieu để xem bot báo những gì, /xe để xem xe trong kho và sắp đến."})
+}
+
+// groupCommand: lệnh thêm vào menu "/" của nhóm kho khi chủ app đã mở /in cho nhóm.
+var groupInCommand = struct{ cmd, desc string }{"in", "Ảnh tem nhiệt · /in MÃ hoặc /in MÃ1 MÃ2 (tối đa 10)"}
+
+// syncGroupMenu: menu "/" riêng cho nhóm kho = menu chung + /in (khi /in nhom bat); tắt thì trả về menu chung.
+func syncGroupMenu(cfg Config) {
+	if cfg.TelegramChat == "" {
+		return
+	}
+	scope := map[string]interface{}{"type": "chat", "chat_id": cfg.TelegramChat}
+	if !cfg.PrintGroup {
+		_ = tgCall(cfg.TelegramToken, "deleteMyCommands", map[string]interface{}{"scope": scope})
+		return
+	}
+	var cmds []map[string]string
+	for _, c := range botCommands {
+		cmds = append(cmds, map[string]string{"command": c.cmd, "description": c.desc})
+	}
+	cmds = append(cmds, map[string]string{"command": groupInCommand.cmd, "description": groupInCommand.desc})
+	_ = tgCall(cfg.TelegramToken, "setMyCommands", map[string]interface{}{"commands": cmds, "scope": scope})
 }
 
 // skipBacklog: lấy offset sau tin mới nhất mà không xử lý gì.

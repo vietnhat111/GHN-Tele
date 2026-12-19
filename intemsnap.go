@@ -12,6 +12,7 @@ import (
 	"math"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -26,8 +27,8 @@ const (
 )
 
 var (
-	intemSnap   = snapLabel // test thay được
-	tgSendPhoto = tgSendPhotoHTTP
+	intemSnap    = snapLabel // test thay được
+	tgSendPhotos = tgSendPhotosHTTP
 )
 
 // cropWhite: thuần — cắt lề trắng quanh nội dung, chừa snapPad. Ảnh toàn trắng → giữ nguyên.
@@ -131,54 +132,114 @@ func cropPNG(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// intemSendSnap: chụp tem, gửi vào `to` (chat riêng chủ app, hoặc nhóm khi đã bật /in nhom).
-func intemSendSnap(cfg Config, to chatTarget, code, link string, at time.Time) error {
+type temShot struct {
+	code string
+	png  []byte
+}
+
+const temDelHours = 24 // ảnh tem trong nhóm tự xoá sau bấy nhiêu giờ
+
+// intemShot: chụp trang tem → ảnh PNG 1 tờ.
+func intemShot(link string) ([]byte, error) {
+	raw, err := intemSnap(link)
+	if err != nil {
+		return nil, err
+	}
+	return cropPNG(raw)
+}
+
+// intemSendShots: gửi ảnh tem (≥2 → 1 album) vào `to`; trong nhóm thì hẹn xoá sau 24 giờ.
+func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time) error {
 	if to.chat == "" {
 		return errors.New("app chưa có chat riêng của chủ app")
 	}
-	raw, err := intemSnap(link)
-	if err == nil {
-		raw, err = cropPNG(raw)
+	var codes []string
+	for _, s := range shots {
+		codes = append(codes, "<b>"+s.code+"</b>")
 	}
+	cap := "🧾 Tem " + strings.Join(codes, ", ") + " · " + at.Format("15:04 02/01")
+	if strings.HasPrefix(to.chat, "-") {
+		cap += "\n🧹 Ảnh tự xoá sau 24 giờ"
+	}
+	ids, err := tgSendPhotos(cfg.TelegramToken, to, shots, cap)
 	if err != nil {
-		logf("[in] Không chụp được tem %s: %v", code, err)
+		logf("[in] Gửi ảnh tem lỗi: %v", err)
 		return err
 	}
-	cap := "🧾 Tem <b>" + code + "</b> · " + at.Format("15:04 02/01")
-	if err := tgSendPhoto(cfg.TelegramToken, to, "tem-"+code+".png", raw, cap); err != nil {
-		logf("[in] Gửi ảnh tem %s lỗi: %v", code, err)
-		return err
+	if strings.HasPrefix(to.chat, "-") {
+		for _, id := range ids {
+			rememberDelAfter(to.chat, id, temDelHours, at)
+		}
 	}
 	return nil
 }
 
-func tgSendPhotoHTTP(token string, to chatTarget, name string, data []byte, caption string) error {
+// tgSendPhotosHTTP: 1 ảnh → sendPhoto, nhiều ảnh → sendMediaGroup (chú thích ở ảnh đầu). Trả id các tin.
+func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption string) ([]int64, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	_ = w.WriteField("chat_id", to.chat)
 	if to.thread > 0 {
 		_ = w.WriteField("message_thread_id", fmt.Sprint(to.thread))
 	}
-	_ = w.WriteField("caption", caption)
-	_ = w.WriteField("parse_mode", "HTML")
 	_ = w.WriteField("disable_notification", "true")
-	fw, _ := w.CreateFormFile("photo", name)
-	_, _ = fw.Write(data)
+	method := "sendPhoto"
+	if len(shots) == 1 {
+		_ = w.WriteField("caption", caption)
+		_ = w.WriteField("parse_mode", "HTML")
+		fw, _ := w.CreateFormFile("photo", "tem-"+shots[0].code+".png")
+		_, _ = fw.Write(shots[0].png)
+	} else {
+		method = "sendMediaGroup"
+		var media []map[string]string
+		for i := range shots {
+			m := map[string]string{"type": "photo", "media": fmt.Sprintf("attach://p%d", i)}
+			if i == 0 {
+				m["caption"], m["parse_mode"] = caption, "HTML"
+			}
+			media = append(media, m)
+		}
+		mj, _ := json.Marshal(media)
+		_ = w.WriteField("media", string(mj))
+		for i, s := range shots {
+			fw, _ := w.CreateFormFile(fmt.Sprintf("p%d", i), "tem-"+s.code+".png")
+			_, _ = fw.Write(s.png)
+		}
+	}
 	_ = w.Close()
-	req, _ := http.NewRequest("POST", tgBase+"/bot"+token+"/sendPhoto", &buf)
+	req, _ := http.NewRequest("POST", tgBase+"/bot"+token+"/"+method, &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 90 * time.Second}).Do(req)
 	if err != nil {
-		return err
+		return nil, errors.New(friendlyNetErr(err))
 	}
 	defer resp.Body.Close()
 	var r struct {
-		Ok          bool   `json:"ok"`
-		Description string `json:"description"`
+		Ok          bool            `json:"ok"`
+		Description string          `json:"description"`
+		Result      json.RawMessage `json:"result"`
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&r)
 	if !r.Ok {
-		return fmt.Errorf("Telegram: %s (http %d)", r.Description, resp.StatusCode)
+		return nil, fmt.Errorf("Telegram: %s (http %d)", r.Description, resp.StatusCode)
 	}
-	return nil
+	return msgIDs(r.Result), nil
+}
+
+// msgIDs: thuần — id tin từ kết quả sendPhoto (1 tin) hoặc sendMediaGroup (mảng tin).
+func msgIDs(res json.RawMessage) []int64 {
+	type m struct {
+		ID int64 `json:"message_id"`
+	}
+	var one m
+	if json.Unmarshal(res, &one) == nil && one.ID > 0 {
+		return []int64{one.ID}
+	}
+	var many []m
+	_ = json.Unmarshal(res, &many)
+	var ids []int64
+	for _, x := range many {
+		ids = append(ids, x.ID)
+	}
+	return ids
 }

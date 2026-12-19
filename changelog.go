@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.67.0",
+		New: []string{
+			"🧾 /in nhiều mã một lần: /in MÃ1 MÃ2 MÃ3 (cách nhau dấu cách hoặc phẩy, tối đa 10) → gửi chung 1 album ảnh.",
+			"🧹 Ảnh tem gửi trong nhóm tự xoá sau 24 giờ (kể cả khi «tự dọn tin cũ» đang tắt). Ảnh trong chat riêng giữ nguyên.",
+			"📋 Bật /in nhom bat thì lệnh /in hiện trong menu «/» của nhóm; tắt thì ẩn đi.",
+		},
+	},
 	{Ver: "2.66.1",
 		Fixed: []string{
 			"🧾 Ảnh tem hàng cồng kềnh (trang có 2–3 tờ giống nhau) giờ chỉ giữ 1 tờ. Ảnh tem không còn bị mất phần đầu (tên shop, người nhận).",

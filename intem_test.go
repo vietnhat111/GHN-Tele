@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -15,13 +16,20 @@ import (
 )
 
 func TestIntemArgs(t *testing.T) {
-	if c, again, err := intemArgs([]string{"grl7euwe"}); err != nil || c != "GRL7EUWE" || again {
+	if c, again, err := intemArgs([]string{"grl7euwe"}); err != nil || len(c) != 1 || c[0] != "GRL7EUWE" || again {
 		t.Errorf("%q %v %v", c, again, err)
 	}
-	if _, again, err := intemArgs([]string{"GRL7EUWE", "lai"}); err != nil || !again {
+	if c, again, err := intemArgs([]string{"GRL7EUWE", "lai"}); err != nil || !again || len(c) != 1 {
 		t.Error("«lai» = in lại")
 	}
-	for _, bad := range [][]string{nil, {"abc"}, {"GRL7EUWE;rm"}, {"GRL7EUWE", "GRL7XXXX"}} {
+	if c, _, err := intemArgs([]string{"grl7aaaa,GRL7BBBB", "grl7aaaa", "GRL7CCCC"}); err != nil || strings.Join(c, " ") != "GRL7AAAA GRL7BBBB GRL7CCCC" {
+		t.Errorf("nhiều mã, bỏ trùng: %q %v", c, err)
+	}
+	var eleven []string
+	for i := 0; i < 11; i++ {
+		eleven = append(eleven, fmt.Sprintf("GRL7AA%02d", i))
+	}
+	for _, bad := range [][]string{nil, {"lai"}, {"abc"}, {"GRL7EUWE;rm -rf"}, eleven} {
 		if _, _, err := intemArgs(bad); err == nil {
 			t.Errorf("phải từ chối %q", bad)
 		}
@@ -55,16 +63,21 @@ func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *m
 		_, _ = w.Write([]byte(`{"code":0,"data":"https://online-gateway.ghn.vn/a5/public-api/print80x80?token=t","status":"OK"}`))
 	}))
 	t.Cleanup(srv.Close)
-	oldB, oldO, oldS, oldP := intemBase, intemOpen, intemSnap, tgSendPhoto
+	oldB, oldO, oldS, oldP, oldM := intemBase, intemOpen, intemSnap, tgSendPhotos, intemMenuSync
+	intemMenuSync = func(Config) {}
 	opened, photos, body = &[]string{}, make(chan string, 10), &map[string]string{}
 	intemBase = srv.URL
 	intemOpen = func(link string, _ time.Duration) error { *opened = append(*opened, link); return nil }
 	intemSnap = func(string) ([]byte, error) { return pngOf(40, 30, image.Rect(10, 8, 20, 18)), nil }
-	tgSendPhoto = func(_ string, to chatTarget, _ string, _ []byte, cap string) error {
-		photos <- to.chat + "|" + cap
-		return nil
+	tgSendPhotos = func(_ string, to chatTarget, shots []temShot, cap string) ([]int64, error) {
+		photos <- fmt.Sprintf("%s|%d|%s", to.chat, len(shots), cap)
+		ids := []int64{}
+		for i := range shots {
+			ids = append(ids, int64(500+i))
+		}
+		return ids, nil
 	}
-	t.Cleanup(func() { intemBase, intemOpen, intemSnap, tgSendPhoto = oldB, oldO, oldS, oldP })
+	t.Cleanup(func() { intemBase, intemOpen, intemSnap, tgSendPhotos, intemMenuSync = oldB, oldO, oldS, oldP, oldM })
 	intemMu.Lock()
 	intemLast, intemAny, intemHits = map[string]time.Time{}, time.Time{}, nil
 	intemMu.Unlock()
@@ -110,12 +123,13 @@ func TestIntemPaperOn(t *testing.T) {
 	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "lai") || len(*opened) != 1 {
 		t.Errorf("in giấy cùng mã trong 1 phút phải xác nhận: %q", r)
 	}
+	<-photos // chưa in giấy nhưng ảnh vẫn gửi
 	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE", "lai"}, now.Add(20*time.Second)); len(*opened) != 2 || !strings.Contains(r, "máy in kho") {
 		t.Errorf("in lại: %q", r)
 	}
 	<-photos
 	intemOpen = func(string, time.Duration) error { return errors.New("không có Chrome") }
-	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7AAAA"}, now.Add(40*time.Second)); !strings.Contains(r, "Không in giấy") {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7AAAA"}, now.Add(40*time.Second)); !strings.Contains(r, "không in giấy") {
 		t.Errorf("lỗi máy in vẫn gửi ảnh: %q", r)
 	}
 	if got := <-photos; !strings.Contains(got, "GRL7AAAA") {
@@ -211,5 +225,50 @@ func TestFirstCopy(t *testing.T) {
 		if got := labelOnly(labelImg(n)).Bounds(); got != one {
 			t.Errorf("tem %d tờ → giữ 1 tờ: %v, muốn %v", n, got, one)
 		}
+	}
+}
+
+func TestIntemAlbumAndAutoDelete(t *testing.T) {
+	defer botTestDir(t)()
+	_, photos, _ := intemTestSetup(t)
+	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true}
+	member := intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}
+	now := time.Now()
+	_ = intemReply(cfg, member, []string{"GRL7AAAA", "GRL7BBBB", "GRL7CCCC"}, now)
+	got := <-photos
+	if !strings.HasPrefix(got, "-100|3|") || !strings.Contains(got, "GRL7BBBB") || !strings.Contains(got, "24 giờ") {
+		t.Fatalf("3 mã → 1 album 3 ảnh trong nhóm: %q", got)
+	}
+	delMu.Lock()
+	l := loadDelLocked()
+	delMu.Unlock()
+	if len(l) != 3 || l[0].Hours != temDelHours {
+		t.Fatalf("ảnh tem trong nhóm phải hẹn xoá 24 giờ: %+v", l)
+	}
+	// «tự dọn tin cũ» đang tắt mà ảnh tem vẫn đến hạn sau 24 giờ
+	due, keep := dueDeletes(l, 0, now.Add(25*time.Hour))
+	if len(due) != 3 || len(keep) != 0 {
+		t.Errorf("đến hạn: %d giữ: %d", len(due), len(keep))
+	}
+	if ownTTL([]delItem{{ID: 1}, {ID: 2, Hours: 24}})[0].ID != 2 {
+		t.Error("tắt tự dọn chỉ giữ tin có hạn riêng")
+	}
+	// chat riêng: không hẹn xoá
+	_ = intemReply(cfg, ownerAt("42"), []string{"GRL7DDDD"}, now.Add(time.Minute))
+	<-photos
+	delMu.Lock()
+	n := len(loadDelLocked())
+	delMu.Unlock()
+	if n != 3 {
+		t.Errorf("ảnh trong chat riêng không xoá: %d", n)
+	}
+}
+
+func TestMsgIDs(t *testing.T) {
+	if ids := msgIDs([]byte(`{"message_id":9}`)); len(ids) != 1 || ids[0] != 9 {
+		t.Error(ids)
+	}
+	if ids := msgIDs([]byte(`[{"message_id":1},{"message_id":2}]`)); len(ids) != 2 || ids[1] != 2 {
+		t.Error(ids)
 	}
 }

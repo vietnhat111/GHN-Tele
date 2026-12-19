@@ -27,9 +27,10 @@ var delKinds = map[string]bool{"moi": true, "doikien": true, "tangmanh": true, "
 var delHourChoices = []int{12, 24, 36}
 
 type delItem struct {
-	Chat string `json:"chat"`
-	ID   int64  `json:"id"`
-	At   int64  `json:"at"`
+	Chat  string `json:"chat"`
+	ID    int64  `json:"id"`
+	At    int64  `json:"at"`
+	Hours int    `json:"h,omitempty"` // >0: hạn riêng của tin này (ảnh tem: 24 giờ), không theo cài đặt chung
 }
 
 var delMu sync.Mutex
@@ -56,17 +57,31 @@ func rememberDel(c Config, kind, chat string, id int64, now time.Time) {
 	}
 	delMu.Lock()
 	defer delMu.Unlock()
-	saveDelLocked(append(loadDelLocked(), delItem{chat, id, now.UnixMilli()}))
+	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli()}))
+}
+
+// rememberDelAfter: tin cần xoá sau đúng `hours` giờ dù «tự dọn tin cũ» đang tắt (ảnh tem có thông tin khách).
+func rememberDelAfter(chat string, id int64, hours int, now time.Time) {
+	if id <= 0 || hours <= 0 {
+		return
+	}
+	delMu.Lock()
+	defer delMu.Unlock()
+	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli(), Hours: hours}))
 }
 
 // dueDeletes: tách danh sách thành tin đến hạn xoá, tin còn giữ (tin quá 47 giờ bỏ luôn).
 func dueDeletes(l []delItem, hours int, now time.Time) (due, keep []delItem) {
 	for _, x := range l {
 		age := now.Sub(time.UnixMilli(x.At))
+		h := hours
+		if x.Hours > 0 {
+			h = x.Hours
+		}
 		switch {
 		case age >= delMaxAge:
 			// quá hạn Telegram cho xoá → bỏ
-		case hours > 0 && age >= time.Duration(hours)*time.Hour:
+		case h > 0 && age >= time.Duration(h)*time.Hour:
 			due = append(due, x)
 		default:
 			keep = append(keep, x)
@@ -81,8 +96,8 @@ func sweepOld(c Config, now time.Time) {
 	delMu.Lock()
 	l := loadDelLocked()
 	due, keep := dueDeletes(l, c.AutoDelHours, now)
-	if c.AutoDelHours <= 0 {
-		due, keep = nil, nil // đã tắt → quên danh sách, không xoá gì
+	if c.AutoDelHours <= 0 { // đã tắt → quên tin dọn theo cài đặt chung, chỉ giữ tin có hạn riêng (ảnh tem)
+		due, keep = ownTTL(due), ownTTL(keep)
 	}
 	if len(l) > 0 {
 		saveDelLocked(keep)
@@ -148,4 +163,15 @@ func autoDelLabel(c Config) string {
 		return "⬜ tắt"
 	}
 	return "✅ sau " + strconv.Itoa(c.AutoDelHours) + " giờ"
+}
+
+// ownTTL: chỉ giữ tin có hạn xoá riêng.
+func ownTTL(l []delItem) []delItem {
+	var out []delItem
+	for _, x := range l {
+		if x.Hours > 0 {
+			out = append(out, x)
+		}
+	}
+	return out
 }
