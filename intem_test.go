@@ -152,8 +152,8 @@ func TestCropWhite(t *testing.T) {
 		t.Errorf("cắt lề: %v", b)
 	}
 	blank, _ := cropPNG(pngOf(30, 30, image.Rectangle{}))
-	if img, _ := png.Decode(bytes.NewReader(blank)); img.Bounds().Dx() != 30 {
-		t.Error("ảnh trắng giữ nguyên")
+	if img, _ := png.Decode(bytes.NewReader(blank)); img.Bounds().Dx() != 30+2*snapPad {
+		t.Error("ảnh trắng: giữ nguyên, chỉ thêm viền")
 	}
 }
 
@@ -185,5 +185,31 @@ func TestIntemTeamMode(t *testing.T) {
 	}
 	if r := intemReply(Config{}, ownerAt("42"), []string{"nhom", "bat"}, now); !strings.Contains(r, "đang bật") || !loadCfg().PrintGroup {
 		t.Errorf("bật nhóm: %q", r)
+	}
+}
+
+// labelImg: 1 "tem" giả có hoa văn không đều (vạch đen rộng khác nhau), lặp n lần theo chiều dọc.
+func labelImg(n int) image.Image {
+	const w, lh = 120, 150
+	img := image.NewRGBA(image.Rect(0, 0, w+40, lh*n+40))
+	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+	bars := []struct{ y, h, wd int }{{5, 8, 100}, {20, 30, 60}, {60, 4, 110}, {70, 12, 30}, {95, 20, 90}, {130, 6, 50}}
+	for k := 0; k < n; k++ {
+		for _, br := range bars {
+			draw.Draw(img, image.Rect(20, 20+k*lh+br.y, 20+br.wd, 20+k*lh+br.y+br.h), image.Black, image.Point{}, draw.Src)
+		}
+	}
+	return img
+}
+
+func TestFirstCopy(t *testing.T) {
+	one := labelOnly(labelImg(1)).Bounds()
+	if one.Dy() != 131+2*snapPad {
+		t.Errorf("tem 1 tờ giữ nguyên: %v", one)
+	}
+	for _, n := range []int{2, 3} {
+		if got := labelOnly(labelImg(n)).Bounds(); got != one {
+			t.Errorf("tem %d tờ → giữ 1 tờ: %v, muốn %v", n, got, one)
+		}
 	}
 }

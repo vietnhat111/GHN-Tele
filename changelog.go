@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.66.1",
+		Fixed: []string{
+			"🧾 Ảnh tem hàng cồng kềnh (trang có 2–3 tờ giống nhau) giờ chỉ giữ 1 tờ. Ảnh tem không còn bị mất phần đầu (tên shop, người nhận).",
+		},
+	},
 	{Ver: "2.66.0",
 		New: []string{
 			"👥 /in cho cả nhóm: chủ app gõ /in nhom bat → ai trong nhóm kho gõ /in MÃĐƠN thì ảnh tem gửi thẳng vào nhóm. Anh em chỉ lấy ảnh, không in giấy ở máy kho, không đổi được cài đặt; cả nhóm tối đa 40 tem/giờ. Tắt: /in nhom tat.",
