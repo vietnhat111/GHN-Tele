@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.64.0",
+		New: []string{
+			"🖨 /in MÃĐƠN (chủ app): in tem nhiệt 80×80 ra máy in mặc định của máy kho — giống bấm «In nhiệt» trên trang In phiếu trả. App mở Chrome/Edge hồ sơ riêng ở chế độ in thẳng, cửa sổ tự đóng sau 20 giây. Tem có thông tin khách nên không gửi lên Telegram. Cùng mã trong 1 phút: gõ «/in MÃ lai» mới in thêm.",
+		},
+	},
 	{Ver: "2.63.0",
 		New: []string{
 			"✍️ AI trả lời hiện dần từng chữ: trong chat riêng chữ chạy dần như ChatGPT (bản nháp động của Telegram), xong thì thành tin chính thức. Trong nhóm (Telegram chưa cho bản nháp): câu dài, AI viết lâu thì bot gửi trước rồi sửa dần, tối đa 8 lần, vẫn nhường tin báo xe; câu ngắn trả lời 1 lần như cũ.",

@@ -136,6 +136,7 @@ var botCommands = []struct{ cmd, desc string }{
 }
 
 var ownerCommands = []struct{ cmd, desc string }{
+	{"in", "In tem nhiệt 80×80 ra máy in kho · /in MÃĐƠN"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
 	{"tat", "Tạm dừng báo — /tat PIN"},
@@ -480,6 +481,15 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "backlog" || cmd == "ton" { // (/ton: tên cũ, vẫn nhận) 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi
 		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+		return
+	}
+	if cmd == "in" { // 🖨 in tem nhiệt 80×80 ra máy in kho — chỉ chủ app
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if !owner {
+			_ = sendTelegramAt(cfg, t, "🔒 Chỉ chủ app in tem được.", true)
+			return
+		}
+		handleIntem(cfg, t, args)
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng
