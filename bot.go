@@ -821,7 +821,7 @@ func introText(cfg Config) string {
 		b.WriteString(fmt.Sprintf("⏳ <b>Xe kẹt bàn giao</b> — vào kho quá %d phút chưa bàn giao xong\n", h))
 	}
 	if on("loidai") || on("caidat") {
-		b.WriteString("⚠️ <b>Sự cố</b> — bot mất kết nối GHN quá 1 giờ hoặc bị tắt ngang (lúc đó bot không báo được, xem trên web)\n")
+		b.WriteString("📡 <b>Sự cố</b> — bot mất kết nối GHN quá 5 phút hoặc bị tắt ngang (lúc đó bot không báo được, xem trên web)\n")
 	}
 	b.WriteString("\n🔕 <b>TIN IM LẶNG — xem khi cần</b>\n")
 	if on("tangmanh") {

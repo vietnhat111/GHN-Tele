@@ -236,7 +236,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		if rc := replyContextOf(m); rc != "" { // đang trả lời 1 tin → AI phải biết tin đó nói gì
 			req.Prompt, req.Short = rc+req.Prompt, rc+req.Short
 		}
-		webQ := q
+		webQ, lean := q, false
 		if lq := lottoResultQ(q, start); lq != "" {
 			webQ = lq // "hôm nay về con gì" sau giờ quay → tra kết quả xổ số
 			req.Search, req.MustWeb = true, true
@@ -256,10 +256,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			wb, note := webLookup(cfg, webQ, start)
 			if wb != "" {
 				// câu tra web: chỉ đưa kết quả tìm + câu hỏi (bỏ dữ liệu kho, lịch sử chat) → AI đọc ít, trả lời nhanh
-				lean := "[Bây giờ: " + start.Format("15:04") + " " + weekdayVi(start) + " " + start.Format("02/01/2006") + "]\n" + wb +
+				leanP := "[Bây giờ: " + start.Format("15:04") + " " + weekdayVi(start) + " " + start.Format("02/01/2006") + "]\n" + wb +
 					aiAskLine(m.From.display(), owner, q)
-				req.Prompt, req.Short = lean, lean
+				req.Prompt, req.Short = leanP, leanP
 				req.Search, req.MustWeb, req.Fast = false, false, true
+				lean = true
 			} else if note != "" {
 				req.PreNote = note
 			}
@@ -277,6 +278,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			aiReply(cfg, t, m.MessageID, html)
 		}
 		ans, who, err := aiAnswer(cfg, req, q, force, start)
+		if err == nil && !lean && !isWeatherQ(q) {
+			ans = recheckClocks(cfg, req, q, force, start, ans)
+		}
 		switch {
 		case errors.Is(err, errAILimit):
 			reply("🔋 Hôm nay em nói nhiều quá hết pin rồi 😅 Mai em lại tám tiếp nha!")
@@ -288,7 +292,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 			reply(msg)
 		default:
-			ans = scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From) // Telegram không hiểu **đậm** kiểu markdown
+			ans = dropPromises(scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From)) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))

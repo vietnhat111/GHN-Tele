@@ -515,7 +515,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 			txt += " sau " + durVi(down)
 		}
 		k := "kythuat"
-		if down >= time.Hour {
+		if down >= netGroupAfter {
 			k = "loidai" // nhóm đã nhận tin mất kết nối → cũng báo đã có lại
 		}
 		msgs = append([]outMsg{quiet(txt + " — tiếp tục theo dõi, đã bù các thay đổi.").as(k)}, msgs...)

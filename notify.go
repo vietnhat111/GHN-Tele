@@ -29,7 +29,7 @@ var msgKinds = []msgKind{
 	{"nhactruc", "🔔 Nhắc lịch trực", true, false, false},
 	{"batapp", "👀 Tin bật app / chạy tiếp", true, false, false},
 	{"caidat", "⚙️ Đổi cài đặt, tạm dừng, app bị tắt", true, false, false},
-	{"loidai", "⚠️ Mất kết nối ≥ 1 giờ", true, true, false},
+	{"loidai", "📡 Mất kết nối GHN ≥ 5 phút", true, true, false},
 	{"moinhom", "🆕 Tóm tắt bản mới (ngắn)", true, false, true},
 	{"capnhat", "🆕 Lên bản mới — chi tiết", false, true, false},
 	{"aibaocao", "🤖 Báo cáo dùng AI (lượt, cảnh báo hết lượt)", false, true, false},
@@ -131,7 +131,9 @@ func sendKind(c Config, kind, text string) error {
 // alertKind: lỗi kết nối / SESSION kéo dài ≥ 1 giờ thì nhóm cũng cần biết (bot đang "mù").
 func alertKind(key string, since, now time.Time) string {
 	switch key {
-	case "auth", "ghn", "session":
+	case "ghn": // mất kết nối GHN: đã ≥ 5 phút mới tới đây → báo nhóm
+		return "loidai"
+	case "auth", "session":
 		if !since.IsZero() && now.Sub(since) >= time.Hour {
 			return "loidai"
 		}

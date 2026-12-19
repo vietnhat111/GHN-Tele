@@ -472,6 +472,9 @@ var lastStretched bool
 
 func sleepFor(cfg Config, seen *SeenStore, up []Transport, now time.Time) time.Duration {
 	d, stretched := scanSleep(cfg, nhipSnapshot(), pendingHandover(seen), up, now)
+	if failing := netFailing(); failing {
+		return netRetrySleep(d, failing) // đang mất kết nối → thử lại sớm để báo / hết báo đúng lúc
+	}
 	if stretched != lastStretched {
 		lastStretched = stretched
 		if stretched {

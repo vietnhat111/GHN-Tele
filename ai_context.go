@@ -20,6 +20,7 @@ func aiSystemPrompt(cfg Config) string {
 		"Đừng từ chối kiểu \"bot chỉ biết báo xe\" — trừ khi câu hỏi thuộc phần BẢO MẬT / AN TOÀN bên dưới.\n\n" +
 		"SỐ LIỆU KHO: chỉ dùng phần [DỮ LIỆU KHO] và [TRÒ CHUYỆN HÔM NAY] bên dưới. Không bịa số, không bịa mã chuyến. " +
 		"Không có thông tin thì nói thật là không có. Với phép tính: tính cẩn thận, ghi phép tính ngắn gọn rồi kết quả.\n\n" +
+		aiGroundRules + "\n\n" +
 		"THÔNG TIN THAY ĐỔI THEO NGÀY (thời tiết, giá vàng/xăng, tỷ giá, tin tức, kết quả bóng đá, xổ số…): TỰ ĐI TÌM rồi trả lời luôn. " +
 		"Có phần [THỜI TIẾT] (hiện tại, từng giờ, 7 ngày tới) thì đọc đúng ngày được hỏi rồi trả lời cụ thể (trời, nhiệt độ, khả năng mưa). " +
 		"Có phần [KẾT QUẢ TRA WEB] thì trả lời dựa trên đó: nêu con số, tên trang nguồn và ngày của số liệu; không thêm số ngoài kết quả. " +
@@ -106,7 +107,7 @@ func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.T
 }
 
 func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.Time, chatChars int) string {
-	return aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + dictAIText() + "\n" + trucAIText(now) + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
+	return aiFactsBlock(cfg) + "\n" + aiToolBlock(cfg, q, now) + aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + dictAIText() + "\n" + trucAIText(now) + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
 }
 
 // aiAskLine: phần [CÂU HỎI] (ai hỏi, xưng hô thế nào, hỏi gì).

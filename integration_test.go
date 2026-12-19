@@ -113,7 +113,7 @@ func TestPollLiveOverHTTP(t *testing.T) {
 		defer tgMu.Unlock()
 		n := 0
 		for _, m := range sent {
-			if strings.Contains(m, "Không kết nối được GHN") {
+			if strings.Contains(m, "mất kết nối GHN") {
 				n++
 			}
 		}
@@ -124,10 +124,13 @@ func TestPollLiveOverHTTP(t *testing.T) {
 	if ok || ok2 || count() != 0 {
 		t.Fatalf("lỗi 2 lần (chớp nhoáng) chưa được báo: ok=%v,%v báo=%d", ok, ok2, count())
 	}
-	pollLive(&cfg, seen, false) // lần 3 → báo
-	pollLive(&cfg, seen, false) // lần 4 → không báo lại (1 lần/giờ)
+	netMu.Lock()
+	netSince = netSince.Add(-6 * time.Minute) // giả như đã lỗi 6 phút
+	netMu.Unlock()
+	pollLive(&cfg, seen, false) // lỗi ≥ 5 phút → báo
+	pollLive(&cfg, seen, false) // → không báo lại (1 lần/giờ)
 	if count() != 1 {
-		t.Fatalf("lỗi 3 lần liên tiếp phải báo đúng 1 lần, được %d", count())
+		t.Fatalf("lỗi ≥ 5 phút phải báo đúng 1 lần, được %d", count())
 	}
 	tgMu.Lock()
 	last := sent[len(sent)-1]

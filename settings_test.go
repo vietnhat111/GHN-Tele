@@ -54,8 +54,11 @@ func TestTargetsForRouting(t *testing.T) {
 
 func TestAlertKindLongOutage(t *testing.T) {
 	now := time.Now()
-	if alertKind("ghn", now.Add(-20*time.Minute), now) != "kythuat" || alertKind("ghn", now.Add(-61*time.Minute), now) != "loidai" {
-		t.Error("lỗi ngắn → kỹ thuật, ≥1 giờ → nhóm cũng biết")
+	if alertKind("ghn", now.Add(-6*time.Minute), now) != "loidai" {
+		t.Error("mất kết nối GHN (đã ≥ 5 phút mới báo) → nhóm biết")
+	}
+	if alertKind("auth", now.Add(-20*time.Minute), now) != "kythuat" || alertKind("auth", now.Add(-61*time.Minute), now) != "loidai" {
+		t.Error("SESSION hết hạn: ngắn → kỹ thuật, ≥1 giờ → nhóm cũng biết")
 	}
 }
 

@@ -137,10 +137,15 @@ func TestNetReasonAndCounter(t *testing.T) {
 	if _, due := netFailed(t0); due {
 		t.Error("lần 1 chưa báo")
 	}
-	netFailed(t0.Add(5 * time.Minute))
+	if _, due := netFailed(t0.Add(2 * time.Minute)); due {
+		t.Error("lỗi 2 phút: chưa báo nhóm")
+	}
+	if !netFailing() || netRetrySleep(15*time.Minute, true) != netRetryGap || netRetrySleep(time.Minute, true) != time.Minute {
+		t.Error("đang lỗi → quét lại sau 2 phút")
+	}
 	d, due := netFailed(t0.Add(10 * time.Minute))
 	if !due || d != 10*time.Minute {
-		t.Errorf("lần 3 phải báo, đã lỗi 10 phút: %v %v", d, due)
+		t.Errorf("lỗi ≥ 5 phút phải báo nhóm: %v %v", d, due)
 	}
 	if got := netRecovered(t0.Add(15 * time.Minute)); got != 15*time.Minute {
 		t.Errorf("gián đoạn 15 phút, được %v", got)
@@ -149,7 +154,7 @@ func TestNetReasonAndCounter(t *testing.T) {
 		t.Error("không lỗi thì 0")
 	}
 	m := plain(netAlertMsg(errors.New("net/http: TLS handshake timeout"), 10*time.Minute))
-	if !strings.Contains(m, "Không kết nối được GHN 10 phút") || strings.Contains(m, "https://") {
+	if !strings.Contains(m, "mất kết nối GHN 10 phút") || strings.Contains(m, "https://") {
 		t.Errorf("tin lỗi mạng:\n%s", m)
 	}
 }

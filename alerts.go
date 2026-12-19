@@ -8,8 +8,14 @@ import (
 
 // ---------------------------------------------------------------- lỗi mạng kéo dài
 
-// netAlertAfter: số lần quét lỗi mạng liên tiếp mới báo (≈ 15 phút với chu kỳ 5 phút).
-const netAlertAfter = 3
+// netAlertAfter: số lần quét lỗi mạng liên tiếp tối thiểu mới báo (lỗi chớp nhoáng 1 lần thì im).
+// netGroupAfter: lỗi kéo dài bấy lâu → báo vào NHÓM (2.69.0, trước là 1 giờ): lúc đó bot không thấy xe.
+// netRetryGap: đang lỗi thì quét lại sớm hơn bình thường (để biết sớm và báo đúng 5 phút).
+const (
+	netAlertAfter = 2
+	netGroupAfter = 5 * time.Minute
+	netRetryGap   = 2 * time.Minute
+)
 
 var (
 	netMu    sync.Mutex
@@ -17,7 +23,7 @@ var (
 	netSince time.Time
 )
 
-// netFailed: ghi 1 lần lỗi mạng; trả về số phút đã lỗi và có tới lúc báo chưa.
+// netFailed: ghi 1 lần lỗi mạng; trả về đã lỗi bao lâu và có tới lúc báo nhóm chưa (≥ 5 phút, ≥ 2 lần).
 func netFailed(now time.Time) (time.Duration, bool) {
 	netMu.Lock()
 	defer netMu.Unlock()
@@ -25,7 +31,23 @@ func netFailed(now time.Time) (time.Duration, bool) {
 		netSince = now
 	}
 	netFails++
-	return now.Sub(netSince), netFails >= netAlertAfter
+	d := now.Sub(netSince)
+	return d, netFails >= netAlertAfter && d >= netGroupAfter
+}
+
+// netFailing: đang trong đợt lỗi mạng (vòng quét sau nên sớm hơn).
+func netFailing() bool {
+	netMu.Lock()
+	defer netMu.Unlock()
+	return netFails > 0
+}
+
+// netRetrySleep: thuần — đang lỗi mạng thì ngủ tối đa netRetryGap.
+func netRetrySleep(normal time.Duration, failing bool) time.Duration {
+	if failing && normal > netRetryGap {
+		return netRetryGap
+	}
+	return normal
 }
 
 // netRecovered: quét thành công → xoá bộ đếm, trả về đã gián đoạn bao lâu (0 nếu không lỗi).
@@ -56,10 +78,9 @@ func netReason(err error) string {
 }
 
 func netAlertMsg(err error, d time.Duration) string {
-	return "⚠️ <b>Không kết nối được GHN " + durVi(d.Round(time.Minute)) + "</b>\n" +
+	return "📡 <b>Bot mất kết nối GHN " + durVi(d.Round(time.Minute)) + "</b> — tạm thời không thấy xe, anh em xem trên web giúp.\n" +
 		"Nguyên nhân: " + netReason(err) + ".\n" +
-		"App vẫn tự thử lại mỗi vòng quét. Nếu kéo dài, kiểm tra mạng máy kho.\n" +
-		"Có kết nối lại sẽ báo ✅ và bù các thay đổi."
+		"Bot tự thử lại 2 phút/lần. Có kết nối lại sẽ báo ✅ và bù các thay đổi."
 }
 
 // ---------------------------------------------------------------- cảnh báo không spam

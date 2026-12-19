@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.69.0",
+		New: []string{
+			"🧠 AI bớt bịa: luôn được đưa giờ ca, khung theo dõi, danh sách việc bot làm / không làm được. Câu trả lời có giờ không có trong dữ liệu → bot bắt AI trả lời lại. Bỏ câu hứa hão kiểu «có cập nhật em sẽ báo ngay».",
+			"🛠 AI dùng số liệu của bot: hỏi giờ xe hay đến → AI đọc nhịp xe đã học (/nhip); backlog vừa lấy → AI dùng luôn số đó (không gọi thêm GHN); nhắc mã đơn → AI nói thẳng là không tra được đơn và chỉ /in MÃ để xem tem.",
+			"📡 Mất kết nối GHN quá 5 phút → báo vào NHÓM (trước là 1 giờ) để anh em xem web; có lại thì báo ✅. Lúc mất kết nối bot thử lại 2 phút/lần.",
+		},
+	},
 	{Ver: "2.68.0",
 		New: []string{
 			"💬 Lấy tem bằng câu nói thường: «GRL7EWCA in mã này», «in lại tem grl7euwe», «in tem GRL7AAAA, GRL7BBBB» — bot hiểu như /in. Chat riêng chủ app: nói thẳng. Nhóm kho (đã /in nhom bat): không cần gọi «bot ơi». Câu phải có cả mã đơn (chữ + số) lẫn chữ «in» / «tem» / «phiếu».",
