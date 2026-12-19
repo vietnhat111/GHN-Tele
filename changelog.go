@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.62.1",
+		Fixed: []string{
+			"🔒 Các lệnh /checkin (đổi giờ, bot, lệnh gửi, tắt / bật, đăng xuất, lưu mã API) lưu cài đặt theo từng mục, không ghi đè cả tệp cấu hình như trước. Dọn 1 hàm không còn dùng; câu chữ nhận quà thống nhất.",
+		},
+	},
 	{Ver: "2.62.0",
 		New: []string{
 			"🎁 Khôi phục tự nhận quà mỗi ngày (chủ app, chat riêng: /checkin) theo cách mới của bot Zaka: gửi /me rồi bấm đúng nút «Quà mỗi ngày» dưới tin trả lời, đọc câu bot báo rồi gửi anh. Chỉ bấm nút có đúng chữ đó — không bấm «Mua điểm» hay «Xóa hết»; nút mở trang / ứng dụng hoặc đòi mật khẩu thì không bấm và báo anh. Đổi chữ nút: /checkin nut <chữ> · chỉ gửi lệnh không bấm: /checkin nut -. Cần cài lại chương trình phụ (tệp .ghnchk, bản 1.1.0) và đăng nhập lại.",

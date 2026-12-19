@@ -89,10 +89,6 @@ func pkgDetail(w WillDropOff) string {
 	return strings.Join(p, "\n")
 }
 
-func cargoLine(it Transport) string {
-	return pkgLine(it.WillDropOff) + extraLines(it)
-}
-
 // cargoUp: xe CHƯA đến kho → "📦 Số kiện: …" (CẦN NHẬN chỉ dùng khi xe đã vào kho).
 func cargoUp(it Transport) string {
 	return pkgBlock(it.WillDropOff, "📦 Số kiện: ", "   ") + extraLines(it)

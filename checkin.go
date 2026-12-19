@@ -548,8 +548,7 @@ func ckLogin(cfg Config, uid, phone string) {
 			}
 			_ = updateCfg(func(c *Config) { c.CkUser = name })
 			c := loadCfg()
-			say("✅ Đã đăng nhập: <b>" + esc(c.CkUser) + "</b>\nMỗi ngày lúc " + esc(c.ckAt()) + " em gửi <code>" + esc(c.ckText()) + "</code> cho " +
-				esc(c.ckBot()) + " rồi báo anh bot trả lời gì. Thử ngay: /checkin thu")
+			say("✅ Đã đăng nhập: <b>" + esc(c.CkUser) + "</b>\nMỗi ngày lúc " + esc(c.ckAt()) + " em " + c.ckWhat() + " rồi báo anh bot trả lời gì. Thử ngay: /checkin thu")
 		case l.Err != "":
 			done = true
 			say("❌ Đăng nhập không được: " + esc(l.Err) + "\nThử lại: /checkin dangnhap")
@@ -752,10 +751,9 @@ func checkinCommand(cfg Config, m *tgIncoming, args []string, now time.Time) str
 		if !ok {
 			return "Gõ giờ kiểu <code>/checkin gio 12:05</code>"
 		}
-		c := loadCfg()
-		c.CkAt = fmt.Sprintf("%02d:%02d", at/60, at%60)
-		_ = saveCfg(c)
-		return "⏰ Mỗi ngày gửi lúc <b>" + c.CkAt + "</b>."
+		v := fmt.Sprintf("%02d:%02d", at/60, at%60)
+		_ = updateCfg(func(c *Config) { c.CkAt = v })
+		return "⏰ Mỗi ngày chạy lúc <b>" + v + "</b>."
 	case "bot":
 		u := strings.TrimSpace(rest)
 		if !regexp.MustCompile(`^@?[A-Za-z][A-Za-z0-9_]{3,31}$`).MatchString(u) {
@@ -764,17 +762,13 @@ func checkinCommand(cfg Config, m *tgIncoming, args []string, now time.Time) str
 		if !strings.HasPrefix(u, "@") {
 			u = "@" + u
 		}
-		c := loadCfg()
-		c.CkBot = u
-		_ = saveCfg(c)
+		_ = updateCfg(func(c *Config) { c.CkBot = u })
 		return "🤖 Gửi cho <b>" + esc(u) + "</b>."
 	case "noidung":
 		if rest == "" || len([]rune(rest)) > 100 {
 			return "Gõ: <code>/checkin noidung /me</code>"
 		}
-		c := loadCfg()
-		c.CkText = rest
-		_ = saveCfg(c)
+		_ = updateCfg(func(c *Config) { c.CkText = rest })
 		return "✏️ Nội dung gửi: <code>" + esc(rest) + "</code>"
 	case "nut":
 		b := strings.TrimSpace(rest)
@@ -789,21 +783,15 @@ func checkinCommand(cfg Config, m *tgIncoming, args []string, now time.Time) str
 		}
 		return "🔘 Bấm nút có chữ: <b>" + esc(b) + "</b>"
 	case "tat":
-		c := loadCfg()
-		c.CkOff = true
-		_ = saveCfg(c)
-		return "⏸ Đã tạm tắt tự check-in. Bật lại: /checkin bat"
+		_ = updateCfg(func(c *Config) { c.CkOff = true })
+		return "⏸ Đã tạm tắt tự nhận quà. Bật lại: /checkin bat"
 	case "bat":
-		c := loadCfg()
-		c.CkOff = false
-		_ = saveCfg(c)
-		return "▶️ Đã bật tự check-in lúc " + esc(c.ckAt()) + " mỗi ngày."
+		_ = updateCfg(func(c *Config) { c.CkOff = false })
+		return "▶️ Đã bật tự nhận quà lúc " + esc(loadCfg().ckAt()) + " mỗi ngày."
 	case "thoat", "logout":
 		safeGo("đăng xuất check-in", func() {
 			_, err := ckRun(cfg, ckSendTimeout, "logout", ckDir())
-			c := loadCfg()
-			c.CkUser = ""
-			_ = saveCfg(c)
+			_ = updateCfg(func(c *Config) { c.CkUser = "" })
 			msg := "👋 Đã đăng xuất tài khoản khỏi máy kho và xoá phiên."
 			if err != nil {
 				msg = "👋 Đã xoá phiên trên máy kho (đăng xuất với Telegram lỗi: " + esc(err.Error()) + " — anh vào Cài đặt → Thiết bị để gỡ nếu còn)."
@@ -827,8 +815,6 @@ func saveCkAPI(s string) string {
 	if err != nil {
 		return "❌ Không mã hoá được: " + esc(err.Error())
 	}
-	c := loadCfg()
-	c.CkAPIID, c.CkAPIHash = m[1], sealed
-	_ = saveCfg(c)
+	_ = updateCfg(func(c *Config) { c.CkAPIID, c.CkAPIHash = m[1], sealed })
 	return "✅ Đã lưu mã API (api_hash " + maskKey(m[2]) + ", đã mã hoá).\nBước tiếp: /checkin dangnhap"
 }
