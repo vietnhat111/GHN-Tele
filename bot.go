@@ -483,13 +483,14 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 		return
 	}
-	if cmd == "in" { // 🖨 in tem nhiệt 80×80 ra máy in kho — chỉ chủ app
+	if cmd == "in" { // 🧾 ảnh tem nhiệt 80×80 — chủ app; anh em trong nhóm kho khi đã bật /in nhom bat
 		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-		if !owner {
-			_ = sendTelegramAt(cfg, t, "🔒 Chỉ chủ app in tem được.", true)
+		team := cfg.PrintGroup && chatID == cfg.TelegramChat
+		if !owner && !team {
+			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở /in cho nhóm.", true)
 			return
 		}
-		handleIntem(cfg, t, args)
+		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team}, args)
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

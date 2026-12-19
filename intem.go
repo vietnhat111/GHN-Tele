@@ -118,30 +118,59 @@ func intemGate(code string, again, paper bool, now time.Time) string {
 	return ""
 }
 
-// intemReply: lấy tem → gửi ẢNH tem vào chat riêng chủ app; bật «in máy kho» thì in giấy thêm.
-// Trả "" khi không cần nhắn thêm (gõ trong chat riêng, ảnh đã gửi, không in giấy).
-func intemReply(cfg Config, chat string, args []string, now time.Time) string {
-	if len(args) > 0 && (args[0] == "may" || args[0] == "máy") {
-		return intemPaperSetting(cfg, args[1:])
+// intemWho: ai gõ /in, gõ ở đâu (bot.go quyết định quyền).
+type intemWho struct {
+	chat   chatTarget // nơi gõ lệnh
+	owner  bool
+	inTeam bool // gõ trong nhóm kho và chủ app đã bật /in nhom bat → ảnh tem gửi thẳng vào nhóm
+}
+
+// photoTo: nơi gửi ảnh tem — nhóm (đã cho phép) hoặc chat riêng chủ app.
+func (w intemWho) photoTo(cfg Config) chatTarget {
+	if w.inTeam {
+		return w.chat
+	}
+	return chatTarget{chat: cfg.TelegramPersonal}
+}
+
+// intemReply: lấy tem → gửi ẢNH tem; chủ app bật «in máy kho» thì CHỈ lệnh của chủ app in giấy thêm.
+// Trả "" khi không cần nhắn thêm (ảnh đã gửi ngay chỗ gõ lệnh).
+func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
+	if len(args) > 0 {
+		switch args[0] {
+		case "may", "máy", "nhom", "nhóm":
+			if !who.owner {
+				return "🔒 Chỉ chủ app đổi cài đặt in tem."
+			}
+			if args[0] == "may" || args[0] == "máy" {
+				return intemPaperSetting(cfg, args[1:])
+			}
+			return intemTeamSetting(cfg, args[1:])
+		}
 	}
 	code, again, err := intemArgs(args)
 	if err != nil {
-		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> — gửi ảnh tem nhiệt 80×80 vào chat riêng của anh." +
-			"\nIn giấy ra máy kho: <code>/in may bat</code> · <code>/in may tat</code>"
+		return "🧾 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> — gửi ảnh tem nhiệt 80×80."
 	}
+	paper := cfg.PrintPaper && who.owner
+	to := who.photoTo(cfg)
 	intemMu.Lock()
 	defer intemMu.Unlock()
-	if msg := intemGate(code, again, cfg.PrintPaper, now); msg != "" {
+	if msg := intemGate(code, again, paper, now); msg != "" {
 		return msg
 	}
+	if !who.owner && intemHourCount(now) >= intemTeamHourMax {
+		return "⏳ Cả nhóm đã lấy nhiều tem trong 1 giờ qua, anh em chờ chút rồi gõ lại nha."
+	}
 	intemAny = now
+	intemHits = append(intemHits, now)
 	link, err := intemFetch(cfg, code)
 	if err != nil {
 		logf("[in] Tem %s: %v", code, err)
 		return "⚠️ Chưa lấy được tem <b>" + code + "</b>: " + esc(err.Error())
 	}
 	var lines []string
-	if cfg.PrintPaper {
+	if paper {
 		if err := intemOpen(link, intemWindowLife); err != nil {
 			logf("[in] Mở trình duyệt in tem %s lỗi: %v", code, err)
 			lines = append(lines, "⚠️ Không in giấy được: "+esc(err.Error()))
@@ -151,22 +180,59 @@ func intemReply(cfg Config, chat string, args []string, now time.Time) string {
 			lines = append(lines, "🖨 Đã gửi tem <b>"+code+"</b> ra máy in kho.")
 		}
 	}
-	switch err := intemSendSnap(cfg, code, link, now); {
+	switch err := intemSendSnap(cfg, to, code, link, now); {
 	case err != nil:
 		lines = append(lines, "⚠️ Chưa gửi được ảnh tem <b>"+code+"</b>: "+esc(err.Error()))
-	case chat != cfg.TelegramPersonal:
+	case to.chat != who.chat.chat:
 		lines = append(lines, "📷 Ảnh tem <b>"+code+"</b> em gửi vào chat riêng của anh (tem có thông tin khách).")
 	}
 	return strings.Join(lines, "\n")
 }
 
+var intemHits []time.Time // các lần lấy tem trong 1 giờ qua (giữ intemMu)
+
+const intemTeamHourMax = 40 // anh em trong nhóm: tối đa bấy nhiêu tem / giờ (đỡ gọi GHN dồn dập)
+
+func intemHourCount(now time.Time) int {
+	keep := intemHits[:0]
+	for _, t := range intemHits {
+		if now.Sub(t) < time.Hour {
+			keep = append(keep, t)
+		}
+	}
+	intemHits = keep
+	return len(keep)
+}
+
 // handleIntem: chạy nền, không chặn vòng nhận tin.
-func handleIntem(cfg Config, t chatTarget, args []string) {
+func handleIntem(cfg Config, who intemWho, args []string) {
 	safeGo("in", func() {
-		if r := intemReply(freshCfg(cfg), t.chat, args, time.Now()); r != "" {
-			_ = sendTelegramAt(cfg, t, r, true)
+		if r := intemReply(freshCfg(cfg), who, args, time.Now()); r != "" {
+			_ = sendTelegramAt(cfg, who.chat, r, true)
 		}
 	})
+}
+
+// intemTeamSetting: /in nhom · /in nhom bat · /in nhom tat — cho anh em trong nhóm kho dùng /in (ảnh tem gửi vào nhóm).
+func intemTeamSetting(cfg Config, args []string) string {
+	if len(args) > 0 {
+		var on bool
+		switch args[0] {
+		case "bat", "bật", "on":
+			on = true
+		case "tat", "tắt", "off":
+		default:
+			return "Cách dùng: /in nhom · /in nhom bat · /in nhom tat"
+		}
+		if err := updateCfg(func(c *Config) { c.PrintGroup = on }); err != nil {
+			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
+		}
+		cfg.PrintGroup = on
+	}
+	if cfg.PrintGroup {
+		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ thì ảnh tem gửi thẳng vào nhóm (chỉ ảnh, không in giấy; tối đa 40 tem/giờ). Tắt: /in nhom tat"
+	}
+	return "👥 /in cho nhóm: <b>đang tắt</b> — chỉ chủ app dùng được. Bật: /in nhom bat"
 }
 
 // intemPaperSetting: /in may · /in may bat · /in may tat — in giấy ra máy kho (mặc định tắt, chỉ gửi ảnh).

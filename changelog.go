@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.66.0",
+		New: []string{
+			"👥 /in cho cả nhóm: chủ app gõ /in nhom bat → ai trong nhóm kho gõ /in MÃĐƠN thì ảnh tem gửi thẳng vào nhóm. Anh em chỉ lấy ảnh, không in giấy ở máy kho, không đổi được cài đặt; cả nhóm tối đa 40 tem/giờ. Tắt: /in nhom tat.",
+		},
+	},
 	{Ver: "2.65.1",
 		Fixed: []string{
 			"🧾 /in MÃĐƠN giờ mặc định CHỈ gửi ảnh tem vào chat riêng của chủ app, không in giấy ở máy kho. Muốn in giấy thêm: /in may bat (tắt: /in may tat). Bỏ lệnh /in anh.",

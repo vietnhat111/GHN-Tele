@@ -61,6 +61,7 @@ type Config struct {
 	NoChatReact      bool            `json:"noChatReact,omitempty"` // tắt thả cảm xúc vào tin của anh em (/camxuc tat)      // tắt thả cảm xúc theo tình hình xe
 	ReactHot         int             `json:"reactHot,omitempty"`    // mốc "nhiều kiện" (🔥), mặc định 150
 	NoAdapt          bool            `json:"noAdapt,omitempty"`
+	PrintGroup       bool            `json:"printGroup,omitempty"`     // anh em trong nhóm kho dùng /in, ảnh tem gửi vào nhóm (/in nhom bat)
 	PrintPaper       bool            `json:"printPaper,omitempty"`     // /in in giấy ra máy kho (/in may bat); mặc định chỉ gửi ảnh tem
 	NoAIStream       bool            `json:"noAIStream,omitempty"`     // tắt AI trả lời hiện dần từng chữ (/hiendan tat)
 	NoShiftWeather   bool            `json:"noShiftWeather,omitempty"` // tắt dòng thời tiết trong tin đầu ca (/thoitietca tat)     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)

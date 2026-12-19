@@ -15,7 +15,7 @@ import (
 )
 
 // Ảnh tem (2.65.0, 2.65.1 thành mặc định): chụp trang tem (Chrome ẩn, chỉ chụp không in), cắt lề trắng,
-// gửi vào CHAT RIÊNG của chủ app — tem có tên / địa chỉ khách nên không bao giờ gửi vào nhóm.
+// gửi vào chat riêng của chủ app; vào nhóm chỉ khi chủ app bật /in nhom bat (2.66.0).
 
 const (
 	snapW, snapH  = 700, 820
@@ -63,9 +63,9 @@ func cropPNG(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// intemSendSnap: chụp tem, gửi vào chat riêng chủ app.
-func intemSendSnap(cfg Config, code, link string, at time.Time) error {
-	if cfg.TelegramPersonal == "" {
+// intemSendSnap: chụp tem, gửi vào `to` (chat riêng chủ app, hoặc nhóm khi đã bật /in nhom).
+func intemSendSnap(cfg Config, to chatTarget, code, link string, at time.Time) error {
+	if to.chat == "" {
 		return errors.New("app chưa có chat riêng của chủ app")
 	}
 	raw, err := intemSnap(link)
@@ -77,17 +77,20 @@ func intemSendSnap(cfg Config, code, link string, at time.Time) error {
 		return err
 	}
 	cap := "🧾 Tem <b>" + code + "</b> · " + at.Format("15:04 02/01")
-	if err := tgSendPhoto(cfg.TelegramToken, cfg.TelegramPersonal, "tem-"+code+".png", raw, cap); err != nil {
+	if err := tgSendPhoto(cfg.TelegramToken, to, "tem-"+code+".png", raw, cap); err != nil {
 		logf("[in] Gửi ảnh tem %s lỗi: %v", code, err)
 		return err
 	}
 	return nil
 }
 
-func tgSendPhotoHTTP(token, chat, name string, data []byte, caption string) error {
+func tgSendPhotoHTTP(token string, to chatTarget, name string, data []byte, caption string) error {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	_ = w.WriteField("chat_id", chat)
+	_ = w.WriteField("chat_id", to.chat)
+	if to.thread > 0 {
+		_ = w.WriteField("message_thread_id", fmt.Sprint(to.thread))
+	}
 	_ = w.WriteField("caption", caption)
 	_ = w.WriteField("parse_mode", "HTML")
 	_ = w.WriteField("disable_notification", "true")

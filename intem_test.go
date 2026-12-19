@@ -60,10 +60,13 @@ func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *m
 	intemBase = srv.URL
 	intemOpen = func(link string, _ time.Duration) error { *opened = append(*opened, link); return nil }
 	intemSnap = func(string) ([]byte, error) { return pngOf(40, 30, image.Rect(10, 8, 20, 18)), nil }
-	tgSendPhoto = func(_, chat, _ string, _ []byte, cap string) error { photos <- chat + "|" + cap; return nil }
+	tgSendPhoto = func(_ string, to chatTarget, _ string, _ []byte, cap string) error {
+		photos <- to.chat + "|" + cap
+		return nil
+	}
 	t.Cleanup(func() { intemBase, intemOpen, intemSnap, tgSendPhoto = oldB, oldO, oldS, oldP })
 	intemMu.Lock()
-	intemLast, intemAny = map[string]time.Time{}, time.Time{}
+	intemLast, intemAny, intemHits = map[string]time.Time{}, time.Time{}, nil
 	intemMu.Unlock()
 	return
 }
@@ -74,23 +77,23 @@ func TestIntemPhotoOnlyByDefault(t *testing.T) {
 	cfg := Config{Session: "S", LocationID: "22127000", TelegramPersonal: "42"}
 	now := time.Now()
 	// gõ trong chat riêng: chỉ có ảnh, không nhắn thêm, không in giấy
-	if r := intemReply(cfg, "42", []string{"grl7euwe"}, now); r != "" || len(*opened) != 0 || (*body)["order_codes"] != "GRL7EUWE" {
+	if r := intemReply(cfg, ownerAt("42"), []string{"grl7euwe"}, now); r != "" || len(*opened) != 0 || (*body)["order_codes"] != "GRL7EUWE" {
 		t.Fatalf("mặc định chỉ gửi ảnh: %q opened=%v body=%v", r, *opened, *body)
 	}
 	if got := <-photos; !strings.HasPrefix(got, "42|") || !strings.Contains(got, "GRL7EUWE") || strings.Contains(got, "online-gateway") {
 		t.Errorf("ảnh vào chat riêng, không kèm link: %q", got)
 	}
 	// gõ trong nhóm: ảnh vẫn vào chat riêng, nhóm chỉ nhận lời báo
-	if r := intemReply(cfg, "-100", []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "chat riêng") {
+	if r := intemReply(cfg, ownerAt("-100"), []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "chat riêng") {
 		t.Errorf("nhóm: %q", r)
 	}
 	if got := <-photos; !strings.HasPrefix(got, "42|") {
 		t.Errorf("ảnh không được vào nhóm: %q", got)
 	}
-	if r := intemReply(cfg, "42", []string{"GRL7EUWE"}, now.Add(12*time.Second)); !strings.Contains(r, "chờ") {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now.Add(12*time.Second)); !strings.Contains(r, "chờ") {
 		t.Errorf("dồn dập: %q", r)
 	}
-	if r := intemReply(Config{TelegramPersonal: "42"}, "42", []string{"GRL7BBBB"}, now.Add(time.Minute)); !strings.Contains(r, "phiên") {
+	if r := intemReply(Config{TelegramPersonal: "42"}, ownerAt("42"), []string{"GRL7BBBB"}, now.Add(time.Minute)); !strings.Contains(r, "phiên") {
 		t.Errorf("chưa đăng nhập: %q", r)
 	}
 }
@@ -100,19 +103,19 @@ func TestIntemPaperOn(t *testing.T) {
 	opened, photos, _ := intemTestSetup(t)
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", PrintPaper: true}
 	now := time.Now()
-	if r := intemReply(cfg, "42", []string{"GRL7EUWE"}, now); !strings.Contains(r, "máy in kho") || len(*opened) != 1 {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now); !strings.Contains(r, "máy in kho") || len(*opened) != 1 {
 		t.Fatalf("bật in giấy: %q %v", r, *opened)
 	}
 	<-photos
-	if r := intemReply(cfg, "42", []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "lai") || len(*opened) != 1 {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "lai") || len(*opened) != 1 {
 		t.Errorf("in giấy cùng mã trong 1 phút phải xác nhận: %q", r)
 	}
-	if r := intemReply(cfg, "42", []string{"GRL7EUWE", "lai"}, now.Add(20*time.Second)); len(*opened) != 2 || !strings.Contains(r, "máy in kho") {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE", "lai"}, now.Add(20*time.Second)); len(*opened) != 2 || !strings.Contains(r, "máy in kho") {
 		t.Errorf("in lại: %q", r)
 	}
 	<-photos
 	intemOpen = func(string, time.Duration) error { return errors.New("không có Chrome") }
-	if r := intemReply(cfg, "42", []string{"GRL7AAAA"}, now.Add(40*time.Second)); !strings.Contains(r, "Không in giấy") {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7AAAA"}, now.Add(40*time.Second)); !strings.Contains(r, "Không in giấy") {
 		t.Errorf("lỗi máy in vẫn gửi ảnh: %q", r)
 	}
 	if got := <-photos; !strings.Contains(got, "GRL7AAAA") {
@@ -122,10 +125,10 @@ func TestIntemPaperOn(t *testing.T) {
 
 func TestIntemPaperSetting(t *testing.T) {
 	defer botTestDir(t)()
-	if r := intemReply(Config{}, "42", []string{"may", "bat"}, time.Now()); !strings.Contains(r, "đang bật") || !loadCfg().PrintPaper {
+	if r := intemReply(Config{}, ownerAt("42"), []string{"may", "bat"}, time.Now()); !strings.Contains(r, "đang bật") || !loadCfg().PrintPaper {
 		t.Errorf("bật: %q", r)
 	}
-	if r := intemReply(loadCfg(), "42", []string{"may", "tat"}, time.Now()); !strings.Contains(r, "đang tắt") || loadCfg().PrintPaper {
+	if r := intemReply(loadCfg(), ownerAt("42"), []string{"may", "tat"}, time.Now()); !strings.Contains(r, "đang tắt") || loadCfg().PrintPaper {
 		t.Errorf("tắt: %q", r)
 	}
 }
@@ -151,5 +154,36 @@ func TestCropWhite(t *testing.T) {
 	blank, _ := cropPNG(pngOf(30, 30, image.Rectangle{}))
 	if img, _ := png.Decode(bytes.NewReader(blank)); img.Bounds().Dx() != 30 {
 		t.Error("ảnh trắng giữ nguyên")
+	}
+}
+
+func ownerAt(chat string) intemWho { return intemWho{chat: chatTarget{chat: chat}, owner: true} }
+
+func TestIntemTeamMode(t *testing.T) {
+	defer botTestDir(t)()
+	opened, photos, _ := intemTestSetup(t)
+	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true, PrintPaper: true}
+	member := intemWho{chat: chatTarget{chat: "-100", thread: 7}, inTeam: true}
+	now := time.Now()
+	if r := intemReply(cfg, member, []string{"GRL7EUWE"}, now); r != "" || len(*opened) != 0 {
+		t.Fatalf("anh em trong nhóm: chỉ ảnh, không in giấy, không nhắn thêm: %q %v", r, *opened)
+	}
+	if got := <-photos; !strings.HasPrefix(got, "-100|") {
+		t.Errorf("ảnh vào nhóm: %q", got)
+	}
+	if r := intemReply(cfg, member, []string{"may", "tat"}, now.Add(time.Minute)); !strings.Contains(r, "Chỉ chủ app") {
+		t.Errorf("anh em không đổi được cài đặt: %q", r)
+	}
+	intemMu.Lock()
+	intemHits = nil
+	for i := 0; i < intemTeamHourMax; i++ {
+		intemHits = append(intemHits, now)
+	}
+	intemMu.Unlock()
+	if r := intemReply(cfg, member, []string{"GRL7AAAA"}, now.Add(2*time.Minute)); !strings.Contains(r, "1 giờ") {
+		t.Errorf("giới hạn / giờ: %q", r)
+	}
+	if r := intemReply(Config{}, ownerAt("42"), []string{"nhom", "bat"}, now); !strings.Contains(r, "đang bật") || !loadCfg().PrintGroup {
+		t.Errorf("bật nhóm: %q", r)
 	}
 }
