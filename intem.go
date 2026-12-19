@@ -117,7 +117,10 @@ func intemGate(code string, again bool, now time.Time) string {
 	return ""
 }
 
-func intemReply(cfg Config, args []string, now time.Time) string {
+func intemReply(cfg Config, chat string, args []string, now time.Time) string {
+	if len(args) > 0 && (args[0] == "anh" || args[0] == "ảnh") {
+		return intemPhotoSetting(cfg, args[1:])
+	}
 	code, again, err := intemArgs(args)
 	if err != nil {
 		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> — in tem nhiệt 80×80 ra máy in của máy kho."
@@ -139,10 +142,41 @@ func intemReply(cfg Config, args []string, now time.Time) string {
 	}
 	intemLast[code] = now
 	logf("[in] Đã gửi tem %s ra máy in", code)
-	return "🖨 Đã gửi tem <b>" + code + "</b> ra máy in kho (máy in mặc định của Windows)."
+	msg := "🖨 Đã gửi tem <b>" + code + "</b> ra máy in kho (máy in mặc định của Windows)."
+	if !cfg.NoPrintPhoto && cfg.TelegramPersonal != "" {
+		safeGo("in-anh", func() { intemSendSnap(cfg, code, link, now) })
+		if chat != cfg.TelegramPersonal {
+			msg += "\n📷 Ảnh tem em gửi vào chat riêng của anh (tem có thông tin khách)."
+		} else {
+			msg += "\n📷 Ảnh tem gửi ngay sau đây."
+		}
+	}
+	return msg
 }
 
 // handleIntem: chạy nền, không chặn vòng nhận tin.
 func handleIntem(cfg Config, t chatTarget, args []string) {
-	safeGo("in", func() { _ = sendTelegramAt(cfg, t, intemReply(freshCfg(cfg), args, time.Now()), true) })
+	safeGo("in", func() { _ = sendTelegramAt(cfg, t, intemReply(freshCfg(cfg), t.chat, args, time.Now()), true) })
+}
+
+// intemPhotoSetting: /in anh · /in anh tat · /in anh bat.
+func intemPhotoSetting(cfg Config, args []string) string {
+	if len(args) > 0 {
+		var off bool
+		switch args[0] {
+		case "tat", "tắt", "off":
+			off = true
+		case "bat", "bật", "on":
+		default:
+			return "Cách dùng: /in anh · /in anh tat · /in anh bat"
+		}
+		if err := updateCfg(func(c *Config) { c.NoPrintPhoto = off }); err != nil {
+			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
+		}
+		cfg.NoPrintPhoto = off
+	}
+	if cfg.NoPrintPhoto {
+		return "📷 Ảnh tem sau khi in: <b>đang tắt</b> · bật: /in anh bat"
+	}
+	return "📷 Ảnh tem sau khi in: <b>đang bật</b> — gửi vào chat riêng của anh, không gửi nhóm. Tắt: /in anh tat"
 }

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.65.0",
+		New: []string{
+			"📷 /in xong, bot gửi ẢNH TEM vừa in vào chat riêng của chủ app (không gửi nhóm vì tem có thông tin khách). App chụp trang tem bằng Chrome chạy ẩn — chỉ chụp, không in thêm — rồi cắt lề trắng. Tắt / bật: /in anh tat · /in anh bat.",
+		},
+	},
 	{Ver: "2.64.0",
 		New: []string{
 			"🖨 /in MÃĐƠN (chủ app): in tem nhiệt 80×80 ra máy in mặc định của máy kho — giống bấm «In nhiệt» trên trang In phiếu trả. App mở Chrome/Edge hồ sơ riêng ở chế độ in thẳng, cửa sổ tự đóng sau 20 giây. Tem có thông tin khách nên không gửi lên Telegram. Cùng mã trong 1 phút: gõ «/in MÃ lai» mới in thêm.",
