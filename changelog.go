@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.62.3",
+		Fixed: []string{
+			"📥 Tải tệp cập nhật / sao lưu khi mạng kho chập chờn: đứt giữa chừng thì lần sau tải TIẾP phần còn lại, không tải lại từ đầu; lần nào tải thêm được thì không tính là hỏng.",
+			"🔁 Lỗi mạng báo bằng tiếng Việt dễ hiểu (vd «mạng ở kho bị ngắt giữa chừng») thay cho câu tiếng Anh «connection was forcibly closed».",
+			"💬 Lời bình AI cuối ngày: bỏ bớt bộ lọc quá chặt (ngoặc kép giờ được gỡ chứ không loại cả câu, cho phép 3 con số, thử 3 lần) — mấy tối trước không có lời bình.",
+		},
+	},
 	{Ver: "2.62.2",
 		Fixed: []string{
 			"⏳ Xe đã bị báo kẹt bàn giao mà sau đó bàn giao xong: trước đây bot chỉ âm thầm sửa tin xe đến kho cũ (kéo lên mới thấy), nên trông như bot không báo. Giờ bot gửi thêm 1 dòng «✅ MT_HU_01 (mã) hết kẹt: bàn giao xong 20:43 · 1h57p» và thêm dòng ✅ vào chính tin ⏳ kẹt.",

@@ -73,9 +73,20 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 }
 
 // remarkOK: lời bình phải là câu nói chuyện tiếng Việt, không liệt kê lại số liệu / viết tắt tiếng Anh.
+const (
+	remarkMaxNums = 3 // lời bình được nhắc tối đa bấy nhiêu con số (trước 2.62.3 là 2 — chặn quá chặt, nhiều tối không có lời bình)
+	remarkTries   = 3
+)
+
+// cleanRemark: gỡ ngoặc kép, ** và "!!" thay vì loại cả câu (AI hay bọc chữ trong ngoặc kép).
+func cleanRemark(r string) string {
+	r = strings.NewReplacer("**", "", "“", "", "”", "", "\"", "", "«", "", "»", "", "!!!", "!", "!!", "!").Replace(r)
+	return strings.Join(strings.Fields(r), " ")
+}
+
 func remarkOK(r string) bool {
 	low := strings.ToLower(r)
-	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "“", "\""} { // + câu sáo rỗng → bắt viết lại
+	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở"} { // + câu sáo rỗng → bắt viết lại
 		if strings.Contains(low, bad) {
 			return false
 		}
@@ -86,7 +97,7 @@ func remarkOK(r string) bool {
 			nums++
 		}
 	}
-	return nums <= 2 && len([]rune(r)) >= 15
+	return nums <= remarkMaxNums && len([]rune(r)) >= 15
 }
 
 func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) string {
@@ -105,14 +116,14 @@ func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) stri
 		"QUY TẮC: KHÔNG đọc lại bảng số (nhiều nhất nhắc 1 con số nổi bật); không viết tắt tiếng Anh (avg, KPI…); " +
 		"không thêm số hay sự việc không có ở trên; KHÔNG nhắc chuyện bàn giao nhanh hay chậm; không chê trách cá nhân; không mở đầu bằng \"Dạ\"; " +
 		"không dùng ** hay gạch đầu dòng; viết liền một đoạn. Kể cả giọng nghiêm túc cũng phải là câu nói chuyện đủ ý, không cộc lốc."
-	for try := 0; try < 2; try++ {
+	for try := 0; try < remarkTries; try++ {
 		u := &aiUsage{}
 		ans, who, err := aiAnswer(cfg, aiRequest{System: sys, Prompt: prompt, MaxToken: 300, Usage: u}, "", "", now)
 		if err != nil {
 			logf("[ai] Lời bình tổng kết lỗi: %v", err)
 			return ""
 		}
-		ans = strings.Join(strings.Fields(strings.ReplaceAll(ans, "**", "")), " ")
+		ans = cleanRemark(ans)
 		if remarkOK(ans) {
 			logf("[ai] %s viết lời bình tổng kết (%d ký tự)", who, len(ans))
 			return clip(ans, 400)
