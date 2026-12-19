@@ -272,3 +272,22 @@ func TestMsgIDs(t *testing.T) {
 		t.Error(ids)
 	}
 }
+
+func TestIntemIntent(t *testing.T) {
+	cases := map[string]string{
+		"GRL7EWCA in mã này":             "GRL7EWCA",
+		"bot ơi in lại tem grl7euwe nha": "GRL7EUWE lai",
+		"In tem GRL7AAAA, GRL7BBBB giúp": "GRL7AAAA GRL7BBBB",
+		"lấy phiếu GRL7AAAA":             "GRL7AAAA",
+		"mã GRL7EWCA đi đâu rồi":         "",
+		"in 22127000":                    "",
+		"tem tuyến QB300 đẹp ghê":        "",
+		"ca 1 in ấn gì chưa":             "",
+		"TONGKET in đi":                  "",
+	}
+	for in, want := range cases {
+		if got := strings.Join(intemIntent(in), " "); got != want {
+			t.Errorf("%q → %q, muốn %q", in, got, want)
+		}
+	}
+}

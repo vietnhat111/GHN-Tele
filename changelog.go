@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.68.0",
+		New: []string{
+			"💬 Lấy tem bằng câu nói thường: «GRL7EWCA in mã này», «in lại tem grl7euwe», «in tem GRL7AAAA, GRL7BBBB» — bot hiểu như /in. Chat riêng chủ app: nói thẳng. Nhóm kho (đã /in nhom bat): không cần gọi «bot ơi». Câu phải có cả mã đơn (chữ + số) lẫn chữ «in» / «tem» / «phiếu».",
+		},
+		Fixed: []string{"🖨 Ảnh tem lại dùng biểu tượng máy in như trước: «🖨 Tem … · in lúc …»."},
+	},
 	{Ver: "2.67.0",
 		New: []string{
 			"🧾 /in nhiều mã một lần: /in MÃ1 MÃ2 MÃ3 (cách nhau dấu cách hoặc phẩy, tối đa 10) → gửi chung 1 album ảnh.",

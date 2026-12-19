@@ -155,7 +155,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	}
 	codes, again, err := intemArgs(args)
 	if err != nil {
-		return "🧾 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
+		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
 	}
 	paper := cfg.PrintPaper && who.owner
 	to := who.photoTo(cfg)
@@ -284,4 +284,44 @@ func intemPaperSetting(cfg Config, args []string) string {
 		return "🖨 In giấy ra máy kho: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra máy in mặc định của máy kho. Tắt: /in may tat"
 	}
 	return "🖨 In giấy ra máy kho: <b>đang tắt</b> — /in chỉ gửi ảnh tem vào chat riêng. Bật: /in may bat"
+}
+
+// intemIntent: thuần — câu nói thường có ý lấy tem không ("GRL7EWCA in mã này", "in tem giúp GRL7AAAA GRL7BBBB",
+// "bot ơi in lại tem grl7euwe"). Cần CẢ mã đơn (có cả chữ lẫn số, 6–16 ký tự) LẪN từ «in» / «tem» / «phiếu».
+// Trả các mã (đã đủ để gọi intemReply) + "lai" nếu câu có «in lại».
+func intemIntent(text string) []string {
+	low := strings.ToLower(text)
+	words := strings.FieldsFunc(low, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127)
+	})
+	kw, again := false, false
+	for i, w := range words {
+		switch w {
+		case "in", "tem", "phiếu", "phieu":
+			kw = true
+			if w == "in" && i+1 < len(words) && (words[i+1] == "lại" || words[i+1] == "lai") {
+				again = true
+			}
+		}
+	}
+	if !kw {
+		return nil
+	}
+	var codes []string
+	seen := map[string]bool{}
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
+		c := strings.ToUpper(w)
+		if !intemCodeRe.MatchString(c) || !strings.ContainsAny(c, "0123456789") || !strings.ContainsAny(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") || seen[c] {
+			continue
+		}
+		seen[c] = true
+		codes = append(codes, c)
+	}
+	if len(codes) == 0 || len(codes) > intemMaxCodes {
+		return nil
+	}
+	if again {
+		codes = append(codes, "lai")
+	}
+	return codes
 }

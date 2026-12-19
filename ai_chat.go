@@ -159,11 +159,22 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 		}
 	}
+	// nói thường "GRL7EWCA in mã này" → như /in GRL7EWCA. Trong nhóm kho (đã /in nhom bat) không cần gọi "bot ơi".
+	if txt := strings.TrimSpace(m.Text); !strings.HasPrefix(txt, "/") {
+		if args := intemIntent(txt); args != nil {
+			owner := isOwner(cfg, m.From)
+			team := cfg.PrintGroup && chatID == cfg.TelegramChat
+			if team || (owner && ok) {
+				handleIntem(cfg, intemWho{chat: chatTarget{chat: chatID, thread: m.MessageThreadID}, owner: owner, inTeam: team}, args)
+				return true
+			}
+		}
+	}
 	if !ok {
 		return false
 	}
-	q = dialectVi(q) // tiếng Huế: "ngày ni số chi", "ca 2 răng rồi", "xe tới mô rồi"
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+	q = dialectVi(q) // tiếng Huế: "ngày ni số chi", "ca 2 răng rồi", "xe tới mô rồi"
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
