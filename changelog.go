@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.65.1",
+		Fixed: []string{
+			"🧾 /in MÃĐƠN giờ mặc định CHỈ gửi ảnh tem vào chat riêng của chủ app, không in giấy ở máy kho. Muốn in giấy thêm: /in may bat (tắt: /in may tat). Bỏ lệnh /in anh.",
+		},
+	},
 	{Ver: "2.65.0",
 		New: []string{
 			"📷 /in xong, bot gửi ẢNH TEM vừa in vào chat riêng của chủ app (không gửi nhóm vì tem có thông tin khách). App chụp trang tem bằng Chrome chạy ẩn — chỉ chụp, không in thêm — rồi cắt lề trắng. Tắt / bật: /in anh tat · /in anh bat.",

@@ -136,7 +136,7 @@ var botCommands = []struct{ cmd, desc string }{
 }
 
 var ownerCommands = []struct{ cmd, desc string }{
-	{"in", "In tem nhiệt 80×80 ra máy in kho · /in MÃĐƠN"},
+	{"in", "Ảnh tem nhiệt 80×80 · /in MÃĐƠN (in giấy: /in may bat)"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
 	{"tat", "Tạm dừng báo — /tat PIN"},

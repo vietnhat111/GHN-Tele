@@ -11,14 +11,15 @@ import (
 	"time"
 )
 
-// /in MÃ — in tem nhiệt 80×80 của 1 đơn ra máy in của máy kho (2.64.0).
+// /in MÃ — tem nhiệt 80×80 của 1 đơn (2.64.0). Từ 2.65.1: mặc định CHỈ gửi ảnh tem vào chat riêng chủ app;
+// «/in may bat» mới in giấy ra máy kho.
 //
 // Giống hệt anh bấm «In nhiệt (80×80)» trên nhanh.ghn.vn/lastmile/print-return:
 //  1. hỏi GHN link tem: POST nhanh-api…/order/gen-link-80x80 {"order_codes":"MÃ"} (phiên đăng nhập của app)
 //  2. mở link online-gateway.ghn.vn/…/print80x80 bằng Chrome/Edge chế độ in thẳng (--kiosk-printing)
 //     → in ra MÁY IN MẶC ĐỊNH của Windows, cửa sổ tự đóng sau vài giây.
 //
-// Tem có tên / địa chỉ khách → KHÔNG gửi tem lên Telegram, chỉ báo "đã in".
+// Tem có tên / địa chỉ khách → ảnh tem chỉ vào chat riêng chủ app, không vào nhóm.
 // Chỉ chủ app; mỗi lần 1 mã; cùng mã trong 1 phút phải gõ «/in MÃ lai» (tránh bấm nhầm in 2 tem).
 
 var (
@@ -106,77 +107,86 @@ var (
 	intemAny  time.Time
 )
 
-// intemGate: thuần theo trạng thái — được in không (chặn bấm nhầm 2 lần / dồn dập).
-func intemGate(code string, again bool, now time.Time) string {
+// intemGate: thuần theo trạng thái — chặn dồn dập; in GIẤY cùng mã trong 1 phút phải xác nhận (tránh 2 tờ).
+func intemGate(code string, again, paper bool, now time.Time) string {
 	if now.Sub(intemAny) < intemMinGap {
-		return "⏳ Máy in đang bận, anh chờ vài giây rồi gõ lại."
+		return "⏳ Em đang lấy tem trước, anh chờ vài giây rồi gõ lại."
 	}
-	if t, ok := intemLast[code]; ok && now.Sub(t) < intemRepeatGap && !again {
-		return fmt.Sprintf("🖨 Tem <b>%s</b> vừa in lúc %s. In thêm tờ nữa thì gõ: <code>/in %s lai</code>", code, t.Format("15:04"), code)
+	if t, ok := intemLast[code]; paper && ok && now.Sub(t) < intemRepeatGap && !again {
+		return fmt.Sprintf("🖨 Tem <b>%s</b> vừa in giấy lúc %s. In thêm tờ nữa thì gõ: <code>/in %s lai</code>", code, t.Format("15:04"), code)
 	}
 	return ""
 }
 
+// intemReply: lấy tem → gửi ẢNH tem vào chat riêng chủ app; bật «in máy kho» thì in giấy thêm.
+// Trả "" khi không cần nhắn thêm (gõ trong chat riêng, ảnh đã gửi, không in giấy).
 func intemReply(cfg Config, chat string, args []string, now time.Time) string {
-	if len(args) > 0 && (args[0] == "anh" || args[0] == "ảnh") {
-		return intemPhotoSetting(cfg, args[1:])
+	if len(args) > 0 && (args[0] == "may" || args[0] == "máy") {
+		return intemPaperSetting(cfg, args[1:])
 	}
 	code, again, err := intemArgs(args)
 	if err != nil {
-		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> — in tem nhiệt 80×80 ra máy in của máy kho."
+		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> — gửi ảnh tem nhiệt 80×80 vào chat riêng của anh." +
+			"\nIn giấy ra máy kho: <code>/in may bat</code> · <code>/in may tat</code>"
 	}
 	intemMu.Lock()
 	defer intemMu.Unlock()
-	if msg := intemGate(code, again, now); msg != "" {
+	if msg := intemGate(code, again, cfg.PrintPaper, now); msg != "" {
 		return msg
 	}
 	intemAny = now
 	link, err := intemFetch(cfg, code)
 	if err != nil {
 		logf("[in] Tem %s: %v", code, err)
-		return "⚠️ Chưa in được tem <b>" + code + "</b>: " + esc(err.Error())
+		return "⚠️ Chưa lấy được tem <b>" + code + "</b>: " + esc(err.Error())
 	}
-	if err := intemOpen(link, intemWindowLife); err != nil {
-		logf("[in] Mở trình duyệt in tem %s lỗi: %v", code, err)
-		return "⚠️ Lấy được tem <b>" + code + "</b> nhưng không mở được trình duyệt để in: " + esc(err.Error())
-	}
-	intemLast[code] = now
-	logf("[in] Đã gửi tem %s ra máy in", code)
-	msg := "🖨 Đã gửi tem <b>" + code + "</b> ra máy in kho (máy in mặc định của Windows)."
-	if !cfg.NoPrintPhoto && cfg.TelegramPersonal != "" {
-		safeGo("in-anh", func() { intemSendSnap(cfg, code, link, now) })
-		if chat != cfg.TelegramPersonal {
-			msg += "\n📷 Ảnh tem em gửi vào chat riêng của anh (tem có thông tin khách)."
+	var lines []string
+	if cfg.PrintPaper {
+		if err := intemOpen(link, intemWindowLife); err != nil {
+			logf("[in] Mở trình duyệt in tem %s lỗi: %v", code, err)
+			lines = append(lines, "⚠️ Không in giấy được: "+esc(err.Error()))
 		} else {
-			msg += "\n📷 Ảnh tem gửi ngay sau đây."
+			intemLast[code] = now
+			logf("[in] Đã gửi tem %s ra máy in", code)
+			lines = append(lines, "🖨 Đã gửi tem <b>"+code+"</b> ra máy in kho.")
 		}
 	}
-	return msg
+	switch err := intemSendSnap(cfg, code, link, now); {
+	case err != nil:
+		lines = append(lines, "⚠️ Chưa gửi được ảnh tem <b>"+code+"</b>: "+esc(err.Error()))
+	case chat != cfg.TelegramPersonal:
+		lines = append(lines, "📷 Ảnh tem <b>"+code+"</b> em gửi vào chat riêng của anh (tem có thông tin khách).")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // handleIntem: chạy nền, không chặn vòng nhận tin.
 func handleIntem(cfg Config, t chatTarget, args []string) {
-	safeGo("in", func() { _ = sendTelegramAt(cfg, t, intemReply(freshCfg(cfg), t.chat, args, time.Now()), true) })
+	safeGo("in", func() {
+		if r := intemReply(freshCfg(cfg), t.chat, args, time.Now()); r != "" {
+			_ = sendTelegramAt(cfg, t, r, true)
+		}
+	})
 }
 
-// intemPhotoSetting: /in anh · /in anh tat · /in anh bat.
-func intemPhotoSetting(cfg Config, args []string) string {
+// intemPaperSetting: /in may · /in may bat · /in may tat — in giấy ra máy kho (mặc định tắt, chỉ gửi ảnh).
+func intemPaperSetting(cfg Config, args []string) string {
 	if len(args) > 0 {
-		var off bool
+		var on bool
 		switch args[0] {
-		case "tat", "tắt", "off":
-			off = true
 		case "bat", "bật", "on":
+			on = true
+		case "tat", "tắt", "off":
 		default:
-			return "Cách dùng: /in anh · /in anh tat · /in anh bat"
+			return "Cách dùng: /in may · /in may bat · /in may tat"
 		}
-		if err := updateCfg(func(c *Config) { c.NoPrintPhoto = off }); err != nil {
+		if err := updateCfg(func(c *Config) { c.PrintPaper = on }); err != nil {
 			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
 		}
-		cfg.NoPrintPhoto = off
+		cfg.PrintPaper = on
 	}
-	if cfg.NoPrintPhoto {
-		return "📷 Ảnh tem sau khi in: <b>đang tắt</b> · bật: /in anh bat"
+	if cfg.PrintPaper {
+		return "🖨 In giấy ra máy kho: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra máy in mặc định của máy kho. Tắt: /in may tat"
 	}
-	return "📷 Ảnh tem sau khi in: <b>đang bật</b> — gửi vào chat riêng của anh, không gửi nhóm. Tắt: /in anh tat"
+	return "🖨 In giấy ra máy kho: <b>đang tắt</b> — /in chỉ gửi ảnh tem vào chat riêng. Bật: /in may bat"
 }
