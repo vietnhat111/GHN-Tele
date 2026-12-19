@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.62.2",
+		Fixed: []string{
+			"⏳ Xe đã bị báo kẹt bàn giao mà sau đó bàn giao xong: trước đây bot chỉ âm thầm sửa tin xe đến kho cũ (kéo lên mới thấy), nên trông như bot không báo. Giờ bot gửi thêm 1 dòng «✅ MT_HU_01 (mã) hết kẹt: bàn giao xong 20:43 · 1h57p» và thêm dòng ✅ vào chính tin ⏳ kẹt.",
+		},
+	},
 	{Ver: "2.62.1",
 		Fixed: []string{
 			"🔒 Các lệnh /checkin (đổi giờ, bot, lệnh gửi, tắt / bật, đăng xuất, lưu mã API) lưu cài đặt theo từng mục, không ghi đè cả tệp cấu hình như trước. Dọn 1 hàm không còn dùng; câu chữ nhận quà thống nhất.",

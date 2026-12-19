@@ -340,6 +340,7 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	case 1:
 		m := loud(stuckMsg(d.Stuck[0], now, d.StuckMin)).as("bangiao")
 		m.Mood = "ket"
+		m.Ref = stuckRef(d.Stuck[0].PartnerTransportationCode) // nhớ để bàn giao xong thì thêm dòng ✅
 		out = append(out, m)
 	default:
 		m := loud(stuckListMsg(d.Stuck, now, d.StuckMin)).as("bangiao")
@@ -353,7 +354,7 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	}
 	if len(d.Done) > 0 {
 		out = append(out, outMsg{Done: d.Done, Kind: "den"}) // sửa tin xe đến kho (không tin mới, không chuông)
-		if rest := doneUnsent(d.Done); len(rest) > 0 {       // chỉ báo dòng riêng cho xe không còn tin "đã đến kho" để sửa
+		if rest := doneNotice(d.Done); len(rest) > 0 {       // dòng riêng: xe không còn tin để sửa, hoặc xe từng bị báo kẹt
 			out = append(out, quiet(doneMsg(rest)).as("xong"))
 		}
 	}

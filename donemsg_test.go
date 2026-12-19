@@ -56,7 +56,7 @@ func TestDoneEditsArrivedMessage(t *testing.T) {
 	if len(out) != 1 || len(out[0].Done) != 1 {
 		t.Fatalf("còn tin xe đến để sửa → chỉ sửa, không gửi dòng bàn giao xong riêng: %+v", out)
 	}
-	if l := doneMsg(s.JustDone); !strings.Contains(l, "E261202</b> · MT_HU_01 bàn giao xong 13:20 · 49p") {
+	if l := doneMsg(s.JustDone); !strings.Contains(l, "✅ <b>MT_HU_01</b> (E261202) bàn giao xong 13:20 · 49p") {
 		t.Fatalf("dòng bàn giao xong: %s", l)
 	}
 	// 3) sửa tin cũ

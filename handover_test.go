@@ -1,6 +1,9 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -154,5 +157,37 @@ func TestStuckMsgCompact(t *testing.T) {
 	m = plain(stuckMsg(it, now, 90))
 	if strings.Contains(m, "👤") || !strings.HasSuffix(m, "📦 7 kiện") {
 		t.Errorf("thiếu tài xế thì bỏ dòng; chỉ 1 loại kiện thì khỏi tách:\n%s", m)
+	}
+}
+
+func TestStuckThenDoneNotices(t *testing.T) {
+	defer botTestDir(t)()
+	at := time.Date(2026, 12, 19, 20, 43, 0, 0, time.Local).UnixMilli()
+	stuck := doneHit{Code: "E261218PFTG1BUH", Route: "MT_HU_01", At: at, Mins: 117, Stuck: true}
+	normal := doneHit{Code: "E2612186WX1AG5N", Route: "QB_HU_DN_01", At: at, Mins: 30}
+	rememberSent("E2612186WX1AG5N", chatTarget{chat: "-1"}, 11, "🟠 XE ĐÃ ĐẾN KHO\n📋 Đang bàn giao", time.Now())
+	rememberSent("E261218PFTG1BUH", chatTarget{chat: "-1"}, 12, "🟠 XE ĐÃ ĐẾN KHO\n📋 Đang bàn giao", time.Now())
+	rememberSent(stuckRef("E261218PFTG1BUH"), chatTarget{chat: "-1"}, 13, "⏳ KẸT BÀN GIAO · 1h38p", time.Now())
+	got := doneNotice([]doneHit{stuck, normal})
+	if len(got) != 1 || got[0].Code != stuck.Code {
+		t.Fatalf("chỉ xe từng kẹt mới có dòng báo riêng (xe kia đã có tin để sửa): %+v", got)
+	}
+	if m := plain(doneMsg(got)); m != "✅ MT_HU_01 (E261218PFTG1BUH) hết kẹt: bàn giao xong 20:43 · 1h57p" {
+		t.Errorf("dòng báo hết kẹt: %q", m)
+	}
+	// sửa tin: cả tin 🟠 lẫn tin ⏳ của xe kẹt
+	var edited []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		edited = append(edited, string(b))
+		w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer srv.Close()
+	old, oldDelay := tgBase, editDelay
+	tgBase, editDelay = srv.URL, 0
+	defer func() { tgBase, editDelay = old, oldDelay }()
+	editDone(Config{TelegramToken: "x"}, []doneHit{stuck})
+	if len(edited) != 2 || !strings.Contains(edited[1], `"message_id":13`) || !strings.Contains(edited[1], "Đã bàn giao xong 20:43") {
+		t.Fatalf("phải sửa 2 tin (xe đến + kẹt): %v", edited)
 	}
 }

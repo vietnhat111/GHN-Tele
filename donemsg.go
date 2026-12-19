@@ -17,7 +17,11 @@ type doneHit struct {
 	At    int64  `json:"at"`   // ms lúc thấy xong
 	Mins  int    `json:"mins"` // phút từ lúc đến kho (-1 = không rõ)
 	Route string `json:"route,omitempty"`
+	Stuck bool   `json:"stuck,omitempty"` // xe này đã bị báo ⏳ kẹt bàn giao
 }
+
+// stuckRef: khoá nhớ tin ⏳ kẹt bàn giao của 1 chuyến (riêng với tin 🟠 xe đến kho).
+func stuckRef(code string) string { return "ket/" + code }
 
 func newDoneHit(it Transport, k inKho) doneHit {
 	mins := -1
@@ -28,7 +32,7 @@ func newDoneHit(it Transport, k inKho) doneHit {
 	if !blank(it.RouteScheduleName) {
 		r = it.RouteScheduleName
 	}
-	return doneHit{Code: it.PartnerTransportationCode, At: k.DoneAt, Mins: mins, Route: r}
+	return doneHit{Code: it.PartnerTransportationCode, At: k.DoneAt, Mins: mins, Route: r, Stuck: k.Stuck}
 }
 
 func doneLine(h doneHit) string {
@@ -45,7 +49,10 @@ func doneMsg(list []doneHit) string {
 	for _, h := range list {
 		s := "✅ <b>" + esc(h.Code) + "</b>"
 		if h.Route != "" {
-			s += " · " + esc(h.Route)
+			s = "✅ <b>" + esc(h.Route) + "</b> (" + esc(h.Code) + ")"
+		}
+		if h.Stuck {
+			s += " hết kẹt:"
 		}
 		s += " bàn giao xong " + time.UnixMilli(h.At).Format("15:04")
 		if h.Mins >= 0 {
@@ -150,7 +157,11 @@ func editDone(c Config, list []doneHit) {
 	now := time.Now()
 	n := 0
 	for _, h := range list {
-		for _, r := range takeSent(h.Code, now) {
+		refs := takeSent(h.Code, now)
+		if h.Stuck {
+			refs = append(refs, takeSent(stuckRef(h.Code), now)...) // tin ⏳ kẹt cũng thêm dòng ✅
+		}
+		for _, r := range refs {
 			if n > 0 {
 				time.Sleep(editDelay)
 			}
@@ -180,4 +191,20 @@ func sentRecently(code, chat string, now time.Time) bool {
 		}
 	}
 	return false
+}
+
+// doneNotice: xe cần 1 dòng báo riêng khi bàn giao xong — không còn tin 🟠 để sửa, HOẶC đã từng bị báo ⏳ kẹt
+// (tin kẹt có chuông, nên lúc hết kẹt cũng phải cho anh em thấy, không chỉ sửa tin cũ trong im lặng).
+func doneNotice(list []doneHit) []doneHit {
+	unsent := map[string]bool{}
+	for _, h := range doneUnsent(list) {
+		unsent[h.Code] = true
+	}
+	var out []doneHit
+	for _, h := range list {
+		if h.Stuck || unsent[h.Code] {
+			out = append(out, h)
+		}
+	}
+	return out
 }
