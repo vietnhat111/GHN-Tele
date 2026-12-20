@@ -184,7 +184,8 @@ func TestAskOnlyShortArrivalInGroup(t *testing.T) {
 func TestDayLogKeepsGoneTrips(t *testing.T) {
 	defer botTestDir(t)()
 	dayLog = nil
-	now := time.Now()
+	y, mo, d := time.Now().Date()
+	now := time.Date(y, mo, d, 12, 0, 0, 0, time.Local) // giữa ngày: +10 phút không sang ngày mới (test chạy lúc 23:55 từng trượt)
 	iso := now.UTC().Format("2006-01-02T15:04:05Z")
 	a := Transport{PartnerTransportationCode: "LOG1", ExpectedArrivalTime: iso, WillDropOff: WillDropOff{NumOfPkg: 7}}
 	b := Transport{PartnerTransportationCode: "LOG2", ExpectedArrivalTime: iso}
