@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.71.1",
+		New: []string{"🔑 Tự lấy token tra cứu nội bộ: Chrome/Edge máy kho đã đăng nhập tracuunoibo.ghn.vn thì bot tự đọc token (như SESSION), thử dùng được mới lưu (mã hoá). Token hết hạn → tự lấy lại khi anh đăng nhập lại trên máy kho; không cần /tokentra nữa (vẫn dùng được)."},
+	},
 	{Ver: "2.71.0",
 		New: []string{
 			"🔑 /tokentra TOKEN (chủ app, chat riêng): lưu token trang tra cứu nội bộ (tracuunoibo.ghn.vn) — tin chứa token bị xoá ngay, token mã hoá trên máy kho. Xoá: /tokentra xoa.",

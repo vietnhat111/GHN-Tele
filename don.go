@@ -320,11 +320,14 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			donHistBlockedAt.Store(time.Now().UnixNano()) // bị chặn → nghỉ gọi lịch sử 1 giờ
 		}
 	}
-	if d.Driver == "" && cfg.TrackToken != "" { // chưa biết NV → tra cứu nội bộ (mã NV bước giao)
+	if d.Driver == "" && (d.Trip != "" || donMaybeOut(d.Status)) { // chưa biết NV → tra cứu nội bộ (mã NV bước giao)
 		if id, at, err := trackFetch(cfg, code); err != nil {
 			logf("[don] %s: tra cứu nội bộ: %v", code, err)
-			if errors.Is(err, errTrackAuth) {
-				d.Note = "🔑 Token tra cứu nội bộ hết hạn — gửi /tokentra mới trong chat riêng."
+			switch {
+			case errors.Is(err, errTrackAuth):
+				d.Note = "🔑 Token tra cứu nội bộ hết hạn — mở tracuunoibo.ghn.vn trên Chrome máy kho đăng nhập lại (bot tự lấy), hoặc gửi /tokentra."
+			case errors.Is(err, errTrackNone):
+				d.Note = "🔑 Muốn biết NV giao: đăng nhập tracuunoibo.ghn.vn trên Chrome máy kho 1 lần (bot tự lấy token)."
 			}
 		} else if id != 0 {
 			d.Driver, d.DriverAt = empLabel(id), at
@@ -582,4 +585,10 @@ func ghnReason(st int, data []byte) string {
 		msg = string(data)
 	}
 	return " — GHN: " + clip(strings.Join(strings.Fields(msg), " "), 160)
+}
+
+// donMaybeOut: thuần — trạng thái có thể đã có NV giao (đang giao / giao xong / thất bại / trả…).
+func donMaybeOut(status string) bool {
+	k := strings.ToLower(status)
+	return strings.Contains(k, "deliver") || strings.Contains(k, "fail") || strings.Contains(k, "return")
 }

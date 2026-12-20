@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -104,12 +105,8 @@ func empLabel(id int64) string {
 	return "NV " + s
 }
 
-// trackFetch: gọi tra cứu nội bộ cho 1 đơn (chỉ khi có token).
-var trackFetch = func(cfg Config, code string) (int64, time.Time, error) {
-	tok, err := openSecret(cfg.TrackToken)
-	if err != nil || tok == "" {
-		return 0, time.Time{}, errors.New("chưa có token tra cứu nội bộ")
-	}
+// trackCall: 1 lần gọi tracking-logs với 1 token.
+var trackCall = func(tok, code string) (int64, time.Time, error) {
 	st, data, err := httpJSONTimeout("POST", trackBase+trackPath, map[string]string{
 		"Token":   tok,
 		"Origin":  trackOrigin,
@@ -120,6 +117,66 @@ var trackFetch = func(cfg Config, code string) (int64, time.Time, error) {
 	}
 	return trackDriver(st, data)
 }
+
+// trackBrowserTokens: token tìm thấy trong trình duyệt máy kho (biến để test).
+var trackBrowserTokens = browserTrackTokens
+
+const (
+	trackAutoMax = 2               // thử tối đa bấy nhiêu token từ trình duyệt / lần (API giới hạn rất chặt)
+	trackAutoGap = 5 * time.Minute // giữa 2 lần dò trình duyệt
+)
+
+var trackAutoLast atomic.Int64
+
+// trackFetch: tra cứu nội bộ cho 1 đơn. Token đã lưu hỏng / chưa có → tự tìm token trong Chrome máy kho
+// (đã đăng nhập tracuunoibo.ghn.vn), dùng được thì lưu (mã hoá) cho lần sau.
+var trackFetch = func(cfg Config, code string) (int64, time.Time, error) {
+	saved, _ := openSecret(cfg.TrackToken)
+	if saved != "" {
+		id, at, err := trackCall(saved, code)
+		if !errors.Is(err, errTrackAuth) {
+			return id, at, err
+		}
+	}
+	now := time.Now()
+	if last := trackAutoLast.Load(); last != 0 && now.Sub(time.Unix(0, last)) < trackAutoGap {
+		if saved == "" {
+			return 0, time.Time{}, errors.New("chưa có token tra cứu nội bộ")
+		}
+		return 0, time.Time{}, errTrackAuth
+	}
+	trackAutoLast.Store(now.UnixNano())
+	tried := 0
+	for _, tok := range trackBrowserTokens(cfg) {
+		if tok == saved {
+			continue
+		}
+		if tried >= trackAutoMax {
+			break
+		}
+		tried++
+		if tried > 1 {
+			time.Sleep(donMinGap) // API chỉ cho ≈2 lần / vài giây
+		}
+		id, at, err := trackCall(tok, code)
+		if errors.Is(err, errTrackAuth) {
+			continue
+		}
+		if err == nil {
+			if sealed, e := sealSecret(tok); e == nil {
+				_ = updateCfg(func(c *Config) { c.TrackToken = sealed })
+				logf("[don] Đã tự lấy token tra cứu nội bộ từ trình duyệt máy kho (%s)", maskToken(tok))
+			}
+		}
+		return id, at, err
+	}
+	if saved == "" && tried == 0 {
+		return 0, time.Time{}, errTrackNone
+	}
+	return 0, time.Time{}, errTrackAuth
+}
+
+var errTrackNone = errors.New("chưa có token tra cứu nội bộ (Chrome máy kho chưa đăng nhập tracuunoibo.ghn.vn)")
 
 // tokenTraCommand: /tokentra <token> — chỉ chủ app, chỉ chat riêng; tin chứa token bị xoá ở bot.go.
 func tokenTraCommand(cfg Config, args []string, private bool) string {

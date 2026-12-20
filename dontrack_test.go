@@ -112,7 +112,64 @@ func TestDonFetchFallsBackToTracking(t *testing.T) {
 	calls = 0
 	trackFetch = func(Config, string) (int64, time.Time, error) { calls++; return 1, time.Now(), nil }
 	_, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLGF94M")
-	if calls != 0 {
-		t.Error("chưa có token → không gọi tra cứu nội bộ")
+	if calls != 1 {
+		t.Error("chưa có token vẫn thử (bot tự tìm token trong trình duyệt máy kho)")
+	}
+}
+
+func TestLsOriginAndTokens(t *testing.T) {
+	if h, n := lsOriginOf("_https://tracuunoibo.ghn.vn\x00\x01ACCESS_TOKEN"); h != "tracuunoibo.ghn.vn" || n != "ACCESS_TOKEN" {
+		t.Errorf("%q %q", h, n)
+	}
+	if h, _ := lsOriginOf("META:https://x"); h != "" {
+		t.Error("khoá lạ")
+	}
+	toks := trackTokensIn(map[string]string{
+		"theme":     "dark",
+		"user":      `{"name":"A","token":"74f3740b-640f-4681-9dc8-3582ae95fddd"}`,
+		"device_id": "11111111-2222-3333-4444-555555555555",
+	})
+	if len(toks) != 2 || toks[0] != "74f3740b-640f-4681-9dc8-3582ae95fddd" {
+		t.Errorf("ưu tiên giá trị có chữ token: %v", toks)
+	}
+}
+
+func TestTrackFetchAutoToken(t *testing.T) {
+	defer botTestDir(t)()
+	oldC, oldB := trackCall, trackBrowserTokens
+	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0) }()
+	trackAutoLast.Store(0)
+	good := "74f3740b-640f-4681-9dc8-3582ae95fddd"
+	var used []string
+	trackCall = func(tok, code string) (int64, time.Time, error) {
+		used = append(used, tok)
+		if tok == good {
+			return 3022131, time.Now(), nil
+		}
+		return 0, time.Time{}, errTrackAuth
+	}
+	trackBrowserTokens = func(Config) []string { return []string{good} }
+	id, _, err := trackFetch(Config{}, "GRLGF94M")
+	if err != nil || id != 3022131 {
+		t.Fatalf("tự lấy token từ trình duyệt: %d %v", id, err)
+	}
+	saved, _ := openSecret(loadCfg().TrackToken)
+	if saved != good {
+		t.Errorf("token dùng được → lưu (mã hoá): %q", saved)
+	}
+	// lần sau: dùng token đã lưu, không dò trình duyệt
+	used, trackBrowserTokens = nil, func(Config) []string { t.Error("không cần dò lại"); return nil }
+	if id, _, _ := trackFetch(loadCfg(), "X"); id != 3022131 || len(used) != 1 {
+		t.Errorf("dùng token đã lưu: %d %v", id, used)
+	}
+	// không có token nào trong trình duyệt
+	trackAutoLast.Store(0)
+	trackBrowserTokens = func(Config) []string { return nil }
+	if _, _, err := trackFetch(Config{}, "X"); !errors.Is(err, errTrackNone) {
+		t.Errorf("chưa đăng nhập tracuunoibo: %v", err)
+	}
+	// vừa dò xong → 5 phút sau mới dò lại
+	if _, _, err := trackFetch(Config{}, "X"); err == nil {
+		t.Error("đang nghỉ dò")
 	}
 }
