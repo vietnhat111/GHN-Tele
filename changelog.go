@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.3",
+		Fixed: []string{
+			"📦 /don đơn đang giao: trước thiếu dòng 🚚 → giờ lấy chuyến gán gần nhất (ưu tiên kho mình) từ lịch sử thao tác, kèm giờ gán.",
+			"🚚 Đơn đã giao xong: thêm mã nhân viên trước tên (vd 3022131 Lê Viết Nhật) cho dễ đối chiếu trang Danh sách chuyến đi.",
+		},
+	},
 	{Ver: "2.70.2",
 		Fixed: []string{"📦 /don gọn 4 dòng theo anh chọn: trạng thái · kho lấy → giao, đang ở đâu · tiền người nhận trả · chuyến + nhân viên giao. Bỏ khối lượng và lịch sử (đỡ 1 lần gọi GHN)."},
 	},

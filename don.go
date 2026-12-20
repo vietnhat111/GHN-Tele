@@ -52,6 +52,7 @@ type donInfo struct {
 	TripType    string    `json:"-"`
 	Started     time.Time `json:"-"`
 	Finished    time.Time `json:"-"`
+	TripAdded   time.Time `json:"-"` // giờ gán vào chuyến (lấy từ lịch sử khi chưa có thông tin giao)
 }
 
 const (
@@ -83,6 +84,7 @@ func donParseDeliver(httpCode int, data []byte) (trip, driver, typ string, start
 		Data struct {
 			Trip     string `json:"tripCode"`
 			Driver   string `json:"driverName"`
+			DriverID string `json:"driverId"`
 			Type     string `json:"type"`
 			Started  string `json:"startedAt"`
 			Finished string `json:"finishedAt"`
@@ -93,7 +95,11 @@ func donParseDeliver(httpCode int, data []byte) (trip, driver, typ string, start
 	}
 	start, _ = time.Parse(time.RFC3339Nano, r.Data.Started)
 	end, _ = time.Parse(time.RFC3339Nano, r.Data.Finished)
-	return r.Data.Trip, r.Data.Driver, r.Data.Type, start, end, true
+	drv := r.Data.Driver
+	if r.Data.DriverID != "" && drv != "" {
+		drv = r.Data.DriverID + " " + drv // mã NV trước tên, dễ đối chiếu trang Danh sách chuyến đi
+	}
+	return r.Data.Trip, drv, r.Data.Type, start, end, true
 }
 
 func vndVi(n int64) string {
@@ -181,10 +187,13 @@ func donText(d donInfo, mine string) string {
 		if d.Driver != "" {
 			b.WriteString(" · " + esc(d.Driver))
 		}
-		if !d.Finished.IsZero() {
+		switch {
+		case !d.Finished.IsZero():
 			b.WriteString(" · xong " + d.Finished.In(time.Local).Format("15:04 02/01"))
-		} else if !d.Started.IsZero() {
+		case !d.Started.IsZero():
 			b.WriteString(" · đi " + d.Started.In(time.Local).Format("15:04 02/01"))
+		case !d.TripAdded.IsZero():
+			b.WriteString(" · gán lúc " + d.TripAdded.In(time.Local).Format("15:04 02/01"))
 		}
 	}
 	return b.String()
@@ -251,7 +260,51 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		return d, err
 	}
 	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished = cod, rcv, trip, drv, typ, start, end
+	if d.Trip == "" { // đang giao: get-delivery-info chưa có → lấy chuyến gần nhất từ lịch sử thao tác
+		body := map[string]interface{}{"orderCode": code, "paging": map[string]int{"offset": 0, "limit": 1000}}
+		if st, data, err := donPost(cfg, donHistPath, body); err == nil {
+			d.Trip, d.TripAdded = donLatestTrip(st, data, cfg.LocationID)
+		}
+	}
 	return d, nil
+}
+
+const donHistPath = "/api/lastmile/history/get-order-history"
+
+// donLatestTrip: thuần — từ lịch sử thao tác, chuyến được gán GẦN NHẤT (ưu tiên ở kho mình) + giờ gán.
+// Chỉ đọc mã chuyến, kho, giờ — bỏ qua mọi thứ khác (thiết bị, thao tác xem người nhận…).
+func donLatestTrip(httpCode int, data []byte, mine string) (string, time.Time) {
+	var r struct {
+		Code int `json:"code"`
+		Data struct {
+			Data []struct {
+				At   string `json:"createdTime"`
+				Hub  string `json:"hubId"`
+				Trip string `json:"tripCode"`
+			} `json:"data"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
+		return "", time.Time{}
+	}
+	var best, bestMine string
+	var at, atMine time.Time
+	for _, h := range r.Data.Data {
+		t, err := time.Parse(time.RFC3339Nano, h.At)
+		if h.Trip == "" || err != nil {
+			continue
+		}
+		if t.After(at) {
+			best, at = h.Trip, t
+		}
+		if h.Hub == mine && t.After(atMine) {
+			bestMine, atMine = h.Trip, t
+		}
+	}
+	if bestMine != "" {
+		return bestMine, atMine
+	}
+	return best, at
 }
 
 // donGet: lấy 1 đơn (có nhớ 10 phút). owner=false thì tính vào giới hạn của nhóm.

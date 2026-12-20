@@ -27,7 +27,7 @@ func TestDonExtrasParse(t *testing.T) {
 	if cod, rcv, ok := donParseCollect(200, []byte(donCollectSample)); !ok || cod != 2370000 || rcv != 2489996 {
 		t.Errorf("tiền: %d %d %v", cod, rcv, ok)
 	}
-	if trip, drv, _, st, end, ok := donParseDeliver(200, []byte(donDeliverSample)); !ok || trip != "26C22127000DHZC01" || drv != "Lê Viết Nhật" || st.IsZero() || end.IsZero() {
+	if trip, drv, _, st, end, ok := donParseDeliver(200, []byte(donDeliverSample)); !ok || trip != "26C22127000DHZC01" || drv != "3022131 Lê Viết Nhật" || st.IsZero() || end.IsZero() {
 		t.Errorf("chuyến: %q %q %v", trip, drv, ok)
 	}
 	if vndVi(2489996) != "2.489.996đ" || vndVi(500) != "500đ" {
@@ -105,11 +105,11 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLGF6A9" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	want4 := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n🚚 26C22127000DHZC01 · Lê Viết Nhật · xong "
+	want4 := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n🚚 26C22127000DHZC01 · 3022131 Lê Viết Nhật · xong "
 	if !strings.HasPrefix(plain(r), want4) || strings.Count(plain(r), "\n") != 3 {
 		t.Errorf("đúng 4 dòng anh chọn:\n%s", plain(r))
 	}
-	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "26C22127000DHZC01 · Lê Viết Nhật"} {
+	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "26C22127000DHZC01 · 3022131 Lê Viết Nhật"} {
 		if !strings.Contains(plain(r), want) {
 			t.Errorf("thiếu %q:\n%s", want, plain(r))
 		}
@@ -147,5 +147,31 @@ func TestDonTeamSetting(t *testing.T) {
 	defer func() { intemMenuSync = old }()
 	if r := donReply(Config{}, true, []string{"nhom", "bat"}, time.Now()); !strings.Contains(r, "đang bật") || !loadCfg().DonGroup {
 		t.Errorf("bật: %q", r)
+	}
+}
+
+// đơn đang giao (GRLGF94M 20/12): chưa có thông tin giao → lấy chuyến từ lịch sử, ưu tiên kho mình
+const donHistTrips = `{"code":200,"data":{"data":[
+{"createdTime":"2026-12-20T01:57:11Z","hubId":"22127000","tripCode":"26C22127000DHZC01","historyType":"ADD_TO_TRIP"},
+{"createdTime":"2026-12-18T12:19:58Z","hubId":"23117000","tripCode":"","historyType":"X"},
+{"createdTime":"2026-12-18T08:50:11Z","hubId":"23117000","tripCode":"26C23117000HM6893","historyType":"ADD_TO_TRIP"},
+{"createdTime":"2026-12-20T05:00:00Z","hubId":"99999","tripCode":"KHOKHAC","historyType":"VIEW_RECEIVER_INFO","deviceInfo":{"uniqueId":"x"}}]}}`
+
+func TestDonTripFromHistory(t *testing.T) {
+	trip, at := donLatestTrip(200, []byte(donHistTrips), "22127000")
+	if trip != "26C22127000DHZC01" || at.IsZero() {
+		t.Errorf("chuyến gần nhất ở kho mình: %q %v", trip, at)
+	}
+	if trip, _ := donLatestTrip(200, []byte(donHistTrips), "1"); trip != "KHOKHAC" {
+		t.Errorf("không có chuyến ở kho mình → lấy chuyến mới nhất: %q", trip)
+	}
+	if trip, _ := donLatestTrip(500, []byte(`{}`), "1"); trip != "" {
+		t.Error("lỗi → rỗng")
+	}
+	d, _ := donParse(200, []byte(donSample))
+	d.Trip, d.TripAdded = trip, time.Date(2026, 12, 20, 8, 57, 0, 0, time.Local)
+	d.Trip = "26C22127000DHZC01"
+	if txt := plain(donText(d, "22127000")); !strings.Contains(txt, "🚚 26C22127000DHZC01 · gán lúc 08:57 20/12") {
+		t.Errorf("dòng chuyến khi đang giao:\n%s", txt)
 	}
 }
