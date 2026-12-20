@@ -291,3 +291,9 @@ func TestIntemIntent(t *testing.T) {
 		}
 	}
 }
+
+func TestIntemIntentRealGroupMsg(t *testing.T) {
+	if got := strings.Join(intemIntent("GRL9CQG9\nIn mã này bot"), " "); got != "GRL9CQG9" {
+		t.Errorf("tin thật trong nhóm 20/12: %q", got)
+	}
+}
