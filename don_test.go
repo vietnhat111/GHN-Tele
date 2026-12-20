@@ -105,11 +105,11 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLGF6A9" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	want4 := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n🚚 26C22127000DHZC01 · 3022131 Lê Viết Nhật · xong "
+	want4 := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n🚚 Đã gán NV giao: 3022131 Lê Viết Nhật · xong "
 	if !strings.HasPrefix(plain(r), want4) || strings.Count(plain(r), "\n") != 3 {
 		t.Errorf("đúng 4 dòng anh chọn:\n%s", plain(r))
 	}
-	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "26C22127000DHZC01 · 3022131 Lê Viết Nhật"} {
+	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "Đã gán NV giao: 3022131 Lê Viết Nhật"} {
 		if !strings.Contains(plain(r), want) {
 			t.Errorf("thiếu %q:\n%s", want, plain(r))
 		}
@@ -171,7 +171,7 @@ func TestDonTripFromHistory(t *testing.T) {
 	d, _ := donParse(200, []byte(donSample))
 	d.Trip, d.TripAdded = trip, time.Date(2026, 12, 20, 8, 57, 0, 0, time.Local)
 	d.Trip = "26C22127000DHZC01"
-	if txt := plain(donText(d, "22127000")); !strings.Contains(txt, "🚚 26C22127000DHZC01 · gán lúc 08:57 20/12") {
+	if txt := plain(donText(d, "22127000")); !strings.Contains(txt, "🚚 Đã gán vào chuyến, chưa rõ nhân viên · gán lúc 08:57 20/12") {
 		t.Errorf("dòng chuyến khi đang giao:\n%s", txt)
 	}
 }
@@ -216,7 +216,7 @@ func TestDonTripDetail(t *testing.T) {
 		t.Fatalf("đang giao: %v asked=%q driver=%q", err, tripAsked, d.Driver)
 	}
 	txt := plain(donText(d, "22127000"))
-	if !strings.Contains(txt, "🚚 26C22127000DHZC01 · 3198123 Ngô Văn Thịnh · đi ") || strings.Contains(txt, "0347188121") {
+	if !strings.Contains(txt, "🚚 Đã gán NV giao: 3198123 Ngô Văn Thịnh · đi ") || strings.Contains(txt, "0347188121") || strings.Contains(txt, "26C22127000DHZC01") {
 		t.Errorf("dòng chuyến:\n%s", txt)
 	}
 }

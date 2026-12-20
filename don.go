@@ -182,10 +182,11 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" (thu hộ " + vndVi(d.COD) + ")")
 		}
 	}
-	if d.Trip != "" {
-		b.WriteString("\n🚚 " + esc(d.Trip))
+	if d.Trip != "" { // 2.70.5: không ghi mã chuyến, chỉ ghi nhân viên giao (chủ app chọn)
 		if d.Driver != "" {
-			b.WriteString(" · " + esc(d.Driver))
+			b.WriteString("\n🚚 Đã gán NV giao: " + esc(d.Driver))
+		} else {
+			b.WriteString("\n🚚 Đã gán vào chuyến, chưa rõ nhân viên")
 		}
 		switch {
 		case !d.Finished.IsZero():

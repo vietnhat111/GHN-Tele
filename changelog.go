@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.5",
+		Fixed: []string{"🚚 /don: bỏ mã chuyến, chỉ ghi «Đã gán NV giao: mã tên» (kèm giờ đi / xong)."},
+	},
 	{Ver: "2.70.4",
 		Fixed: []string{"🚚 /don đơn đang giao: có mã chuyến thì tra luôn chi tiết chuyến → hiện mã + tên nhân viên đang cầm chuyến và giờ chuyến bắt đầu (không hiện SĐT nhân viên)."},
 	},
