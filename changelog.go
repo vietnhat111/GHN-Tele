@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.1",
+		New: []string{
+			"📦 /don thêm: 💰 tiền người nhận trả (kèm thu hộ), 🚚 chuyến + nhân viên giao + giờ xong, 🕐 lịch sử thao tác (8 dòng gần nhất). Bỏ hẳn các dòng xem / sửa thông tin người nhận; không hiện SĐT nhân viên.",
+		},
+	},
 	{Ver: "2.70.0",
 		New: []string{
 			"📦 /don MÃĐƠN: tra đơn — trạng thái (đã giao, đang giao…), kho lấy → kho giao, đang ở kho nào, khối lượng, cồng kềnh. KHÔNG hiện tên / SĐT / địa chỉ khách. Nói thường cũng được: «GRLGF6A9 tới đâu rồi», «tra GRLGF6A9».",

@@ -17,6 +17,31 @@ const donSample = `{"code":0,"message":"Thao tác thành công","data":{"orderCo
 "orderValue":3000000,"currentId":"22127000","pickId":"1119","deliverId":"22127000","returnId":"1119",
 "receiverInfo":{"receiverName":"*******","receiverPhone":"*******"}},"status":"OK","errorCode":"","time":0,"total":0}`
 
+// trả lời thật 20/12 (rút gọn)
+const (
+	donCollectSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","codAmount":2370000,"totalAmount":0,"realPayAmount":0,"senderPayAmount":0,"receiverPayAmount":2489996,"codFailedAmount":0,"collectedCodFailAmount":0},"status":"OK"}`
+	donDeliverSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","driverId":"3022131","driverName":"Lê Viết Nhật","driverPhone":"0774563211","tripCode":"26C22127000DHZC01","hubId":"22127000","type":"DELIVER","startedAt":"2026-12-20T01:57:16.123Z","finishedAt":"2026-12-20T13:13:08.063Z"},"status":"OK"}`
+	donHistSample    = `{"code":200,"message":"Thao tác thành công","data":{"data":[
+{"createdById":"3026087","createdByName":"Hoàng Minh Dũng","createdTime":"2026-12-20T13:21:40Z","data":"null","historyType":"VIEW_RECEIVER_INFO","hubId":"22127000","orderCode":"GRLGF6A9","tripCode":"","deviceInfo":{"appVersion":""}},
+{"createdById":"3022131","createdByName":"Lê Viết Nhật","createdTime":"2026-12-20T01:50:00Z","historyType":"ADD_TO_TRIP","hubId":"22127000","orderCode":"GRLGF6A9","tripCode":"26C22127000DHZC01"}]}}`
+)
+
+func TestDonExtrasParse(t *testing.T) {
+	if cod, rcv, ok := donParseCollect(200, []byte(donCollectSample)); !ok || cod != 2370000 || rcv != 2489996 {
+		t.Errorf("tiền: %d %d %v", cod, rcv, ok)
+	}
+	if trip, drv, _, st, end, ok := donParseDeliver(200, []byte(donDeliverSample)); !ok || trip != "26C22127000DHZC01" || drv != "Lê Viết Nhật" || st.IsZero() || end.IsZero() {
+		t.Errorf("chuyến: %q %q %v", trip, drv, ok)
+	}
+	h, ok := donParseHist(200, []byte(donHistSample))
+	if !ok || len(h) != 1 || h[0].Type != "ADD_TO_TRIP" {
+		t.Errorf("lịch sử phải bỏ thao tác xem người nhận: %+v", h)
+	}
+	if donHistVi("SOME_NEW_TYPE") != "Some new type" || vndVi(2489996) != "2.489.996đ" || vndVi(500) != "500đ" {
+		t.Error("chữ hiển thị")
+	}
+}
+
 func TestDonParseAndText(t *testing.T) {
 	d, err := donParse(200, []byte(donSample))
 	if err != nil {
@@ -63,9 +88,18 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	hits := 0
 	var body map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		_, _ = w.Write([]byte(donSample))
+		switch r.URL.Path {
+		case donCollectPath:
+			_, _ = w.Write([]byte(donCollectSample))
+		case donDeliverPath:
+			_, _ = w.Write([]byte(donDeliverSample))
+		case donHistPath:
+			_, _ = w.Write([]byte(donHistSample))
+		default:
+			hits++
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			_, _ = w.Write([]byte(donSample))
+		}
 	}))
 	defer srv.Close()
 	old := intemBase
@@ -80,6 +114,16 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	r := donReply(cfg, true, []string{"grlgf6a9"}, now)
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLGF6A9" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
+	}
+	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "Chuyến 26C22127000DHZC01 · Lê Viết Nhật", "Lịch sử", "Gán vào chuyến"} {
+		if !strings.Contains(plain(r), want) {
+			t.Errorf("thiếu %q:\n%s", want, plain(r))
+		}
+	}
+	for _, bad := range []string{"0774563211", "View receiver", "VIEW_RECEIVER"} {
+		if strings.Contains(r, bad) {
+			t.Errorf("không được hiện %q", bad)
+		}
 	}
 	if r := donReply(cfg, false, []string{"GRLGF6A9"}, now.Add(time.Second)); !strings.Contains(r, "Đã giao") || hits != 1 {
 		t.Errorf("hỏi lại trong 10 phút: dùng kết quả cũ, không gọi GHN: hits=%d", hits)
