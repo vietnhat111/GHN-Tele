@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -347,17 +348,17 @@ func donParseTrip(httpCode int, data []byte) (string, time.Time, bool) {
 
 const donHistPath = "/api/lastmile/history/get-order-history"
 
-// donLatestTrip: thuần — từ lịch sử thao tác, chuyến được gán GẦN NHẤT (ưu tiên ở kho mình) + giờ gán.
-// Chỉ đọc mã chuyến, kho, giờ — bỏ qua mọi thứ khác (thiết bị, thao tác xem người nhận…).
+// tripCodeRe: mã chuyến GHN, vd 26C22127000DHZC01 (năm + C + mã kho 8 số + đuôi).
+var tripCodeRe = regexp.MustCompile(`\b\d{2}C\d{8}[A-Z0-9]{3,10}\b`)
+
+// donLatestTrip: thuần — từ lịch sử thao tác, chuyến được gán GẦN NHẤT + giờ gán. Ưu tiên chuyến của kho mình
+// (mã chuyến chứa mã kho, hoặc dòng lịch sử ở kho mình). Mã chuyến lấy ở trường tripCode; trống thì dò trong
+// cả dòng lịch sử (GHN hay để trong phần mô tả «Thêm đơn hàng … vào chuyến đi 26C…»).
 func donLatestTrip(httpCode int, data []byte, mine string) (string, time.Time) {
 	var r struct {
 		Code int `json:"code"`
 		Data struct {
-			Data []struct {
-				At   string `json:"createdTime"`
-				Hub  string `json:"hubId"`
-				Trip string `json:"tripCode"`
-			} `json:"data"`
+			Data []json.RawMessage `json:"data"`
 		} `json:"data"`
 	}
 	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
@@ -365,16 +366,31 @@ func donLatestTrip(httpCode int, data []byte, mine string) (string, time.Time) {
 	}
 	var best, bestMine string
 	var at, atMine time.Time
-	for _, h := range r.Data.Data {
+	for _, raw := range r.Data.Data {
+		var h struct {
+			At   string `json:"createdTime"`
+			Hub  string `json:"hubId"`
+			Trip string `json:"tripCode"`
+		}
+		if json.Unmarshal(raw, &h) != nil {
+			continue
+		}
 		t, err := time.Parse(time.RFC3339Nano, h.At)
-		if h.Trip == "" || err != nil {
+		if err != nil {
+			continue
+		}
+		trip := h.Trip
+		if trip == "" {
+			trip = tripCodeRe.FindString(strings.ReplaceAll(string(raw), `\"`, `"`))
+		}
+		if trip == "" {
 			continue
 		}
 		if t.After(at) {
-			best, at = h.Trip, t
+			best, at = trip, t
 		}
-		if h.Hub == mine && t.After(atMine) {
-			bestMine, atMine = h.Trip, t
+		if (len(mine) >= 6 && strings.Contains(trip, mine) || mine != "" && h.Hub == mine) && t.After(atMine) {
+			bestMine, atMine = trip, t
 		}
 	}
 	if bestMine != "" {
