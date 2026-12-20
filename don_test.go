@@ -175,3 +175,48 @@ func TestDonTripFromHistory(t *testing.T) {
 		t.Errorf("dòng chuyến khi đang giao:\n%s", txt)
 	}
 }
+
+// trả lời thật trip-detail 20/12 (rút gọn)
+const donTripSample = `{"error":0,"status":"OK","errorCode":"0","message":"Thao tác thành công","data":{"tripCode":"26C22127000MDZQ16","status":"ON_TRIP","hubId":"22127000","servicePartner":"GIAOHANGNHANH","driverId":"3198123","driverName":"Ngô Văn Thịnh","driverPhone":"0347188121","createdById":"3043494","createdByName":"Nguyễn Sĩ Đan","isReady":true,"isCollected":true,"startTime":"2026-12-20T13:54:40Z"}}`
+
+func TestDonTripDetail(t *testing.T) {
+	drv, start, ok := donParseTrip(200, []byte(donTripSample))
+	if !ok || drv != "3198123 Ngô Văn Thịnh" || start.IsZero() {
+		t.Fatalf("chi tiết chuyến: %q %v %v", drv, start, ok)
+	}
+	if _, _, ok := donParseTrip(200, []byte(`{"error":1,"data":{}}`)); ok {
+		t.Error("lỗi → không dùng")
+	}
+	// đơn đang giao: không có thông tin giao → lịch sử ra mã chuyến → chi tiết chuyến ra nhân viên
+	defer botTestDir(t)()
+	var tripAsked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case donCollectPath:
+			_, _ = w.Write([]byte(donCollectSample))
+		case donDeliverPath:
+			_, _ = w.Write([]byte(`{"code":200,"data":{}}`))
+		case donHistPath:
+			_, _ = w.Write([]byte(donHistTrips))
+		case donTripPath:
+			var b map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			tripAsked = b["trip_code"]
+			_, _ = w.Write([]byte(donTripSample))
+		default:
+			_, _ = w.Write([]byte(donSample))
+		}
+	}))
+	defer srv.Close()
+	old := intemBase
+	intemBase = srv.URL
+	defer func() { intemBase = old }()
+	d, err := donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLGF94M")
+	if err != nil || tripAsked != "26C22127000DHZC01" || d.Driver != "3198123 Ngô Văn Thịnh" {
+		t.Fatalf("đang giao: %v asked=%q driver=%q", err, tripAsked, d.Driver)
+	}
+	txt := plain(donText(d, "22127000"))
+	if !strings.Contains(txt, "🚚 26C22127000DHZC01 · 3198123 Ngô Văn Thịnh · đi ") || strings.Contains(txt, "0347188121") {
+		t.Errorf("dòng chuyến:\n%s", txt)
+	}
+}

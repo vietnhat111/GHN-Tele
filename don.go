@@ -266,7 +266,41 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			d.Trip, d.TripAdded = donLatestTrip(st, data, cfg.LocationID)
 		}
 	}
+	if d.Trip != "" && d.Driver == "" { // có mã chuyến mà chưa biết ai cầm → hỏi chi tiết chuyến
+		if st, data, err := donPost(cfg, donTripPath, map[string]string{"trip_code": d.Trip}); err == nil {
+			if drv, start, ok := donParseTrip(st, data); ok {
+				d.Driver = drv
+				if d.Started.IsZero() {
+					d.Started = start
+				}
+			}
+		}
+	}
 	return d, nil
+}
+
+const donTripPath = "/api/lastmile/v2/trip/trip-detail"
+
+// donParseTrip: thuần — chi tiết chuyến → "mã NV tên" + giờ bắt đầu (bỏ SĐT nhân viên, người tạo…).
+func donParseTrip(httpCode int, data []byte) (string, time.Time, bool) {
+	var r struct {
+		Code  int `json:"code"`
+		Error int `json:"error"`
+		Data  struct {
+			DriverID string `json:"driverId"`
+			Driver   string `json:"driverName"`
+			Start    string `json:"startTime"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(data, &r) != nil || r.Error != 0 || !ghnOK(httpCode, r.Code) || r.Data.Driver == "" {
+		return "", time.Time{}, false
+	}
+	drv := r.Data.Driver
+	if r.Data.DriverID != "" {
+		drv = r.Data.DriverID + " " + drv
+	}
+	start, _ := time.Parse(time.RFC3339Nano, r.Data.Start)
+	return drv, start, true
 }
 
 const donHistPath = "/api/lastmile/history/get-order-history"

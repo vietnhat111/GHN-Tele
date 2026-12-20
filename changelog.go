@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.4",
+		Fixed: []string{"🚚 /don đơn đang giao: có mã chuyến thì tra luôn chi tiết chuyến → hiện mã + tên nhân viên đang cầm chuyến và giờ chuyến bắt đầu (không hiện SĐT nhân viên)."},
+	},
 	{Ver: "2.70.3",
 		Fixed: []string{
 			"📦 /don đơn đang giao: trước thiếu dòng 🚚 → giờ lấy chuyến gán gần nhất (ưu tiên kho mình) từ lịch sử thao tác, kèm giờ gán.",
