@@ -136,6 +136,7 @@ var botCommands = []struct{ cmd, desc string }{
 }
 
 var ownerCommands = []struct{ cmd, desc string }{
+	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
 	{"in", "Ảnh tem nhiệt 80×80 · /in MÃĐƠN (in giấy: /in may bat)"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
@@ -322,7 +323,10 @@ func registerCommands(cfg Config) {
 }
 
 // groupCommand: lệnh thêm vào menu "/" của nhóm kho khi chủ app đã mở /in cho nhóm.
-var groupInCommand = struct{ cmd, desc string }{"in", "Ảnh tem nhiệt · /in MÃ hoặc /in MÃ1 MÃ2 (tối đa 10)"}
+var (
+	groupInCommand  = struct{ cmd, desc string }{"in", "Ảnh tem nhiệt · /in MÃ hoặc /in MÃ1 MÃ2 (tối đa 10)"}
+	groupDonCommand = struct{ cmd, desc string }{"don", "Tra đơn: trạng thái, kho · /don MÃ"}
+)
 
 // syncGroupMenu: menu "/" riêng cho nhóm kho = menu chung + /in (khi /in nhom bat); tắt thì trả về menu chung.
 func syncGroupMenu(cfg Config) {
@@ -330,7 +334,7 @@ func syncGroupMenu(cfg Config) {
 		return
 	}
 	scope := map[string]interface{}{"type": "chat", "chat_id": cfg.TelegramChat}
-	if !cfg.PrintGroup {
+	if !cfg.PrintGroup && !cfg.DonGroup {
 		_ = tgCall(cfg.TelegramToken, "deleteMyCommands", map[string]interface{}{"scope": scope})
 		return
 	}
@@ -338,7 +342,12 @@ func syncGroupMenu(cfg Config) {
 	for _, c := range botCommands {
 		cmds = append(cmds, map[string]string{"command": c.cmd, "description": c.desc})
 	}
-	cmds = append(cmds, map[string]string{"command": groupInCommand.cmd, "description": groupInCommand.desc})
+	if cfg.DonGroup {
+		cmds = append(cmds, map[string]string{"command": groupDonCommand.cmd, "description": groupDonCommand.desc})
+	}
+	if cfg.PrintGroup {
+		cmds = append(cmds, map[string]string{"command": groupInCommand.cmd, "description": groupInCommand.desc})
+	}
 	_ = tgCall(cfg.TelegramToken, "setMyCommands", map[string]interface{}{"commands": cmds, "scope": scope})
 }
 
@@ -503,6 +512,15 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "backlog" || cmd == "ton" { // (/ton: tên cũ, vẫn nhận) 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi
 		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+		return
+	}
+	if cmd == "don" { // 📦 tra đơn — chủ app; anh em trong nhóm kho khi đã bật /don nhom bat
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if !owner && !(cfg.DonGroup && chatID == cfg.TelegramChat) {
+			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở tra đơn cho nhóm.", true)
+			return
+		}
+		handleDon(cfg, t, owner, args)
 		return
 	}
 	if cmd == "in" { // 🧾 ảnh tem nhiệt 80×80 — chủ app; anh em trong nhóm kho khi đã bật /in nhom bat

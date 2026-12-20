@@ -33,7 +33,7 @@ func TestOrderCodesAndNhipAsk(t *testing.T) {
 func TestAIToolBlockCode(t *testing.T) {
 	defer botTestDir(t)()
 	b := aiToolBlock(Config{}, "GRL7EWCA tới đâu rồi", time.Now())
-	if !strings.Contains(b, "KHÔNG tra được") || !strings.Contains(b, "/in GRL7EWCA") {
+	if !strings.Contains(b, "/don GRL7EWCA") || !strings.Contains(b, "/in GRL7EWCA") {
 		t.Errorf("ghi chú mã đơn:\n%s", b)
 	}
 	if aiToolBlock(Config{}, "chào bot", time.Now()) != "" {

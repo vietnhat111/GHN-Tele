@@ -169,6 +169,14 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 				return true
 			}
 		}
+		if codes := donIntent(txt); codes != nil { // "GRLGF6A9 tới đâu rồi" → như /don GRLGF6A9
+			owner := isOwner(cfg, m.From)
+			team := cfg.DonGroup && chatID == cfg.TelegramChat
+			if team || (owner && ok) {
+				handleDon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, owner, codes)
+				return true
+			}
+		}
 	}
 	if !ok {
 		return false

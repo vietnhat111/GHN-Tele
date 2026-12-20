@@ -42,17 +42,18 @@ func aiFactsBlock(cfg Config) string {
 	} else {
 		b.WriteString("/in MÃĐƠN: ảnh tem nhiệt của đơn (chỉ chủ app)\n")
 	}
+	b.WriteString("/don MÃĐƠN: tra trạng thái, kho lấy / đang ở / giao, khối lượng của đơn (hoặc nói «MÃ tới đâu rồi»)\n")
 	b.WriteString("[BOT KHÔNG LÀM ĐƯỢC — hỏi tới thì nói thẳng là không tra được, không hứa hẹn]\n" +
-		"Tra hành trình / trạng thái / người nhận của một mã đơn hàng. Tự theo dõi rồi báo lại sau cho một câu hỏi. " +
-		"Biết chuyện ngoài các số liệu được đưa ở đây.\n")
+		"Lịch sử hành trình từng giờ của đơn. Tên / SĐT / địa chỉ người nhận (không bao giờ cung cấp). " +
+		"Tự theo dõi rồi báo lại sau cho một câu hỏi. Biết chuyện ngoài các số liệu được đưa ở đây.\n")
 	return b.String()
 }
 
 // aiGroundRules: thêm vào system prompt.
 const aiGroundRules = "ĐÚNG SỰ THẬT: giờ ca, giờ xe, số xe, số kiện, backlog chỉ lấy từ các phần [THÔNG TIN CỐ ĐỊNH], [DỮ LIỆU KHO], " +
 	"[CÔNG CỤ] bên dưới — tuyệt đối không tự nghĩ ra. Không có thì nói gọn «em không có số này» và gợi ý lệnh đúng " +
-	"trong [BOT LÀM ĐƯỢC] nếu có. Mã đơn hàng (dạng GRL7EWCA): bạn KHÔNG tra được đơn — nói thẳng như vậy, " +
-	"gợi ý «/in MÃ» nếu người hỏi cần xem tem. KHÔNG BAO GIỜ hứa «có cập nhật em sẽ báo», «em sẽ báo lại» — bot không tự theo dõi câu hỏi."
+	"trong [BOT LÀM ĐƯỢC] nếu có. Mã đơn hàng (dạng GRL7EWCA): chỉ nói theo dòng «Đơn …» trong [CÔNG CỤ]; không có thì " +
+	"gợi ý «/don MÃ» để tra, «/in MÃ» để xem tem. KHÔNG BAO GIỜ hứa «có cập nhật em sẽ báo», «em sẽ báo lại» — bot không tự theo dõi câu hỏi."
 
 var (
 	orderCodeRe = regexp.MustCompile(`\b[A-Za-z0-9]{6,16}\b`)
@@ -93,8 +94,18 @@ func nhipAsk(q string) bool {
 func aiToolBlock(cfg Config, q string, now time.Time) string {
 	var b strings.Builder
 	if codes := orderCodesIn(q); len(codes) > 0 {
-		b.WriteString("Câu hỏi nhắc mã đơn " + strings.Join(codes, ", ") + ". Bot KHÔNG tra được hành trình đơn; " +
-			"chỉ lấy được ảnh tem: gõ /in " + codes[0] + " (hoặc nói «" + codes[0] + " in tem»).\n")
+		var miss []string
+		for _, c := range codes {
+			if d, ok := donCachedOnly(c, now); ok {
+				b.WriteString("Đơn (bot vừa tra): " + donPlain(d, cfg.LocationID) + "\n")
+			} else {
+				miss = append(miss, c)
+			}
+		}
+		if len(miss) > 0 {
+			b.WriteString("Mã " + strings.Join(miss, ", ") + ": bot chưa tra. Gợi ý gõ /don " + miss[0] +
+				" để tra trạng thái, /in " + miss[0] + " để xem tem.\n")
+		}
 	}
 	if nhipAsk(q) {
 		seen := loadSeen()

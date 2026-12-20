@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.0",
+		New: []string{
+			"📦 /don MÃĐƠN: tra đơn — trạng thái (đã giao, đang giao…), kho lấy → kho giao, đang ở kho nào, khối lượng, cồng kềnh. KHÔNG hiện tên / SĐT / địa chỉ khách. Nói thường cũng được: «GRLGF6A9 tới đâu rồi», «tra GRLGF6A9».",
+			"Chủ app luôn dùng được; cho cả nhóm: /don nhom bat (lệnh hiện trong menu «/» của nhóm). Hỏi lại cùng mã trong 10 phút không gọi GHN; cả nhóm tối đa 60 lần tra / giờ.",
+			"🧠 AI dùng kết quả vừa tra: hỏi «mã này giao chưa» sau khi tra → AI trả lời đúng số liệu; chưa tra thì AI gợi ý /don MÃ.",
+		},
+	},
 	{Ver: "2.69.2",
 		Fixed: []string{"🖨 Chú thích ảnh tem: «🖨 Tem MÃ · 19:04 20/12» — giữ ngày, bỏ chữ «in lúc» (đa số chỉ gửi ảnh, không in giấy)."},
 	},
