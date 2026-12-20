@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.8",
+		Fixed: []string{"🔎 /don: GHN từ chối lịch sử thao tác (401) → ghi kèm lời GHN báo vào nhật ký để tìm nguyên nhân, và nghỉ gọi API lịch sử 1 giờ cho khỏi gọi vô ích. Thông tin giao lỗi cũng ghi nhật ký."},
+	},
 	{Ver: "2.70.7",
 		Fixed: []string{"🚚 /don đơn giao thất bại / đang giao không hiện nhân viên: giờ dò mã chuyến ở mọi chỗ trong lịch sử thao tác (kể cả phần mô tả «… vào chuyến đi 26C…»), ưu tiên chuyến của kho mình, rồi tra nhân viên cầm chuyến."},
 	},

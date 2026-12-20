@@ -230,3 +230,18 @@ func TestDonStatusVi(t *testing.T) {
 		}
 	}
 }
+
+func TestGhnReasonAndHistBlock(t *testing.T) {
+	if ghnReason(200, nil) != "" || !strings.Contains(ghnReason(401, []byte(`{"code":401,"message":"Invalid signature"}`)), "Invalid signature") {
+		t.Error("lời GHN báo")
+	}
+	if !strings.Contains(ghnReason(401, []byte(`Unauthorized`)), "Unauthorized") {
+		t.Error("trả chữ thường")
+	}
+	now := time.Now()
+	donHistBlockedAt.Store(now.UnixNano())
+	defer donHistBlockedAt.Store(0)
+	if !donHistBlocked(now.Add(time.Minute)) || donHistBlocked(now.Add(61*time.Minute)) {
+		t.Error("bị chặn thì nghỉ 1 giờ")
+	}
+}

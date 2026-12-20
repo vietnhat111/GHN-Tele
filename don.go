@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -286,7 +287,10 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 	go func() {
 		defer wg.Done()
 		if st, data, err := donPost(cfg, donDeliverPath, oc); err == nil {
-			trip, drv, typ, start, end, _ = donParseDeliver(st, data)
+			var ok bool
+			if trip, drv, typ, start, end, ok = donParseDeliver(st, data); !ok && st != 200 {
+				logf("[don] %s: thông tin giao http %d%s", code, st, ghnReason(st, data))
+			}
 		}
 	}()
 	st, data, err := donPost(cfg, donPath, map[string]string{"order_code": code})
@@ -299,14 +303,17 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		return d, err
 	}
 	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished = cod, rcv, trip, drv, typ, start, end
-	if d.Trip == "" { // đang giao: get-delivery-info chưa có → lấy chuyến gần nhất từ lịch sử thao tác
+	if d.Trip == "" && !donHistBlocked(time.Now()) { // đang giao: get-delivery-info chưa có → lấy chuyến từ lịch sử thao tác
 		body := map[string]interface{}{"orderCode": code, "paging": map[string]int{"offset": 0, "limit": 1000}}
 		st, data, err := donPost(cfg, donHistPath, body)
 		if err == nil {
 			d.Trip, d.TripAdded = donLatestTrip(st, data, cfg.LocationID)
 		}
 		if d.Trip == "" { // ghi nhật ký để chủ app xem /nhatky khi đơn thiếu dòng 🚚
-			logf("[don] %s: không thấy chuyến (lịch sử http %d, %d byte, lỗi %v)", code, st, len(data), err)
+			logf("[don] %s: không thấy chuyến (lịch sử http %d, %d byte, lỗi %v)%s", code, st, len(data), err, ghnReason(st, data))
+		}
+		if st == 401 || st == 403 {
+			donHistBlockedAt.Store(time.Now().UnixNano()) // bị chặn → nghỉ gọi lịch sử 1 giờ
 		}
 	}
 	if d.Trip != "" && d.Driver == "" { // có mã chuyến mà chưa biết ai cầm → hỏi chi tiết chuyến
@@ -526,4 +533,32 @@ func donIntent(text string) []string {
 
 func handleDon(cfg Config, t chatTarget, owner bool, args []string) {
 	safeGo("don", func() { _ = sendTelegramAt(cfg, t, donReply(freshCfg(cfg), owner, args, time.Now()), true) })
+}
+
+// donHistBlockedAt: lần cuối API lịch sử trả 401/403 (UnixNano). Bị chặn thì nghỉ 1 giờ, khỏi gọi vô ích.
+var donHistBlockedAt atomic.Int64
+
+const donHistRest = time.Hour
+
+func donHistBlocked(now time.Time) bool {
+	t := donHistBlockedAt.Load()
+	return t != 0 && now.Sub(time.Unix(0, t)) < donHistRest
+}
+
+// ghnReason: thuần — lời GHN báo khi lỗi (để ghi nhật ký), tối đa 160 ký tự; thành công thì rỗng.
+func ghnReason(st int, data []byte) string {
+	if st == 200 {
+		return ""
+	}
+	var r struct {
+		Message string `json:"message"`
+		Error   string `json:"error"`
+		Code    string `json:"errorCode"`
+	}
+	_ = json.Unmarshal(data, &r)
+	msg := strings.TrimSpace(r.Message + " " + r.Error + " " + r.Code)
+	if msg == "" {
+		msg = string(data)
+	}
+	return " — GHN: " + clip(strings.Join(strings.Fields(msg), " "), 160)
 }
