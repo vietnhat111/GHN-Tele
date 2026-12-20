@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.69.1",
+		Fixed: []string{"🖨 Chú thích ảnh tem gọn 1 dòng: «🖨 Tem MÃ · in lúc 19:30» (bỏ ngày cho khỏi rớt dòng trên điện thoại)."},
+	},
 	{Ver: "2.69.0",
 		New: []string{
 			"🧠 AI bớt bịa: luôn được đưa giờ ca, khung theo dõi, danh sách việc bot làm / không làm được. Câu trả lời có giờ không có trong dữ liệu → bot bắt AI trả lời lại. Bỏ câu hứa hão kiểu «có cập nhật em sẽ báo ngay».",

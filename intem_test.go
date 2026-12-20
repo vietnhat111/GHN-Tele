@@ -297,3 +297,15 @@ func TestIntemIntentRealGroupMsg(t *testing.T) {
 		t.Errorf("tin thật trong nhóm 20/12: %q", got)
 	}
 }
+
+func TestIntemCaptionOneLine(t *testing.T) {
+	defer botTestDir(t)()
+	_, photos, _ := intemTestSetup(t)
+	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true}
+	_ = intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"GRLGEUH6"}, time.Date(2026, 12, 20, 19, 30, 0, 0, time.Local))
+	got := <-photos
+	first := strings.SplitN(strings.SplitN(got, "|", 3)[2], "\n", 2)[0]
+	if plain(first) != "🖨 Tem GRLGEUH6 · in lúc 19:30" || len([]rune(plain(first))) > 30 {
+		t.Errorf("dòng đầu chú thích phải gọn 1 dòng trên điện thoại: %q", plain(first))
+	}
+}
