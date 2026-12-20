@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.71.0",
+		New: []string{
+			"🔑 /tokentra TOKEN (chủ app, chat riêng): lưu token trang tra cứu nội bộ (tracuunoibo.ghn.vn) — tin chứa token bị xoá ngay, token mã hoá trên máy kho. Xoá: /tokentra xoa.",
+			"🚚 /don đơn đang giao / giao thất bại: có token thì bot tra cứu nội bộ → «Đã gán NV giao: mã NV (tên nếu đã biết) · giao lúc …». GHN che tên / SĐT nên bot chỉ có mã NV; tên tự nhớ dần từ các đơn đã giao xong. Token hết hạn → bot nhắc chủ app.",
+		},
+	},
 	{Ver: "2.70.8",
 		Fixed: []string{"🔎 /don: GHN từ chối lịch sử thao tác (401) → ghi kèm lời GHN báo vào nhật ký để tìm nguyên nhân, và nghỉ gọi API lịch sử 1 giờ cho khỏi gọi vô ích. Thông tin giao lỗi cũng ghi nhật ký."},
 	},

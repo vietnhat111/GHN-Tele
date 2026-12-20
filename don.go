@@ -55,6 +55,8 @@ type donInfo struct {
 	Started     time.Time `json:"-"`
 	Finished    time.Time `json:"-"`
 	TripAdded   time.Time `json:"-"` // giờ gán vào chuyến (lấy từ lịch sử khi chưa có thông tin giao)
+	DriverAt    time.Time `json:"-"` // giờ NV làm bước giao (tra cứu nội bộ)
+	Note        string    `json:"-"` // ghi chú cho chủ app (token hết hạn…)
 }
 
 const (
@@ -221,7 +223,7 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" (thu hộ " + vndVi(d.COD) + ")")
 		}
 	}
-	if d.Trip != "" { // 2.70.5: không ghi mã chuyến, chỉ ghi nhân viên giao (chủ app chọn)
+	if d.Trip != "" || d.Driver != "" { // 2.70.5: không ghi mã chuyến, chỉ ghi nhân viên giao (chủ app chọn)
 		if d.Driver != "" {
 			b.WriteString("\n🚚 Đã gán NV giao: " + esc(d.Driver))
 		} else {
@@ -232,6 +234,8 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" · xong " + d.Finished.In(time.Local).Format("15:04 02/01"))
 		case !d.Started.IsZero():
 			b.WriteString(" · đi " + d.Started.In(time.Local).Format("15:04 02/01"))
+		case !d.DriverAt.IsZero():
+			b.WriteString(" · giao lúc " + d.DriverAt.In(time.Local).Format("15:04 02/01"))
 		case !d.TripAdded.IsZero():
 			b.WriteString(" · gán lúc " + d.TripAdded.In(time.Local).Format("15:04 02/01"))
 		}
@@ -316,6 +320,16 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			donHistBlockedAt.Store(time.Now().UnixNano()) // bị chặn → nghỉ gọi lịch sử 1 giờ
 		}
 	}
+	if d.Driver == "" && cfg.TrackToken != "" { // chưa biết NV → tra cứu nội bộ (mã NV bước giao)
+		if id, at, err := trackFetch(cfg, code); err != nil {
+			logf("[don] %s: tra cứu nội bộ: %v", code, err)
+			if errors.Is(err, errTrackAuth) {
+				d.Note = "🔑 Token tra cứu nội bộ hết hạn — gửi /tokentra mới trong chat riêng."
+			}
+		} else if id != 0 {
+			d.Driver, d.DriverAt = empLabel(id), at
+		}
+	}
 	if d.Trip != "" && d.Driver == "" { // có mã chuyến mà chưa biết ai cầm → hỏi chi tiết chuyến
 		if st, data, err := donPost(cfg, donTripPath, map[string]string{"trip_code": d.Trip}); err == nil {
 			if drv, start, ok := donParseTrip(st, data); ok {
@@ -325,6 +339,9 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 				}
 			}
 		}
+	}
+	if d.DriverAt.IsZero() {
+		rememberEmp(d.Driver) // tên học được (thông tin giao / chi tiết chuyến) → lần sau tra cứu nội bộ có tên
 	}
 	return d, nil
 }
@@ -478,7 +495,11 @@ func donReply(cfg Config, owner bool, args []string, now time.Time) string {
 			parts = append(parts, "⚠️ <b>"+c+"</b>: "+esc(err.Error()))
 			continue
 		}
-		parts = append(parts, donText(d, cfg.LocationID))
+		t := donText(d, cfg.LocationID)
+		if owner && d.Note != "" {
+			t += "\n" + d.Note
+		}
+		parts = append(parts, t)
 	}
 	return strings.Join(parts, "\n\n")
 }

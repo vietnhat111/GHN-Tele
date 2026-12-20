@@ -514,6 +514,18 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 		return
 	}
+	if cmd == "tokentra" { // 🔑 token tracuunoibo — chủ app, chat riêng; luôn xoá tin chứa token
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if len(args) > 0 {
+			_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
+		}
+		if !owner {
+			_ = sendTelegramAt(cfg, t, "🔒 Chỉ chủ app.", true)
+			return
+		}
+		_ = sendTelegramAt(cfg, t, tokenTraCommand(freshCfg(cfg), args, chatID == cfg.TelegramPersonal), true)
+		return
+	}
 	if cmd == "don" { // 📦 tra đơn — chủ app; anh em trong nhóm kho khi đã bật /don nhom bat
 		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 		if !owner && !(cfg.DonGroup && chatID == cfg.TelegramChat) {
