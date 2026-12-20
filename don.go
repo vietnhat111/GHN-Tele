@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -13,8 +12,7 @@ import (
 // /don MÃ — tra 1 đơn hàng (2.70.0). Gọi đúng API mà bảng «Đơn hàng» trên nhanh.ghn.vn gọi:
 // POST nhanh-api…/order/search/common-info {"order_code":"MÃ"}.
 //
-// CHỈ hiện thông tin vận hành: trạng thái, kho lấy / hiện tại / giao / trả, khối lượng, loại hàng,
-// tiền người nhận trả, chuyến + nhân viên giao, lịch sử thao tác (2.70.1; bỏ các thao tác xem / sửa người nhận).
+// CHỈ hiện 4 dòng (2.70.2, chủ app chọn): trạng thái · kho lấy → giao, đang ở đâu · tiền người nhận trả · chuyến + nhân viên giao.
 // KHÔNG BAO GIỜ hiện tên / SĐT / địa chỉ người nhận, tên kiện (GHN đã che, bot cũng bỏ hẳn).
 // Chỉ tra khi có người hỏi; nhớ kết quả 10 phút (hỏi lại không gọi GHN); chủ app luôn dùng được,
 // anh em trong nhóm khi chủ app bật /don nhom bat.
@@ -54,29 +52,17 @@ type donInfo struct {
 	TripType    string    `json:"-"`
 	Started     time.Time `json:"-"`
 	Finished    time.Time `json:"-"`
-	Hist        []donHist `json:"-"`
-}
-
-// donHist: 1 dòng lịch sử thao tác (không giữ thông tin thiết bị).
-type donHist struct {
-	At   time.Time
-	Type string
-	Hub  string
-	Trip string
-	By   string
 }
 
 const (
 	donCollectPath = "/api/lastmile/order/get-collected-amount"
 	donDeliverPath = "/api/lastmile/delivery/get-delivery-info"
-	donHistPath    = "/api/lastmile/history/get-order-history"
-	donHistShow    = 8 // hiện tối đa bấy nhiêu dòng lịch sử gần nhất
 )
 
 // ghnOK: thuần — GHN trả code 0 hoặc 200 khi thành công (tuỳ API).
 func ghnOK(httpCode, code int) bool { return httpCode == 200 && (code == 0 || code == 200) }
 
-// donParseCollect / donParseDeliver / donParseHist: thuần — đọc phần thêm.
+// donParseCollect / donParseDeliver: thuần — đọc phần thêm.
 func donParseCollect(httpCode int, data []byte) (cod, receiver int64, ok bool) {
 	var r struct {
 		Code int `json:"code"`
@@ -108,62 +94,6 @@ func donParseDeliver(httpCode int, data []byte) (trip, driver, typ string, start
 	start, _ = time.Parse(time.RFC3339Nano, r.Data.Started)
 	end, _ = time.Parse(time.RFC3339Nano, r.Data.Finished)
 	return r.Data.Trip, r.Data.Driver, r.Data.Type, start, end, true
-}
-
-func donParseHist(httpCode int, data []byte) ([]donHist, bool) {
-	var r struct {
-		Code int `json:"code"`
-		Data struct {
-			Data []struct {
-				By   string `json:"createdByName"`
-				At   string `json:"createdTime"`
-				Type string `json:"historyType"`
-				Hub  string `json:"hubId"`
-				Trip string `json:"tripCode"`
-			} `json:"data"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
-		return nil, false
-	}
-	var out []donHist
-	for _, h := range r.Data.Data {
-		if donHistHidden(h.Type) {
-			continue
-		}
-		t, err := time.Parse(time.RFC3339Nano, h.At)
-		if err != nil {
-			continue
-		}
-		out = append(out, donHist{At: t, Type: h.Type, Hub: h.Hub, Trip: h.Trip, By: h.By})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
-	return out, true
-}
-
-// donHistHidden: thao tác KHÔNG hiện (xem / sửa thông tin người nhận…).
-func donHistHidden(t string) bool {
-	u := strings.ToUpper(t)
-	return strings.Contains(u, "RECEIVER") || strings.Contains(u, "VIEW_") || strings.Contains(u, "PHONE") || strings.Contains(u, "ADDRESS")
-}
-
-// donHistVi: thuần — loại thao tác → chữ dễ đọc (chưa biết thì viết thường, bỏ gạch dưới).
-func donHistVi(t string) string {
-	m := map[string]string{
-		"CREATE_ORDER": "Tạo đơn", "PICKED": "Đã lấy hàng", "PICK": "Lấy hàng", "STORING": "Nhập kho",
-		"IMPORT": "Nhập kho", "EXPORT": "Xuất kho", "TRANSPORTING": "Luân chuyển", "SORTING": "Phân loại",
-		"ASSIGN_TRIP": "Gán vào chuyến", "ADD_TO_TRIP": "Gán vào chuyến", "REMOVE_FROM_TRIP": "Bỏ khỏi chuyến",
-		"DELIVERING": "Đang giao", "DELIVERED": "Giao thành công", "DELIVERY_FAIL": "Giao thất bại",
-		"RETURN": "Trả hàng", "RETURNED": "Đã trả hàng", "PRINT": "In phiếu", "UPDATE_WEIGHT": "Cập nhật khối lượng",
-	}
-	if v, ok := m[strings.ToUpper(t)]; ok {
-		return v
-	}
-	s := strings.ToLower(strings.ReplaceAll(t, "_", " "))
-	if s == "" {
-		return "thao tác"
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func vndVi(n int64) string {
@@ -218,12 +148,6 @@ func donStatusVi(s string) string {
 	return s
 }
 
-func donActionVi(a string) string {
-	m := map[string]string{"DELIVER_IN_TRIP": "nằm trong chuyến giao", "PICK_IN_TRIP": "nằm trong chuyến lấy",
-		"RETURN_IN_TRIP": "nằm trong chuyến trả"}
-	return m[strings.ToUpper(a)]
-}
-
 // donHub: thuần — mã kho → chữ (kho mình ghi rõ).
 func donHub(id, mine string) string {
 	switch {
@@ -235,40 +159,17 @@ func donHub(id, mine string) string {
 	return id
 }
 
-// donText: thuần — 1 đơn → tin HTML gọn (không thông tin người nhận).
+// donText: thuần — 1 đơn → tin HTML 4 dòng (chủ app chọn 20/12): trạng thái, kho, tiền, chuyến.
+// Không có thông tin người nhận.
 func donText(d donInfo, mine string) string {
 	var b strings.Builder
 	b.WriteString("📦 <b>" + esc(d.Code) + "</b> · " + esc(donStatusVi(d.Status)))
-	if a := donActionVi(d.Action); a != "" {
-		b.WriteString(" (" + a + ")")
+	b.WriteString("\n📍 " + esc(donHub(d.PickID, mine)) + " → " + esc(donHub(d.DeliverID, mine)))
+	if d.CurrentID != "" && d.CurrentID != d.DeliverID {
+		b.WriteString(" · đang ở " + esc(donHub(d.CurrentID, mine)))
+	} else if d.CurrentID != "" {
+		b.WriteString(" · đã về kho giao")
 	}
-	b.WriteString("\n🏠 Lấy " + esc(donHub(d.PickID, mine)) + " → Giao " + esc(donHub(d.DeliverID, mine)))
-	b.WriteString("\n📍 Đang ở: " + esc(donHub(d.CurrentID, mine)))
-	if d.ReturnID != "" && d.ReturnID != d.PickID {
-		b.WriteString(" · trả về " + esc(donHub(d.ReturnID, mine)))
-	}
-	var kind []string
-	for _, t := range d.Tags {
-		switch strings.ToLower(t) {
-		case "bulky":
-			kind = append(kind, "cồng kềnh")
-		case "truck":
-			kind = append(kind, "xe tải")
-		case "fragile":
-			kind = append(kind, "dễ vỡ")
-		}
-	}
-	w := fmt.Sprintf("\n⚖️ %s", kgVi(d.Weight))
-	if d.ConvWeight > d.Weight {
-		w += " (quy đổi " + kgVi(d.ConvWeight) + ")"
-	}
-	if len(d.Items) > 1 {
-		w += fmt.Sprintf(" · %d kiện", len(d.Items))
-	}
-	if len(kind) > 0 {
-		w += " · " + strings.Join(kind, ", ")
-	}
-	b.WriteString(w)
 	if d.ReceiverPay > 0 || d.COD > 0 {
 		b.WriteString("\n💰 Người nhận trả " + vndVi(d.ReceiverPay))
 		if d.COD > 0 && d.COD != d.ReceiverPay {
@@ -276,7 +177,7 @@ func donText(d donInfo, mine string) string {
 		}
 	}
 	if d.Trip != "" {
-		b.WriteString("\n🚚 Chuyến " + esc(d.Trip))
+		b.WriteString("\n🚚 " + esc(d.Trip))
 		if d.Driver != "" {
 			b.WriteString(" · " + esc(d.Driver))
 		}
@@ -286,33 +187,7 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" · đi " + d.Started.In(time.Local).Format("15:04 02/01"))
 		}
 	}
-	if n := len(d.Hist); n > 0 {
-		b.WriteString("\n🕐 <b>Lịch sử</b>")
-		from := 0
-		if n > donHistShow {
-			from = n - donHistShow
-			b.WriteString(fmt.Sprintf(" (%d dòng gần nhất / %d)", donHistShow, n))
-		}
-		for _, h := range d.Hist[from:] {
-			line := "\n   • " + h.At.In(time.Local).Format("15:04 02/01") + " " + esc(donHistVi(h.Type))
-			if h.Hub != "" {
-				line += " · " + esc(donHub(h.Hub, mine))
-			}
-			if h.By != "" {
-				line += " · " + esc(h.By)
-			}
-			b.WriteString(line)
-		}
-	}
 	return b.String()
-}
-
-func kgVi(g int64) string {
-	if g < 1000 {
-		return fmt.Sprintf("%dg", g)
-	}
-	s := fmt.Sprintf("%.1f", float64(g)/1000)
-	return strings.Replace(strings.TrimSuffix(s, ".0"), ".", ",", 1) + "kg"
 }
 
 // donPlain: 1 dòng cho AI (không HTML).
@@ -341,7 +216,7 @@ func donPost(cfg Config, path string, body interface{}) (int, []byte, error) {
 	}, body)
 }
 
-// donFetchHTTP: thông tin chính + 3 phần thêm (tiền, chuyến, lịch sử) gọi song song; phần thêm lỗi thì bỏ.
+// donFetchHTTP: thông tin chính + 2 phần thêm (tiền, chuyến) gọi song song; phần thêm lỗi thì bỏ.
 var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 	if cfg.Session == "" || cfg.LocationID == "" {
 		return donInfo{}, errors.New("app chưa có phiên đăng nhập GHN hoặc mã kho")
@@ -351,10 +226,9 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		cod, rcv       int64
 		trip, drv, typ string
 		start, end     time.Time
-		hist           []donHist
 	)
 	oc := map[string]string{"orderCode": code}
-	wg.Add(3)
+	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		if st, data, err := donPost(cfg, donCollectPath, oc); err == nil {
@@ -367,13 +241,6 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			trip, drv, typ, start, end, _ = donParseDeliver(st, data)
 		}
 	}()
-	go func() {
-		defer wg.Done()
-		body := map[string]interface{}{"orderCode": code, "paging": map[string]int{"offset": 0, "limit": 1000}}
-		if st, data, err := donPost(cfg, donHistPath, body); err == nil {
-			hist, _ = donParseHist(st, data)
-		}
-	}()
 	st, data, err := donPost(cfg, donPath, map[string]string{"order_code": code})
 	wg.Wait()
 	if err != nil {
@@ -383,7 +250,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 	if err != nil {
 		return d, err
 	}
-	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished, d.Hist = cod, rcv, trip, drv, typ, start, end, hist
+	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished = cod, rcv, trip, drv, typ, start, end
 	return d, nil
 }
 

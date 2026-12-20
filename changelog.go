@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.2",
+		Fixed: []string{"📦 /don gọn 4 dòng theo anh chọn: trạng thái · kho lấy → giao, đang ở đâu · tiền người nhận trả · chuyến + nhân viên giao. Bỏ khối lượng và lịch sử (đỡ 1 lần gọi GHN)."},
+	},
 	{Ver: "2.70.1",
 		New: []string{
 			"📦 /don thêm: 💰 tiền người nhận trả (kèm thu hộ), 🚚 chuyến + nhân viên giao + giờ xong, 🕐 lịch sử thao tác (8 dòng gần nhất). Bỏ hẳn các dòng xem / sửa thông tin người nhận; không hiện SĐT nhân viên.",

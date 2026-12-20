@@ -21,9 +21,6 @@ const donSample = `{"code":0,"message":"Thao tác thành công","data":{"orderCo
 const (
 	donCollectSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","codAmount":2370000,"totalAmount":0,"realPayAmount":0,"senderPayAmount":0,"receiverPayAmount":2489996,"codFailedAmount":0,"collectedCodFailAmount":0},"status":"OK"}`
 	donDeliverSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","driverId":"3022131","driverName":"Lê Viết Nhật","driverPhone":"0774563211","tripCode":"26C22127000DHZC01","hubId":"22127000","type":"DELIVER","startedAt":"2026-12-20T01:57:16.123Z","finishedAt":"2026-12-20T13:13:08.063Z"},"status":"OK"}`
-	donHistSample    = `{"code":200,"message":"Thao tác thành công","data":{"data":[
-{"createdById":"3026087","createdByName":"Hoàng Minh Dũng","createdTime":"2026-12-20T13:21:40Z","data":"null","historyType":"VIEW_RECEIVER_INFO","hubId":"22127000","orderCode":"GRLGF6A9","tripCode":"","deviceInfo":{"appVersion":""}},
-{"createdById":"3022131","createdByName":"Lê Viết Nhật","createdTime":"2026-12-20T01:50:00Z","historyType":"ADD_TO_TRIP","hubId":"22127000","orderCode":"GRLGF6A9","tripCode":"26C22127000DHZC01"}]}}`
 )
 
 func TestDonExtrasParse(t *testing.T) {
@@ -33,11 +30,7 @@ func TestDonExtrasParse(t *testing.T) {
 	if trip, drv, _, st, end, ok := donParseDeliver(200, []byte(donDeliverSample)); !ok || trip != "26C22127000DHZC01" || drv != "Lê Viết Nhật" || st.IsZero() || end.IsZero() {
 		t.Errorf("chuyến: %q %q %v", trip, drv, ok)
 	}
-	h, ok := donParseHist(200, []byte(donHistSample))
-	if !ok || len(h) != 1 || h[0].Type != "ADD_TO_TRIP" {
-		t.Errorf("lịch sử phải bỏ thao tác xem người nhận: %+v", h)
-	}
-	if donHistVi("SOME_NEW_TYPE") != "Some new type" || vndVi(2489996) != "2.489.996đ" || vndVi(500) != "500đ" {
+	if vndVi(2489996) != "2.489.996đ" || vndVi(500) != "500đ" {
 		t.Error("chữ hiển thị")
 	}
 }
@@ -48,8 +41,7 @@ func TestDonParseAndText(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt := plain(donText(d, "22127000"))
-	for _, want := range []string{"GRLGF6A9 · Đã giao (nằm trong chuyến giao)", "Lấy 1119 → Giao 22127000 (kho mình)",
-		"Đang ở: 22127000 (kho mình)", "16kg (quy đổi 29,8kg)", "xe tải, cồng kềnh"} {
+	for _, want := range []string{"GRLGF6A9 · Đã giao", "1119 → 22127000 (kho mình) · đã về kho giao"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("thiếu %q:\n%s", want, txt)
 		}
@@ -93,8 +85,6 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 			_, _ = w.Write([]byte(donCollectSample))
 		case donDeliverPath:
 			_, _ = w.Write([]byte(donDeliverSample))
-		case donHistPath:
-			_, _ = w.Write([]byte(donHistSample))
 		default:
 			hits++
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -115,7 +105,11 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLGF6A9" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "Chuyến 26C22127000DHZC01 · Lê Viết Nhật", "Lịch sử", "Gán vào chuyến"} {
+	want4 := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n🚚 26C22127000DHZC01 · Lê Viết Nhật · xong "
+	if !strings.HasPrefix(plain(r), want4) || strings.Count(plain(r), "\n") != 3 {
+		t.Errorf("đúng 4 dòng anh chọn:\n%s", plain(r))
+	}
+	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "26C22127000DHZC01 · Lê Viết Nhật"} {
 		if !strings.Contains(plain(r), want) {
 			t.Errorf("thiếu %q:\n%s", want, plain(r))
 		}
