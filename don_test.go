@@ -220,3 +220,13 @@ func TestDonTripDetail(t *testing.T) {
 		t.Errorf("dòng chuyến:\n%s", txt)
 	}
 }
+
+func TestDonStatusVi(t *testing.T) {
+	cases := map[string]string{"FAIL_TO_DELIVER": "Giao thất bại", "DELIVERED": "Đã giao", "delivering": "Đang giao",
+		"RETURN_TRANSPORTING": "Đang luân chuyển trả", "SOME_DELIVER_FAILURE_X": "Giao thất bại", "WEIRD_STATE": "Weird state", "": "không rõ"}
+	for in, want := range cases {
+		if got := donStatusVi(in); got != want {
+			t.Errorf("%q → %q, muốn %q", in, got, want)
+		}
+	}
+}

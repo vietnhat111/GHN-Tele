@@ -144,14 +144,51 @@ func donStatusVi(s string) string {
 		"waiting_to_return": "Chờ trả hàng", "return": "Trả hàng", "return_transporting": "Đang luân chuyển trả",
 		"return_sorting": "Đang phân loại trả", "returning": "Đang trả hàng", "return_fail": "Trả thất bại",
 		"returned": "Đã trả hàng", "exception": "Đơn ngoại lệ", "damage": "Hàng hư hỏng", "lost": "Hàng thất lạc",
+		// mã nội bộ lastmile (viết hoa, kiểu khác) — gặp thật 20/12: FAIL_TO_DELIVER
+		"fail_to_deliver": "Giao thất bại", "deliver_fail": "Giao thất bại", "fail_to_pick": "Lấy thất bại",
+		"pick_fail": "Lấy thất bại", "fail_to_return": "Trả thất bại", "ready_to_deliver": "Chờ giao",
+		"waiting_to_deliver": "Chờ giao", "on_delivery": "Đang giao", "in_transit": "Đang luân chuyển",
+		"returning_to_sender": "Đang trả hàng", "return_to_sender": "Trả hàng", "waiting_return": "Chờ trả hàng",
+		"cancelled": "Đã huỷ", "canceled": "Đã huỷ", "damaged": "Hàng hư hỏng", "picked_up": "Đã lấy hàng",
+		"stored": "Đang lưu kho", "redelivery": "Giao lại", "re_delivery": "Giao lại",
 	}
-	if v, ok := m[strings.ToLower(s)]; ok {
+	k := strings.ToLower(strings.TrimSpace(s))
+	if v, ok := m[k]; ok {
 		return v
 	}
 	if s == "" {
 		return "không rõ"
 	}
-	return s
+	return donStatusGuess(k)
+}
+
+// donStatusGuess: thuần — mã chưa biết → đoán theo từ khoá, không được thì viết thường cho dễ đọc
+// (không bao giờ hiện chữ HOA có gạch dưới như FAIL_TO_DELIVER).
+func donStatusGuess(k string) string {
+	has := func(w ...string) bool {
+		for _, x := range w {
+			if !strings.Contains(k, x) {
+				return false
+			}
+		}
+		return true
+	}
+	switch {
+	case has("fail", "deliver"):
+		return "Giao thất bại"
+	case has("fail", "pick"):
+		return "Lấy thất bại"
+	case has("fail", "return"):
+		return "Trả thất bại"
+	case has("return"):
+		return "Đang trả hàng"
+	case has("deliver"):
+		return "Đang giao"
+	case has("cancel"):
+		return "Đã huỷ"
+	}
+	t := strings.ReplaceAll(k, "_", " ")
+	return strings.ToUpper(t[:1]) + t[1:]
 }
 
 // donHub: thuần — mã kho → chữ (kho mình ghi rõ).
@@ -263,8 +300,12 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished = cod, rcv, trip, drv, typ, start, end
 	if d.Trip == "" { // đang giao: get-delivery-info chưa có → lấy chuyến gần nhất từ lịch sử thao tác
 		body := map[string]interface{}{"orderCode": code, "paging": map[string]int{"offset": 0, "limit": 1000}}
-		if st, data, err := donPost(cfg, donHistPath, body); err == nil {
+		st, data, err := donPost(cfg, donHistPath, body)
+		if err == nil {
 			d.Trip, d.TripAdded = donLatestTrip(st, data, cfg.LocationID)
+		}
+		if d.Trip == "" { // ghi nhật ký để chủ app xem /nhatky khi đơn thiếu dòng 🚚
+			logf("[don] %s: không thấy chuyến (lịch sử http %d, %d byte, lỗi %v)", code, st, len(data), err)
 		}
 	}
 	if d.Trip != "" && d.Driver == "" { // có mã chuyến mà chưa biết ai cầm → hỏi chi tiết chuyến

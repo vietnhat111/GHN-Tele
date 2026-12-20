@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.70.6",
+		Fixed: []string{"📦 /don: trạng thái FAIL_TO_DELIVER → «Giao thất bại»; thêm nhiều mã trạng thái nội bộ khác, mã lạ thì đoán theo từ khoá, không còn hiện chữ HOA có gạch dưới. Đơn không tìm được chuyến thì ghi nhật ký (/nhatky) để kiểm tra."},
+	},
 	{Ver: "2.70.5",
 		Fixed: []string{"🚚 /don: bỏ mã chuyến, chỉ ghi «Đã gán NV giao: mã tên» (kèm giờ đi / xong)."},
 	},
