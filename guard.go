@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -105,9 +106,30 @@ func ensureTasks(cfg Config) {
 	if runtime.GOOS != "windows" || !cfg.autoStartOn() {
 		return
 	}
-	if out, err := createTasks(exePath(), cfg.autoSessionOn()); err != nil {
+	atLogon := cfg.autoSessionOn()
+	out, err := createTasks(exePath(), atLogon)
+	if err != nil && !atLogon && accessDenied(out) {
+		// tác vụ chạy dưới SYSTEM cần quyền admin → lùi về tác vụ theo tài khoản (không cần admin)
+		if out2, err2 := createTasks(exePath(), true); err2 == nil {
+			guardFallbackOnce.Do(func() {
+				logf("[guard] Chưa có quyền admin → dùng tác vụ tự bật lại theo tài khoản Windows (khi đăng nhập + mỗi 5 phút)")
+			})
+			return
+		} else {
+			out, err = out2, err2
+		}
+	}
+	if err != nil {
 		logf("[guard] Không tạo được tác vụ tự bật lại: %v %s", err, strings.TrimSpace(out))
 	}
+}
+
+var guardFallbackOnce sync.Once
+
+// accessDenied: thuần — schtasks báo thiếu quyền (tiếng Anh/Việt).
+func accessDenied(out string) bool {
+	k := strings.ToLower(out)
+	return strings.Contains(k, "access is denied") || strings.Contains(k, "truy cập bị từ chối") || strings.Contains(k, "từ chối truy cập")
 }
 
 // createTasks: tác vụ khi đăng nhập + tác vụ canh mỗi 5 phút, đều chạy --ensure ẩn.

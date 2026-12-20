@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.71.2",
+		Fixed: []string{
+			"/don: đơn \"Đang lưu kho\" (thường sau khi giao lỗi) giờ cũng tra NV giao qua tra cứu nội bộ.",
+			"/don: API thông tin giao trả 401 → nghỉ gọi 1 giờ, không ghi nhật ký lặp.",
+			"Máy không có quyền admin: tự bật lại dùng tác vụ theo tài khoản Windows thay vì báo \"Access is denied\" mỗi lần chạy.",
+			"Nhật ký cập nhật: cùng một lỗi kiểm tra chỉ ghi 1 lần, không lặp mỗi giờ.",
+		}},
 	{Ver: "2.71.1",
 		New: []string{"🔑 Tự lấy token tra cứu nội bộ: Chrome/Edge máy kho đã đăng nhập tracuunoibo.ghn.vn thì bot tự đọc token (như SESSION), thử dùng được mới lưu (mã hoá). Token hết hạn → tự lấy lại khi anh đăng nhập lại trên máy kho; không cần /tokentra nữa (vẫn dùng được)."},
 	},

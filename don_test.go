@@ -245,3 +245,22 @@ func TestGhnReasonAndHistBlock(t *testing.T) {
 		t.Error("bị chặn thì nghỉ 1 giờ")
 	}
 }
+
+func TestDonMaybeOutAndDeliverRest(t *testing.T) {
+	for _, s := range []string{"delivering", "FAIL_TO_DELIVER", "storing", "waiting_to_return", "returned"} {
+		if !donMaybeOut(s) {
+			t.Error("cần tra NV:", s)
+		}
+	}
+	for _, s := range []string{"ready_to_pick", "picking", "cancel", "transporting"} {
+		if donMaybeOut(s) {
+			t.Error("chưa tới bước giao:", s)
+		}
+	}
+	now := time.Now()
+	donDeliverBlockedAt.Store(now.UnixNano())
+	defer donDeliverBlockedAt.Store(0)
+	if !donRested(&donDeliverBlockedAt, now.Add(time.Minute)) || donRested(&donDeliverBlockedAt, now.Add(61*time.Minute)) {
+		t.Error("nghỉ 1 giờ sau 401")
+	}
+}

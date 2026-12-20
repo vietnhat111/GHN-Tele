@@ -276,8 +276,10 @@ func (u *updater) checkOnce(cfg Config) {
 		if errors.Is(err, errNoRelease) {
 			u.lastErr = ""
 		} else {
+			if err.Error() != u.lastErr { // cùng lỗi mỗi giờ → chỉ ghi nhật ký lần đầu
+				logf("[update] Kiểm tra lỗi: %v", err)
+			}
 			u.lastErr = err.Error()
-			logf("[update] Kiểm tra lỗi: %v", err)
 		}
 		u.mu.Unlock()
 		return

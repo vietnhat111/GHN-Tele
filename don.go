@@ -290,10 +290,16 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 	}()
 	go func() {
 		defer wg.Done()
+		if donRested(&donDeliverBlockedAt, time.Now()) {
+			return
+		}
 		if st, data, err := donPost(cfg, donDeliverPath, oc); err == nil {
 			var ok bool
 			if trip, drv, typ, start, end, ok = donParseDeliver(st, data); !ok && st != 200 {
 				logf("[don] %s: thông tin giao http %d%s", code, st, ghnReason(st, data))
+			}
+			if st == 401 || st == 403 {
+				donDeliverBlockedAt.Store(time.Now().UnixNano())
 			}
 		}
 	}()
@@ -564,8 +570,14 @@ var donHistBlockedAt atomic.Int64
 
 const donHistRest = time.Hour
 
-func donHistBlocked(now time.Time) bool {
-	t := donHistBlockedAt.Load()
+func donHistBlocked(now time.Time) bool { return donRested(&donHistBlockedAt, now) }
+
+// donDeliverBlockedAt: như trên cho get-delivery-info (GHN có lúc trả 401 "Phiên làm việc không hợp lệ"
+// cho riêng API này dù SESSION vẫn tra được đơn) → nghỉ 1 giờ, khỏi gọi và ghi nhật ký vô ích.
+var donDeliverBlockedAt atomic.Int64
+
+func donRested(at *atomic.Int64, now time.Time) bool {
+	t := at.Load()
 	return t != 0 && now.Sub(time.Unix(0, t)) < donHistRest
 }
 
@@ -588,7 +600,15 @@ func ghnReason(st int, data []byte) string {
 }
 
 // donMaybeOut: thuần — trạng thái có thể đã có NV giao (đang giao / giao xong / thất bại / trả…).
+// donOutWords: trạng thái có thể đã qua tay NV giao (đang giao, giao lỗi, lưu kho sau khi giao lỗi, hoàn).
+var donOutWords = []string{"deliver", "fail", "return", "stor", "waiting"}
+
 func donMaybeOut(status string) bool {
 	k := strings.ToLower(status)
-	return strings.Contains(k, "deliver") || strings.Contains(k, "fail") || strings.Contains(k, "return")
+	for _, w := range donOutWords {
+		if strings.Contains(k, w) {
+			return true
+		}
+	}
+	return false
 }
