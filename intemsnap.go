@@ -157,7 +157,7 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time) er
 	for _, s := range shots {
 		codes = append(codes, "<b>"+s.code+"</b>")
 	}
-	cap := "🖨 Tem " + strings.Join(codes, ", ") + " · in lúc " + at.Format("15:04")
+	cap := "🖨 Tem " + strings.Join(codes, ", ") + " · " + at.Format("15:04 02/01")
 	if strings.HasPrefix(to.chat, "-") {
 		cap += "\n🧹 Ảnh tự xoá sau 24 giờ"
 	}

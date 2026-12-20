@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.69.2",
+		Fixed: []string{"🖨 Chú thích ảnh tem: «🖨 Tem MÃ · 19:04 20/12» — giữ ngày, bỏ chữ «in lúc» (đa số chỉ gửi ảnh, không in giấy)."},
+	},
 	{Ver: "2.69.1",
 		Fixed: []string{"🖨 Chú thích ảnh tem gọn 1 dòng: «🖨 Tem MÃ · in lúc 19:30» (bỏ ngày cho khỏi rớt dòng trên điện thoại)."},
 	},
