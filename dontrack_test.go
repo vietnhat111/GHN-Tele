@@ -69,8 +69,8 @@ func TestTokenTraCommand(t *testing.T) {
 func TestDonUsesTracking(t *testing.T) {
 	old := trackFetch
 	defer func() { trackFetch = old }()
-	trackFetch = func(Config, string) (int64, time.Time, error) {
-		return 3022131, time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local), nil
+	trackFetch = func(Config, string) (trackResult, error) {
+		return trackResult{Emp: 3022131, At: time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local)}, nil
 	}
 	d, _ := donParse(200, []byte(donSample))
 	d.Driver, d.DriverAt = empLabel(3022131), time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local)
@@ -98,19 +98,22 @@ func TestDonFetchFallsBackToTracking(t *testing.T) {
 	oldB, oldT := intemBase, trackFetch
 	intemBase = srv.URL
 	calls := 0
-	trackFetch = func(Config, string) (int64, time.Time, error) { calls++; return 3022131, time.Now(), nil }
+	trackFetch = func(Config, string) (trackResult, error) {
+		calls++
+		return trackResult{Emp: 3022131, At: time.Now()}, nil
+	}
 	defer func() { intemBase, trackFetch = oldB, oldT; donHistBlockedAt.Store(0) }()
 	d, err := donFetchHTTP(Config{Session: "S", LocationID: "22127000", TrackToken: "x"}, "GRLGF94M")
 	if err != nil || calls != 1 || !strings.Contains(d.Driver, "3022131") {
 		t.Fatalf("thiếu NV → tra cứu nội bộ: %v calls=%d driver=%q", err, calls, d.Driver)
 	}
-	trackFetch = func(Config, string) (int64, time.Time, error) { return 0, time.Time{}, errTrackAuth }
+	trackFetch = func(Config, string) (trackResult, error) { return trackResult{}, errTrackAuth }
 	d, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000", TrackToken: "x"}, "GRLGF94M")
 	if !strings.Contains(d.Note, "/tokentra") {
 		t.Errorf("token hết hạn → nhắc chủ app: %q", d.Note)
 	}
 	calls = 0
-	trackFetch = func(Config, string) (int64, time.Time, error) { calls++; return 1, time.Now(), nil }
+	trackFetch = func(Config, string) (trackResult, error) { calls++; return trackResult{Emp: 1, At: time.Now()}, nil }
 	_, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLGF94M")
 	if calls != 1 {
 		t.Error("chưa có token vẫn thử (bot tự tìm token trong trình duyệt máy kho)")
@@ -141,17 +144,17 @@ func TestTrackFetchAutoToken(t *testing.T) {
 	trackAutoLast.Store(0)
 	good := "74f3740b-640f-4681-9dc8-3582ae95fddd"
 	var used []string
-	trackCall = func(tok, code string) (int64, time.Time, error) {
+	trackCall = func(tok, code string) (trackResult, error) {
 		used = append(used, tok)
 		if tok == good {
-			return 3022131, time.Now(), nil
+			return trackResult{Emp: 3022131, At: time.Now()}, nil
 		}
-		return 0, time.Time{}, errTrackAuth
+		return trackResult{}, errTrackAuth
 	}
 	trackBrowserTokens = func(Config) []string { return []string{good} }
-	id, _, err := trackFetch(Config{}, "GRLGF94M")
-	if err != nil || id != 3022131 {
-		t.Fatalf("tự lấy token từ trình duyệt: %d %v", id, err)
+	res, err := trackFetch(Config{}, "GRLGF94M")
+	if id := res.Emp; err != nil || id != 3022131 {
+		t.Fatalf("tự lấy token từ trình duyệt: %d %v", res.Emp, err)
 	}
 	saved, _ := openSecret(loadCfg().TrackToken)
 	if saved != good {
@@ -159,17 +162,47 @@ func TestTrackFetchAutoToken(t *testing.T) {
 	}
 	// lần sau: dùng token đã lưu, không dò trình duyệt
 	used, trackBrowserTokens = nil, func(Config) []string { t.Error("không cần dò lại"); return nil }
-	if id, _, _ := trackFetch(loadCfg(), "X"); id != 3022131 || len(used) != 1 {
-		t.Errorf("dùng token đã lưu: %d %v", id, used)
+	if r2, _ := trackFetch(loadCfg(), "X"); r2.Emp != 3022131 || len(used) != 1 {
+		t.Errorf("dùng token đã lưu: %d %v", r2.Emp, used)
 	}
 	// không có token nào trong trình duyệt
 	trackAutoLast.Store(0)
 	trackBrowserTokens = func(Config) []string { return nil }
-	if _, _, err := trackFetch(Config{}, "X"); !errors.Is(err, errTrackNone) {
+	if _, err := trackFetch(Config{}, "X"); !errors.Is(err, errTrackNone) {
 		t.Errorf("chưa đăng nhập tracuunoibo: %v", err)
 	}
 	// vừa dò xong → 5 phút sau mới dò lại
-	if _, _, err := trackFetch(Config{}, "X"); err == nil {
+	if _, err := trackFetch(Config{}, "X"); err == nil {
 		t.Error("đang nghỉ dò")
+	}
+}
+
+func TestTrackParseSteps(t *testing.T) {
+	sample := `{"code":200,"data":{"tracking_logs":[
+{"action_code":"START_DELIVERY","status":"delivering","status_name":"Đang giao hàng","location":{"warehouse_id":22127000},"executor":{"employee_id":3022131,"name":"***"},"action_at":"2026-12-20T01:58:00Z"},
+{"action_code":"TRANSPORTING","status":"transporting","location":{"warehouse_id":22110000},"executor":{"employee_id":8888},"action_at":"2026-12-19T13:00:00Z"}]}}`
+	res, err := trackParse(200, []byte(sample))
+	if err != nil || res.Emp != 3022131 || len(res.Steps) != 2 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res.Steps[0].Action != "TRANSPORTING" || res.Steps[0].Emp != 0 || res.Steps[1].Emp != 3022131 || res.Steps[1].Hub != "22127000" {
+		t.Errorf("xếp cũ→mới, bỏ mã hệ thống: %+v", res.Steps)
+	}
+	txt := plain(donStepsText(res.Steps, "22127000"))
+	if !strings.Contains(txt, "Bắt đầu giao") || !strings.Contains(txt, "3022131") || !strings.Contains(txt, "kho mình") || !strings.Contains(txt, "Trung chuyển") {
+		t.Errorf("văn bản bước:\n%s", txt)
+	}
+	if donStepsText(nil, "x") != "" {
+		t.Error("không có bước → không có dòng")
+	}
+	many := make([]trackStep, 9)
+	for i := range many {
+		many[i] = trackStep{At: time.Now().Add(time.Duration(i) * time.Minute), Action: "STORING"}
+	}
+	if n := strings.Count(donStepsText(many, ""), "•"); n != donStepsShow {
+		t.Errorf("chỉ %d bước cuối, được %d", donStepsShow, n)
+	}
+	if _, err := trackParse(401, []byte(`{}`)); !errors.Is(err, errTrackAuth) {
+		t.Error("401")
 	}
 }

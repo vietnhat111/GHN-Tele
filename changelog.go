@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.72.0",
+		New: []string{"/don gộp 2 nguồn: nhanh.ghn.vn (trạng thái, kho, tiền) + tra cứu nội bộ (NV giao, 4 bước gần nhất: giờ · thao tác · NV · kho). Mọi đơn đều tra thêm nhật ký bước nếu đã có token tracuunoibo; lỗi token chỉ nhắc chủ app khi đơn đã tới bước giao."},
+	},
 	{Ver: "2.71.2",
 		Fixed: []string{
 			"/don: đơn \"Đang lưu kho\" (thường sau khi giao lỗi) giờ cũng tra NV giao qua tra cứu nội bộ.",

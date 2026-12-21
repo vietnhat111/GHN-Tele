@@ -47,16 +47,17 @@ type donInfo struct {
 	} `json:"items"`
 
 	// phần thêm (2.70.1) — lấy song song, lỗi thì bỏ qua
-	COD         int64     `json:"-"` // tiền thu hộ của shop
-	ReceiverPay int64     `json:"-"` // người nhận phải trả (COD + phí)
-	Trip        string    `json:"-"`
-	Driver      string    `json:"-"` // nhân viên giao (nhân viên GHN, không phải khách)
-	TripType    string    `json:"-"`
-	Started     time.Time `json:"-"`
-	Finished    time.Time `json:"-"`
-	TripAdded   time.Time `json:"-"` // giờ gán vào chuyến (lấy từ lịch sử khi chưa có thông tin giao)
-	DriverAt    time.Time `json:"-"` // giờ NV làm bước giao (tra cứu nội bộ)
-	Note        string    `json:"-"` // ghi chú cho chủ app (token hết hạn…)
+	COD         int64       `json:"-"` // tiền thu hộ của shop
+	ReceiverPay int64       `json:"-"` // người nhận phải trả (COD + phí)
+	Trip        string      `json:"-"`
+	Driver      string      `json:"-"` // nhân viên giao (nhân viên GHN, không phải khách)
+	TripType    string      `json:"-"`
+	Started     time.Time   `json:"-"`
+	Finished    time.Time   `json:"-"`
+	TripAdded   time.Time   `json:"-"` // giờ gán vào chuyến (lấy từ lịch sử khi chưa có thông tin giao)
+	DriverAt    time.Time   `json:"-"` // giờ NV làm bước giao (tra cứu nội bộ)
+	Steps       []trackStep `json:"-"` // nhật ký bước gần nhất (tra cứu nội bộ)
+	Note        string      `json:"-"` // ghi chú cho chủ app (token hết hạn…)
 }
 
 const (
@@ -240,6 +241,49 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" · gán lúc " + d.TripAdded.In(time.Local).Format("15:04 02/01"))
 		}
 	}
+	b.WriteString(donStepsText(d.Steps, mine))
+	return b.String()
+}
+
+// donStepLabel: tên bước tiếng Việt (mã lạ → tên trạng thái GHN, rồi mới tới mã thô).
+var donStepLabel = map[string]string{
+	"START_PICKING": "Đi lấy hàng", "PICKED_IN_TRIP": "Đã lấy hàng", "ADD_DELIVERY_TRIP": "Gán chuyến giao",
+	"START_DELIVERY": "Bắt đầu giao", "TRANSPORTING": "Trung chuyển", "STORING": "Nhập kho",
+	"DELIVERED": "Giao xong", "FAIL_TO_DELIVER": "Giao thất bại",
+}
+
+const donStepsShow = 4 // số bước cuối hiện trong /don (màn hình điện thoại)
+
+// donStepsText: thuần — vài bước cuối của đơn: «• 07:05 20/12 Bắt đầu giao · NV 3022131 · kho X».
+func donStepsText(steps []trackStep, mine string) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	if len(steps) > donStepsShow {
+		steps = steps[len(steps)-donStepsShow:]
+	}
+	var b strings.Builder
+	b.WriteString("\n🧭 Các bước gần nhất:")
+	for _, st := range steps {
+		name := donStepLabel[st.Action]
+		if name == "" {
+			name = st.Status
+		}
+		if name == "" {
+			name = strings.ToLower(strings.ReplaceAll(st.Action, "_", " "))
+		}
+		b.WriteString("\n• " + st.At.In(time.Local).Format("15:04 02/01") + " " + esc(name))
+		if st.Emp != 0 {
+			b.WriteString(" · " + esc(empLabel(st.Emp)))
+		}
+		if st.Hub != "" && st.Hub != "0" {
+			if st.Hub == mine {
+				b.WriteString(" · kho mình")
+			} else {
+				b.WriteString(" · kho " + esc(st.Hub))
+			}
+		}
+	}
 	return b.String()
 }
 
@@ -326,17 +370,22 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			donHistBlockedAt.Store(time.Now().UnixNano()) // bị chặn → nghỉ gọi lịch sử 1 giờ
 		}
 	}
-	if d.Driver == "" && (d.Trip != "" || donMaybeOut(d.Status)) { // chưa biết NV → tra cứu nội bộ (mã NV bước giao)
-		if id, at, err := trackFetch(cfg, code); err != nil {
+	{ // tra cứu nội bộ: NV giao + nhật ký các bước (mỗi đơn 1 lần gọi, có nhớ 10 phút)
+		if res, err := trackFetch(cfg, code); err != nil {
 			logf("[don] %s: tra cứu nội bộ: %v", code, err)
 			switch {
+			case d.Driver != "" || !(d.Trip != "" || donMaybeOut(d.Status)):
+				// đơn chưa tới bước giao / đã biết NV → không nhắc token
 			case errors.Is(err, errTrackAuth):
 				d.Note = "🔑 Token tra cứu nội bộ hết hạn — mở tracuunoibo.ghn.vn trên Chrome máy kho đăng nhập lại (bot tự lấy), hoặc gửi /tokentra."
 			case errors.Is(err, errTrackNone):
 				d.Note = "🔑 Muốn biết NV giao: đăng nhập tracuunoibo.ghn.vn trên Chrome máy kho 1 lần (bot tự lấy token)."
 			}
-		} else if id != 0 {
-			d.Driver, d.DriverAt = empLabel(id), at
+		} else {
+			d.Steps = res.Steps
+			if res.Emp != 0 && d.Driver == "" {
+				d.Driver, d.DriverAt = empLabel(res.Emp), res.At
+			}
 		}
 	}
 	if d.Trip != "" && d.Driver == "" { // có mã chuyến mà chưa biết ai cầm → hỏi chi tiết chuyến

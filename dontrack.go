@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -74,6 +75,72 @@ func trackDriver(httpCode int, data []byte) (empID int64, at time.Time, err erro
 	return 0, time.Time{}, nil
 }
 
+// trackStep: 1 bước trong nhật ký đơn (đã bỏ tên / SĐT / địa chỉ — chỉ mã NV, kho, giờ).
+type trackStep struct {
+	At     time.Time
+	Action string // mã thao tác (START_DELIVERY…)
+	Status string // tên trạng thái GHN (tiếng Việt) nếu có
+	Hub    string // mã kho nơi làm
+	Emp    int64  // mã NV (0 = hệ thống / không rõ)
+}
+
+// trackResult: kết quả 1 lần tra cứu nội bộ — NV giao + các bước gần nhất.
+type trackResult struct {
+	Emp   int64
+	At    time.Time
+	Steps []trackStep // cũ → mới
+}
+
+const trackKeepSteps = 12
+
+// trackParse: thuần — NV giao (trackDriver) + nhật ký các bước theo thời gian.
+func trackParse(httpCode int, data []byte) (trackResult, error) {
+	var res trackResult
+	id, at, err := trackDriver(httpCode, data)
+	if err != nil {
+		return res, err
+	}
+	res.Emp, res.At = id, at
+	var r struct {
+		Data struct {
+			Logs []struct {
+				Action   string `json:"action_code"`
+				Status   string `json:"status"`
+				Name     string `json:"status_name"`
+				Location struct {
+					Hub json.Number `json:"warehouse_id"`
+				} `json:"location"`
+				Executor struct {
+					ID int64 `json:"employee_id"`
+				} `json:"executor"`
+				At string `json:"action_at"`
+			} `json:"tracking_logs"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(data, &r) != nil {
+		return res, nil
+	}
+	for _, l := range r.Data.Logs {
+		t, e := time.Parse(time.RFC3339Nano, l.At)
+		if e != nil {
+			continue
+		}
+		st := trackStep{At: t, Action: strings.ToUpper(l.Action), Status: l.Name, Hub: l.Location.Hub.String()}
+		if st.Status == "" {
+			st.Status = l.Status
+		}
+		if l.Executor.ID != trackSystem {
+			st.Emp = l.Executor.ID
+		}
+		res.Steps = append(res.Steps, st)
+	}
+	sort.SliceStable(res.Steps, func(i, j int) bool { return res.Steps[i].At.Before(res.Steps[j].At) })
+	if n := len(res.Steps); n > trackKeepSteps {
+		res.Steps = res.Steps[n-trackKeepSteps:]
+	}
+	return res, nil
+}
+
 var errTrackAuth = errors.New("token tra cứu nội bộ hết hạn hoặc sai")
 
 // empNames: mã NV → tên, học từ các lần tra chuyến / thông tin giao (để dòng 🚚 có tên khi biết).
@@ -106,16 +173,16 @@ func empLabel(id int64) string {
 }
 
 // trackCall: 1 lần gọi tracking-logs với 1 token.
-var trackCall = func(tok, code string) (int64, time.Time, error) {
+var trackCall = func(tok, code string) (trackResult, error) {
 	st, data, err := httpJSONTimeout("POST", trackBase+trackPath, map[string]string{
 		"Token":   tok,
 		"Origin":  trackOrigin,
 		"Referer": trackOrigin + "/",
 	}, map[string]string{"order_code": code, "source": "inside_system"}, trackTimeout)
 	if err != nil {
-		return 0, time.Time{}, errors.New(friendlyNetErr(err))
+		return trackResult{}, errors.New(friendlyNetErr(err))
 	}
-	return trackDriver(st, data)
+	return trackParse(st, data)
 }
 
 // trackBrowserTokens: token tìm thấy trong trình duyệt máy kho (biến để test).
@@ -130,20 +197,20 @@ var trackAutoLast atomic.Int64
 
 // trackFetch: tra cứu nội bộ cho 1 đơn. Token đã lưu hỏng / chưa có → tự tìm token trong Chrome máy kho
 // (đã đăng nhập tracuunoibo.ghn.vn), dùng được thì lưu (mã hoá) cho lần sau.
-var trackFetch = func(cfg Config, code string) (int64, time.Time, error) {
+var trackFetch = func(cfg Config, code string) (trackResult, error) {
 	saved, _ := openSecret(cfg.TrackToken)
 	if saved != "" {
-		id, at, err := trackCall(saved, code)
+		res, err := trackCall(saved, code)
 		if !errors.Is(err, errTrackAuth) {
-			return id, at, err
+			return res, err
 		}
 	}
 	now := time.Now()
 	if last := trackAutoLast.Load(); last != 0 && now.Sub(time.Unix(0, last)) < trackAutoGap {
 		if saved == "" {
-			return 0, time.Time{}, errors.New("chưa có token tra cứu nội bộ")
+			return trackResult{}, errors.New("chưa có token tra cứu nội bộ")
 		}
-		return 0, time.Time{}, errTrackAuth
+		return trackResult{}, errTrackAuth
 	}
 	trackAutoLast.Store(now.UnixNano())
 	tried := 0
@@ -158,7 +225,7 @@ var trackFetch = func(cfg Config, code string) (int64, time.Time, error) {
 		if tried > 1 {
 			time.Sleep(donMinGap) // API chỉ cho ≈2 lần / vài giây
 		}
-		id, at, err := trackCall(tok, code)
+		res, err := trackCall(tok, code)
 		if errors.Is(err, errTrackAuth) {
 			continue
 		}
@@ -168,12 +235,12 @@ var trackFetch = func(cfg Config, code string) (int64, time.Time, error) {
 				logf("[don] Đã tự lấy token tra cứu nội bộ từ trình duyệt máy kho (%s)", maskToken(tok))
 			}
 		}
-		return id, at, err
+		return res, err
 	}
 	if saved == "" && tried == 0 {
-		return 0, time.Time{}, errTrackNone
+		return trackResult{}, errTrackNone
 	}
-	return 0, time.Time{}, errTrackAuth
+	return trackResult{}, errTrackAuth
 }
 
 var errTrackNone = errors.New("chưa có token tra cứu nội bộ (Chrome máy kho chưa đăng nhập tracuunoibo.ghn.vn)")
