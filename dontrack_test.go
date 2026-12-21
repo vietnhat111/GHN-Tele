@@ -206,3 +206,38 @@ func TestTrackParseSteps(t *testing.T) {
 		t.Error("401")
 	}
 }
+
+func TestRouteParse(t *testing.T) {
+	sample := `{"code":200,"data":{"transiting_logs":[
+{"warehouse_id":22110000,"warehouse_name":"(HCM) Kho A","created_at":"2026-12-18T13:00:00Z","to_name":"không đọc"},
+{"warehouse_id":22110000,"warehouse_name":"(HCM) Kho A","created_at":"2026-12-18T13:05:00Z"},
+{"location":{"warehouse_id":22127000},"warehouse_id":22127000,"transit_time":"2026-12-19T20:00:00Z"}]}}`
+	hops, err := routeParse(200, []byte(sample))
+	if err != nil || len(hops) != 2 {
+		t.Fatalf("gộp kho liên tiếp: %+v %v", hops, err)
+	}
+	txt := plain(routeText(hops, "22127000"))
+	if !strings.Contains(txt, "🗺 (HCM) Kho A → kho mình") || strings.Contains(txt, "không đọc") {
+		t.Errorf("%q", txt)
+	}
+	if _, err := routeParse(401, nil); !errors.Is(err, errTrackAuth) {
+		t.Error("401")
+	}
+	if h, _ := routeParse(200, []byte(`{"code":200,"data":[]}`)); len(h) != 0 || routeText(nil, "") != "" {
+		t.Error("rỗng")
+	}
+}
+
+func TestTrackRouteWired(t *testing.T) {
+	old := trackRouteCall
+	defer func() { trackRouteCall = old }()
+	trackRouteCall = func(tok, code string) (int, []byte, error) {
+		if tok != "T" {
+			t.Error("dùng đúng token")
+		}
+		return 200, []byte(`{"data":[{"warehouse_name":"Kho B","time":"2026-12-19T01:00:00Z"}]}`), nil
+	}
+	if h := trackRoute("T", "X"); len(h) != 1 || h[0].Hub != "Kho B" {
+		t.Errorf("%+v", h)
+	}
+}

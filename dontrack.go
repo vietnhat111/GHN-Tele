@@ -86,6 +86,7 @@ type trackStep struct {
 
 // trackResult: kết quả 1 lần tra cứu nội bộ — NV giao + các bước gần nhất.
 type trackResult struct {
+	Tok   string // token đã dùng được (để gọi tiếp hành trình)
 	Emp   int64
 	At    time.Time
 	Steps []trackStep // cũ → mới
@@ -202,6 +203,7 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 	if saved != "" {
 		res, err := trackCall(saved, code)
 		if !errors.Is(err, errTrackAuth) {
+			res.Tok = saved
 			return res, err
 		}
 	}
@@ -226,6 +228,7 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 			time.Sleep(donMinGap) // API chỉ cho ≈2 lần / vài giây
 		}
 		res, err := trackCall(tok, code)
+		res.Tok = tok
 		if errors.Is(err, errTrackAuth) {
 			continue
 		}
@@ -274,4 +277,169 @@ func tokenTraCommand(cfg Config, args []string, private bool) string {
 		return "⚠️ Không lưu được: " + esc(err.Error())
 	}
 	return "✅ Đã lưu token tra cứu nội bộ (mã hoá, tin của anh đã xoá). Giờ /don đơn đang giao sẽ có mã NV giao."
+}
+
+// ---------------------------------------------------------------- hành trình qua kho (2.73.0)
+
+const trackRoutePath = "/order-tracking/public-api/internal/transiting-logs"
+
+// routeHop: 1 chặng — tên kho (hoặc mã) + giờ.
+type routeHop struct {
+	Hub string
+	At  time.Time
+}
+
+const routeKeep = 6 // số kho cuối hiện trong /don
+
+var routeGap = 1500 * time.Millisecond
+
+// trackRouteCall: GET transiting-logs (biến để test). Trả JSON thô; lỗi mạng → err.
+var trackRouteCall = func(tok, code string) (int, []byte, error) {
+	return httpJSONTimeout("GET", trackBase+trackRoutePath+"?order_code="+code, map[string]string{
+		"Token":   tok,
+		"Origin":  trackOrigin,
+		"Referer": trackOrigin + "/",
+	}, nil, trackTimeout)
+}
+
+// routeParse: thuần — đọc rộng rãi (chưa biết chính xác schema): tìm mảng đối tượng đầu tiên trong data,
+// mỗi phần tử lấy tên kho (khoá có warehouse/hub/station + name), không có thì mã kho, và giờ (khoá có time/at/date).
+// Không đọc tên / SĐT / địa chỉ.
+func routeParse(httpCode int, data []byte) ([]routeHop, error) {
+	if httpCode == 401 || httpCode == 403 {
+		return nil, errTrackAuth
+	}
+	var root map[string]interface{}
+	if json.Unmarshal(data, &root) != nil || httpCode != 200 {
+		return nil, fmt.Errorf("hành trình trả lỗi (http %d)", httpCode)
+	}
+	list := firstObjList(root["data"], 0)
+	var hops []routeHop
+	for _, it := range list {
+		h := routeHop{Hub: routeHubOf(it), At: routeTimeOf(it)}
+		if h.Hub == "" {
+			continue
+		}
+		if n := len(hops); n > 0 && hops[n-1].Hub == h.Hub { // liên tiếp cùng kho → gộp
+			continue
+		}
+		hops = append(hops, h)
+	}
+	sort.SliceStable(hops, func(i, j int) bool { return hops[i].At.Before(hops[j].At) })
+	if n := len(hops); n > routeKeep {
+		hops = hops[n-routeKeep:]
+	}
+	return hops, nil
+}
+
+func firstObjList(v interface{}, depth int) []map[string]interface{} {
+	if depth > 3 {
+		return nil
+	}
+	switch x := v.(type) {
+	case []interface{}:
+		var out []map[string]interface{}
+		for _, e := range x {
+			if m, ok := e.(map[string]interface{}); ok {
+				out = append(out, m)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	case map[string]interface{}:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if l := firstObjList(x[k], depth+1); len(l) > 0 {
+				return l
+			}
+		}
+	}
+	return nil
+}
+
+func routeHubOf(m map[string]interface{}) string {
+	var name, id string
+	for k, v := range m {
+		lk := strings.ToLower(k)
+		if !(strings.Contains(lk, "warehouse") || strings.Contains(lk, "hub") || strings.Contains(lk, "station")) {
+			continue
+		}
+		switch x := v.(type) {
+		case string:
+			if strings.Contains(lk, "name") && x != "" {
+				name = x
+			} else if x != "" && id == "" {
+				id = x
+			}
+		case float64:
+			if x != 0 {
+				id = fmt.Sprintf("%.0f", x)
+			}
+		case map[string]interface{}: // location/warehouse lồng nhau
+			if n, ok := x["name"].(string); ok && n != "" {
+				name = n
+			}
+		}
+	}
+	if name != "" {
+		return name
+	}
+	return id
+}
+
+func routeTimeOf(m map[string]interface{}) time.Time {
+	var best time.Time
+	for k, v := range m {
+		lk := strings.ToLower(k)
+		if !(strings.Contains(lk, "time") || strings.HasSuffix(lk, "_at") || strings.Contains(lk, "date")) {
+			continue
+		}
+		if s, ok := v.(string); ok {
+			for _, f := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+				if t, err := time.Parse(f, s); err == nil {
+					if best.IsZero() || t.Before(best) {
+						best = t
+					}
+					break
+				}
+			}
+		}
+	}
+	return best
+}
+
+// routeText: thuần — «🗺 Kho A → Kho B → kho mình».
+func routeText(hops []routeHop, mine string) string {
+	if len(hops) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(hops))
+	for _, h := range hops {
+		n := h.Hub
+		if n == mine {
+			n = "kho mình"
+		}
+		parts = append(parts, esc(clip(n, 28)))
+	}
+	return "\n🗺 " + strings.Join(parts, " → ")
+}
+
+// trackRoute: gọi + đọc hành trình; lỗi thì bỏ (chỉ ghi nhật ký).
+func trackRoute(tok, code string) []routeHop {
+	time.Sleep(routeGap) // API giới hạn rất chặt
+	st, data, err := trackRouteCall(tok, code)
+	if err != nil {
+		logf("[don] %s: hành trình: %s", code, friendlyNetErr(err))
+		return nil
+	}
+	hops, err := routeParse(st, data)
+	if err != nil || len(hops) == 0 {
+		logf("[don] %s: hành trình không đọc được (http %d, %d byte) %v%s", code, st, len(data), err, ghnReason(st, data))
+	}
+	return hops
 }

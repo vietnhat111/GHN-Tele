@@ -56,6 +56,7 @@ type donInfo struct {
 	Finished    time.Time   `json:"-"`
 	TripAdded   time.Time   `json:"-"` // giờ gán vào chuyến (lấy từ lịch sử khi chưa có thông tin giao)
 	DriverAt    time.Time   `json:"-"` // giờ NV làm bước giao (tra cứu nội bộ)
+	Route       []routeHop  `json:"-"` // hành trình qua kho
 	Steps       []trackStep `json:"-"` // nhật ký bước gần nhất (tra cứu nội bộ)
 	Note        string      `json:"-"` // ghi chú cho chủ app (token hết hạn…)
 }
@@ -241,6 +242,7 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" · gán lúc " + d.TripAdded.In(time.Local).Format("15:04 02/01"))
 		}
 	}
+	b.WriteString(routeText(d.Route, mine))
 	b.WriteString(donStepsText(d.Steps, mine))
 	return b.String()
 }
@@ -383,6 +385,9 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			}
 		} else {
 			d.Steps = res.Steps
+			if res.Tok != "" {
+				d.Route = trackRoute(res.Tok, code)
+			}
 			if res.Emp != 0 && d.Driver == "" {
 				d.Driver, d.DriverAt = empLabel(res.Emp), res.At
 			}
