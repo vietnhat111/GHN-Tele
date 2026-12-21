@@ -190,7 +190,7 @@ var trackCall = func(tok, code string) (trackResult, error) {
 var trackBrowserTokens = browserTrackTokens
 
 const (
-	trackAutoMax = 2               // thử tối đa bấy nhiêu token từ trình duyệt / lần (API giới hạn rất chặt)
+	trackAutoMax = 3               // thử tối đa bấy nhiêu token từ trình duyệt / lần (API giới hạn rất chặt)
 	trackAutoGap = 5 * time.Minute // giữa 2 lần dò trình duyệt
 )
 
@@ -230,6 +230,7 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 		res, err := trackCall(tok, code)
 		res.Tok = tok
 		if errors.Is(err, errTrackAuth) {
+			logf("[don] token %s từ trình duyệt bị từ chối (401)", maskToken(tok))
 			continue
 		}
 		if err == nil {
@@ -240,6 +241,7 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 		}
 		return res, err
 	}
+	logf("[don] dò token xong: thử %d ứng viên, không cái nào dùng được", tried)
 	if saved == "" && tried == 0 {
 		return trackResult{}, errTrackNone
 	}

@@ -241,3 +241,15 @@ func TestTrackRouteWired(t *testing.T) {
 		t.Errorf("%+v", h)
 	}
 }
+
+func TestTrackTokensInNonUUID(t *testing.T) {
+	jwt := "eyJhbGciOiJIUzI1NiJ9.abcdefghijklmnop.qrstuvwxyz0123"
+	toks := trackTokensIn(map[string]string{
+		"token":     `"` + jwt + `"`,
+		"device_id": "11111111-2222-3333-4444-555555555555",
+		"lang":      "vi",
+	})
+	if len(toks) < 2 || toks[0] != jwt {
+		t.Errorf("khoá token đúng tên đứng đầu, không cần là UUID: %v", toks)
+	}
+}

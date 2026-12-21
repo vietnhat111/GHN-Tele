@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.73.1",
+		Fixed: []string{
+			"Tự lấy token tra cứu nội bộ: đọc đúng khoá «token» trong trình duyệt dù không phải dạng UUID, thử tối đa 3 ứng viên; ghi nhật ký (/nhatky) tên khoá tìm thấy và lý do từ chối để chẩn đoán.",
+			"Máy không có quyền admin: bỏ tác vụ «khi đăng nhập» (cần admin), vẫn giữ tác vụ canh mỗi 5 phút nên không còn báo «Access is denied».",
+		}},
 	{Ver: "2.73.0",
 		New: []string{"/don thêm dòng 🗺 hành trình qua các kho (lấy ở tra cứu nội bộ, chỉ đọc). Đọc theo tài liệu nên có thể lệch trường — nếu thiếu, /nhatky don cho biết lý do."},
 	},

@@ -150,9 +150,10 @@ func createTasks(exe string, atLogon bool) (string, error) {
 	}
 	tr := `wscript.exe "` + guardVbsPath() + `"`
 	if out, err := exec.Command("schtasks", "/Create", "/F", "/TN", taskWatch, "/TR", tr,
-		"/SC", "ONLOGON", "/DELAY", "0001:00").CombinedOutput(); err != nil {
+		"/SC", "ONLOGON", "/DELAY", "0001:00").CombinedOutput(); err != nil && !accessDenied(string(out)) {
 		return string(out), err
 	}
+	// ONLOGON cần quyền admin; thiếu quyền thì chỉ dùng tác vụ canh mỗi 5 phút (không cần admin, cũng tự bật app)
 	out, err := exec.Command("schtasks", "/Create", "/F", "/TN", taskGuard, "/TR", tr,
 		"/SC", "MINUTE", "/MO", "5").CombinedOutput()
 	return string(out), err

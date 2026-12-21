@@ -368,8 +368,24 @@ func lsOriginOf(k string) (host, name string) {
 // trackTokensIn: thuần — từ các mục localStorage của tracuunoibo, các chuỗi giống token (UUID).
 // Ưu tiên khoá có chữ token/auth/session; giá trị có thể là chuỗi trơn hoặc JSON chứa token.
 func trackTokensIn(items map[string]string) []string {
-	var hi, lo []string
+	var top, hi, lo []string
 	seen := map[string]bool{}
+	names := make([]string, 0, len(items))
+	for k := range items {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	// khoá đúng tên token / access_token: lấy nguyên giá trị (không nhất thiết là UUID)
+	for _, name := range names {
+		switch strings.ToLower(name) {
+		case "token", "access_token", "accesstoken":
+			v := strings.Trim(strings.TrimSpace(items[name]), `"'`)
+			if len(v) >= 20 && len(v) <= 4096 && !strings.ContainsAny(v, " \t\r\n<>{}") && !seen[v] {
+				seen[v] = true
+				top = append(top, v)
+			}
+		}
+	}
 	for name, val := range items {
 		for _, t := range uuidRe.FindAllString(val, -1) {
 			if seen[t] {
@@ -386,7 +402,7 @@ func trackTokensIn(items map[string]string) []string {
 	}
 	sort.Strings(hi)
 	sort.Strings(lo)
-	return append(hi, lo...)
+	return append(append(top, hi...), lo...)
 }
 
 // browserTrackTokens: token ứng viên của tracuunoibo.ghn.vn trong các profile Chrome/Edge/Cốc Cốc (mới dùng trước).
@@ -409,6 +425,14 @@ func browserTrackTokens(cfg Config) []string {
 			if host, name := lsOriginOf(k); host == "tracuunoibo.ghn.vn" && name != "" {
 				items[name] = decodeLSValue(v)
 			}
+		}
+		if len(items) > 0 { // chỉ ghi TÊN khoá (không phải bí mật) để chẩn đoán khi token không dùng được
+			keys := make([]string, 0, len(items))
+			for k := range items {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			logf("[don] dò token: %s/%s có %d mục tracuunoibo: %s", db.browser, db.profile, len(items), clip(strings.Join(keys, ","), 160))
 		}
 		for _, t := range trackTokensIn(items) {
 			if !seen[t] {
