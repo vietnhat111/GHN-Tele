@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,8 @@ func TestXeAskBack(t *testing.T) {
 	eta := now.Add(87 * time.Minute).Format("15:04")
 	a := plain(xeAskBack(s, "", topicAll, now))
 	if !strings.HasPrefix(a, "Dạ, hiện có 1 xe trong kho và 2 xe sắp đến (gần nhất MT_HU_01 (E2612011TNIKG3Y), dự kiến "+eta+" tới).") ||
-		!strings.Contains(a, "Anh muốn hỏi xe nào, chuyện gì ạ") || strings.Contains(a, "Đang có:") {
+		!strings.Contains(a, "🟠 QB_HU_01 (E261205OD0TN64W): vào kho từ") || !strings.Contains(a, "· 112 kiện") ||
+		!strings.Contains(a, "🔵 MT_HU_01 (E2612011TNIKG3Y): dự kiến "+eta+" tới") || !strings.Contains(a, "bấm nút") || strings.Contains(a, "Đang có:") {
 		t.Errorf("/xe trơn:\n%s", a)
 	}
 	a = plain(xeAskBack(s, "zzz", topicAll, now))
@@ -187,5 +189,17 @@ func TestXeCarButtons(t *testing.T) {
 	rows, _ := xeAskButtons(Config{}, s, topicCa)["inline_keyboard"].([][]map[string]string)
 	if len(rows) != 2 {
 		t.Errorf("/caxe không có nút từng xe: %+v", rows)
+	}
+}
+
+func TestXeBareListCap(t *testing.T) {
+	now := time.Now()
+	var up []Transport
+	for i := 0; i < xeBareMax+3; i++ {
+		up = append(up, Transport{PartnerTransportationCode: fmt.Sprintf("E%02d", i), RouteScheduleName: "R", ExpectedArrivalTime: now.Add(time.Hour).UTC().Format(time.RFC3339)})
+	}
+	l := plain(xeBareList(nil, up, now))
+	if strings.Count(l, "🔵") != xeBareMax || !strings.Contains(l, "và 3 xe nữa") {
+		t.Errorf("%s", l)
 	}
 }

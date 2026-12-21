@@ -147,9 +147,9 @@ func pkgVi(w WillDropOff, bold bool) string {
 func xeWhen(it Transport, in, gone, long bool, now time.Time) string {
 	switch {
 	case gone && !blank(it.ArrivalTime):
-		return "đã rời kho rồi (vào lúc " + fmtTimeShort(it.ArrivalTime) + ")"
+		return "đã rời kho (vào kho lúc " + fmtTimeShort(it.ArrivalTime) + ")"
 	case gone:
-		return "không còn trong danh sách nữa (trước đó dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + ")"
+		return "đã ra khỏi danh sách GHN (không thấy giờ vào kho; trước đó dự kiến " + fmtTimeShort(it.ExpectedArrivalTime) + ")"
 	case in:
 		s := "vào kho từ " + fmtTimeShort(it.ArrivalTime) + " rồi"
 		if st := statusVi(it.StopSessionStatus); st != "-" && long {

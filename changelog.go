@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.73.6",
+		Fixed: []string{
+			"/xe trơn: kể luôn từng xe (🟠 trong kho / 🔵 sắp đến, giờ, số kiện), nút hỏi nhanh vẫn ở dưới — không chỉ hỏi lại nữa.",
+			"Xe đã rời kho: ghi «đã rời kho (vào kho lúc HH:MM)»; xe biến khỏi danh sách GHN mà không có giờ vào kho thì nói rõ như vậy thay cho «không còn trong danh sách nữa».",
+		}},
 	{Ver: "2.73.5",
 		Fixed: []string{
 			"Hỏi theo ca: ghi đúng giờ ca như /ca (vd. ca 2 11:00–14:00), không còn ghi 11:00–18:00. Xe tới trễ sau giờ ca vẫn tính vào ca đó như trước.",

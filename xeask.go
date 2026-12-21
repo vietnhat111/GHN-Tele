@@ -143,6 +143,11 @@ func xeAskBack(s snapshot, miss, topic string, now time.Time) string {
 		parts = append(parts, p)
 	}
 	b.WriteString(upperFirstIf(miss != "", "hiện có "+strings.Join(parts, " và ")+"."))
+	if miss == "" && (topic == topicAll || topic == "") { // /xe trơn → kể luôn từng xe (2.73.6), nút để hỏi kỹ hơn
+		b.WriteString(xeBareList(s.Arr, up, now))
+		b.WriteString("\nCần giờ tới, số kiện hay tài xế thì anh bấm nút hoặc nhắn kiểu «ca 2 thế nào», «xe MT ai lái».")
+		return b.String()
+	}
 	if miss != "" { // kể tên để người hỏi chọn
 		var names []string
 		for i, it := range append(append([]Transport{}, s.Arr...), up...) {
@@ -351,4 +356,32 @@ func cmdOfTopic(topic string) string {
 		}
 	}
 	return "xe"
+}
+
+const xeBareMax = 8 // /xe trơn: kể tối đa bấy nhiêu xe
+
+// xeBareList: thuần — mỗi xe 1 dòng: «🟠 QB_HU_01 (…UM6): vào kho từ 12:31 rồi · 112 kiện».
+func xeBareList(arr, up []Transport, now time.Time) string {
+	var b strings.Builder
+	n := 0
+	line := func(icon string, it Transport, in bool) {
+		if n >= xeBareMax {
+			return
+		}
+		n++
+		b.WriteString("\n" + icon + " " + xeName(it) + ": " + xeWhen(it, in, false, false, now))
+		if k := totalPkg(sumPkg([]Transport{it})); k > 0 {
+			b.WriteString(fmt.Sprintf(" · %d kiện", k))
+		}
+	}
+	for _, it := range arr {
+		line("🟠", it, true)
+	}
+	for _, it := range up {
+		line("🔵", it, false)
+	}
+	if rest := len(arr) + len(up) - n; rest > 0 {
+		b.WriteString(fmt.Sprintf("\n… và %d xe nữa (bấm «Xem hết»)", rest))
+	}
+	return b.String()
 }
