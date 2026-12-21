@@ -261,6 +261,13 @@ func tokenTraCommand(cfg Config, args []string, private bool) string {
 		}
 		return "🔑 Đã có token tra cứu nội bộ. Đổi: <code>/tokentra GIÁ_TRỊ_MỚI</code> · xoá: <code>/tokentra xoa</code>"
 	}
+	if k := foldVi(args[0]); k == "quet" || k == "lay" { // /tokentra quet [MÃ] — dò lại token trong Chrome ngay, khỏi đợi 5 phút
+		trackAutoLast.Store(0)
+		if len(args) < 2 {
+			return "🔄 Đã cho dò lại token trong Chrome máy kho ngay. Gõ <code>/don MÃĐƠN</code> (hoặc <code>/tokentra quet MÃĐƠN</code> để thử luôn)."
+		}
+		return trackProbeText(cfg, strings.ToUpper(args[1]))
+	}
 	if args[0] == "xoa" || args[0] == "xoá" {
 		if err := updateCfg(func(c *Config) { c.TrackToken = "" }); err != nil {
 			return "⚠️ Không lưu được: " + esc(err.Error())
@@ -444,4 +451,16 @@ func trackRoute(tok, code string) []routeHop {
 		logf("[don] %s: hành trình không đọc được (http %d, %d byte) %v%s", code, st, len(data), err, ghnReason(st, data))
 	}
 	return hops
+}
+
+// trackProbeText: thử tra cứu nội bộ 1 đơn và báo kết quả ngắn (không hiện token).
+func trackProbeText(cfg Config, code string) string {
+	res, err := trackFetch(cfg, code)
+	switch {
+	case err == nil && res.Emp != 0:
+		return "✅ Token dùng được. " + esc(code) + ": NV giao " + esc(empLabel(res.Emp)) + "."
+	case err == nil:
+		return "✅ Token dùng được. " + esc(code) + " chưa có NV giao."
+	}
+	return "⚠️ Chưa được: " + esc(err.Error())
 }

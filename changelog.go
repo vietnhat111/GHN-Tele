@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.73.3",
+		New: []string{"🔄 /tokentra quet [MÃĐƠN] (chủ app, chat riêng): dò lại token trong Chrome máy kho ngay, khỏi đợi 5 phút; kèm mã đơn thì thử tra luôn và báo kết quả."},
+	},
 	{Ver: "2.73.2",
 		Fixed: []string{"Tra cứu nội bộ: khi GHN từ chối token (401), nhật ký ghi kèm lời GHN báo để tìm nguyên nhân."},
 	},

@@ -253,3 +253,24 @@ func TestTrackTokensInNonUUID(t *testing.T) {
 		t.Errorf("khoá token đúng tên đứng đầu, không cần là UUID: %v", toks)
 	}
 }
+
+func TestTokenTraQuet(t *testing.T) {
+	defer botTestDir(t)()
+	old := trackFetch
+	defer func() { trackFetch = old; trackAutoLast.Store(0) }()
+	trackAutoLast.Store(time.Now().UnixNano())
+	if r := tokenTraCommand(Config{}, []string{"quet"}, true); !strings.Contains(r, "dò lại") || trackAutoLast.Load() != 0 {
+		t.Errorf("quet mở lại việc dò: %q", r)
+	}
+	trackFetch = func(Config, string) (trackResult, error) { return trackResult{Emp: 3022131}, nil }
+	if r := tokenTraCommand(Config{}, []string{"quét", "grqeg3bc"}, true); !strings.Contains(r, "3022131") || !strings.Contains(r, "GRQEG3BC") {
+		t.Errorf("%q", r)
+	}
+	trackFetch = func(Config, string) (trackResult, error) { return trackResult{}, errTrackAuth }
+	if r := tokenTraCommand(Config{}, []string{"quet", "X"}, true); !strings.Contains(r, "Chưa được") {
+		t.Errorf("%q", r)
+	}
+	if r := tokenTraCommand(Config{}, []string{"quet"}, false); !strings.Contains(r, "CHAT RIÊNG") {
+		t.Error("chỉ chat riêng")
+	}
+}
