@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.73.2",
+		Fixed: []string{"Tra cứu nội bộ: khi GHN từ chối token (401), nhật ký ghi kèm lời GHN báo để tìm nguyên nhân."},
+	},
 	{Ver: "2.73.1",
 		Fixed: []string{
 			"Tự lấy token tra cứu nội bộ: đọc đúng khoá «token» trong trình duyệt dù không phải dạng UUID, thử tối đa 3 ứng viên; ghi nhật ký (/nhatky) tên khoá tìm thấy và lý do từ chối để chẩn đoán.",

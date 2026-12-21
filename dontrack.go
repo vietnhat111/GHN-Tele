@@ -45,7 +45,7 @@ func trackDriver(httpCode int, data []byte) (empID int64, at time.Time, err erro
 		} `json:"data"`
 	}
 	if httpCode == 401 || httpCode == 403 {
-		return 0, time.Time{}, errTrackAuth
+		return 0, time.Time{}, fmt.Errorf("%w (http %d)%s", errTrackAuth, httpCode, ghnReason(httpCode, data))
 	}
 	if json.Unmarshal(data, &r) != nil || httpCode != 200 || (r.Code != 200 && r.Code != 0) {
 		return 0, time.Time{}, fmt.Errorf("tra cứu nội bộ trả lỗi (http %d)%s", httpCode, ghnReason(httpCode, data))
@@ -230,7 +230,7 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 		res, err := trackCall(tok, code)
 		res.Tok = tok
 		if errors.Is(err, errTrackAuth) {
-			logf("[don] token %s từ trình duyệt bị từ chối (401)", maskToken(tok))
+			logf("[don] token %s từ trình duyệt bị từ chối: %v", maskToken(tok), err)
 			continue
 		}
 		if err == nil {
