@@ -378,6 +378,8 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			switch {
 			case d.Driver != "" || !(d.Trip != "" || donMaybeOut(d.Status)):
 				// đơn chưa tới bước giao / đã biết NV → không nhắc token
+			case errors.Is(err, errTrackRejected):
+				d.Note = "🔑 GHN từ chối bot gọi tra cứu nội bộ dù token trong Chrome vẫn dùng được (GHN có vẻ chỉ cho trình duyệt thật). Chưa lấy được NV giao; bot nghỉ thử 1 giờ."
 			case errors.Is(err, errTrackAuth):
 				d.Note = "🔑 Token tra cứu nội bộ hết hạn — mở tracuunoibo.ghn.vn trên Chrome máy kho đăng nhập lại (bot tự lấy), hoặc gửi /tokentra."
 			case errors.Is(err, errTrackNone):

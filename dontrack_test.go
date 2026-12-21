@@ -274,3 +274,28 @@ func TestTokenTraQuet(t *testing.T) {
 		t.Error("chỉ chat riêng")
 	}
 }
+
+func TestTrackRejectedBacksOff(t *testing.T) {
+	defer botTestDir(t)()
+	oldC, oldB := trackCall, trackBrowserTokens
+	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0) }()
+	trackAutoLast.Store(0)
+	calls := 0
+	trackCall = func(tok, code string) (trackResult, error) { calls++; return trackResult{}, errTrackAuth }
+	trackBrowserTokens = func(Config) []string { return []string{"a-token-from-chrome-aaaa"} }
+	if _, err := trackFetch(Config{}, "X"); !errors.Is(err, errTrackRejected) || !errors.Is(err, errTrackAuth) {
+		t.Fatalf("token Chrome bị từ chối: %v", err)
+	}
+	n := calls
+	trackBrowserTokens = func(Config) []string { t.Error("đang nghỉ, không dò lại"); return nil }
+	_, _ = trackFetch(Config{}, "X")
+	if calls != n {
+		t.Error("nghỉ 1 giờ: không gọi GHN nữa")
+	}
+	trackAutoLast.Store(0) // /tokentra quet
+	trackBrowserTokens = func(Config) []string { return []string{"a-token-from-chrome-aaaa"} }
+	_, _ = trackFetch(Config{}, "X")
+	if calls == n {
+		t.Error("quet mở lại việc dò")
+	}
+}

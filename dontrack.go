@@ -245,8 +245,17 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 	if saved == "" && tried == 0 {
 		return trackResult{}, errTrackNone
 	}
+	if tried > 0 { // token lấy từ trình duyệt mà GHN vẫn từ chối → nghỉ dò 1 giờ (khỏi gọi vô ích bằng token thật của anh)
+		trackAutoLast.Store(now.Add(trackRejectRest - trackAutoGap).UnixNano())
+		return trackResult{}, errTrackRejected
+	}
 	return trackResult{}, errTrackAuth
 }
+
+const trackRejectRest = time.Hour
+
+// errTrackRejected: token lấy từ Chrome (trình duyệt dùng được) nhưng GHN từ chối khi bot gọi.
+var errTrackRejected = fmt.Errorf("%w: GHN từ chối bot dù trình duyệt dùng được", errTrackAuth)
 
 var errTrackNone = errors.New("chưa có token tra cứu nội bộ (Chrome máy kho chưa đăng nhập tracuunoibo.ghn.vn)")
 

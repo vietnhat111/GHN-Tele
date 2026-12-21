@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.73.4",
+		Fixed: []string{"Tra cứu nội bộ: GHN từ chối bot dù token trong Chrome dùng được → bot nghỉ dò 1 giờ (không gọi GHN vô ích bằng token thật) và báo đúng nguyên nhân thay vì «token hết hạn»."},
+	},
 	{Ver: "2.73.3",
 		New: []string{"🔄 /tokentra quet [MÃĐƠN] (chủ app, chat riêng): dò lại token trong Chrome máy kho ngay, khỏi đợi 5 phút; kèm mã đơn thì thử tra luôn và báo kết quả."},
 	},
