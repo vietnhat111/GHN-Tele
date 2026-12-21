@@ -56,7 +56,7 @@ func TestQuickXe(t *testing.T) {
 		!strings.Contains(a, "MT_HU_01") || strings.Contains(a, "N64W") || !strings.Contains(a, "Mốc: nhiều từ 150 kiện") {
 		t.Errorf("hỏi theo ca + ít hay nhiều:\n%s", a)
 	}
-	if a := ask("xe ca 2 bao kiện"); !strings.Contains(a, "Ca 2 (11:00–18:00): 1 xe · tổng 112 kiện (kềnh 94)") || !strings.Contains(a, "N64W") {
+	if a := ask("xe ca 2 bao kiện"); !strings.Contains(a, "Ca 2 (11:00–14:00): 1 xe · tổng 112 kiện (kềnh 94)") || !strings.Contains(a, "N64W") {
 		t.Errorf("ca 2:\n%s", a)
 	}
 	if a := ask("xe QB_HU_01 nhiều không"); !strings.Contains(a, "112 kiện (rã 18 · kềnh 94) → ⚡ vừa") {
@@ -69,11 +69,11 @@ func TestQuickXe(t *testing.T) {
 		ExpectedArrivalTime: now.Add(-12 * time.Hour).UTC().Format("2006-01-02T15:04:05Z"), WillDropOff: WillDropOff{NumOfPkg: 26, NumOfPkgBulky: 129}}
 	s2 := s
 	s2.Gone = []Transport{g}
-	if a := plain(quickXe(Config{}, "xe ca 1 kiện nhiều không", s2, true, now)); !strings.Contains(a, "Ca 1 (05:00–11:00): 1 xe · tổng 155 kiện (kềnh 129) → 🔥 NHIỀU") ||
+	if a := plain(quickXe(Config{}, "xe ca 1 kiện nhiều không", s2, true, now)); !strings.Contains(a, "Ca 1 (05:00–08:00): 1 xe · tổng 155 kiện (kềnh 129) → 🔥 NHIỀU") ||
 		!strings.Contains(a, "✅ đã rời kho") {
 		t.Errorf("xe đã rời kho vẫn trả lời được theo ca:\n%s", a)
 	}
-	if a := ask("xe ca 1 mấy kiện"); !strings.Contains(a, "Ca 1 (05:00–11:00): không có xe nào") {
+	if a := ask("xe ca 1 mấy kiện"); !strings.Contains(a, "Ca 1 (05:00–08:00): không có xe nào") {
 		t.Errorf("ca không có xe:\n%s", a)
 	}
 	for _, q := range []string{"mấy giờ rồi bot", "khi nào được nghỉ", "giá vàng hôm nay", "hôm qua xe QB mấy kiện", "kể chuyện cười đi",

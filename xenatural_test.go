@@ -51,7 +51,7 @@ func TestXeNatural(t *testing.T) {
 	}
 	// hỏi chung về ca, không có chữ "xe"
 	for _, q := range []string{"ca 2 thế nào bot", "ca 2 sao rồi", "tình hình ca 2"} {
-		if a := natural(t, Config{}, q, s, true, now); !strings.HasPrefix(a, "Dạ, ca 2 (11:00–18:00) có 1 xe là QB_HU_01 (E261205OD0TN64W), vào kho từ "+in+" rồi") || !strings.Contains(a, "Cần nhận 112 kiện") {
+		if a := natural(t, Config{}, q, s, true, now); !strings.HasPrefix(a, "Dạ, ca 2 (11:00–14:00) có 1 xe là QB_HU_01 (E261205OD0TN64W), vào kho từ "+in+" rồi") || !strings.Contains(a, "Cần nhận 112 kiện") {
 			t.Errorf("%q: %q", q, a)
 		}
 	}
@@ -194,7 +194,7 @@ func TestShiftHistoryFeedsAnswer(t *testing.T) {
 		noteShiftLoads(cfg, snapshot{Up: []Transport{it}, At: at})
 	}
 	a, sel, _ = xeMatch(cfg, "ca 3 thế nào", s, now)
-	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ít thôi, nhẹ nhàng 😎, tính tới giờ thì ít hơn mọi ngày khoảng 95% (thường khoảng 40 kiện):") {
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ca chưa hết nên còn có thể thêm, mọi ngày ca này thường khoảng 40 kiện:") {
 		t.Errorf("ca chưa hết giờ:\n%s", g)
 	}
 	// hỏi 1 xe cụ thể thì không so theo ca
@@ -258,11 +258,11 @@ func TestXePast(t *testing.T) {
 	recordDay(now.AddDate(0, 0, -2), dayTotals{Xe: 4, Kien: 321, Bulky: 50})
 	ask := func(q string) string { return plain(xePast(cfg, q, true, now)) }
 	for q, want := range map[string]string{
-		"hôm qua ca 2 bao nhiêu kiện": "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 2 xe, tổng 144 kiện (94 cồng kềnh).",
+		"hôm qua ca 2 bao nhiêu kiện": "Dạ, hôm qua (06/12) ca 2 (11:00–14:00) có 2 xe, tổng 144 kiện (94 cồng kềnh).",
 		"hôm qua ca tối mấy kiện":     "Dạ, hôm qua (06/12) ca 3 (18:00–21:00) không có xe nào.",
-		"hôm qua mấy xe":              "Dạ, hôm qua (06/12) có 3 xe, tổng 184 kiện (94 cồng kềnh):\n• Ca 1 (05:00–11:00): 1 xe, 40 kiện\n• Ca 2 (11:00–18:00): 2 xe, 144 kiện",
-		"1 ngày trước ca 1 mấy kiện":  "Dạ, 1 ngày trước (06/12) ca 1 (05:00–11:00) có 1 xe, tổng 40 kiện.",
-		"ngày 6/12 ca 1 mấy kiện":     "Dạ, ngày 06/12 ca 1 (05:00–11:00) có 1 xe, tổng 40 kiện.",
+		"hôm qua mấy xe":              "Dạ, hôm qua (06/12) có 3 xe, tổng 184 kiện (94 cồng kềnh):\n• Ca 1 (05:00–08:00): 1 xe, 40 kiện\n• Ca 2 (11:00–14:00): 2 xe, 144 kiện",
+		"1 ngày trước ca 1 mấy kiện":  "Dạ, 1 ngày trước (06/12) ca 1 (05:00–08:00) có 1 xe, tổng 40 kiện.",
+		"ngày 6/12 ca 1 mấy kiện":     "Dạ, ngày 06/12 ca 1 (05:00–08:00) có 1 xe, tổng 40 kiện.",
 		"hôm kia bao nhiêu kiện":      "Dạ, hôm kia (05/12) có 4 xe vào kho, tổng 321 kiện (50 cồng kềnh).",
 		"hôm kia ca 2 mấy kiện":       "", // ngày đó chưa ghi theo ca → để AI
 		"hôm qua tài xế xe MT là ai":  "", // không giữ tài xế ngày cũ
@@ -323,7 +323,7 @@ func TestPastXeDetail(t *testing.T) {
 		"hôm qua ai lái xe MT":         want,
 		"hôm qua xe QB_HU_01 mấy kiện": "Dạ, hôm qua (06/12) xe QB_HU_01 (E261205OD0TN64W) vào kho lúc " + in + " (dự kiến " + y.Add(-20*time.Minute).Format("15:04") + "). Xe chở 112 kiện, trong đó 94 cồng kềnh.",
 		"hôm qua biển số xe MT":        "Biển số 43H-02327.",
-		"hôm qua ca 2 mấy kiện":        "Dạ, hôm qua (06/12) ca 2 (11:00–18:00) có 1 xe, tổng 112 kiện (94 cồng kềnh):\n• QB_HU_01 (E261205OD0TN64W): vào kho lúc " + in + "; 112 kiện, trong đó 94 cồng kềnh",
+		"hôm qua ca 2 mấy kiện":        "Dạ, hôm qua (06/12) ca 2 (11:00–14:00) có 1 xe, tổng 112 kiện (94 cồng kềnh):\n• QB_HU_01 (E261205OD0TN64W): vào kho lúc " + in + "; 112 kiện, trong đó 94 cồng kềnh",
 		"hôm qua tài xế nào chạy":      "• QB_HU_DN_01 (E2612013I36E1L5): dự kiến",
 	} {
 		if g := plain(xePast(cfg, q, true, now)); !strings.Contains(g, w) {
@@ -359,13 +359,13 @@ func TestShiftReportQuestion(t *testing.T) {
 			continue
 		}
 		g := plain(xeEmptyShift(cfg, sel, s, now))
-		if g != "Dạ, ca 2 (11:00–18:00) chưa có xe nào. Xe sắp đến gần nhất là MT_HU_01 (E261206H4KL4SLS), dự kiến 19:30 tới, còn khoảng 8 tiếng 30 phút nữa — thuộc ca 3." {
+		if g != "Dạ, ca 2 (11:00–14:00) chưa có xe nào. Xe sắp đến gần nhất là MT_HU_01 (E261206H4KL4SLS), dự kiến 19:30 tới, còn khoảng 8 tiếng 30 phút nữa — thuộc ca 3." {
 			t.Errorf("%q:\n%s", q, g)
 		}
 	}
 	// ca đã qua mà không có xe → "không có"; ca có xe → không dùng câu này
 	a, sel, _ := xeMatch(cfg, "ca 2 báo cáo", s, now.Add(8*time.Hour))
-	if g := plain(xeEmptyShift(cfg, sel, s, now.Add(8*time.Hour))); !strings.HasPrefix(g, "Dạ, ca 2 (11:00–18:00) không có xe nào.") {
+	if g := plain(xeEmptyShift(cfg, sel, s, now.Add(8*time.Hour))); !strings.HasPrefix(g, "Dạ, ca 2 (11:00–14:00) không có xe nào.") {
 		t.Errorf("ca đã hết giờ: %s", g)
 	}
 	_, sel, _ = xeMatch(cfg, "ca 1 báo cáo", s, now)

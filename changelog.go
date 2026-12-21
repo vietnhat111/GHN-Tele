@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.73.5",
+		Fixed: []string{
+			"Hỏi theo ca: ghi đúng giờ ca như /ca (vd. ca 2 11:00–14:00), không còn ghi 11:00–18:00. Xe tới trễ sau giờ ca vẫn tính vào ca đó như trước.",
+			"Ca chưa hết mà số kiện còn ít: không còn nói «ít hơn mọi ngày khoảng 100%», chỉ nói ca chưa hết và mọi ngày ca này thường khoảng bao nhiêu kiện.",
+		}},
 	{Ver: "2.73.4",
 		Fixed: []string{"Tra cứu nội bộ: GHN từ chối bot dù token trong Chrome dùng được → bot nghỉ dò 1 giờ (không gọi GHN vô ích bằng token thật) và báo đúng nguyên nhân thay vì «token hết hạn»."},
 	},

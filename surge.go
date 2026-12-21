@@ -24,19 +24,27 @@ const (
 
 type surgeSeg struct {
 	Name       string // "ca 1"
-	Start, End int    // phút trong ngày; End có thể nhỏ hơn Start (qua đêm)
+	Start, End int    // phút trong ngày; End có thể nhỏ hơn Start (qua đêm) — khung ĐẾM xe (tới đầu ca sau)
+	ShowEnd    int    // giờ hết ca anh đặt trong /ca (chỉ để hiển thị); 0 = dùng End
 }
 
+// label: "ca 2 (11:00–14:00)" — giờ ca đúng như /ca, dù khung đếm xe kéo tới đầu ca sau.
 func (s surgeSeg) label() string {
-	return fmt.Sprintf("%s (%02d:%02d–%02d:%02d)", s.Name, s.Start/60, s.Start%60, s.End/60, s.End%60)
+	end := s.End
+	if s.ShowEnd > 0 {
+		end = s.ShowEnd
+	}
+	return fmt.Sprintf("%s (%02d:%02d–%02d:%02d)", s.Name, s.Start/60, s.Start%60, end/60, end%60)
 }
 
 // surgeSegs: chia ngày thành các ca đếm xe theo giờ bắt đầu các ca.
 func surgeSegs(cfg Config) []surgeSeg {
 	var starts []int
+	showEnd := map[int]int{}
 	if !cfg.shiftsOff() {
 		for _, sh := range parseShifts(cfg.shiftsRaw()) {
 			starts = append(starts, sh.Start)
+			showEnd[sh.Start] = sh.End
 		}
 	}
 	sort.Ints(starts)
@@ -49,7 +57,7 @@ func surgeSegs(cfg Config) []surgeSeg {
 		if from < 0 {
 			from = 0
 		}
-		return []surgeSeg{{"cả ngày", from, end}}
+		return []surgeSeg{{Name: "cả ngày", Start: from, End: end}}
 	}
 	var out []surgeSeg
 	for i, st := range starts {
@@ -57,7 +65,7 @@ func surgeSegs(cfg Config) []surgeSeg {
 		if i+1 < len(starts) {
 			en = starts[i+1]
 		}
-		out = append(out, surgeSeg{fmt.Sprintf("ca %d", i+1), st, en})
+		out = append(out, surgeSeg{Name: fmt.Sprintf("ca %d", i+1), Start: st, End: en, ShowEnd: showEnd[st]})
 	}
 	return out
 }

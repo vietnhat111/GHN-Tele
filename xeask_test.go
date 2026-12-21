@@ -49,7 +49,7 @@ func TestXeLooseAndQuick(t *testing.T) {
 	if g := loose("MT"); !strings.Contains(g, "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") {
 		t.Errorf("MT: %q", g)
 	}
-	if g := loose("ca 2"); !strings.Contains(g, "ca 2 (11:00–18:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
+	if g := loose("ca 2"); !strings.Contains(g, "ca 2 (11:00–14:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
 		t.Errorf("ca 2: %q", g)
 	}
 	// chỉ nêu mục → mọi xe
@@ -121,10 +121,10 @@ func TestXeTopicCommands(t *testing.T) {
 	if g := ans("MT", topicDriver); !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") || strings.Contains(g, "kiện") {
 		t.Errorf("/taixe MT: %q", g)
 	}
-	if g := ans("2", topicCa); !strings.Contains(g, "ca 2 (11:00–18:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
+	if g := ans("2", topicCa); !strings.Contains(g, "ca 2 (11:00–14:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
 		t.Errorf("/caxe 2: %q", g)
 	}
-	if g := ans("ca 2", topicKien); !strings.Contains(g, "ca 2 (11:00–18:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
+	if g := ans("ca 2", topicKien); !strings.Contains(g, "ca 2 (11:00–14:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
 		t.Errorf("/kien ca 2: %q", g)
 	}
 	if g := ans("MT biển số", topicKien); !strings.Contains(g, "Biển số 43H-02327") {

@@ -15,7 +15,7 @@ func tripETA(code string, t time.Time) Transport {
 
 func TestSurgeSegs(t *testing.T) {
 	segs := surgeSegs(Config{})
-	if len(segs) != 3 || segs[0].label() != "ca 1 (05:00–11:00)" || segs[2].label() != "ca 3 (18:00–21:00)" {
+	if len(segs) != 3 || segs[0].label() != "ca 1 (05:00–08:00)" || segs[2].label() != "ca 3 (18:00–21:00)" {
 		t.Fatalf("chia ca theo giờ bắt đầu tin đầu ca: %+v", segs)
 	}
 	two := surgeSegs(Config{Shifts: "05:00-13:00,13:00-21:00"})

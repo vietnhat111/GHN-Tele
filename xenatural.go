@@ -446,9 +446,26 @@ func xeHistOf(cfg Config, sel xeSel, now time.Time) xeHist {
 	}
 	seg := segs[sel.Ca-1]
 	today, past := totalPkg(sumPkg(sel.List)), pastShiftKien(seg, now)
+	return shiftHist(today, past, seg.End > seg.Start && now.Hour()*60+now.Minute() < seg.End)
+}
+
+// shiftHist: thuần. Ca chưa hết mà số kiện còn ít hơn mọi ngày → không nói «ít hơn X%» (xe còn tới / chưa quét),
+// chỉ nêu mức thường ngày. Chưa có kiện nào → không so.
+const shiftNotDone = "ca chưa hết nên còn có thể thêm"
+
+func shiftHist(today int, past []int, ongoing bool) xeHist {
+	usual, ok := usualKien(past)
+	if !ok || today <= 0 {
+		if ok && ongoing {
+			return xeHist{Cmp: fmt.Sprintf("mọi ngày ca này thường khoảng %d kiện", usual), Rate: shiftNotDone}
+		}
+		return xeHist{}
+	}
+	if ongoing && today < usual {
+		return xeHist{Cmp: fmt.Sprintf("mọi ngày ca này thường khoảng %d kiện", usual), Rate: shiftNotDone}
+	}
 	h := xeHist{Cmp: shiftCompare(today, past), Rate: shiftRate(today, past)}
-	// ca chưa hết giờ thì còn có thể thêm xe → nói rõ là số tính tới lúc này
-	if m := now.Hour()*60 + now.Minute(); h.Cmp != "" && seg.End > seg.Start && m < seg.End {
+	if ongoing && h.Cmp != "" { // ca chưa hết giờ thì còn có thể thêm xe → nói rõ là số tính tới lúc này
 		h.Cmp = "tính tới giờ thì " + h.Cmp
 	}
 	return h
