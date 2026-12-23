@@ -27,9 +27,22 @@ var dialectPairs = [][2]string{
 	{"tới mô", "tới đâu"}, {"đến mô", "đến đâu"}, {"ở mô", "ở đâu"}, {"đi mô", "đi đâu"}, {"chỗ mô", "chỗ nào"},
 	{"xe mô", "xe nào"}, {"ca mô", "ca nào"}, {"mô rồi", "đâu rồi"}, {"khi mô", "khi nào"}, {"lúc mô", "lúc nào"}, {"bữa mô", "hôm nào"},
 	{"hôm mô", "hôm nào"}, {"ngày mô", "ngày nào"}, {"nhóm mô", "nhóm nào"}, {"ai mô", "ai đâu"}, {"tề", "kia"},
+	// 2.75.0: thêm cụm hay gặp trong nhóm
+	{"mà răng", "mà sao"}, {"răng mà", "sao mà"}, {"răng lại", "sao lại"}, {"răng chưa", "sao chưa"}, {"răng nhiều", "sao nhiều"},
+	{"răng ít", "sao ít"}, {"răng lâu", "sao lâu"}, {"răng xe", "sao xe"}, {"răng trễ", "sao trễ"}, {"có chi", "có gì"}, {"chi không", "gì không"},
+	{"mô có", "đâu có"}, {"mô hết", "đâu hết"}, {"xe nớ", "xe đó"}, {"cái nớ", "cái đó"}, {"ca nớ", "ca đó"}, {"ngày nớ", "ngày đó"},
+	{"hôm nớ", "hôm đó"}, {"bữa nớ", "hôm đó"}, {"chỗ nớ", "chỗ đó"}, {"bên nớ", "bên đó"}, {"bên ni", "bên này"}, {"bên tê", "bên kia"},
+	{"bữa tê", "hôm kia"}, {"hôm tê", "hôm kia"}, {"xe tê", "xe kia"}, {"như ri", "như này"},
+	{"vô chưa", "vào chưa"}, {"vô kho", "vào kho"}, {"vô rồi", "vào rồi"}, {"khôn biết", "không biết"}, {"khôn có", "không có"},
+	{"nhiều hung", "nhiều lắm"}, {"đông hung", "đông lắm"}, {"trễ hung", "trễ lắm"},
 	// khác
-	{"rứa", "vậy"}, {"chừ", "giờ"}, {"mần", "làm"},
+	{"rứa", "vậy"}, {"chừ", "giờ"}, {"mần", "làm"}, {"chộ", "thấy"},
 }
+
+// dialectKeep: từ phổ thông có chứa chi / mô / răng → không được đổi ("việc chi tiết" ≠ "việc gì tiết").
+var dialectKeep = regexp.MustCompile(`(?i)(chi) (tiết|tiền|nhánh|phí|trả|tiêu|viện)|(mô) (hình|tả|tô|phỏng)`)
+
+const dialectGlue = "\x00" // nối tạm 2 chữ của từ cần giữ (không trùng ký tự trong tin nhắn)
 
 var dialectRes []*regexp.Regexp
 
@@ -45,11 +58,12 @@ func dialectVi(q string) string {
 	if strings.TrimSpace(q) == "" {
 		return q
 	}
+	q = dialectKeep.ReplaceAllString(q, "${1}${3}"+dialectGlue+"${2}${4}")
 	for i, re := range dialectRes {
 		to := dialectPairs[i][1]
 		for k := 0; k < 2; k++ { // 2 lượt: cụm liền nhau ("ngày ni số chi") dùng chung khoảng trắng
 			q = re.ReplaceAllString(q, "${1}"+to+"${2}")
 		}
 	}
-	return q
+	return strings.ReplaceAll(q, dialectGlue, " ")
 }

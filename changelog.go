@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.75.0",
+		New:   []string{"🗣 Bot rành tiếng Huế hơn: «Cha là nhiều» hiểu là «trời ơi nhiều quá» (không phải nói về ba), hiểu thêm nớ, tê, ri, chộ, hung, mi, tau, bây, ốt dột, ngái… và chữ viết tắt a, m, t, ak. Ai nói tiếng Huế thì bot đáp lại pha chút tiếng Huế; ai nói phổ thông thì bot nói phổ thông."},
+		Fixed: []string{"Bot không còn đổi nhầm «việc chi tiết» thành «việc gì tiết».", "Bot bớt đùa kiểu bẻ chữ trong ngoặc kép khi không hiểu câu."},
+	},
 	{Ver: "2.74.0",
 		New: []string{"/don thêm thông tin hàng: ⚖️ cân nặng (kèm quy đổi nếu hàng kềnh), kích thước, nhãn (cồng kềnh, đi xe tải, dễ vỡ…); 🧩 đơn nhiều kiện ghi số kiện ở từng kho; ℹ️ khai giá, thao tác đang chờ (đơn chưa xong), tiền thu khi giao thất bại, kho hoàn (đơn giao lỗi/hoàn)."},
 	},

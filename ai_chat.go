@@ -182,6 +182,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		return false
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+	said := q        // câu gốc, để AI nghe đúng giọng người hỏi
 	q = dialectVi(q) // tiếng Huế: "ngày ni số chi", "ca 2 răng rồi", "xe tới mô rồi"
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
@@ -241,6 +242,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.display(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.display(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
 			Search: needsLive(q), MustWeb: needsWeb(q)}
+		if hn := hueNote(said, q); hn != "" { // tiếng Huế / viết tắt → kèm câu gốc và nghĩa từng chữ
+			req.Prompt, req.Short = req.Prompt+hn, req.Short+hn
+		}
 		if rc := replyContextOf(m); rc != "" { // đang trả lời 1 tin → AI phải biết tin đó nói gì
 			req.Prompt, req.Short = rc+req.Prompt, rc+req.Short
 		}

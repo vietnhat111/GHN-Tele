@@ -1,0 +1,103 @@
+package main
+
+// 🗣 Tiếng Huế cho phần AI (2.75.0). dialect.go đổi cụm chắc nghĩa trước khi bot hiểu câu; ở đây lo phần không đổi máy móc được:
+// từ cảm thán, xưng hô, từ nhiều nghĩa, chữ viết tắt → đưa cho AI câu gốc + nghĩa đúng của những chữ có trong câu.
+// Lõi thuần: hueNote.
+
+import (
+	"regexp"
+	"strings"
+)
+
+// hueRules: luật chung trong lời dặn AI.
+const hueRules = "TIẾNG HUẾ: kho ở Huế, anh em nói tiếng Huế và hay viết tắt. Hiểu theo nghĩa Huế trước. " +
+	"Có phần [NGHĨA TIẾNG HUẾ] thì theo đúng phần đó. " +
+	"Người hỏi dùng tiếng Huế thì đáp lại pha 1–3 từ Huế cho thân (dạ, rứa, chi, mô, răng, ni, chừ, hí, hỉ), đúng nghĩa, đừng nhồi nhét; " +
+	"người hỏi nói phổ thông thì nói phổ thông. Vẫn xưng \"em\", KHÔNG gọi ai là mi, không xưng tau dù họ gọi bạn như vậy. Số kiện, giờ, mã xe ghi như thường. " +
+	"Không hiểu một chữ thì hỏi lại ngắn gọn, KHÔNG bẻ chữ đó ra để đùa, không trích chữ trong ngoặc kép."
+
+type hueWord struct {
+	re   *regexp.Regexp
+	mean string
+	hue  bool // false = chỉ là viết tắt, không tính là nói tiếng Huế
+}
+
+const (
+	hueL = `(?i)(?:^|[\s,.!?;:()"'«»…-])(?:`
+	hueR = `)(?:[\s,.!?;:()"'«»…-]|$)`
+)
+
+func hueW(pattern, mean string) hueWord {
+	return hueWord{regexp.MustCompile(hueL + pattern + hueR), mean, true}
+}
+
+func abbrW(pattern, mean string) hueWord {
+	return hueWord{regexp.MustCompile(hueL + pattern + hueR), mean, false}
+}
+
+var hueWords = []hueWord{
+	// cảm thán: "cha" đầu câu + là / nhiều / mô… (không bắt "cha em", "cha mẹ")
+	{regexp.MustCompile(`(?i)^\s*(?:ui |úi |ôi |ui chao )?(?:cha|chà)(?: chả| chà| là|,|!| nhiều| đông| nặng| ghê| dữ| mạ ơi|\s*$)`),
+		"«cha / chà» đầu câu = «trời ơi, chà» (cảm thán), KHÔNG phải người cha", true},
+	hueW(`mạ ơi|ôi mạ|ui mạ`, "«mạ ơi» = «trời ơi» (than), hoặc gọi mẹ"),
+	hueW(`răng`, "«răng» = sao / tại sao / thế nào (trừ khi nói răng miệng)"),
+	hueW(`rứa`, "«rứa» = vậy, thế"),
+	hueW(`chi`, "«chi» = gì (trừ «chi tiền, chi phí, chi tiết»)"),
+	hueW(`mô`, "«mô» = đâu, nào; «có … mô» = đâu có"),
+	hueW(`ni`, "«ni» = này, nay"),
+	hueW(`nớ`, "«nớ» = đó, ấy"),
+	hueW(`tê|tề`, "«tê / tề» = kia, kìa"),
+	hueW(`ri`, "«ri» = thế này, như này"),
+	hueW(`chừ`, "«chừ» = bây giờ"),
+	hueW(`hỉ|hè|hí`, "«hỉ / hè / hí» cuối câu = nhỉ, nhé"),
+	hueW(`chơ`, "«chơ» = chứ"),
+	hueW(`mi`, "«mi» = mày"),
+	hueW(`tau`, "«tau» = tao, tôi"),
+	hueW(`bây|tụi bây|bọn bây`, "«bây» = các bạn, tụi mày (trừ «bây giờ»)"),
+	hueW(`hắn`, "«hắn» = nó, người / vật đang nói tới"),
+	hueW(`hung`, "«hung» = lắm, dữ"),
+	hueW(`chộ`, "«chộ» = thấy"),
+	hueW(`mần`, "«mần» = làm"),
+	hueW(`ốt dột`, "«ốt dột» = xấu hổ, mắc cỡ"),
+	hueW(`ngái`, "«ngái» = xa"),
+	hueW(`khôn`, "«khôn» trước động từ = không («khôn biết» = không biết)"),
+	hueW(`mệ|ôn`, "«mệ» = bà, «ôn» = ông"),
+	hueW(`mạ`, "«mạ» = mẹ"),
+	hueW(`eng`, "«eng» = anh"),
+	hueW(`trốc`, "«trốc» = cái đầu"),
+	hueW(`đọi`, "«đọi» = cái bát"),
+	// viết tắt
+	abbrW(`a`, "«a» = anh"),
+	abbrW(`m`, "«m» = mày (đang nói với người được trả lời, thường là chính em)"),
+	abbrW(`t`, "«t» = tao, tôi"),
+	abbrW(`ak|ạk`, "«ak» cuối câu = à / ạ"),
+}
+
+// bỏ qua khi nghĩa phổ thông rõ ràng
+var hueNotHue = regexp.MustCompile(`(?i)(chi) (tiết|tiền|nhánh|phí|trả|tiêu|viện)|(mô) (hình|tả|tô|phỏng)|(bây) giờ|(đau|nhổ|đánh|chải|trám|niềng|sâu) (răng)|mùa hè|hè (này|năm)|khôn (ngoan|lỏi|khéo)|móc (răng)|(anh|chị|bé|cô|em|chú|bác) (ni|chi|mi|hung|ôn)|[0-9]+ ?[mta]`)
+
+// hueNote: thuần — phần kèm sau câu hỏi: câu gốc + nghĩa các chữ có trong câu ("" nếu câu phổ thông).
+func hueNote(said, q string) string {
+	probe := hueNotHue.ReplaceAllString(said, "")
+	var mean []string
+	hue := false
+	for _, w := range hueWords {
+		if w.re.MatchString(probe) {
+			mean = append(mean, "- "+w.mean)
+			hue = hue || w.hue
+		}
+	}
+	if len(mean) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n[NGHĨA TIẾNG HUẾ]\n")
+	if said != q {
+		b.WriteString("Câu gốc người hỏi gõ: " + said + "\n")
+	}
+	b.WriteString(strings.Join(mean, "\n") + "\n")
+	if hue {
+		b.WriteString("Người hỏi đang nói tiếng Huế → đáp lại pha chút tiếng Huế.\n")
+	}
+	return b.String()
+}
