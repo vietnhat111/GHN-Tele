@@ -51,8 +51,9 @@ func TestRemarkUsesGeminiEvenWhenMarkedBad(t *testing.T) {
 	cfg.GeminiKey, _ = sealSecret("AIzaGEMINI-test-key-1234567890")
 	cfg.ClaudeKey, _ = sealSecret("sk-ant-CLAUDE-test-key-1234567890")
 	cfg.GeminiModel = "gemini-3.8-flash"
+	f.gemText = remarkGood
 	aiMarkBad("gemini", time.Now()) // vừa lỗi tạm lúc chat
-	r, who := writeRemark(cfg, "Xe vào kho: 4", nil, time.Now())
+	r, who, _ := writeRemark(cfg, "Xe vào kho: 4", nil, time.Now())
 	if who != "Gemini" || r == "" || f.gemini != 1 || f.claude != 0 {
 		t.Fatalf("lời bình phải do Gemini viết: who=%q r=%q gemini=%d claude=%d", who, r, f.gemini, f.claude)
 	}
@@ -61,7 +62,7 @@ func TestRemarkUsesGeminiEvenWhenMarkedBad(t *testing.T) {
 	}
 	// Gemini hỏng hẳn → AI khác thay
 	cfg.GeminiKey, _ = sealSecret("AIzaSAI-KEY-000000000000000000")
-	if _, who := writeRemark(cfg, "Xe vào kho: 4", nil, time.Now()); who == "Gemini" || f.claude == 0 {
+	if _, who, why := writeRemark(cfg, "Xe vào kho: 4", nil, time.Now()); who == "Gemini" || f.claude == 0 || !strings.Contains(why, "Gemini lỗi") {
 		t.Errorf("Gemini hỏng thì hỏi AI khác: %q claude=%d", who, f.claude)
 	}
 }
@@ -146,6 +147,7 @@ func TestRemarkButtons(t *testing.T) {
 	f, cfg := setupAI(t)
 	cfg.GeminiKey, _ = sealSecret("AIzaGEMINI-test-key-1234567890")
 	cfg.GeminiModel = "gemini-3.8-flash"
+	f.gemText = remarkGood
 	now := time.Now()
 	recordDay(now, dayTotals{Xe: 4, Kien: 571})
 	d := remarkDraft{remarkDay: remarkDay{Day: now, Label: "hôm nay", Facts: "Xe: 4"}, Text: "Câu <thử> nè", Who: "Gemini"}
@@ -190,5 +192,52 @@ func TestRemarkButtons(t *testing.T) {
 	}
 	if g := remarkGroupMsg(d, now.AddDate(0, 0, 1)); !strings.Contains(g, "<b>Ngày "+now.Format("02/01")) {
 		t.Error("gửi câu của ngày cũ phải ghi ngày:", g)
+	}
+}
+
+const remarkGood = "Cả ngày thong thả, ai dè tối xe về một lượt. Thôi xong rồi, về ăn miếng cơm nóng đã anh em."
+
+func TestRemarkRejectsTelegram(t *testing.T) {
+	for _, bad := range []string{"Sáng dồn, tối ập, kềnh vướng. Ăn cơm nhé.", "Sáng thong, tối kềnh dồn. Về ăn nhé 🥰", "Chiều dồn, tối xe vội. Mai nghỉ nhé 😊",
+		"Tối nay xe về dồn dập một lượt mà anh em xử gọn hết, mai nghỉ cho khoẻ nha."} {
+		if remarkOK(bad) {
+			t.Errorf("phải bị loại: %q", bad)
+		}
+	}
+	if !remarkOK(remarkGood) {
+		t.Error("câu trọn vẹn phải đạt")
+	}
+}
+
+// Gemini quá tải: lần đầu nghĩ kỹ, các lần sau nghĩ ít; vẫn hỏng thì báo lý do trên tin xem thử
+func TestRemarkGeminiOverloaded(t *testing.T) {
+	f, cfg := setupAI(t)
+	cfg.GeminiKey, _ = sealSecret("AIzaGEMINI-test-key-1234567890")
+	cfg.GeminiModel = "gemini-3.8-flash"
+	f.gemCode = 503
+	r, _, why := writeRemark(cfg, "Xe: 4", nil, time.Now())
+	if r != "" || !strings.Contains(why, "Gemini lỗi") || !strings.Contains(why, "503") {
+		t.Fatalf("r=%q why=%q", r, why)
+	}
+	if !strings.Contains(f.lastGem, `"thinkingLevel":"low"`) || f.gemini < 3 {
+		t.Errorf("thử lại phải nghĩ ít, có model dự phòng: %d lần", f.gemini)
+	}
+	card, _ := remarkCard(remarkDraft{Text: "x", Who: "Groq", Why: why}, "1", "")
+	if !strings.Contains(card, "Gemini không viết được") {
+		t.Error(card)
+	}
+	if card, _ := remarkCard(remarkDraft{Text: "x", Who: "Gemini", Why: why}, "1", ""); strings.Contains(card, "không viết được") {
+		t.Error("Gemini viết được thì không ghi lý do")
+	}
+}
+
+func TestShiftLoadText(t *testing.T) {
+	cfg := Config{Shifts: "05:00-08:00,11:00-14:00,18:00-21:00"}
+	g := shiftLoadText(cfg, map[string]caLoad{"300": {Xe: 1, Kien: 233}, "1080": {Xe: 2, Kien: 232}})
+	if g != "Chia theo ca:\n- ca 1 (05:00–08:00): 1 xe, 233 kiện\n- ca 3 (18:00–21:00): 2 xe, 232 kiện\n" {
+		t.Errorf("%q", g)
+	}
+	if shiftLoadText(cfg, nil) != "" {
+		t.Error("không có số liệu")
 	}
 }

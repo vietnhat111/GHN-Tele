@@ -74,6 +74,8 @@ func TestAITrigger(t *testing.T) {
 }
 
 type aiFake struct {
+	gemText             string // câu Gemini giả trả lời ("" = câu mặc định)
+	gemCode             int    // khác 0 → Gemini giả trả mã lỗi này
 	mu                  sync.Mutex
 	gemini, claude      int
 	claudeFail          bool
@@ -125,6 +127,15 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 		}
 		f.gemini++
 		f.lastGem = string(b)
+		if f.gemCode != 0 {
+			w.WriteHeader(f.gemCode)
+			_, _ = w.Write([]byte(`{"error":{"message":"high demand"}}`))
+			return
+		}
+		if f.gemText != "" {
+			_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"` + f.gemText + `"}]}}]}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"nghĩ…","thought":true},{"text":"Hôm nay 1 xe rồi anh ơi 😄"}]}}]}`))
 	}))
 	cla := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

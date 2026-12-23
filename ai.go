@@ -25,6 +25,7 @@ var (
 const (
 	aiTimeout           = 45 * time.Second // Claude (câu khó, có ảnh) — được nghĩ lâu hơn
 	geminiTimeout       = 25 * time.Second // quá lâu thì chuyển AI khác thay vì bắt người hỏi chờ
+	geminiPatientWait   = 60 * time.Second // lời bình cuối ngày: nghĩ kỹ, không ai ngồi chờ
 	geminiSearchTimeout = 40 * time.Second // có tra Google thì chờ lâu hơn chút
 	aiMaxImage          = 4 << 20          // 4 MB
 	defGeminiDaily      = 400
@@ -276,6 +277,9 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 		pname := c.key
 		if !aiUse(pname, c.limit, now) {
 			limited++
+			if r.Diag != nil {
+				*r.Diag = append(*r.Diag, c.p.name()+" hết lượt hôm nay")
+			}
 			continue
 		}
 		u := &aiUsage{}
@@ -309,7 +313,7 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 		}
 		logf("[ai] %s lỗi sau %v: %v", c.p.name(), time.Since(t0).Round(100*time.Millisecond), err)
 		if r.Diag != nil {
-			diag = append(diag, c.p.name()+" lỗi: "+clip(err.Error(), 160))
+			*r.Diag = append(*r.Diag, c.p.name()+" lỗi: "+clip(err.Error(), 160))
 		}
 		last = fmt.Errorf("%s: %w", c.p.name(), err)
 	}
@@ -342,6 +346,7 @@ func askRobust(p aiProvider, r aiRequest, hasNext bool) (string, error) {
 		return ans, err // còn AI khác → để aiAnswer chuyển ngay
 	}
 	time.Sleep(aiRetryWait)
+	r.Patient = false // lần đầu nghĩ kỹ không xong → các lần sau nghĩ ít cho chắc có câu trả lời
 	if ans, err2 := p.ask(r); err2 == nil {
 		return ans, nil
 	}

@@ -89,7 +89,8 @@ func remarkPrompt(facts string, avoid []string) string {
 		"- Bao thì ít mà kềnh thì nhiều, mai ai đi chậm một nhịp em cũng hiểu.\n" +
 		"- Lâu lắm mới có bữa vắng xe như ri, cứ tận hưởng đi hí. Mai đầu tuần em báo xe tới tấp cho coi.\n" +
 		"THỜI TIẾT (nếu có ở trên) chỉ nhắc khi ăn nhập với chuyện trong ngày (mưa mà xe vẫn dồn, trời khô ráo nên đỡ cực); không thì bỏ qua, không đọc nhiệt độ.\n" +
-		"SỰ THẬT: chỉ dựa vào dữ kiện ở trên, không thêm số hay sự việc không có ở trên, không bịa ai nói gì làm gì. KHÔNG nhắc chuyện bàn giao nhanh hay chậm. Nhắc tối đa 1 con số, tốt nhất là không nhắc số nào.\n" +
+		"VIẾT CÂU TRỌN VẸN, có chủ ngữ vị ngữ như đang nói chuyện; không viết kiểu điện tín («Sáng dồn, tối ập. Ăn cơm nhé.» là KHÔNG ĐẠT).\n" +
+		"SỰ THẬT: không có phần chia theo ca thì không nói buổi nào dồn, buổi nào thưa; mai anh em vẫn đi làm, đừng chúc nghỉ. Chỉ dựa vào dữ kiện ở trên, không thêm số hay sự việc không có ở trên, không bịa ai nói gì làm gì. KHÔNG nhắc chuyện bàn giao nhanh hay chậm. Nhắc tối đa 1 con số, tốt nhất là không nhắc số nào.\n" +
 		"KHÔNG: câu dùng ngày nào cũng được («cảm ơn anh em đã vất vả», «chúc ngủ ngon», «cố gắng lên», «một ngày tuyệt vời», «chịu tải nặng», «nghỉ ngơi nhé»); " +
 		"tả không gian, ánh đèn, hơi thở; văn thơ; giọng quảng cáo hay giọng sếp; chê trách hay nêu tên cá nhân; " +
 		"mở đầu bằng \"Dạ\" hay \"Hôm nay\"; ngoặc kép, **, gạch đầu dòng, viết tắt tiếng Anh; quá một biểu tượng cảm xúc."
@@ -100,28 +101,34 @@ func remarkPrompt(facts string, avoid []string) string {
 }
 
 func summaryRemark(cfg Config, facts string, avoid []string, now time.Time) string {
-	r, _ := writeRemark(cfg, facts, avoid, now)
+	r, _, _ := writeRemark(cfg, facts, avoid, now)
 	return r
 }
 
-// writeRemark: lời bình + tên AI đã viết ("" nếu không viết được).
-func writeRemark(cfg Config, facts string, avoid []string, now time.Time) (string, string) {
+// writeRemark: lời bình + tên AI đã viết ("" nếu không viết được) + lý do Gemini không viết được (nếu có).
+func writeRemark(cfg Config, facts string, avoid []string, now time.Time) (text, who, why string) {
 	sys := tonePrompt(cfg) + "\n\nBạn là một người trong nhóm kho GHN ở Huế, đứng cùng anh em cả ngày, tinh ý, thương anh em và có duyên. " +
 		"Nhiệm vụ lúc này: viết lời bình cuối ngày gửi vào nhóm. Quy tắc trong yêu cầu bên dưới quan trọng hơn phần giọng điệu ở trên."
 	prompt := remarkPrompt(facts, avoid)
+	patient := true
 	for try := 0; try < remarkTries; try++ {
-		ans, who, err := aiAnswer(cfg, aiRequest{System: sys, Prompt: prompt, MaxToken: 400, Usage: &aiUsage{}, Patient: true}, "", "", now)
+		var diag []string
+		ans, by, err := aiAnswer(cfg, aiRequest{System: sys, Prompt: prompt, MaxToken: 400, Usage: &aiUsage{}, Patient: patient, Diag: &diag}, "", "", now)
+		if why == "" && by != "Gemini" {
+			why = strings.Join(diag, " · ")
+		}
+		patient = by == "Gemini" // Gemini vừa hỏng → các lượt viết lại không bắt chờ nó nữa
 		if err != nil {
 			logf("[ai] Lời bình tổng kết lỗi: %v", err)
-			return "", ""
+			return "", "", why
 		}
 		ans = cleanRemark(ans)
 		if remarkOK(ans) {
-			logf("[ai] %s viết lời bình tổng kết (%d ký tự)", who, len(ans))
-			return clip(ans, 400), who
+			logf("[ai] %s viết lời bình tổng kết (%d ký tự)", by, len(ans))
+			return clip(ans, 400), by, why
 		}
-		logf("[ai] Lời bình tổng kết chưa đạt (%q) → viết lại", clip(ans, 80))
-		prompt += "\nLần trước bạn viết chưa đạt (liệt kê số, viết tắt hoặc dùng câu sáo rỗng). Viết lại theo đúng yêu cầu."
+		logf("[ai] Lời bình tổng kết của %s chưa đạt (%q) → viết lại", by, clip(ans, 80))
+		prompt += "\nLần trước bạn viết chưa đạt («" + clip(ans, 120) + "»): cụt quá, liệt kê số, viết tắt hoặc dùng câu sáo rỗng. Viết lại đủ 2 câu trọn vẹn, 20–40 chữ."
 	}
-	return "", ""
+	return "", "", why
 }

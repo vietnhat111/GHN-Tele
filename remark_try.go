@@ -30,6 +30,7 @@ type remarkDay struct {
 type remarkDraft struct {
 	remarkDay
 	Text, Who string
+	Why       string // Gemini hỏng vì sao (AI khác viết thay)
 	At        time.Time
 }
 
@@ -85,14 +86,31 @@ func remarkSample(cfg Config, d DayStats, now time.Time) remarkDay {
 		if y := yesterdayLine(t, day, past[:len(past)-1]); y != "" {
 			facts += htmlToPlain(y) + "\n"
 		}
-		facts += remarkMood(day, nil, nil, loadRoster())
+		facts += shiftLoadText(cfg, dayShiftLoads(day)) + remarkMood(day, nil, nil, loadRoster())
 	}
 	return remarkDay{day, "ngày " + day.Format("02/01"), facts, recentRemarks(past)}
+}
+
+// shiftLoadText: thuần — tải từng ca đã lưu ("" nếu không có số liệu).
+func shiftLoadText(cfg Config, loads map[string]caLoad) string {
+	var b strings.Builder
+	for _, seg := range surgeSegs(cfg) {
+		if l, ok := loads[caKey(seg)]; ok {
+			b.WriteString(fmt.Sprintf("- %s: %d xe, %d kiện\n", seg.label(), l.Xe, l.Kien))
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "Chia theo ca:\n" + b.String()
 }
 
 // remarkCard: tin xem thử + nút.
 func remarkCard(d remarkDraft, id, note string) (string, map[string]interface{}) {
 	text := "💬 <b>Lời bình thử</b> — " + d.Label + ", " + esc(d.Who) + " viết\n\n<i>" + esc(d.Text) + "</i>"
+	if d.Why != "" && d.Who != "Gemini" {
+		text += "\n\n🔧 <i>Gemini không viết được: " + esc(clip(d.Why, 200)) + "</i>"
+	}
 	if note != "" {
 		text += "\n\n" + note
 	}
@@ -121,12 +139,16 @@ func remarkTry(cfg Config, t chatTarget, now time.Time) {
 		return
 	}
 	rd.Facts = withDayWx(cfg, rd.Facts, rd.Day, now)
-	r, who := writeRemark(cfg, rd.Facts, rd.Avoid, now)
+	r, who, why := writeRemark(cfg, rd.Facts, rd.Avoid, now)
 	if r == "" {
-		_ = sendTelegramAt(cfg, t, "🤕 Chưa viết được lời bình (AI bận hoặc viết chưa đạt). Xem lý do: /nhatky lời bình", true)
+		msg := "🤕 Chưa viết được lời bình (AI bận hoặc viết chưa đạt). Gõ /loibinh thử lại, xem thêm: /nhatky lời bình"
+		if why != "" {
+			msg += "\n\n🔧 <i>" + esc(clip(why, 200)) + "</i>"
+		}
+		_ = sendTelegramAt(cfg, t, msg, true)
 		return
 	}
-	d := remarkDraft{remarkDay: rd, Text: r, Who: who}
+	d := remarkDraft{remarkDay: rd, Text: r, Who: who, Why: why}
 	text, markup := remarkCard(d, remarkPut(d, now), "")
 	p := tgSendParams(t.chat, t.thread, text, true)
 	p["reply_markup"] = markup
@@ -184,12 +206,12 @@ func remarkCallback(cfg Config, cb *tgCallback, answer func(string), now time.Ti
 			defer aiWG.Done()
 			nd := d
 			nd.Avoid = append([]string{d.Text}, d.Avoid...) // câu vừa bỏ → đừng viết lại
-			r, who := writeRemark(cfg, nd.Facts, nd.Avoid, now)
+			r, who, why := writeRemark(cfg, nd.Facts, nd.Avoid, now)
 			if r == "" {
 				again(d, "🤕 Chưa viết được câu khác, em giữ câu này.")
 				return
 			}
-			nd.Text, nd.Who = r, who
+			nd.Text, nd.Who, nd.Why = r, who, why
 			again(nd, "")
 		})
 	default:

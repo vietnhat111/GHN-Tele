@@ -41,6 +41,9 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		}
 	}
 	timeout := geminiTimeout
+	if r.Patient {
+		timeout = geminiPatientWait
+	}
 	useSearch := r.Search && !webOff("gemini", time.Now())
 	if useSearch {
 		body["tools"] = []map[string]interface{}{{"google_search": map[string]interface{}{}}}

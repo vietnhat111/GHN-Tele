@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.78.1",
+		Fixed: []string{
+			"Lời bình: chờ Gemini lâu hơn (60 giây), chưa xong thì thử lại kiểu nghĩ ít trước khi nhờ AI khác. /loibinh ghi rõ vì sao Gemini không viết được.",
+			"Lời bình cụt kiểu «Sáng dồn, tối ập. Ăn cơm nhé.» bị loại, bắt viết lại; không nói buổi nào dồn xe khi không có số liệu, không chúc «mai nghỉ».",
+		},
+	},
 	{Ver: "2.78.0",
 		New: []string{
 			"📤 /loibinh có nút: Gửi vào nhóm · Câu khác · Thôi. Chỉ chủ app bấm được, trong chat riêng; chưa bấm gửi thì nhóm không thấy gì.",

@@ -91,8 +91,8 @@ func TestFriendlyNetErrWindows(t *testing.T) {
 }
 
 func TestCleanRemark(t *testing.T) {
-	r := cleanRemark(`Tuyến QB hôm nay “gánh” nặng nhất!! **Nghỉ** sớm nhé.`)
-	if r != "Tuyến QB hôm nay gánh nặng nhất! Nghỉ sớm nhé." || !remarkOK(r) {
+	r := cleanRemark(`Tuyến QB hôm nay “gánh” nặng nhất!! **Nghỉ** sớm cho khoẻ anh em nhé.`)
+	if r != "Tuyến QB hôm nay gánh nặng nhất! Nghỉ sớm cho khoẻ anh em nhé." || !remarkOK(r) {
 		t.Errorf("gỡ ngoặc kép thay vì loại câu: %q", r)
 	}
 	if !remarkOK("Ca 3 có 2 xe với 190 kiện, gần hết là cồng kềnh.") {

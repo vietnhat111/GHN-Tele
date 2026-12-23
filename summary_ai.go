@@ -10,7 +10,7 @@ import (
 )
 
 // tổng kết không gấp: chờ Gemini nghĩ kỹ + thử lại; quá giờ thì gửi không lời bình
-var summaryAIWait = 150 * time.Second
+var summaryAIWait = 170 * time.Second
 
 func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	day := dayOf(d, now)
@@ -82,6 +82,7 @@ func summaryFacts(cfg Config, d DayStats, now time.Time, past []dayTotals) strin
 const (
 	remarkMaxNums = 3 // lời bình được nhắc tối đa bấy nhiêu con số (trước 2.62.3 là 2 — chặn quá chặt, nhiều tối không có lời bình)
 	remarkTries   = 3
+	remarkMinWord = 12 // ngắn hơn là kiểu điện tín («Sáng dồn, tối ập. Ăn cơm nhé.»)
 )
 
 // cleanRemark: gỡ ngoặc kép, ** và "!!" thay vì loại cả câu (AI hay bọc chữ trong ngoặc kép).
@@ -92,7 +93,7 @@ func cleanRemark(r string) string {
 
 func remarkOK(r string) bool {
 	low := strings.ToLower(r)
-	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "chịu tải"} { // + câu sáo rỗng → bắt viết lại
+	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "chịu tải", "mai nghỉ", "mai được nghỉ"} { // + câu sáo rỗng → bắt viết lại
 		if strings.Contains(low, bad) {
 			return false
 		}
@@ -103,7 +104,7 @@ func remarkOK(r string) bool {
 			nums++
 		}
 	}
-	return nums <= remarkMaxNums && len([]rune(r)) >= 15
+	return nums <= remarkMaxNums && len(strings.Fields(r)) >= remarkMinWord
 }
 
 // dayOf: ngày của phiên tổng kết (ngày bắt đầu quét).
