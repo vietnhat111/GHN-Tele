@@ -499,6 +499,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			_ = sendTelegramAt(cfg, t, "🔒 /loibinh chỉ chủ app dùng được, trong chat riêng với bot.", true)
 			return
 		}
+		if r, ok := likedCommand(args); ok { // /loibinh mau · /loibinh boqua 2
+			_ = sendTelegramAt(cfg, t, r, true)
+			return
+		}
 		safeGo("viết thử lời bình", func() { // AI có thể mất cả phút → không chặn vòng nghe lệnh
 			stop := aiTyping(cfg, t)
 			defer close(stop)

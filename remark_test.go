@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,14 +33,14 @@ func TestRecentRemarksInPrompt(t *testing.T) {
 	if len(r) != remarkAvoid || r[0] != "mới nhất" {
 		t.Fatal(r)
 	}
-	if p := remarkPrompt("X", r); !strings.Contains(p, "- mới nhất") || strings.Contains(p, "cũ nhất") {
+	if p := remarkPrompt("X", r, remarkSamples(nil)); !strings.Contains(p, "- mới nhất") || strings.Contains(p, "cũ nhất") {
 		t.Error("nhắc đúng mấy câu gần nhất")
 	}
-	if strings.Contains(remarkPrompt("X", nil), "MẤY BỮA TRƯỚC") {
+	if strings.Contains(remarkPrompt("X", nil, remarkSamples(nil)), "MẤY BỮA TRƯỚC") {
 		t.Error("chưa có câu cũ thì không nhắc")
 	}
 	// câu mẫu phải tự qua được bộ lọc
-	for _, l := range strings.Split(remarkPrompt("X", nil), "\n") {
+	for _, l := range strings.Split(remarkPrompt("X", nil, remarkSamples(nil)), "\n") {
 		if strings.HasPrefix(l, "- ") && !remarkOK(cleanRemark(l[2:])) {
 			t.Errorf("câu mẫu không đạt: %s", l)
 		}
@@ -174,6 +175,17 @@ func TestRemarkButtons(t *testing.T) {
 	if x, _ := dayTotalOf(now); x.Remark != d.Text || x.Kien != 571 {
 		t.Errorf("nhớ câu đã gửi, không mất số liệu: %+v", x)
 	}
+	// 👍 giữ làm mẫu: không gửi nhóm, tin vẫn còn nút, câu mẫu tới tay AI
+	id = remarkPut(d, now)
+	if s := press("42", "42", remarkPrefix+"like:"+id); s != "Em nhớ giọng này rồi" || sent() != 1 || len(loadLiked()) != 1 || loadLiked()[0] != d.Text {
+		t.Fatalf("👍: %q %v", s, loadLiked())
+	}
+	if !strings.Contains(remarkPrompt("X", nil, remarkSamples(loadLiked())), "- "+d.Text) {
+		t.Error("câu đã thích phải là câu mẫu")
+	}
+	remarkMu.Lock()
+	remarkWait = map[string]remarkDraft{}
+	remarkMu.Unlock()
 	// 🔄 câu khác: AI được dặn tránh câu vừa bỏ, không gửi nhóm
 	id = remarkPut(d, now)
 	press("42", "42", remarkPrefix+"next:"+id)
@@ -239,5 +251,56 @@ func TestShiftLoadText(t *testing.T) {
 	}
 	if shiftLoadText(cfg, nil) != "" {
 		t.Error("không có số liệu")
+	}
+}
+
+func TestLiked(t *testing.T) {
+	defer botTestDir(t)()
+	var l []string
+	for i := 0; i < likedMax+2; i++ {
+		l = addLiked(l, "câu "+strconv.Itoa(i))
+	}
+	if l = addLiked(l, "câu 5"); len(l) != likedMax || l[0] != "câu 5" || l[1] != "câu 7" {
+		t.Fatal("mới nhất lên đầu, không trùng, giữ có hạn:", l)
+	}
+	if s := remarkSamples([]string{"a"}); len(s) != remarkSampleN || s[0] != "a" || s[1] != remarkDefaults[0] {
+		t.Error("thiếu thì bù câu viết sẵn:", s)
+	}
+	if s := remarkSamples(l); len(s) != likedMax {
+		t.Error("đủ rồi thì chỉ dùng câu đã thích:", s)
+	}
+	if len(remarkDefaults) != 3 {
+		t.Error("câu viết sẵn bị sửa")
+	}
+	editLiked(func([]string) []string { return []string{"một", "hai", "ba"} })
+	if r, ok := likedCommand([]string{"mẫu"}); !ok || !strings.Contains(r, "2. <i>hai</i>") {
+		t.Error(r)
+	}
+	if r, _ := likedCommand([]string{"boqua", "2"}); !strings.Contains(r, "hai") || strings.Join(loadLiked(), ",") != "một,ba" {
+		t.Error(r, loadLiked())
+	}
+	if r, _ := likedCommand([]string{"boqua", "9"}); !strings.Contains(r, "Không có câu") || len(loadLiked()) != 2 {
+		t.Error(r)
+	}
+	if _, ok := likedCommand(nil); ok {
+		t.Error("/loibinh trơn → viết thử")
+	}
+}
+
+func TestRemarkNoDaNoChu(t *testing.T) {
+	for in, want := range map[string]string{
+		"Dạ năm trăm cái kiện cồng kềnh": "Năm trăm cái kiện cồng kềnh",
+		"Dạ, bữa ni xe dồn":              "Bữa ni xe dồn",
+		"Dạo này xe đông":                "Dạo này xe đông",
+	} {
+		if g := cleanRemark(in); g != want {
+			t.Errorf("cleanRemark(%q) = %q", in, g)
+		}
+	}
+	if remarkOK("Năm trăm cái kiện cồng kềnh bủa vây thế này thì tối nay anh em mỏi nhừ tay chân rồi chừ.") {
+		t.Error("«rồi chừ» phải viết lại")
+	}
+	if !remarkOK("Kềnh về cả đống mà cũng xong hết, chừ về làm tô bún bò cho lại sức nha anh em.") {
+		t.Error("«chừ về» đúng thì phải đạt")
 	}
 }

@@ -75,7 +75,7 @@ func recentRemarks(past []dayTotals) []string {
 	return out
 }
 
-func remarkPrompt(facts string, avoid []string) string {
+func remarkPrompt(facts string, avoid, samples []string) string {
 	p := "[HÔM NAY Ở KHO — bảng số đã hiện ngay phía trên lời bình, anh em đọc rồi]\n" + facts +
 		"\nViết lời bình cuối ngày, 2 câu, tổng cộng 20–40 chữ.\n" +
 		"CÓ HỒN là: đọc lên nghe được giọng một người đã đứng ở kho cả ngày, không phải máy đọc số. " +
@@ -83,11 +83,9 @@ func remarkPrompt(facts string, avoid []string) string {
 		"Nói NHỊP của ngày (sáng dồn chiều thưa, cả ngày êm rồi tối ập về, hàng kềnh đi đâu cũng vướng…) thay vì đọc số. " +
 		"Câu sau: một câu chốt đời thường, ấm hoặc hóm, tự nhiên như nhắn trong nhóm lúc sắp về.\n" +
 		"Trước khi trả lời, nghĩ thầm 4 câu theo 4 hướng khác nhau (thương, hóm, nhẹ nhõm, ngó sang ngày mai), chọn câu nghe thật nhất; chỉ xuất ra câu đã chọn.\n" +
-		"Kho ở Huế: được pha một hai chữ Huế (chừ, hí, chi, bữa ni) khi thật tự nhiên, không ép.\n" +
+		"Kho ở Huế: được pha một hai chữ Huế (chừ, hí, chi, bữa ni) khi thật tự nhiên, không ép. «chừ» nghĩa là «bây giờ», đặt đầu câu hoặc trước động từ (chừ về thôi); không để cuối câu («mỏi rồi chừ» là sai).\n" +
 		"Học GIỌNG của mấy câu này (của ngày khác — không chép ý, không chép chữ):\n" +
-		"- Cả ngày thong thả, ai dè tối xe về một lượt. Thôi xong rồi, về ăn miếng cơm nóng đã anh em.\n" +
-		"- Bao thì ít mà kềnh thì nhiều, mai ai đi chậm một nhịp em cũng hiểu.\n" +
-		"- Lâu lắm mới có bữa vắng xe như ri, cứ tận hưởng đi hí. Mai đầu tuần em báo xe tới tấp cho coi.\n" +
+		"- " + strings.Join(samples, "\n- ") + "\n" +
 		"THỜI TIẾT (nếu có ở trên) chỉ nhắc khi ăn nhập với chuyện trong ngày (mưa mà xe vẫn dồn, trời khô ráo nên đỡ cực); không thì bỏ qua, không đọc nhiệt độ.\n" +
 		"VIẾT CÂU TRỌN VẸN, có chủ ngữ vị ngữ như đang nói chuyện; không viết kiểu điện tín («Sáng dồn, tối ập. Ăn cơm nhé.» là KHÔNG ĐẠT).\n" +
 		"SỰ THẬT: không có phần chia theo ca thì không nói buổi nào dồn, buổi nào thưa; mai anh em vẫn đi làm, đừng chúc nghỉ. Chỉ dựa vào dữ kiện ở trên, không thêm số hay sự việc không có ở trên, không bịa ai nói gì làm gì. KHÔNG nhắc chuyện bàn giao nhanh hay chậm. Nhắc tối đa 1 con số, tốt nhất là không nhắc số nào.\n" +
@@ -109,7 +107,7 @@ func summaryRemark(cfg Config, facts string, avoid []string, now time.Time) stri
 func writeRemark(cfg Config, facts string, avoid []string, now time.Time) (text, who, why string) {
 	sys := tonePrompt(cfg) + "\n\nBạn là một người trong nhóm kho GHN ở Huế, đứng cùng anh em cả ngày, tinh ý, thương anh em và có duyên. " +
 		"Nhiệm vụ lúc này: viết lời bình cuối ngày gửi vào nhóm. Quy tắc trong yêu cầu bên dưới quan trọng hơn phần giọng điệu ở trên."
-	prompt := remarkPrompt(facts, avoid)
+	prompt := remarkPrompt(facts, avoid, remarkSamples(loadLiked()))
 	patient := true
 	for try := 0; try < remarkTries; try++ {
 		var diag []string

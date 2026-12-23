@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -88,12 +89,18 @@ const (
 // cleanRemark: gỡ ngoặc kép, ** và "!!" thay vì loại cả câu (AI hay bọc chữ trong ngoặc kép).
 func cleanRemark(r string) string {
 	r = strings.NewReplacer("**", "", "“", "", "”", "", "\"", "", "«", "", "»", "", "!!!", "!", "!!", "!").Replace(r)
-	return strings.Join(strings.Fields(r), " ")
+	r = strings.Join(strings.Fields(r), " ")
+	if m := remarkDa.FindString(r); m != "" { // lời bình không trả lời ai → bỏ "Dạ" mở đầu
+		r = fixReplyStart(r[len(m):])
+	}
+	return r
 }
+
+var remarkDa = regexp.MustCompile(`^(?:Dạ|dạ)(?:\s*[,.!…]+\s*|\s+)(?:thưa\s+)?`)
 
 func remarkOK(r string) bool {
 	low := strings.ToLower(r)
-	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "chịu tải", "mai nghỉ", "mai được nghỉ"} { // + câu sáo rỗng → bắt viết lại
+	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "chịu tải", "mai nghỉ", "mai được nghỉ", "rồi chừ"} { // + câu sáo rỗng → bắt viết lại
 		if strings.Contains(low, bad) {
 			return false
 		}

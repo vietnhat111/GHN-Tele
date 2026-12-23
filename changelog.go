@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.79.0",
+		New:   []string{"👍 /loibinh có nút Giọng này hay: câu nào bấm thì bot giữ làm mẫu (tối đa 6 câu), lần sau viết theo giọng đó. Xem: /loibinh mau · bỏ: /loibinh boqua 2. Câu mẫu có trong bản sao lưu."},
+		Fixed: []string{"Lời bình không còn mở đầu bằng «Dạ»; chữ «chừ» không bị đặt gượng ở cuối câu («mỏi rồi chừ»), cả khi chat."},
+	},
 	{Ver: "2.78.1",
 		Fixed: []string{
 			"Lời bình: chờ Gemini lâu hơn (60 giây), chưa xong thì thử lại kiểu nghĩ ít trước khi nhờ AI khác. /loibinh ghi rõ vì sao Gemini không viết được.",

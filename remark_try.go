@@ -115,7 +115,8 @@ func remarkCard(d remarkDraft, id, note string) (string, map[string]interface{})
 		text += "\n\n" + note
 	}
 	return text, kb([]btn{{"📤 Gửi vào nhóm", remarkPrefix + "send:" + id}},
-		[]btn{{"🔄 Câu khác", remarkPrefix + "next:" + id}, {"❌ Thôi", remarkPrefix + "no:" + id}})
+		[]btn{{"👍 Giọng này hay", remarkPrefix + "like:" + id}, {"🔄 Câu khác", remarkPrefix + "next:" + id}},
+		[]btn{{"❌ Thôi", remarkPrefix + "no:" + id}})
 }
 
 // remarkGroupMsg: tin gửi vào nhóm; ngày cũ thì ghi rõ ngày nào.
@@ -198,6 +199,10 @@ func remarkCallback(cfg Config, cb *tgCallback, answer func(string), now time.Ti
 		chatAdd(cfg.TelegramChat, chatLine{Name: "🤖 Bot", Text: htmlToPlain(msg), Bot: true}, now)
 		setDayRemark(d.Day, d.Text)
 		edit("✅ <b>Đã gửi vào nhóm</b>\n\n<i>"+esc(d.Text)+"</i>", nil)
+	case "like":
+		editLiked(func(l []string) []string { return addLiked(l, d.Text) })
+		answer("Em nhớ giọng này rồi")
+		again(d, "👍 <i>Đã giữ làm câu mẫu (xem: /loibinh mau). Vẫn chưa gửi vào nhóm.</i>")
 	case "next":
 		answer("Em viết câu khác, chờ chút nha…")
 		edit("✍️ Em đang viết câu khác…", nil)
