@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.76.1",
+		Fixed: []string{"Tiếng Huế: bot không còn tự gọi mình là «mi», không thả chữ «rứa» lạc lõng cuối câu, không trích lại chữ của người hỏi trong ngoặc kép. Câu nào lỡ sai thì bot tự sửa trước khi gửi."},
+	},
 	{Ver: "2.76.0",
 		New: []string{"🗣 /day dạy được cả tiếng địa phương: /day ốt dột = xấu hổ. Bot tự nhận ra đây là từ địa phương (không phải tên xe), khớp đúng dấu (mô khác mơ), ưu tiên nghĩa anh dạy hơn nghĩa có sẵn. /tudien đánh dấu 🗣 các từ này."},
 	},

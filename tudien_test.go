@@ -122,19 +122,19 @@ func TestFixFlow(t *testing.T) {
 
 func TestUnknownXePhrase(t *testing.T) {
 	for q, want := range map[string]string{
-		"xe Đà Nẵng mấy giờ tới":    "Đà Nẵng",
-		"tài xế xe quảng trị là ai": "quảng trị",
-		"xe Lao Bảo, mấy kiện":      "Lao Bảo",
-		"xe MT_HU_01 tới chưa":      "", // tên tuyến / mã → không phải cụm cần dạy
-		"xe 19h30 mấy kiện":         "",
-		"xe nào sắp tới":            "",
-		"xe ca 2 nhiều không":       "",
-		"xe tới chưa":               "",
-		"xe mấy giờ tới":            "",
-		"hôm nay ăn gì":             "",
-		"xe tiếp theo ai lái":       "",
-		"xe sắp đến bao nhiêu kiện": "",
-		"có xe không bot":           "",
+		"xe Đà Nẵng mấy giờ tới":                       "Đà Nẵng",
+		"tài xế xe quảng trị là ai":                    "quảng trị",
+		"xe Lao Bảo, mấy kiện":                         "Lao Bảo",
+		"xe MT_HU_01 tới chưa":                         "", // tên tuyến / mã → không phải cụm cần dạy
+		"xe 19h30 mấy kiện":                            "",
+		"xe nào sắp tới":                               "",
+		"xe ca 2 nhiều không":                          "",
+		"xe tới chưa":                                  "",
+		"xe mấy giờ tới":                               "",
+		"hôm nay ăn gì":                                "",
+		"xe tiếp theo ai lái":                          "",
+		"xe sắp đến bao nhiêu kiện":                    "",
+		"có xe không bot":                              "",
 		"xe Huế Đà Nẵng Quảng Nam Quảng Ngãi mấy kiện": "Huế Đà Nẵng",
 	} {
 		if g := unknownXePhrase(q); g != want {

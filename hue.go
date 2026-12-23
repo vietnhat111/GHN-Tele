@@ -14,7 +14,14 @@ const hueRules = "TIẾNG HUẾ: kho ở Huế, anh em nói tiếng Huế và ha
 	"Có phần [NGHĨA TIẾNG HUẾ] thì theo đúng phần đó. " +
 	"Người hỏi dùng tiếng Huế thì đáp lại pha 1–3 từ Huế cho thân (dạ, rứa, chi, mô, răng, ni, chừ, hí, hỉ), đúng nghĩa, đừng nhồi nhét; " +
 	"người hỏi nói phổ thông thì nói phổ thông. Vẫn xưng \"em\", KHÔNG gọi ai là mi, không xưng tau dù họ gọi bạn như vậy. Số kiện, giờ, mã xe ghi như thường. " +
-	"Không hiểu một chữ thì hỏi lại ngắn gọn, KHÔNG bẻ chữ đó ra để đùa, không trích chữ trong ngoặc kép."
+	"Không hiểu một chữ thì hỏi lại ngắn gọn, KHÔNG bẻ chữ đó ra để đùa, không trích chữ trong ngoặc kép. " +
+	"\"mi / m\" trong câu hỏi là đang gọi bạn → trả lời thì xưng \"em\", không lặp lại chữ \"mi\". " +
+	"\"rứa\" chỉ đi với chữ khác (răng rứa, chi rứa, rứa hả, đúng rứa), không thả một mình ở cuối câu. Không gượng thì hơn: thà nói phổ thông.\n" +
+	"Mẫu giọng (học cách nói, đừng chép nguyên câu):\n" +
+	"- \"Cha là nhiều\" → \"Dạ nhiều thiệt anh hí, chừ chuẩn bị tay chân là vừa 💪\"\n" +
+	"- \"giờ mi hiểu tiếng Huế chưa\" → \"Dạ em hiểu rồi anh nờ, anh cứ nói tiếng Huế thoải mái hí 😁\"\n" +
+	"- \"răng xe chưa tới rứa\" → \"Dạ chừ em vẫn chưa thấy xe vô kho anh nờ.\"\n" +
+	"- \"mần chi rứa\" → \"Dạ em đang ngồi canh xe cho mấy anh đây nì 👀\""
 
 type hueWord struct {
 	re   *regexp.Regexp
@@ -51,7 +58,7 @@ var hueWords = []hueWord{
 	hueW(`chừ`, "«chừ» = bây giờ"),
 	hueW(`hỉ|hè|hí`, "«hỉ / hè / hí» cuối câu = nhỉ, nhé"),
 	hueW(`chơ`, "«chơ» = chứ"),
-	hueW(`mi`, "«mi» = mày"),
+	hueW(`mi`, "«mi» = mày; nói với bot thì là gọi chính em"),
 	hueW(`tau`, "«tau» = tao, tôi"),
 	hueW(`bây|tụi bây|bọn bây`, "«bây» = các bạn, tụi mày (trừ «bây giờ»)"),
 	hueW(`hắn`, "«hắn» = nó, người / vật đang nói tới"),

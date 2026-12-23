@@ -182,7 +182,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		return false
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-	said := q        // câu gốc, để AI nghe đúng giọng người hỏi
+	said := q // câu gốc, để AI nghe đúng giọng người hỏi
 	taught := loadDict()
 	q = dialectVi(applyTaught(q, taught)) // tiếng Huế: "ngày ni số chi", "ca 2 răng rồi", "xe tới mô rồi"
 	uid := rawIDString(m.From.ID)
@@ -243,7 +243,8 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.display(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.display(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
 			Search: needsLive(q), MustWeb: needsWeb(q)}
-		if hn := hueNote(said, q, taught); hn != "" { // tiếng Huế / viết tắt → kèm câu gốc và nghĩa từng chữ
+		hn := hueNote(said, q, taught)
+		if hn != "" { // tiếng Huế / viết tắt → kèm câu gốc và nghĩa từng chữ
 			req.Prompt, req.Short = req.Prompt+hn, req.Short+hn
 		}
 		if rc := replyContextOf(m); rc != "" { // đang trả lời 1 tin → AI phải biết tin đó nói gì
@@ -293,6 +294,9 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		ans, who, err := aiAnswer(cfg, req, q, force, start)
 		if err == nil && !lean && !isWeatherQ(q) {
 			ans = recheckClocks(cfg, req, q, force, start, ans)
+		}
+		if err == nil && hn != "" {
+			ans = hueRecheck(cfg, req, q, said, force, start, ans)
 		}
 		switch {
 		case errors.Is(err, errAILimit):
