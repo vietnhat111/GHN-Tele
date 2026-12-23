@@ -270,6 +270,9 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 
 func TestSummaryWithAIRemark(t *testing.T) {
 	defer botTestDir(t)()
+	oldWx := dayWxFetch
+	dayWxFetch = func(Config, time.Time) []hourWx { return nil }
+	defer func() { dayWxFetch = oldWx }()
 	var got string
 	fail := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

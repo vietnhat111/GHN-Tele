@@ -69,6 +69,14 @@ func recordDay(day time.Time, t dayTotals) {
 	_ = writeFileAtomic(dayHistPath(), b)
 }
 
+// setDayRemark: nhớ lời bình đã gửi cho 1 ngày (ngày chưa có số liệu thì bỏ qua).
+func setDayRemark(day time.Time, remark string) {
+	if t, ok := dayTotalOf(day); ok {
+		t.Remark = remark
+		recordDay(day, t)
+	}
+}
+
 type datedTotals struct {
 	Day time.Time
 	dayTotals

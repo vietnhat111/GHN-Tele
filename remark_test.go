@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -68,21 +69,126 @@ func TestRemarkUsesGeminiEvenWhenMarkedBad(t *testing.T) {
 func TestRemarkSample(t *testing.T) {
 	defer botTestDir(t)()
 	now := time.Date(2026, 12, 23, 21, 40, 0, 0, time.Local)
-	if _, f, _ := remarkSample(Config{}, DayStats{}, now); f != "" {
+	if remarkSample(Config{}, DayStats{}, now).Facts != "" {
 		t.Error("chưa có ngày nào")
 	}
 	recordDay(now.AddDate(0, 0, -1), dayTotals{Xe: 3, Kien: 389, Remark: "câu hôm qua"})
 	recordDay(now, dayTotals{Xe: 4, Kien: 571, Bulky: 500}) // lưu bởi bản cũ: không có Facts
-	label, f, avoid := remarkSample(Config{}, DayStats{}, now)
-	if label != "ngày 23/12" || !strings.Contains(f, "Tổng kiện: 571") || !strings.Contains(f, "đêm Noel") || len(avoid) != 1 {
-		t.Errorf("sau tổng kết: %q %q %v", label, f, avoid)
+	r := remarkSample(Config{}, DayStats{}, now)
+	if r.Label != "ngày 23/12" || !strings.Contains(r.Facts, "Tổng kiện: 571") || !strings.Contains(r.Facts, "đêm Noel") || len(r.Avoid) != 1 {
+		t.Errorf("sau tổng kết: %+v", r)
 	}
 	recordDay(now, dayTotals{Xe: 4, Kien: 571, Facts: "DỮ KIỆN LƯU"})
-	if _, f, _ := remarkSample(Config{}, DayStats{}, now); f != "DỮ KIỆN LƯU" {
+	if f := remarkSample(Config{}, DayStats{}, now).Facts; f != "DỮ KIỆN LƯU" {
 		t.Error("dùng lại dữ kiện đã lưu:", f)
 	}
 	d := DayStats{From: now.UnixMilli(), Arrived: map[string]int{"E1": 50}}
-	if label, _, _ := remarkSample(Config{}, d, now); !strings.Contains(label, "hôm nay") {
-		t.Error("đang trong ngày thì bình ngày đang chạy:", label)
+	if l := remarkSample(Config{}, d, now).Label; !strings.Contains(l, "hôm nay") {
+		t.Error("đang trong ngày thì bình ngày đang chạy:", l)
+	}
+}
+
+func TestDayWxText(t *testing.T) {
+	day := time.Date(2026, 12, 23, 0, 0, 0, 0, time.Local)
+	mk := func(rain map[int]float64, temp float64) []hourWx {
+		var h []hourWx
+		for i := 0; i < 24; i++ {
+			h = append(h, hourWx{At: day.Add(time.Duration(i) * time.Hour), Temp: temp + float64(i%3), Rain: rain[i]})
+		}
+		return h
+	}
+	end := day.Add(21 * time.Hour)
+	for _, c := range []struct {
+		rain map[int]float64
+		temp float64
+		want string
+	}{
+		{nil, 22, "22–24°C, khô ráo"},
+		{map[int]float64{2: 9}, 22, "22–24°C, khô ráo"}, // mưa lúc 2h đêm: kho chưa làm
+		{map[int]float64{19: 5}, 14, "14–16°C, trời lạnh, mưa to buổi tối"},
+		{map[int]float64{6: 0.6, 7: 0.6, 12: 3}, 33, "33–35°C, nắng nóng, mưa nhẹ buổi sáng, mưa to buổi trưa chiều"},
+	} {
+		if g := dayWxText(mk(c.rain, c.temp), end); g != c.want {
+			t.Errorf("dayWxText = %q, muốn %q", g, c.want)
+		}
+	}
+	if g := dayWxText(mk(map[int]float64{19: 5}, 22), day.Add(12*time.Hour)); strings.Contains(g, "tối") {
+		t.Error("giờ chưa tới thì không tính:", g)
+	}
+	if dayWxText(nil, end) != "" {
+		t.Error("không có số liệu")
+	}
+}
+
+func TestWithDayWx(t *testing.T) {
+	old := dayWxFetch
+	defer func() { dayWxFetch, dayWxKey = old, "" }()
+	dayWxKey = ""
+	n := 0
+	day := time.Date(2026, 12, 23, 12, 0, 0, 0, time.Local)
+	dayWxFetch = func(Config, time.Time) []hourWx { n++; return []hourWx{{At: day, Temp: 20, Rain: 3}} }
+	now := day.Add(9 * time.Hour)
+	f := withDayWx(Config{}, "Xe: 4\n", day, now)
+	if f != "Xe: 4\nThời tiết trong ngày: 20–20°C, mưa to buổi trưa chiều\n" {
+		t.Errorf("%q", f)
+	}
+	if withDayWx(Config{}, f, day, now) != f || withDayWx(Config{}, "Xe: 5", day, now) == "Xe: 5" || n != 1 {
+		t.Error("đã có thì không thêm; gọi mạng 1 lần rồi nhớ:", n)
+	}
+	dayWxKey = ""
+	dayWxFetch = func(Config, time.Time) []hourWx { return nil }
+	if withDayWx(Config{}, "Xe: 4", day, now) != "Xe: 4" {
+		t.Error("lỗi mạng → giữ nguyên")
+	}
+}
+
+func TestRemarkButtons(t *testing.T) {
+	f, cfg := setupAI(t)
+	cfg.GeminiKey, _ = sealSecret("AIzaGEMINI-test-key-1234567890")
+	cfg.GeminiModel = "gemini-3.8-flash"
+	now := time.Now()
+	recordDay(now, dayTotals{Xe: 4, Kien: 571})
+	d := remarkDraft{remarkDay: remarkDay{Day: now, Label: "hôm nay", Facts: "Xe: 4"}, Text: "Câu <thử> nè", Who: "Gemini"}
+	press := func(uid, chat, data string) string {
+		toast := ""
+		remarkCallback(cfg, &tgCallback{From: &tgUser{ID: json.RawMessage(uid)}, Data: data,
+			Message: &tgIncoming{MessageID: 7, Chat: tgChat{ID: json.RawMessage(chat)}}}, func(s string) { toast = s }, now)
+		return toast
+	}
+	sent := func() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.sent) }
+	id := remarkPut(d, now)
+	if s := press("77", "42", remarkPrefix+"send:"+id); !strings.Contains(s, "Chỉ chủ app") || sent() != 0 {
+		t.Fatal("người khác không gửi được:", s)
+	}
+	if s := press("42", "-100", remarkPrefix+"send:"+id); !strings.Contains(s, "Chỉ chủ app") || sent() != 0 {
+		t.Fatal("bấm trong nhóm không được:", s)
+	}
+	if s := press("42", "42", remarkPrefix+"send:"+id); s != "Đã gửi vào nhóm" || sent() != 1 || f.sent[0] != "💬 <i>Câu &lt;thử&gt; nè</i>" {
+		t.Fatalf("chủ app gửi: %q %v", s, f.sent)
+	}
+	if s := press("42", "42", remarkPrefix+"send:"+id); s != remarkBusy || sent() != 1 {
+		t.Fatal("bấm 2 lần không gửi trùng:", s)
+	}
+	if x, _ := dayTotalOf(now); x.Remark != d.Text || x.Kien != 571 {
+		t.Errorf("nhớ câu đã gửi, không mất số liệu: %+v", x)
+	}
+	// 🔄 câu khác: AI được dặn tránh câu vừa bỏ, không gửi nhóm
+	id = remarkPut(d, now)
+	press("42", "42", remarkPrefix+"next:"+id)
+	waitFor(t, f, func() bool { return strings.Contains(f.lastGem, "Câu \\u003cthử\\u003e nè") })
+	for i := 0; i < 200; i++ {
+		remarkMu.Lock()
+		n := len(remarkWait)
+		remarkMu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if sent() != 1 {
+		t.Error("câu khác không được tự gửi vào nhóm")
+	}
+	if g := remarkGroupMsg(d, now.AddDate(0, 0, 1)); !strings.Contains(g, "<b>Ngày "+now.Format("02/01")) {
+		t.Error("gửi câu của ngày cũ phải ghi ngày:", g)
 	}
 }

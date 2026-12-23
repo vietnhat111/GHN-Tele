@@ -1,0 +1,199 @@
+package main
+
+// 💬 /loibinh (chủ app, chat riêng): viết thử lời bình, bấm 🔄 lấy câu khác, bấm 📤 mới gửi vào nhóm.
+// Lõi thuần: remarkSample, remarkCard, remarkGroupMsg; các hàm còn lại gọi AI / Telegram.
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	remarkPrefix = "lb:"          // tiền tố dữ liệu nút bấm
+	remarkTTL    = 12 * time.Hour // nút dùng được trong bấy lâu
+	remarkMax    = 20             // số câu chờ chọn tối đa
+	remarkBusy   = "Câu này đã xử lý hoặc hết hạn — gõ /loibinh để viết câu mới."
+)
+
+// remarkDay: ngày được bình + dữ kiện đưa AI.
+type remarkDay struct {
+	Day   time.Time
+	Label string // "hôm nay (tính tới giờ)" / "ngày 23/12"
+	Facts string
+	Avoid []string // câu đã gửi mấy bữa trước + câu vừa bị bỏ
+}
+
+// remarkDraft: 1 câu đang chờ chủ app chọn.
+type remarkDraft struct {
+	remarkDay
+	Text, Who string
+	At        time.Time
+}
+
+var (
+	remarkMu   sync.Mutex
+	remarkSeq  int
+	remarkWait = map[string]remarkDraft{}
+)
+
+func remarkPut(d remarkDraft, now time.Time) string {
+	remarkMu.Lock()
+	defer remarkMu.Unlock()
+	d.At = now
+	for k, w := range remarkWait {
+		if now.Sub(w.At) > remarkTTL || len(remarkWait) >= remarkMax {
+			delete(remarkWait, k)
+		}
+	}
+	remarkSeq++
+	id := strconv.FormatInt(now.Unix(), 36) + "-" + strconv.Itoa(remarkSeq) // app khởi động lại thì nút cũ không trúng câu mới
+	remarkWait[id] = d
+	return id
+}
+
+// remarkTake: lấy ra và xoá → bấm 2 lần không gửi trùng.
+func remarkTake(id string, now time.Time) (remarkDraft, bool) {
+	remarkMu.Lock()
+	defer remarkMu.Unlock()
+	d, ok := remarkWait[id]
+	delete(remarkWait, id)
+	return d, ok && now.Sub(d.At) <= remarkTTL
+}
+
+// remarkSample: ngày đang chạy; đã tổng kết rồi thì lấy ngày gần nhất trong lịch sử. Facts rỗng = chưa có ngày nào.
+func remarkSample(cfg Config, d DayStats, now time.Time) remarkDay {
+	if len(d.Arrived) > 0 {
+		day := dayOf(d, now)
+		past := pastTotals(day)
+		return remarkDay{day, "hôm nay (tính tới giờ)", summaryFacts(cfg, d, now, past) + remarkMood(day, nil, nil, loadRoster()), recentRemarks(past)}
+	}
+	past := pastTotals(now.AddDate(0, 0, 1)) // tính cả hôm nay
+	if len(past) == 0 {
+		return remarkDay{}
+	}
+	t := past[len(past)-1]
+	day, err := time.ParseInLocation("2006-01-02", t.Day, time.Local)
+	if err != nil {
+		return remarkDay{}
+	}
+	facts := t.Facts
+	if facts == "" { // ngày lưu trước bản 2.77.0
+		facts = fmt.Sprintf("Ngày: %s %s\nXe vào kho: %d · Tổng kiện: %d · Cồng kềnh: %d\n", weekdayVi(day), day.Format("02/01/2006"), t.Xe, t.Kien, t.Bulky)
+		if y := yesterdayLine(t, day, past[:len(past)-1]); y != "" {
+			facts += htmlToPlain(y) + "\n"
+		}
+		facts += remarkMood(day, nil, nil, loadRoster())
+	}
+	return remarkDay{day, "ngày " + day.Format("02/01"), facts, recentRemarks(past)}
+}
+
+// remarkCard: tin xem thử + nút.
+func remarkCard(d remarkDraft, id, note string) (string, map[string]interface{}) {
+	text := "💬 <b>Lời bình thử</b> — " + d.Label + ", " + esc(d.Who) + " viết\n\n<i>" + esc(d.Text) + "</i>"
+	if note != "" {
+		text += "\n\n" + note
+	}
+	return text, kb([]btn{{"📤 Gửi vào nhóm", remarkPrefix + "send:" + id}},
+		[]btn{{"🔄 Câu khác", remarkPrefix + "next:" + id}, {"❌ Thôi", remarkPrefix + "no:" + id}})
+}
+
+// remarkGroupMsg: tin gửi vào nhóm; ngày cũ thì ghi rõ ngày nào.
+func remarkGroupMsg(d remarkDraft, now time.Time) string {
+	head := ""
+	if d.Day.Format("2006-01-02") != now.Format("2006-01-02") {
+		head = "<b>Ngày " + d.Day.Format("02/01") + "</b> · "
+	}
+	return "💬 " + head + "<i>" + esc(d.Text) + "</i>"
+}
+
+// remarkTry: viết 1 câu và gửi tin xem thử vào chat riêng.
+func remarkTry(cfg Config, t chatTarget, now time.Time) {
+	if !cfg.AIEnabled {
+		_ = sendTelegramAt(cfg, t, "🤖 Trợ lý AI đang tắt — bật trong /caidat rồi thử lại.", true)
+		return
+	}
+	rd := remarkSample(cfg, loadSeen().Day, now)
+	if rd.Facts == "" {
+		_ = sendTelegramAt(cfg, t, "💬 Chưa có ngày nào để bình.", true)
+		return
+	}
+	rd.Facts = withDayWx(cfg, rd.Facts, rd.Day, now)
+	r, who := writeRemark(cfg, rd.Facts, rd.Avoid, now)
+	if r == "" {
+		_ = sendTelegramAt(cfg, t, "🤕 Chưa viết được lời bình (AI bận hoặc viết chưa đạt). Xem lý do: /nhatky lời bình", true)
+		return
+	}
+	d := remarkDraft{remarkDay: rd, Text: r, Who: who}
+	text, markup := remarkCard(d, remarkPut(d, now), "")
+	p := tgSendParams(t.chat, t.thread, text, true)
+	p["reply_markup"] = markup
+	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+		logf("[ai] Gửi lời bình thử lỗi: %v", err)
+	}
+}
+
+// remarkCallback: bấm nút dưới tin xem thử. answer phải được gọi đúng 1 lần.
+func remarkCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time) {
+	chat := rawIDString(cb.Message.Chat.ID)
+	if !isOwner(cfg, cb.From) || chat != cfg.TelegramPersonal {
+		answer("🔒 Chỉ chủ app dùng được.")
+		return
+	}
+	act, id, _ := strings.Cut(strings.TrimPrefix(cb.Data, remarkPrefix), ":")
+	d, ok := remarkTake(id, now)
+	if !ok {
+		answer(remarkBusy)
+		return
+	}
+	edit := func(text string, markup map[string]interface{}) {
+		p := map[string]interface{}{"chat_id": chat, "message_id": cb.Message.MessageID, "text": text, "parse_mode": "HTML"}
+		if markup != nil {
+			p["reply_markup"] = markup
+		}
+		if err := tgCall(cfg.TelegramToken, "editMessageText", p); err != nil {
+			logf("[ai] Sửa tin lời bình thử lỗi: %v", err)
+		}
+	}
+	again := func(d remarkDraft, note string) { edit(remarkCard(d, remarkPut(d, now), note)) }
+	switch act {
+	case "send":
+		if cfg.TelegramChat == "" {
+			answer("Chưa cài nhóm nhận tin.")
+			again(d, "⚠️ Chưa cài nhóm nhận tin.")
+			return
+		}
+		msg := remarkGroupMsg(d, now)
+		if err := sendTelegramAt(cfg, chatTarget{cfg.TelegramChat, cfg.TelegramThread}, msg, true); err != nil {
+			logf("[ai] Gửi lời bình vào nhóm lỗi: %v", err)
+			answer("Gửi chưa được, thử lại nha anh.")
+			again(d, "⚠️ Gửi vào nhóm chưa được, anh bấm lại giúp em.")
+			return
+		}
+		answer("Đã gửi vào nhóm")
+		chatAdd(cfg.TelegramChat, chatLine{Name: "🤖 Bot", Text: htmlToPlain(msg), Bot: true}, now)
+		setDayRemark(d.Day, d.Text)
+		edit("✅ <b>Đã gửi vào nhóm</b>\n\n<i>"+esc(d.Text)+"</i>", nil)
+	case "next":
+		answer("Em viết câu khác, chờ chút nha…")
+		edit("✍️ Em đang viết câu khác…", nil)
+		aiWG.Add(1)
+		safeGo("viết lời bình khác", func() { // AI có thể mất cả phút → không chặn vòng nghe lệnh
+			defer aiWG.Done()
+			nd := d
+			nd.Avoid = append([]string{d.Text}, d.Avoid...) // câu vừa bỏ → đừng viết lại
+			r, who := writeRemark(cfg, nd.Facts, nd.Avoid, now)
+			if r == "" {
+				again(d, "🤕 Chưa viết được câu khác, em giữ câu này.")
+				return
+			}
+			nd.Text, nd.Who = r, who
+			again(nd, "")
+		})
+	default:
+		answer("Dạ, em bỏ câu này.")
+		edit("👌 Dạ, em không gửi câu này.", nil)
+	}
+}

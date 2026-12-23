@@ -136,7 +136,7 @@ var botCommands = []struct{ cmd, desc string }{
 }
 
 var ownerCommands = []struct{ cmd, desc string }{
-	{"loibinh", "Viết thử lời bình cuối ngày (chat riêng)"},
+	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
 	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
 	{"in", "Ảnh tem nhiệt 80×80 · /in MÃĐƠN (in giấy: /in may bat)"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
@@ -502,7 +502,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		safeGo("viết thử lời bình", func() { // AI có thể mất cả phút → không chặn vòng nghe lệnh
 			stop := aiTyping(cfg, t)
 			defer close(stop)
-			_ = sendTelegramAt(cfg, t, remarkCommand(cfg, now), true)
+			remarkTry(cfg, t, now)
 		})
 		return
 	}

@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.78.0",
+		New: []string{
+			"📤 /loibinh có nút: Gửi vào nhóm · Câu khác · Thôi. Chỉ chủ app bấm được, trong chat riêng; chưa bấm gửi thì nhóm không thấy gì.",
+			"🌦 Lời bình cuối ngày biết thời tiết trong ngày (mưa buổi nào, to hay nhẹ, nóng lạnh), chỉ nhắc khi ăn nhập.",
+		},
+	},
 	{Ver: "2.77.0",
 		New: []string{
 			"💬 Lời bình cuối ngày do Gemini viết: được nghĩ kỹ và thử lại khi quá tải, chỉ nhờ AI khác khi Gemini hỏng hẳn. Lời văn nói nhịp của ngày thay vì đọc lại số, biết ngày lễ, ngày mai, nhóm trực, hàng tồn, và không viết lặp mấy bữa trước.",

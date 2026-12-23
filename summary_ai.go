@@ -28,6 +28,8 @@ func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	if !cfg.AIEnabled || cfg.NoAISummary {
 		return base
 	}
+	tot.Facts = withDayWx(cfg, tot.Facts, day, now)
+	recordDay(day, tot)
 	ch := make(chan string, 1)
 	safeGo("lời bình tổng kết", func() { ch <- summaryRemark(cfg, tot.Facts, recentRemarks(past), now) })
 	select {

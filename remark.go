@@ -1,7 +1,7 @@
 package main
 
 // 💬 Lời bình cuối ngày (2.77.0): Gemini viết, nghĩ kỹ và được thử lại; AI khác chỉ thay khi Gemini hỏng hẳn.
-// /loibinh (chủ app, chat riêng): viết thử lời bình ngay, không gửi vào nhóm.
+// /loibinh (viết thử, chọn câu, gửi nhóm): remark_try.go · thời tiết trong ngày: remark_wx.go.
 // Lõi thuần: remarkMood, specialDay, recentRemarks, remarkPrompt.
 
 import (
@@ -88,6 +88,7 @@ func remarkPrompt(facts string, avoid []string) string {
 		"- Cả ngày thong thả, ai dè tối xe về một lượt. Thôi xong rồi, về ăn miếng cơm nóng đã anh em.\n" +
 		"- Bao thì ít mà kềnh thì nhiều, mai ai đi chậm một nhịp em cũng hiểu.\n" +
 		"- Lâu lắm mới có bữa vắng xe như ri, cứ tận hưởng đi hí. Mai đầu tuần em báo xe tới tấp cho coi.\n" +
+		"THỜI TIẾT (nếu có ở trên) chỉ nhắc khi ăn nhập với chuyện trong ngày (mưa mà xe vẫn dồn, trời khô ráo nên đỡ cực); không thì bỏ qua, không đọc nhiệt độ.\n" +
 		"SỰ THẬT: chỉ dựa vào dữ kiện ở trên, không thêm số hay sự việc không có ở trên, không bịa ai nói gì làm gì. KHÔNG nhắc chuyện bàn giao nhanh hay chậm. Nhắc tối đa 1 con số, tốt nhất là không nhắc số nào.\n" +
 		"KHÔNG: câu dùng ngày nào cũng được («cảm ơn anh em đã vất vả», «chúc ngủ ngon», «cố gắng lên», «một ngày tuyệt vời», «chịu tải nặng», «nghỉ ngơi nhé»); " +
 		"tả không gian, ánh đèn, hơi thở; văn thơ; giọng quảng cáo hay giọng sếp; chê trách hay nêu tên cá nhân; " +
@@ -123,47 +124,4 @@ func writeRemark(cfg Config, facts string, avoid []string, now time.Time) (strin
 		prompt += "\nLần trước bạn viết chưa đạt (liệt kê số, viết tắt hoặc dùng câu sáo rỗng). Viết lại theo đúng yêu cầu."
 	}
 	return "", ""
-}
-
-// remarkSample: dữ kiện để viết thử — ngày đang chạy; đã tổng kết rồi thì lấy ngày gần nhất trong lịch sử.
-func remarkSample(cfg Config, d DayStats, now time.Time) (label, facts string, avoid []string) {
-	if len(d.Arrived) > 0 {
-		day := dayOf(d, now)
-		past := pastTotals(day)
-		return "hôm nay (tính tới giờ)", summaryFacts(cfg, d, now, past) + remarkMood(day, nil, nil, loadRoster()), recentRemarks(past)
-	}
-	past := pastTotals(now.AddDate(0, 0, 1)) // tính cả hôm nay
-	if len(past) == 0 {
-		return "", "", nil
-	}
-	t := past[len(past)-1]
-	day, err := time.ParseInLocation("2006-01-02", t.Day, time.Local)
-	if err != nil {
-		return "", "", nil
-	}
-	facts = t.Facts
-	if facts == "" { // ngày lưu trước bản 2.77.0
-		facts = fmt.Sprintf("Ngày: %s %s\nXe vào kho: %d · Tổng kiện: %d · Cồng kềnh: %d\n", weekdayVi(day), day.Format("02/01/2006"), t.Xe, t.Kien, t.Bulky)
-		if y := yesterdayLine(t, day, past[:len(past)-1]); y != "" {
-			facts += htmlToPlain(y) + "\n"
-		}
-		facts += remarkMood(day, nil, nil, loadRoster())
-	}
-	return "ngày " + day.Format("02/01"), facts, recentRemarks(past)
-}
-
-// remarkCommand: /loibinh — viết thử, chỉ trả lời trong chat riêng của chủ app.
-func remarkCommand(cfg Config, now time.Time) string {
-	if !cfg.AIEnabled {
-		return "🤖 Trợ lý AI đang tắt — bật trong /caidat rồi thử lại."
-	}
-	label, facts, avoid := remarkSample(cfg, loadSeen().Day, now)
-	if facts == "" {
-		return "💬 Chưa có ngày nào để bình."
-	}
-	r, who := writeRemark(cfg, facts, avoid, now)
-	if r == "" {
-		return "🤕 Chưa viết được lời bình (AI bận hoặc viết chưa đạt). Xem lý do: /nhatky lời bình"
-	}
-	return "💬 <b>Lời bình thử</b> — " + label + ", " + esc(who) + " viết\n\n<i>" + esc(r) + "</i>\n\nGõ /loibinh lần nữa để xem câu khác. Không gửi vào nhóm."
 }
