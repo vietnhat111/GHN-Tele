@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.74.0",
+		New: []string{"/don thêm thông tin hàng: ⚖️ cân nặng (kèm quy đổi nếu hàng kềnh), kích thước, nhãn (cồng kềnh, đi xe tải, dễ vỡ…); 🧩 đơn nhiều kiện ghi số kiện ở từng kho; ℹ️ khai giá, thao tác đang chờ (đơn chưa xong), tiền thu khi giao thất bại, kho hoàn (đơn giao lỗi/hoàn)."},
+	},
 	{Ver: "2.73.6",
 		Fixed: []string{
 			"/xe trơn: kể luôn từng xe (🟠 trong kho / 🔵 sắp đến, giờ, số kiện), nút hỏi nhanh vẫn ở dưới — không chỉ hỏi lại nữa.",

@@ -28,23 +28,36 @@ const (
 	donCacheSize = 200
 )
 
+// donItem: 1 kiện của đơn (không có trường người nhận).
+type donItem struct {
+	Code   string `json:"parcelCode"`
+	Status string `json:"status"`
+	Length int64  `json:"length"`
+	Width  int64  `json:"width"`
+	Height int64  `json:"height"`
+	Weight int64  `json:"weight"`
+	Hub    string `json:"current_warehouse_id"`
+}
+
 // donInfo: phần dữ liệu bot dùng (không có trường nào về người nhận).
 type donInfo struct {
-	Code       string   `json:"orderCode"`
-	Status     string   `json:"status"`
-	Action     string   `json:"partnerAction"`
-	Tags       []string `json:"tags"`
-	Weight     int64    `json:"weight"`
-	ConvWeight int64    `json:"converted_weight"`
-	Value      int64    `json:"orderValue"`
-	CurrentID  string   `json:"currentId"`
-	PickID     string   `json:"pickId"`
-	DeliverID  string   `json:"deliverId"`
-	ReturnID   string   `json:"returnId"`
-	Items      []struct {
-		Code   string `json:"parcelCode"`
-		Status string `json:"status"`
-	} `json:"items"`
+	Code       string    `json:"orderCode"`
+	Status     string    `json:"status"`
+	Action     string    `json:"partnerAction"`
+	Tags       []string  `json:"tags"`
+	Weight     int64     `json:"weight"`
+	ConvWeight int64     `json:"converted_weight"`
+	Value      int64     `json:"orderValue"`
+	CurrentID  string    `json:"currentId"`
+	PickID     string    `json:"pickId"`
+	DeliverID  string    `json:"deliverId"`
+	ReturnID   string    `json:"returnId"`
+	Items      []donItem `json:"items"`
+	Width      int64     `json:"width"`
+	Length     int64     `json:"length"`
+	Height     int64     `json:"height"`
+	PStatus    string    `json:"partnerStatus"`
+	CODFail    int64     `json:"-"` // tiền thu khi giao thất bại
 
 	// phần thêm (2.70.1) — lấy song song, lỗi thì bỏ qua
 	COD         int64       `json:"-"` // tiền thu hộ của shop
@@ -68,6 +81,20 @@ const (
 
 // ghnOK: thuần — GHN trả code 0 hoặc 200 khi thành công (tuỳ API).
 func ghnOK(httpCode, code int) bool { return httpCode == 200 && (code == 0 || code == 200) }
+
+// donParseCODFail: thuần — tiền thu khi giao thất bại (0 nếu không có / lỗi).
+func donParseCODFail(httpCode int, data []byte) int64 {
+	var r struct {
+		Code int `json:"code"`
+		Data struct {
+			Fail int64 `json:"codFailedAmount"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
+		return 0
+	}
+	return r.Data.Fail
+}
 
 // donParseCollect / donParseDeliver: thuần — đọc phần thêm.
 func donParseCollect(httpCode int, data []byte) (cod, receiver int64, ok bool) {
@@ -225,6 +252,7 @@ func donText(d donInfo, mine string) string {
 			b.WriteString(" (thu hộ " + vndVi(d.COD) + ")")
 		}
 	}
+	b.WriteString(donGoodsText(d, mine))
 	if d.Trip != "" || d.Driver != "" { // 2.70.5: không ghi mã chuyến, chỉ ghi nhân viên giao (chủ app chọn)
 		if d.Driver != "" {
 			b.WriteString("\n🚚 Đã gán NV giao: " + esc(d.Driver))
@@ -325,6 +353,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		cod, rcv       int64
 		trip, drv, typ string
 		start, end     time.Time
+		codFail        int64
 	)
 	oc := map[string]string{"orderCode": code}
 	wg.Add(2)
@@ -332,6 +361,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		defer wg.Done()
 		if st, data, err := donPost(cfg, donCollectPath, oc); err == nil {
 			cod, rcv, _ = donParseCollect(st, data)
+			codFail = donParseCODFail(st, data)
 		}
 	}()
 	go func() {
@@ -359,6 +389,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		return d, err
 	}
 	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished = cod, rcv, trip, drv, typ, start, end
+	d.CODFail = codFail
 	if d.Trip == "" && !donHistBlocked(time.Now()) { // đang giao: get-delivery-info chưa có → lấy chuyến từ lịch sử thao tác
 		body := map[string]interface{}{"orderCode": code, "paging": map[string]int{"offset": 0, "limit": 1000}}
 		st, data, err := donPost(cfg, donHistPath, body)
@@ -665,6 +696,127 @@ func donMaybeOut(status string) bool {
 		if strings.Contains(k, w) {
 			return true
 		}
+	}
+	return false
+}
+
+// ---------------------------------------------------------------- hàng hoá (2.74.0)
+
+var donTagVi = map[string]string{
+	"bulky": "cồng kềnh", "truck": "đi xe tải", "fragile": "dễ vỡ", "high_value": "giá trị cao",
+	"liquid": "chất lỏng", "food": "thực phẩm", "document": "tài liệu", "cold": "hàng lạnh",
+}
+
+var donActionVi = map[string]string{
+	"DELIVER_IN_TRIP": "đang trong chuyến giao", "PICK_IN_TRIP": "đang trong chuyến lấy",
+	"RETURN_IN_TRIP": "đang trong chuyến trả", "WAITING_DELIVER": "chờ giao", "WAITING_RETURN": "chờ trả",
+	"REDELIVERY": "chờ giao lại", "RE_DELIVERY": "chờ giao lại",
+}
+
+// kgVi: thuần — gam → "16 kg" / "29,8 kg" / "0,35 kg".
+func kgVi(g int64) string {
+	if g <= 0 {
+		return ""
+	}
+	if g%1000 == 0 {
+		return fmt.Sprintf("%d kg", g/1000)
+	}
+	s := strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", float64(g)/1000), "0"), ".")
+	return strings.Replace(s, ".", ",", 1) + " kg"
+}
+
+// donGoodsText: thuần — cân nặng, kích thước, nhãn, số kiện, khai giá, thao tác chờ, kho hoàn.
+func donGoodsText(d donInfo, mine string) string {
+	var b strings.Builder
+	var w []string
+	if kg := kgVi(d.Weight); kg != "" {
+		w = append(w, kg)
+		if d.ConvWeight > d.Weight*11/10 { // quy đổi lệch >10% mới đáng ghi (hàng kềnh)
+			w[0] += " (quy đổi " + kgVi(d.ConvWeight) + ")"
+		}
+	}
+	l, wd, h := d.Length, d.Width, d.Height
+	if h == 0 && len(d.Items) == 1 {
+		l, wd, h = d.Items[0].Length, d.Items[0].Width, d.Items[0].Height
+	}
+	if l > 0 && wd > 0 && h > 0 {
+		w = append(w, fmt.Sprintf("%d×%d×%d cm", l, wd, h))
+	}
+	var tags []string
+	for _, t := range d.Tags {
+		k := strings.ToLower(strings.TrimSpace(t))
+		if v := donTagVi[k]; v != "" {
+			tags = append(tags, v)
+		} else if k != "" {
+			tags = append(tags, strings.ReplaceAll(k, "_", " "))
+		}
+	}
+	if len(tags) > 0 {
+		w = append(w, strings.Join(tags, ", "))
+	}
+	if len(w) > 0 {
+		b.WriteString("\n⚖️ " + esc(strings.Join(w, " · ")))
+	}
+	if n := len(d.Items); n > 1 {
+		at := map[string]int{}
+		var order []string
+		for _, it := range d.Items {
+			h := it.Hub
+			if h == "" || h == "0" {
+				h = "?"
+			}
+			if at[h] == 0 {
+				order = append(order, h)
+			}
+			at[h]++
+		}
+		b.WriteString(fmt.Sprintf("\n🧩 %d kiện", n))
+		if len(order) > 1 {
+			var p []string
+			for _, h := range order {
+				name := "không rõ chỗ"
+				if h != "?" {
+					name = donHub(h, mine)
+				}
+				p = append(p, fmt.Sprintf("%d ở %s", at[h], name))
+			}
+			b.WriteString(": " + esc(strings.Join(p, ", ")))
+		}
+	}
+	var x []string
+	if d.Value > 0 {
+		x = append(x, "khai giá "+vndVi(d.Value))
+	}
+	if a := strings.ToUpper(strings.TrimSpace(d.Action)); a != "" && a != "NONE" && !donFinished(d.Status) {
+		if v := donActionVi[a]; v != "" {
+			x = append(x, v)
+		} else {
+			x = append(x, strings.ToLower(strings.ReplaceAll(a, "_", " ")))
+		}
+	}
+	if d.CODFail > 0 {
+		x = append(x, "thu khi giao thất bại "+vndVi(d.CODFail))
+	}
+	if d.ReturnID != "" && d.ReturnID != "0" && donMaybeReturn(d.Status) {
+		x = append(x, "hoàn về "+donHub(d.ReturnID, mine))
+	}
+	if len(x) > 0 {
+		b.WriteString("\nℹ️ " + esc(upperFirst(strings.Join(x, " · "))))
+	}
+	return b.String()
+}
+
+// donMaybeReturn: đơn đang/đã hoặc sắp hoàn (giao lỗi, chờ trả…) → kho hoàn mới đáng ghi.
+func donMaybeReturn(status string) bool {
+	k := strings.ToLower(status)
+	return strings.Contains(k, "return") || strings.Contains(k, "fail")
+}
+
+// donFinished: đơn đã xong (giao / trả / huỷ) → không ghi thao tác đang chờ.
+func donFinished(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "delivered", "returned", "cancel", "cancelled", "canceled", "lost", "damage", "damaged":
+		return true
 	}
 	return false
 }

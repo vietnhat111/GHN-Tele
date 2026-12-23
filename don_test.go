@@ -105,9 +105,9 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLGF6A9" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	want4 := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n🚚 Đã gán NV giao: 3022131 Lê Viết Nhật · xong "
-	if !strings.HasPrefix(plain(r), want4) || strings.Count(plain(r), "\n") != 3 {
-		t.Errorf("đúng 4 dòng anh chọn:\n%s", plain(r))
+	want := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · đi xe tải, cồng kềnh\nℹ️ Khai giá 3.000.000đ\n🚚 Đã gán NV giao: 3022131 Lê Viết Nhật · xong "
+	if !strings.HasPrefix(plain(r), want) || strings.Count(plain(r), "\n") != 5 {
+		t.Errorf("6 dòng (2.74.0 thêm hàng hoá):\n%s", plain(r))
 	}
 	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "Đã gán NV giao: 3022131 Lê Viết Nhật"} {
 		if !strings.Contains(plain(r), want) {
