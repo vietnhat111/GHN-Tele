@@ -31,6 +31,7 @@ type remarkDraft struct {
 	remarkDay
 	Text, Who string
 	Why       string // Gemini hỏng vì sao (AI khác viết thay)
+	Night     string // giờ hết khung ("21:00") nếu là câu chờ duyệt cho tổng kết tối nay
 	At        time.Time
 }
 
@@ -111,8 +112,17 @@ func remarkCard(d remarkDraft, id, note string) (string, map[string]interface{})
 	if d.Why != "" && d.Who != "Gemini" {
 		text += "\n\n🔧 <i>Gemini không viết được: " + esc(clip(d.Why, 200)) + "</i>"
 	}
+	if note == "" && d.Night != "" {
+		note = nightNote(d)
+	}
 	if note != "" {
 		text += "\n\n" + note
+	}
+	if d.Night != "" {
+		return strings.Replace(text, "Lời bình thử</b> — "+d.Label, "Lời bình tối nay</b> — duyệt giúp em", 1),
+			kb([]btn{{"✅ Dùng câu này", remarkPrefix + "use:" + id}},
+				[]btn{{"👍 Giọng này hay", remarkPrefix + "like:" + id}, {"🔄 Câu khác", remarkPrefix + "next:" + id}},
+				[]btn{{"❌ Tối nay không kèm", remarkPrefix + "skip:" + id}})
 	}
 	return text, kb([]btn{{"📤 Gửi vào nhóm", remarkPrefix + "send:" + id}},
 		[]btn{{"👍 Giọng này hay", remarkPrefix + "like:" + id}, {"🔄 Câu khác", remarkPrefix + "next:" + id}},
@@ -181,7 +191,29 @@ func remarkCallback(cfg Config, cb *tgCallback, answer func(string), now time.Ti
 		}
 	}
 	again := func(d remarkDraft, note string) { edit(remarkCard(d, remarkPut(d, now), note)) }
+	key := dayKey(d.Day)
+	if d.Night != "" {
+		remarkMu.Lock()
+		late := night.Key != key || night.SummaryOK
+		remarkMu.Unlock()
+		if late { // tổng kết đi rồi → thành câu thường, muốn gửi thì bấm 📤
+			d.Night = ""
+			if act == "use" || act == "skip" {
+				answer("Tổng kết tối nay gửi rồi anh.")
+				again(d, "⌛ Tổng kết đã gửi rồi. Muốn nhóm thấy câu này thì bấm 📤.")
+				return
+			}
+		}
+	}
 	switch act {
+	case "use":
+		nightSet(key, nightOK, d.Text, d.Avoid)
+		answer("Tối nay em dùng câu này")
+		again(d, "✅ <b>Đã chọn.</b> Em gửi kèm tổng kết, sau "+d.Night+".")
+	case "skip":
+		nightSet(key, nightSkip, "", d.Avoid)
+		answer("Tối nay không kèm lời bình")
+		edit("👌 Tối nay tổng kết không kèm lời bình.", kb([]btn{{"↩️ Vẫn dùng câu đó", remarkPrefix + "use:" + remarkPut(d, now)}}))
 	case "send":
 		if cfg.TelegramChat == "" {
 			answer("Chưa cài nhóm nhận tin.")
@@ -211,12 +243,22 @@ func remarkCallback(cfg Config, cb *tgCallback, answer func(string), now time.Ti
 			defer aiWG.Done()
 			nd := d
 			nd.Avoid = append([]string{d.Text}, d.Avoid...) // câu vừa bỏ → đừng viết lại
+			if d.Night != "" {
+				nightSet(key, nightWriting, "", nd.Avoid)
+			}
+			settle := func(x *remarkDraft) { // viết xong mà tổng kết đã đi → thành câu thường
+				if x.Night != "" && !nightSet(key, nightWait, x.Text, x.Avoid) {
+					x.Night = ""
+				}
+			}
 			r, who, why := writeRemark(cfg, nd.Facts, nd.Avoid, now)
 			if r == "" {
+				settle(&d)
 				again(d, "🤕 Chưa viết được câu khác, em giữ câu này.")
 				return
 			}
 			nd.Text, nd.Who, nd.Why = r, who, why
+			settle(&nd)
 			again(nd, "")
 		})
 	default:

@@ -31,8 +31,22 @@ func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	}
 	tot.Facts = withDayWx(cfg, tot.Facts, day, now)
 	recordDay(day, tot)
+	plan := nightClose(dayKey(day)) // câu chủ app đã duyệt / đang chờ duyệt
+	text, write, skip := plan.pick(dayKey(day), tot.Xe, tot.Kien)
+	if skip {
+		return base
+	}
+	if !write {
+		tot.Remark = text
+		recordDay(day, tot)
+		return withRemark(base, text)
+	}
+	avoid := recentRemarks(past)
+	if plan.Key == dayKey(day) && len(plan.Avoid) > 0 {
+		avoid = plan.Avoid // gồm cả câu anh vừa bỏ
+	}
 	ch := make(chan string, 1)
-	safeGo("lời bình tổng kết", func() { ch <- summaryRemark(cfg, tot.Facts, recentRemarks(past), now) })
+	safeGo("lời bình tổng kết", func() { ch <- summaryRemark(cfg, tot.Facts, avoid, now) })
 	select {
 	case r := <-ch:
 		if r != "" {

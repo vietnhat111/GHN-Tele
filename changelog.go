@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.80.0",
+		New: []string{"🌙 10 phút trước giờ nghỉ, bot gửi chủ app xem trước lời bình tối nay: ✅ dùng câu này · 🔄 câu khác · ❌ tối nay không kèm. Không bấm gì thì bot tự gửi kèm tổng kết; có thêm xe sau đó thì viết lại theo số mới. Tắt: /loibinh duyet tat."},
+	},
 	{Ver: "2.79.0",
 		New:   []string{"👍 /loibinh có nút Giọng này hay: câu nào bấm thì bot giữ làm mẫu (tối đa 6 câu), lần sau viết theo giọng đó. Xem: /loibinh mau · bỏ: /loibinh boqua 2. Câu mẫu có trong bản sao lưu."},
 		Fixed: []string{"Lời bình không còn mở đầu bằng «Dạ»; chữ «chừ» không bị đặt gượng ở cuối câu («mỏi rồi chừ»), cả khi chat."},

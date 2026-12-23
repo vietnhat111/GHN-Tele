@@ -61,13 +61,14 @@ type Config struct {
 	NoChatReact      bool            `json:"noChatReact,omitempty"` // tắt thả cảm xúc vào tin của anh em (/camxuc tat)      // tắt thả cảm xúc theo tình hình xe
 	ReactHot         int             `json:"reactHot,omitempty"`    // mốc "nhiều kiện" (🔥), mặc định 150
 	NoAdapt          bool            `json:"noAdapt,omitempty"`
-	TrackToken       string          `json:"trackToken,omitempty"`     // token tracuunoibo (mã hoá) cho /don biết NV giao (/tokentra)
-	DonGroup         bool            `json:"donGroup,omitempty"`       // anh em trong nhóm kho dùng /don tra đơn (/don nhom bat)
-	PrintGroup       bool            `json:"printGroup,omitempty"`     // anh em trong nhóm kho dùng /in, ảnh tem gửi vào nhóm (/in nhom bat)
-	PrintPaper       bool            `json:"printPaper,omitempty"`     // /in in giấy ra máy kho (/in may bat); mặc định chỉ gửi ảnh tem
-	NoAIStream       bool            `json:"noAIStream,omitempty"`     // tắt AI trả lời hiện dần từng chữ (/hiendan tat)
-	NoShiftWeather   bool            `json:"noShiftWeather,omitempty"` // tắt dòng thời tiết trong tin đầu ca (/thoitietca tat)     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
-	NoAISummary      bool            `json:"noAISummary,omitempty"`    // tắt lời bình AI trong tổng kết cuối ngày
+	TrackToken       string          `json:"trackToken,omitempty"`      // token tracuunoibo (mã hoá) cho /don biết NV giao (/tokentra)
+	DonGroup         bool            `json:"donGroup,omitempty"`        // anh em trong nhóm kho dùng /don tra đơn (/don nhom bat)
+	PrintGroup       bool            `json:"printGroup,omitempty"`      // anh em trong nhóm kho dùng /in, ảnh tem gửi vào nhóm (/in nhom bat)
+	PrintPaper       bool            `json:"printPaper,omitempty"`      // /in in giấy ra máy kho (/in may bat); mặc định chỉ gửi ảnh tem
+	NoAIStream       bool            `json:"noAIStream,omitempty"`      // tắt AI trả lời hiện dần từng chữ (/hiendan tat)
+	NoShiftWeather   bool            `json:"noShiftWeather,omitempty"`  // tắt dòng thời tiết trong tin đầu ca (/thoitietca tat)     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)
+	NoAISummary      bool            `json:"noAISummary,omitempty"`     // tắt lời bình AI trong tổng kết cuối ngày
+	NoRemarkPreview  bool            `json:"noRemarkPreview,omitempty"` // không gửi chủ app duyệt lời bình trước tổng kết (/loibinh duyet tat)
 	GroqModel        string          `json:"groqModel,omitempty"`
 	GroqDaily        int             `json:"groqDaily,omitempty"`
 	AITone           string          `json:"aiTone,omitempty"`       // giọng bot: nghiem / vui / cute

@@ -148,6 +148,7 @@ var ownerCommands = []struct{ cmd, desc string }{
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
 	safeGo("dọn tin cũ", func() { sweeper(stop) })
+	safeGo("duyệt lời bình", func() { nightLoop(stop) }) // 🌙 trước giờ nghỉ 10 phút
 	go func() {
 		// vòng nghe lệnh lỗi lạ → tự chạy lại sau 10 giây (không kéo cả app chết theo)
 		for {
@@ -497,6 +498,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 		if !owner || chatID != cfg.TelegramPersonal {
 			_ = sendTelegramAt(cfg, t, "🔒 /loibinh chỉ chủ app dùng được, trong chat riêng với bot.", true)
+			return
+		}
+		if r, ok := previewCommand(args); ok { // /loibinh duyet bat|tat
+			_ = sendTelegramAt(cfg, t, r, true)
 			return
 		}
 		if r, ok := likedCommand(args); ok { // /loibinh mau · /loibinh boqua 2
