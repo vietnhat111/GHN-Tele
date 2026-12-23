@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.76.0",
+		New: []string{"🗣 /day dạy được cả tiếng địa phương: /day ốt dột = xấu hổ. Bot tự nhận ra đây là từ địa phương (không phải tên xe), khớp đúng dấu (mô khác mơ), ưu tiên nghĩa anh dạy hơn nghĩa có sẵn. /tudien đánh dấu 🗣 các từ này."},
+	},
 	{Ver: "2.75.0",
 		New:   []string{"🗣 Bot rành tiếng Huế hơn: «Cha là nhiều» hiểu là «trời ơi nhiều quá» (không phải nói về ba), hiểu thêm nớ, tê, ri, chộ, hung, mi, tau, bây, ốt dột, ngái… và chữ viết tắt a, m, t, ak. Ai nói tiếng Huế thì bot đáp lại pha chút tiếng Huế; ai nói phổ thông thì bot nói phổ thông."},
 		Fixed: []string{"Bot không còn đổi nhầm «việc chi tiết» thành «việc gì tiết».", "Bot bớt đùa kiểu bẻ chữ trong ngoặc kép khi không hiểu câu."},

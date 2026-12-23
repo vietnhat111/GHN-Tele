@@ -74,6 +74,9 @@ func applyDict(q string, d []alias) string {
 	list := append([]alias{}, d...)
 	sort.SliceStable(list, func(i, j int) bool { return len([]rune(list[i].From)) > len([]rune(list[j].From)) })
 	for _, a := range list {
+		if a.dialect() { // từ địa phương: applyTaught lo (phân biệt dấu)
+			continue
+		}
 		key := []rune(foldVi(a.From))
 		if len(key) == 0 {
 			continue
@@ -102,14 +105,19 @@ func dictList() string {
 	d := loadDict()
 	if len(d) == 0 {
 		return "📖 <b>TỪ ĐIỂN KHO</b> — chưa có gì.\nChủ app dạy bot bằng: <code>/day Quảng Bình = QB</code>\n" +
-			"<i>Sau đó hỏi “xe Quảng Bình mấy kiện” là bot hiểu xe tuyến QB.</i>"
+			"<i>Sau đó hỏi “xe Quảng Bình mấy kiện” là bot hiểu xe tuyến QB.</i>\n" +
+			"Dạy cả tiếng Huế: <code>/day ốt dột = xấu hổ</code>"
 	}
 	var b strings.Builder
 	b.WriteString("📖 <b>TỪ ĐIỂN KHO</b> — cách anh em gọi → bot hiểu là\n")
 	for i, a := range d {
-		b.WriteString(strconv.Itoa(i+1) + ". " + esc(a.From) + " → <b>" + esc(a.To) + "</b>\n")
+		mark := ""
+		if a.dialect() {
+			mark = " 🗣"
+		}
+		b.WriteString(strconv.Itoa(i+1) + ". " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + mark + "\n")
 	}
-	b.WriteString("\n<i>Thêm: /day cụm từ = nghĩa · Xoá: /boday số</i>")
+	b.WriteString("\n<i>🗣 = từ địa phương · Thêm: /day cụm từ = nghĩa · Xoá: /boday số</i>")
 	return b.String()
 }
 
@@ -126,14 +134,14 @@ func dictCommand(cmd string, args []string, owner bool) string {
 	case "day":
 		a, ok := parseDictLine(strings.Join(args, " "))
 		if !ok {
-			return "Gõ theo dạng: <code>/day Quảng Bình = QB</code> (cụm anh em hay gọi = mã / tên bot đang dùng), mỗi vế tối đa 40 ký tự."
+			return "Gõ theo dạng: <code>/day Quảng Bình = QB</code> (cụm anh em hay gọi = mã / tên bot đang dùng) hoặc <code>/day ốt dột = xấu hổ</code> (tiếng Huế), mỗi vế tối đa 40 ký tự."
 		}
 		for i := range d {
 			if foldVi(d[i].From) == foldVi(a.From) { // đã có → sửa
 				d[i] = a
 				saveDict(d)
 				needLearned(a.From)
-				return "📖 Đã sửa: " + esc(a.From) + " → <b>" + esc(a.To) + "</b>"
+				return "📖 Đã sửa: " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + taughtHint(a)
 			}
 		}
 		if len(d) >= dictMax {
@@ -142,7 +150,7 @@ func dictCommand(cmd string, args []string, owner bool) string {
 		d = append(d, a)
 		saveDict(d)
 		needLearned(a.From)
-		return "📖 Đã học (mục " + strconv.Itoa(len(d)) + "): " + esc(a.From) + " → <b>" + esc(a.To) + "</b>"
+		return "📖 Đã học (mục " + strconv.Itoa(len(d)) + "): " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + taughtHint(a)
 	case "boday":
 		if len(args) == 0 {
 			return "Gõ <code>/boday 3</code> để xoá mục 3 (xem số mục: /tudien)"
@@ -168,7 +176,11 @@ func dictAIText() string {
 	var b strings.Builder
 	b.WriteString("[TỪ ĐIỂN KHO — cách anh em gọi → nghĩa đúng, dùng để hiểu câu hỏi]\n")
 	for _, a := range d {
-		b.WriteString("- " + a.From + " = " + a.To + "\n")
+		b.WriteString("- " + a.From + " = " + a.To)
+		if a.dialect() {
+			b.WriteString(" (tiếng địa phương)")
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }

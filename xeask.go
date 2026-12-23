@@ -314,7 +314,7 @@ func handleXeCmd(cfg Config, m *tgIncoming, args []string, topic string, now tim
 	arg := strings.TrimSpace(strings.Join(args, " "))
 	phoneOK := allowedChat(cfg, chatID)
 	if arg != "" && !s.At.IsZero() {
-		q := xeCmdQuestion(applyDict(arg, loadDict()), topic)
+		q := xeCmdQuestion(applyDict(dialectVi(applyTaught(arg, loadDict())), loadDict()), topic)
 		a, sel, ok := xeMatch(cfg, q, s, now)
 		if a, ok = xeLoose(a, sel, ok, topic); ok && sel.Named {
 			aiWG.Add(1)

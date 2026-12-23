@@ -77,10 +77,17 @@ var hueWords = []hueWord{
 var hueNotHue = regexp.MustCompile(`(?i)(chi) (tiết|tiền|nhánh|phí|trả|tiêu|viện)|(mô) (hình|tả|tô|phỏng)|(bây) giờ|(đau|nhổ|đánh|chải|trám|niềng|sâu) (răng)|mùa hè|hè (này|năm)|khôn (ngoan|lỏi|khéo)|móc (răng)|(anh|chị|bé|cô|em|chú|bác) (ni|chi|mi|hung|ôn)|[0-9]+ ?[mta]`)
 
 // hueNote: thuần — phần kèm sau câu hỏi: câu gốc + nghĩa các chữ có trong câu ("" nếu câu phổ thông).
-func hueNote(said, q string) string {
+// taught = từ điển /day: từ địa phương chủ app dạy được ưu tiên hơn danh sách có sẵn.
+func hueNote(said, q string, taught []alias) string {
 	probe := hueNotHue.ReplaceAllString(said, "")
 	var mean []string
 	hue := false
+	for _, a := range taught {
+		if a.dialect() && replaceTaught(protectPlain(said), a) != protectPlain(said) {
+			mean = append(mean, "- «"+a.From+"» = "+a.To+" (chủ app dạy — ưu tiên nghĩa này)")
+			hue = true
+		}
+	}
 	for _, w := range hueWords {
 		if w.re.MatchString(probe) {
 			mean = append(mean, "- "+w.mean)

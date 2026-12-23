@@ -19,7 +19,7 @@ func TestHueNote(t *testing.T) {
 		{"ốt dột chưa tề", []string{"xấu hổ", "«tê / tề»"}, true},
 		{"nhiều hung hỉ", []string{"«hung»", "«hỉ / hè / hí»"}, true},
 	} {
-		g := hueNote(c.in, dialectVi(c.in))
+		g := hueNote(c.in, dialectVi(c.in), nil)
 		for _, w := range c.want {
 			if !strings.Contains(g, w) {
 				t.Errorf("%q thiếu %q:\n%s", c.in, w, g)
@@ -31,11 +31,11 @@ func TestHueNote(t *testing.T) {
 	}
 	for _, in := range []string{"", "xe MT mấy giờ tới", "cha em khoẻ không", "bây giờ có xe nào", "đau răng quá", "chi tiết xe MT",
 		"mô hình mới", "mùa hè nóng", "chị Ni ơi", "anh Hung trực ca 3", "hàng dài 2 m", "xe 5 t", "xe E261220I3GM8UM6 tới chưa"} {
-		if g := hueNote(in, in); g != "" {
+		if g := hueNote(in, in, nil); g != "" {
 			t.Errorf("câu phổ thông %q không kèm gì:\n%s", in, g)
 		}
 	}
-	if g := hueNote("xe tới mô rồi", dialectVi("xe tới mô rồi")); !strings.Contains(g, "Câu gốc người hỏi gõ: xe tới mô rồi") {
+	if g := hueNote("xe tới mô rồi", dialectVi("xe tới mô rồi"), nil); !strings.Contains(g, "Câu gốc người hỏi gõ: xe tới mô rồi") {
 		t.Errorf("kèm câu gốc:\n%s", g)
 	}
 	if !strings.Contains(aiSystemPrompt(Config{}), "TIẾNG HUẾ") {
@@ -56,5 +56,65 @@ func TestDialectMore(t *testing.T) {
 		if g := dialectVi(in); g != want {
 			t.Errorf("dialectVi(%q) = %q, muốn %q", in, g, want)
 		}
+	}
+}
+
+func TestAliasKind(t *testing.T) {
+	for a, want := range map[alias]bool{
+		{"ốt dột", "xấu hổ"}: true, {"Ốt dột", "Xấu hổ"}: true, {"mô", "đâu"}: true, {"cha là nhiều", "trời ơi nhiều quá"}: true,
+		{"Quảng Bình", "QB"}: false, {"xe lớn", "xe MT"}: false, {"Quảng Bình", "qb"}: false, {"ca khuya", "ca 3"}: false,
+		{"quang binh", "QB_HU_01"}: false, {"anh Bình", "anh Lê Bình"}: false, {"tuyến biển", "tuyến đông"}: false,
+	} {
+		if a.dialect() != want {
+			t.Errorf("%v: dialect = %v, muốn %v", a, !want, want)
+		}
+	}
+}
+
+func TestApplyTaught(t *testing.T) {
+	d := []alias{{"Mô", "đâu"}, {"răng", "sao"}, {"chi", "gì"}, {"ốt dột", "xấu hổ"}, {"hung", "hung dữ"}, {"Quảng Bình", "QB"}}
+	for in, want := range map[string]string{
+		"xe ở mô":                "xe ở đâu",
+		"nằm mơ":                 "nằm mơ", // khác dấu → không đổi
+		"răng lâu rứa":           "sao lâu rứa",
+		"đau răng quá":           "đau răng quá",
+		"xem chi tiết, mua chi":  "xem chi tiết, mua gì",
+		"mô hình mới":            "mô hình mới",
+		"ỐT DỘT chưa":            "xấu hổ chưa",
+		"nhiều hung":             "nhiều hung dữ", // nghĩa chứa chính từ đó → đổi đúng 1 lần
+		"xe Quảng Bình tới chưa": "xe Quảng Bình tới chưa",
+		"":                       "",
+	} {
+		if g := applyTaught(in, d); g != want {
+			t.Errorf("applyTaught(%q) = %q, muốn %q", in, g, want)
+		}
+	}
+	if g := applyDict("ở mô, xe quang binh", d); g != "ở mô, xe QB" {
+		t.Errorf("applyDict chỉ lo tên xe / tuyến: %q", g)
+	}
+}
+
+func TestTeachDialect(t *testing.T) {
+	defer botTestDir(t)()
+	if r := dictCommand("day", strings.Fields("trấy = kiện"), true); !strings.Contains(r, "từ địa phương") {
+		t.Error(r)
+	}
+	if r := dictCommand("day", strings.Fields("Quảng Bình = QB"), true); strings.Contains(r, "từ địa phương") {
+		t.Error(r)
+	}
+	if l := dictList(); !strings.Contains(l, "trấy → <b>kiện</b> 🗣") || strings.Contains(l, "<b>QB</b> 🗣") {
+		t.Error(l)
+	}
+	d := loadDict()
+	said := "xe MT mấy trấy"
+	q := applyTaught(said, d)
+	if q != "xe MT mấy kiện" {
+		t.Error(q)
+	}
+	if g := hueNote(said, q, d); !strings.Contains(g, "«trấy» = kiện (chủ app dạy") || !strings.Contains(g, "Câu gốc") || !strings.Contains(g, "đang nói tiếng Huế") {
+		t.Error(g)
+	}
+	if g := hueNote("xe Quảng Bình tới chưa", "xe Quảng Bình tới chưa", d); g != "" {
+		t.Error("tên tuyến không phải tiếng Huế:", g)
 	}
 }
