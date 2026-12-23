@@ -41,6 +41,8 @@ type dayTotals struct {
 	Timed  int            `json:"timed,omitempty"`  // số xe có thời gian bàn giao
 	LateBy map[string]int `json:"lateBy,omitempty"` // tuyến → số lần trễ
 	Bl     *blTotals      `json:"bl,omitempty"`     // backlog lúc tổng kết (nil = không lấy được)
+	Remark string         `json:"remark,omitempty"` // lời bình đã gửi (để hôm sau không viết lặp)
+	Facts  string         `json:"facts,omitempty"`  // dữ kiện đưa AI, để /loibinh viết thử lại sau tổng kết
 	Day    string         `json:"-"`                // ngày (2006-01-02) — pastTotals điền, không ghi đĩa
 }
 

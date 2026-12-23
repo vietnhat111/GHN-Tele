@@ -69,6 +69,7 @@ type aiRequest struct {
 	Fast     bool              // ưu tiên AI nhanh nhất (Groq) — dùng cho câu đã có sẵn kết quả tra web
 	PreNote  string            // lý do bot tự tra web (Tavily) không được — đưa vào báo cáo cho chủ app
 	Diag     *[]string         // ghi chú chẩn đoán tra web (báo chủ app khi không AI nào tra được)
+	Patient  bool              // không gấp (lời bình cuối ngày): chờ Gemini nghĩ kỹ, thử lại rồi mới dùng AI khác
 	OnText   func(full string) // có → AI gửi chữ dần (stream), mỗi mẩu mới gọi với toàn bộ chữ đã có
 }
 
@@ -223,6 +224,22 @@ func aiProvidersLive(cfg Config, q string, hasImage bool, force string, live boo
 	return append(good, bad...), nil
 }
 
+// aiFirst: thuần — đưa AI có khoá key lên đầu, giữ thứ tự phần còn lại.
+func aiFirst(list []aiChoice, key string) []aiChoice {
+	out := make([]aiChoice, 0, len(list))
+	for _, c := range list {
+		if c.key == key {
+			out = append(out, c)
+		}
+	}
+	for _, c := range list {
+		if c.key != key {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // aiAnswer: thử lần lượt; model bị gỡ → dò model mới rồi thử lại 1 lần.
 func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (string, string, error) {
 	list, err := aiProvidersLive(cfg, q, r.Image != nil, force, r.Search)
@@ -236,6 +253,9 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 				break
 			}
 		}
+	}
+	if r.Patient && force == "" { // Gemini lên đầu dù vừa bị lỗi tạm trong lúc chat
+		list = aiFirst(list, "gemini")
 	}
 	var last error
 	limited := 0
@@ -262,10 +282,14 @@ func aiAnswer(cfg Config, r aiRequest, q string, force string, now time.Time) (s
 		r.Usage = u
 		t0 := time.Now()
 		// còn AI khác phía sau → lỗi tạm thì chuyển ngay, không chờ thử lại
-		ans, err := askRobust(c.p, r, i < len(list)-1)
+		hasNext := i < len(list)-1
+		if r.Patient && c.key == "gemini" {
+			hasNext = false
+		}
+		ans, err := askRobust(c.p, r, hasNext)
 		if errors.Is(err, errModelGone) {
 			if p2, ok := refreshModel(c.p); ok {
-				ans, err = askRobust(p2, r, i < len(list)-1)
+				ans, err = askRobust(p2, r, hasNext)
 			}
 		}
 		aiRecordCall(pname, *u, err == nil, now)

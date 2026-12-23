@@ -30,6 +30,9 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		"generationConfig": map[string]interface{}{"maxOutputTokens": max(r.MaxToken, 8192),
 			"thinkingConfig": geminiThinking(g.model)},
 	}
+	if r.Patient {
+		body["generationConfig"].(map[string]interface{})["thinkingConfig"] = geminiThinkMore(g.model)
+	}
 	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
 	hdr := map[string]string{"x-goog-api-key": g.key}
 	if streamable(r) {
@@ -123,6 +126,14 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		return "", errors.New("Gemini trả về rỗng")
 	}
 	return b.String(), nil
+}
+
+// geminiThinkMore: câu cần chau chuốt, không gấp → nghĩ kỹ hơn.
+func geminiThinkMore(model string) map[string]interface{} {
+	if strings.HasPrefix(model, "gemini-2") {
+		return map[string]interface{}{"thinkingBudget": 2048}
+	}
+	return map[string]interface{}{"thinkingLevel": "medium"}
 }
 
 // geminiThinking: chat trong nhóm không cần nghĩ sâu → nghĩ ít, trả lời nhanh.

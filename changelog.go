@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.77.0",
+		New: []string{
+			"💬 Lời bình cuối ngày do Gemini viết: được nghĩ kỹ và thử lại khi quá tải, chỉ nhờ AI khác khi Gemini hỏng hẳn. Lời văn nói nhịp của ngày thay vì đọc lại số, biết ngày lễ, ngày mai, nhóm trực, hàng tồn, và không viết lặp mấy bữa trước.",
+			"/loibinh (chủ app, chat riêng): viết thử lời bình ngay, không gửi vào nhóm.",
+		},
+	},
 	{Ver: "2.76.1",
 		Fixed: []string{"Tiếng Huế: bot không còn tự gọi mình là «mi», không thả chữ «rứa» lạc lõng cuối câu, không trích lại chữ của người hỏi trong ngoặc kép. Câu nào lỡ sai thì bot tự sửa trước khi gửi."},
 	},

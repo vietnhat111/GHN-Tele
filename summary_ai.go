@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-var summaryAIWait = 25 * time.Second
+// tổng kết không gấp: chờ Gemini nghĩ kỹ + thử lại; quá giờ thì gửi không lời bình
+var summaryAIWait = 150 * time.Second
 
 func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	day := dayOf(d, now)
@@ -22,15 +23,18 @@ func summaryWithAI(cfg Config, d DayStats, now time.Time) string {
 	base := summaryMsgFull(cfg, d, now, past, loadRoster(), tonDaily(groups, prevBl))
 	tot := totalsOf(d)
 	tot.Bl = blOf(groups)
+	tot.Facts = summaryFacts(cfg, d, now, past) + remarkMood(day, tot.Bl, prevBl, loadRoster())
 	recordDay(day, tot) // lưu để các ngày sau so sánh (kiện, backlog) + tổng kết tuần
 	if !cfg.AIEnabled || cfg.NoAISummary {
 		return base
 	}
 	ch := make(chan string, 1)
-	safeGo("lời bình tổng kết", func() { ch <- summaryRemark(cfg, d, now, past) })
+	safeGo("lời bình tổng kết", func() { ch <- summaryRemark(cfg, tot.Facts, recentRemarks(past), now) })
 	select {
 	case r := <-ch:
 		if r != "" {
+			tot.Remark = r
+			recordDay(day, tot)
 			return withRemark(base, r)
 		}
 	case <-time.After(summaryAIWait):
@@ -86,7 +90,7 @@ func cleanRemark(r string) string {
 
 func remarkOK(r string) bool {
 	low := strings.ToLower(r)
-	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở"} { // + câu sáo rỗng → bắt viết lại
+	for _, bad := range []string{"avg", "kpi", "total", "pcs", "\n-", "•", "!!", "đã vất vả", "ngủ ngon", "tuyệt vời", "không gian", "tắt đèn", "hít thở", "chịu tải"} { // + câu sáo rỗng → bắt viết lại
 		if strings.Contains(low, bad) {
 			return false
 		}
@@ -98,40 +102,6 @@ func remarkOK(r string) bool {
 		}
 	}
 	return nums <= remarkMaxNums && len([]rune(r)) >= 15
-}
-
-func summaryRemark(cfg Config, d DayStats, now time.Time, past []dayTotals) string {
-	sys := tonePrompt(cfg) + "\n\nBạn là một người trong nhóm kho GHN, đứng cùng anh em cả ngày. Nhiệm vụ lúc này: viết LỜI BÌNH cuối ngày — " +
-		"một nhận xét ngắn của người tinh ý, đọc lên thấy đúng là ngày hôm nay chứ không phải ngày nào cũng dùng được."
-	prompt := "[TÌNH HÌNH HÔM NAY — bảng số đã hiện đầy đủ ngay phía trên lời bình]\n" + summaryFacts(cfg, d, now, past) +
-		"\nViết lời bình 1–2 câu NGẮN (tối đa 30 chữ) bằng tiếng Việt đời thường, như anh em trong kho nhắn nhau.\n" +
-		"CÁCH VIẾT: chọn MỘT chi tiết đáng nói nhất của riêng hôm nay (ca nào dồn xe, ca nào thưa, một tuyến nặng hẳn, hàng cồng kềnh nhiều, " +
-		"đông hay vắng hơn mọi ngày, ngày cuối tuần…) rồi nói về nó như người chứng kiến: cụ thể, nhẹ nhàng, có chút quan sát riêng. " +
-		"Câu kết khép lại ngày làm việc một cách tự nhiên, ấm vừa đủ — ghi nhận công sức mà không tâng bốc, không hô khẩu hiệu.\n" +
-		"NÓI THẬT, KHÔNG VẼ CẢNH: chỉ nói điều suy ra được từ số liệu ở trên. Không tả không gian, ánh đèn, hơi thở, cảm xúc của ai; " +
-		"không ẩn dụ, không văn thơ, không chữ trong ngoặc kép kiểu «đè», «gánh». Ví dụ ĐẠT: «Hôm nay gần hết là hàng cồng kềnh, riêng tuyến Quảng Bình đã hơn hai trăm kiện. Anh em bốc nặng rồi, nghỉ cho lại sức.» " +
-		"Ví dụ KHÔNG ĐẠT: «không gian bỗng chật hơn», «hít thở nhẹ trước khi tắt đèn».\n" +
-		"TRÁNH: câu sáo rỗng dùng ngày nào cũng được («cảm ơn anh em đã vất vả», «chúc anh em ngủ ngon», «cố gắng lên», «một ngày tuyệt vời»); " +
-		"dấu chấm than liên tiếp; quá một biểu tượng cảm xúc; giọng quảng cáo hay giọng sếp huấn thị.\n" +
-		"QUY TẮC: KHÔNG đọc lại bảng số (nhiều nhất nhắc 1 con số nổi bật); không viết tắt tiếng Anh (avg, KPI…); " +
-		"không thêm số hay sự việc không có ở trên; KHÔNG nhắc chuyện bàn giao nhanh hay chậm; không chê trách cá nhân; không mở đầu bằng \"Dạ\"; " +
-		"không dùng ** hay gạch đầu dòng; viết liền một đoạn. Kể cả giọng nghiêm túc cũng phải là câu nói chuyện đủ ý, không cộc lốc."
-	for try := 0; try < remarkTries; try++ {
-		u := &aiUsage{}
-		ans, who, err := aiAnswer(cfg, aiRequest{System: sys, Prompt: prompt, MaxToken: 300, Usage: u}, "", "", now)
-		if err != nil {
-			logf("[ai] Lời bình tổng kết lỗi: %v", err)
-			return ""
-		}
-		ans = cleanRemark(ans)
-		if remarkOK(ans) {
-			logf("[ai] %s viết lời bình tổng kết (%d ký tự)", who, len(ans))
-			return clip(ans, 400)
-		}
-		logf("[ai] Lời bình tổng kết chưa đạt (%q) → viết lại", clip(ans, 80))
-		prompt += "\nLần trước bạn viết chưa đạt (liệt kê số, viết tắt hoặc dùng câu sáo rỗng). Viết lại: một quan sát cụ thể về hôm nay, lời lẽ bình thường."
-	}
-	return ""
 }
 
 // dayOf: ngày của phiên tổng kết (ngày bắt đầu quét).
