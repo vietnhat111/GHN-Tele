@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.80.1",
+		Fixed: []string{"/don: phần hành trình qua kho đọc đúng dữ liệu tra cứu nội bộ, thêm vài thao tác luân chuyển gần nhất (mã kiện, mã NV). Chỉ hiện khi GHN cho bot lấy được."},
+	},
 	{Ver: "2.80.0",
 		New: []string{"🌙 10 phút trước giờ nghỉ, bot gửi chủ app xem trước lời bình tối nay: ✅ dùng câu này · 🔄 câu khác · ❌ tối nay không kèm. Không bấm gì thì bot tự gửi kèm tổng kết; có thêm xe sau đó thì viết lại theo số mới. Tắt: /loibinh duyet tat."},
 	},

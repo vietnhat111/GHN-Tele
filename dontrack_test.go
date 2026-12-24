@@ -213,8 +213,8 @@ func TestRouteParse(t *testing.T) {
 {"warehouse_id":22110000,"warehouse_name":"(HCM) Kho A","created_at":"2026-12-18T13:05:00Z"},
 {"location":{"warehouse_id":22127000},"warehouse_id":22127000,"transit_time":"2026-12-19T20:00:00Z"}]}}`
 	hops, err := routeParse(200, []byte(sample))
-	if err != nil || len(hops) != 2 {
-		t.Fatalf("gộp kho liên tiếp: %+v %v", hops, err)
+	if err != nil || len(hops) != 3 {
+		t.Fatalf("đọc đủ dòng: %+v %v", hops, err)
 	}
 	txt := plain(routeText(hops, "22127000"))
 	if !strings.Contains(txt, "🗺 (HCM) Kho A → kho mình") || strings.Contains(txt, "không đọc") {
@@ -297,5 +297,26 @@ func TestTrackRejectedBacksOff(t *testing.T) {
 	_, _ = trackFetch(Config{}, "X")
 	if calls == n {
 		t.Error("quet mở lại việc dò")
+	}
+}
+
+// đúng tên trường của web tracuunoibo
+func TestRouteRealFields(t *testing.T) {
+	sample := `{"code":200,"data":[
+{"actionTime":"2026-12-19T20:00:00Z","locationId":22127000,"locationName":"(HUE) Phú Xuân","description":"Nhận kiện","packageCode":"P2","userId":"3022131","userName":"không đọc","extraInfo":"không đọc"},
+{"actionTime":1797600000000,"locationId":22110000,"locationName":"(HCM) Kho A","description":"Đóng kiện","packageCode":"P1","userId":12},
+{"actionTime":"2026-12-19T21:00:00Z","locationId":22127000,"locationName":"(HUE) Phú Xuân","description":"gọi 0912 345 678"}]}`
+	hops, err := routeParse(200, []byte(sample))
+	if err != nil || len(hops) != 3 || hops[0].Hub != "(HCM) Kho A" || hops[2].Act != "" {
+		t.Fatalf("%+v %v", hops, err)
+	}
+	txt := plain(routeText(hops, "22127000"))
+	for _, want := range []string{"🗺 (HCM) Kho A → kho mình", "Đóng kiện P1 · NV 12", "Nhận kiện P2", "3022131"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("thiếu %q:\n%s", want, txt)
+		}
+	}
+	if strings.Contains(txt, "không đọc") || strings.Contains(txt, "0912") {
+		t.Errorf("lộ dữ liệu:\n%s", txt)
 	}
 }
