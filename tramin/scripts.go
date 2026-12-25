@@ -18,3 +18,22 @@ New-NetFirewallRule -Name '` + ruleName + `' -DisplayName 'Tram in GHN' -Directi
 }
 
 const scriptClose = `Remove-NetFirewallRule -Name '` + ruleName + `' -ErrorAction SilentlyContinue` + "\n"
+
+// startLine: mở chương trình trong cửa sổ riêng, kèm cờ nếu có.
+func startLine(exe string, small bool, flags string) string {
+	opt := ""
+	if small {
+		opt = "/min "
+	}
+	return withFlags(`cmd.exe /d /c start "Tram in GHN" `+opt+`"`+exe+`"`, flags)
+}
+
+// classicLine: mở trong cửa sổ dòng lệnh kiểu cũ (conhost).
+func classicLine(exe, flags string) string { return withFlags(`conhost.exe "`+exe+`"`, flags) }
+
+func withFlags(line, flags string) string {
+	if flags == "" {
+		return line
+	}
+	return line + " " + flags
+}

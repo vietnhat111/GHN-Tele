@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.3.0
+- Chạy ẩn: bật máy là nằm sẵn ở biểu tượng máy in cạnh đồng hồ, không chiếm thanh tác vụ. Bấm để mở cửa sổ, chuột phải để in thử hoặc tắt.
+
 ## 1.2.0
 - Nhận chỉnh tem từ bot: xê dịch, đậm nhạt, cỡ tem.
 

@@ -1,5 +1,5 @@
 // Trạm in — chạy trên máy Windows có cắm máy in tem, nhận tem từ bot qua mạng LAN và in ra giấy.
-// Có cửa sổ, đóng cửa sổ là dừng; tự mở lại khi đăng nhập Windows (gỡ bằng mục 9).
+// Thu nhỏ thì ẩn xuống biểu tượng cạnh đồng hồ, tắt ở đó; tự mở lại khi đăng nhập Windows (gỡ bằng mục 9).
 package main
 
 import (
@@ -35,6 +35,7 @@ const (
 	newName, oldName, badName = "tram-in-moi.exe", "tram-in-cu.exe", "tram-in-hong.exe"
 	flagCheck                 = "--kiem" // chỉ in số bản rồi thoát
 	flagReplace               = "--thay" // bản mới lên thay: đợi bản cũ nhả cổng
+	flagTray                  = "--khay" // tự mở lúc bật máy: ẩn xuống cạnh đồng hồ
 	checkWait                 = 30 * time.Second
 	portWait                  = 20 * time.Second
 	upWait                    = 40 * time.Second
@@ -61,6 +62,7 @@ func ask(q string) string {
 }
 
 func fail(f string, v ...interface{}) {
+	pShowWindow.Call(consoleWnd(), swRestore) // đang thu nhỏ thì hiện lên cho thấy lỗi
 	say("\n"+f, v...)
 	ask("Bấm Enter để đóng.")
 	os.Exit(1)
@@ -118,7 +120,8 @@ func settle() {
 		return
 	}
 	if lan.Open("127.0.0.1", inproto.Port) {
-		fail("Trạm in đang chạy rồi. Muốn cài bản mới: đóng cửa sổ trạm in cũ rồi mở lại tệp này.")
+		wakeOther()
+		fail("Trạm in đang chạy rồi. Muốn cài bản mới: bấm chuột phải biểu tượng máy in cạnh đồng hồ, chọn Tắt trạm in (hoặc đóng cửa sổ trạm in), rồi mở lại tệp này.")
 	}
 	if err := os.MkdirAll(homeDir(), 0o700); err != nil {
 		fail("Không tạo được thư mục: %v", err)
@@ -153,15 +156,6 @@ func copyFile(src, dst string) error {
 	return os.Rename(dst+".tmp", dst)
 }
 
-// startLine: mở cửa sổ riêng; lúc tự chạy thì thu nhỏ dưới thanh tác vụ.
-func startLine(exe string, small bool, flags string) string {
-	opt := ""
-	if small {
-		opt = "/min "
-	}
-	return `cmd.exe /d /c start "Tram in GHN" ` + opt + `"` + exe + `"` + flags
-}
-
 func startWindow(exe string, small bool, flags string) error {
 	c := exec.Command("cmd.exe")
 	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: startLine(exe, small, flags)}
@@ -175,7 +169,7 @@ func reg(cmdline string) error {
 }
 
 func autostart(exe string) error {
-	v := strings.ReplaceAll(startLine(exe, true, ""), `"`, `\"`)
+	v := strings.ReplaceAll(`"`+exe+`" `+flagTray, `"`, `\"`)
 	return reg(`add "` + runKey + `" /v ` + runName + ` /t REG_SZ /d "` + v + `" /f`)
 }
 
@@ -219,9 +213,9 @@ func waitPort(open bool, limit time.Duration) bool {
 // swap: nhả cổng, mở bản mới, thấy nó nhận lệnh thì thoát; không thì trả bản cũ về chỗ và chạy tiếp.
 func swap(s *station, l *listener) {
 	l.stop()
-	err := startWindow(inHome(exeName), true, " "+flagReplace)
+	err := startWindow(inHome(exeName), true, flagReplace)
 	if err == nil && waitPort(true, upWait) {
-		os.Exit(0)
+		quit(0)
 	}
 	_ = os.Remove(inHome(badName))
 	_ = os.Rename(inHome(exeName), inHome(badName))
@@ -293,15 +287,21 @@ func choosePrinter(cur string) string {
 }
 
 func main() {
-	replacing := false
+	replacing, inTray := false, false
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case flagCheck:
 			fmt.Println(version)
 			return
 		case flagReplace:
-			replacing = true
+			replacing, inTray = true, true
+		case flagTray:
+			inTray = true
 		}
+	}
+	leaveTerminal()
+	if inTray { // khỏi bật cửa sổ lên giữa màn hình
+		pShowWindow.Call(consoleWnd(), swMinimize)
 	}
 	winkit.ConsoleUTF8()
 	winkit.ConsoleNoFreeze()
@@ -313,10 +313,17 @@ func main() {
 		waitPort(false, portWait)
 	}
 	if lan.Open("127.0.0.1", inproto.Port) {
+		if wakeOther() {
+			return
+		}
 		fail(busy, inproto.Port)
 	}
 	exe := filepath.Join(homeDir(), exeName)
 	st := loadConf()
+	if inTray && !(st.Printer != "" && inproto.CleanCode(st.Code) != "" && st.Paired && st.Opened) { // còn việc phải làm
+		inTray = false
+		pShowWindow.Call(consoleWnd(), swRestore)
+	}
 	for st.Printer == "" {
 		if st.Printer = choosePrinter(""); st.Printer == "" {
 			if ask("Cài xong máy in thì bấm Enter để dò lại."); !inputUp {
@@ -353,7 +360,13 @@ func main() {
 	if err := l.start(); err != nil {
 		fail(busy, inproto.Port)
 	}
+	startTray("Trạm in GHN · "+st.Printer, inTray, func() {
+		if r := s.handleLocalTest(); !r.OK {
+			say("Chưa in được: %s", r.Msg)
+		}
+	})
 	menu(s)
+	quit(0)
 }
 
 func showCode(code string) {
@@ -370,7 +383,7 @@ func menu(s *station) {
 	if !st.Paired {
 		showCode(st.Code)
 	}
-	say("Cứ để cửa sổ này mở (thu nhỏ được). Đóng cửa sổ là ngừng in.")
+	say("Thu nhỏ cửa sổ thì nó ẩn xuống biểu tượng máy in cạnh đồng hồ và vẫn in. Đóng cửa sổ (X) là ngừng in.")
 	for inputUp {
 		switch ask("1 in thử · 2 đổi máy in · 3 đổi mã ghép nối · 9 gỡ trạm in >") {
 		case "1":

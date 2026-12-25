@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.87.0",
+		New: []string{"🖨 Trạm in chạy ẩn: nằm ở biểu tượng máy in cạnh đồng hồ, bấm để mở cửa sổ, chuột phải để in thử hoặc tắt. Trạm in từ 1.1.0 tự nhận bản này."},
+	},
 	{Ver: "2.86.0",
 		New: []string{"📒 Sổ in: /in so xem hôm nay in tem nào, mấy tờ, tem nào còn thiếu (ngày khác: /in so 24/12). /in tiep in các tem còn thiếu, /in lai in lại tem cuối."},
 	},

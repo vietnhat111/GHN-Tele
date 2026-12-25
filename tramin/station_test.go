@@ -247,3 +247,15 @@ func TestTunePassedToPrinter(t *testing.T) {
 		t.Error(m.tune)
 	}
 }
+
+func TestClassicLine(t *testing.T) {
+	if s := classicLine(`C:\A B\tram-in.exe`, "--khay"); s != `conhost.exe "C:\A B\tram-in.exe" --khay` {
+		t.Error(s)
+	}
+	if s := startLine("x", true, "--thay"); s != `cmd.exe /d /c start "Tram in GHN" /min "x" --thay` {
+		t.Error(s)
+	}
+	if s := classicLine("x", ""); s != `conhost.exe "x"` {
+		t.Error(s)
+	}
+}

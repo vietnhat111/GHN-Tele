@@ -24,7 +24,7 @@ var (
 	stationScan = func() []string {
 		return lan.Find(lan.Targets(lan.OwnIPs()), func(h string) bool { return lan.Open(h, inproto.Port) })
 	}
-	errNoStation = errors.New("không thấy trạm in trong mạng — xem máy đó đã bật, cửa sổ «Tram in GHN» còn mở, cùng Wi-Fi với máy kho chưa")
+	errNoStation = errors.New("không thấy trạm in trong mạng — xem máy đó đã bật, biểu tượng máy in cạnh đồng hồ còn không, cùng Wi-Fi với máy kho chưa")
 )
 
 // stationArgHasCode: thuần — «/in tram MÃ-GHÉP-NỐI» (kể cả gõ sai vài ký tự) → tin phải xoá.
