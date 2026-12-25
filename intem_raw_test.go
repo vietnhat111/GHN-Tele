@@ -103,7 +103,7 @@ func TestRawHold(t *testing.T) {
 	_ = saveCfg(cfg)
 	// hết giấy: giữ lại, báo đúng 1 lần
 	hello.OK, hello.Msg = false, "máy in hết giấy"
-	rawQ.push(rawJob{[]byte("A"), now})
+	rawQ.push(rawJob{data: []byte("A"), at: now})
 	for i := 0; i < 3; i++ {
 		if rawStep(cfg, now) != rawRetry {
 			t.Fatal("phải đợi")
@@ -118,7 +118,7 @@ func TestRawHold(t *testing.T) {
 	rawTestTell("in tiếp")
 	// mất liên lạc sau khi gửi khúc cuối: có thể đã in → không gửi lại
 	*fail = inproto.ErrUnsure
-	rawQ.push(rawJob{[]byte("B"), now})
+	rawQ.push(rawJob{data: []byte("B"), at: now})
 	if rawStep(cfg, now) != 0 {
 		t.Error("phải bỏ")
 	}
@@ -128,7 +128,7 @@ func TestRawHold(t *testing.T) {
 	}
 	// lỗi trước khi in: giữ; quá hạn thì bỏ
 	*fail = errors.New("x")
-	rawQ.push(rawJob{[]byte("C"), now})
+	rawQ.push(rawJob{data: []byte("C"), at: now})
 	if rawStep(cfg, now) != rawRetry {
 		t.Error("phải giữ")
 	}
@@ -146,19 +146,82 @@ func TestRawQueueLimit(t *testing.T) {
 	q := &rawQueue{wake: make(chan struct{}, 1)}
 	now := time.Now()
 	for i := 0; i < rawQueueMax; i++ {
-		if !q.push(rawJob{[]byte("x"), now.Add(time.Duration(i))}) {
+		if !q.push(rawJob{data: []byte("x"), at: now.Add(time.Duration(i))}) {
 			t.Fatal(i)
 		}
 	}
-	if q.push(rawJob{[]byte("x"), now}) {
+	if q.push(rawJob{data: []byte("x"), at: now}) {
 		t.Error("đầy phải từ chối")
 	}
 	j, _ := q.first()
-	if n := q.clear(); n != rawQueueMax {
-		t.Error(n)
+	if n, left := q.cancel(0); n != rawQueueMax || left {
+		t.Error(n, left)
 	}
-	q.pop(j) // vừa bị bỏ hết trong lúc đang gửi
+	if q.start(j) {
+		t.Error("đã huỷ thì không được in")
+	}
 	if q.bytes != 0 {
 		t.Error(q.bytes)
+	}
+}
+
+func TestRawCancel(t *testing.T) {
+	q := &rawQueue{wake: make(chan struct{}, 1)}
+	now := time.Now()
+	for _, d := range []string{"A", "B", "C"} { // cùng giờ nhận: vẫn phân biệt được
+		q.push(rawJob{data: []byte(d), at: now})
+	}
+	l, _ := q.view()
+	if n, _ := q.cancel(l[1].ID); n != 1 {
+		t.Fatal(n)
+	}
+	a, _ := q.first()
+	if !q.start(a) {
+		t.Fatal("start")
+	}
+	if n, left := q.cancel(a.id); n != 0 || !left {
+		t.Error("đang gửi thì không huỷ:", n, left)
+	}
+	if n, left := q.cancel(0); n != 1 || !left {
+		t.Error(n, left)
+	}
+	if l, _ = q.view(); len(l) != 1 || !l[0].Busy || rawQueueKeys(l) != nil {
+		t.Errorf("%+v", l)
+	}
+	q.done(a, false, "")
+	if l, _ = q.view(); len(l) != 0 || q.bytes != 0 {
+		t.Errorf("%+v %d", l, q.bytes)
+	}
+}
+
+func TestRawCommand(t *testing.T) {
+	defer botTestDir(t)()
+	hello, _, _, tele := rawTestSetup(t)
+	cfg, now := rawTestCfg(), time.Now()
+	_ = saveCfg(cfg)
+	me := ownerAt("42")
+	if r := intemReply(cfg, me, []string{"cho"}, now); !strings.Contains(r, "Không có lệnh") {
+		t.Error(r)
+	}
+	hello.OK, hello.Msg = false, "máy in hết giấy"
+	rawQ.push(rawJob{data: []byte("A"), at: now})
+	rawQ.push(rawJob{data: []byte("B"), at: now})
+	rawStep(cfg, now)
+	<-tele
+	if r := intemReply(cfg, me, []string{"chờ"}, now); r != "" {
+		t.Error(r)
+	}
+	if s := <-tele; !strings.Contains(s, "2 lệnh in") || !strings.Contains(s, "hết giấy") || !strings.Contains(s, "raw:2") || !strings.Contains(s, "raw:bo") {
+		t.Error(s)
+	}
+	// nhóm: người khác không xem, không huỷ được
+	if r := intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"cho", "bo"}, now); strings.Contains(r, "huỷ") {
+		t.Error(r)
+	}
+	if l, _ := rawQ.view(); len(l) != 2 {
+		t.Fatal("người ngoài huỷ được lệnh in")
+	}
+	if r := intemReply(cfg, me, []string{"cho", "bo"}, now); !strings.Contains(r, "Đã huỷ 2") {
+		t.Error(r)
 	}
 }

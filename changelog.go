@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.92.0",
+		New:   []string{"🖥 /in cho: xem các lệnh in từ máy kho đang chờ và lý do, có nút huỷ từng lệnh hoặc huỷ hết (/in cho bo)."},
+		Fixed: []string{"Bấm bỏ đúng lúc bot đang thử in thì tem vẫn có thể ra; giờ đã huỷ là không in, còn lệnh đang gửi thì bot nói rõ không huỷ kịp."},
+	},
 	{Ver: "2.91.0",
 		New: []string{"🖥 In từ mọi phần mềm trên máy kho: chạy cai-may-in-tem.exe một lần là có máy in «Tem GHN», bấm Ctrl+P cả danh sách là ra trạm in đúng thứ tự. Trạm in tắt hoặc hết giấy thì bot giữ lại 30 phút, có lại tự in và báo anh."},
 	},
