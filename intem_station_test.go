@@ -55,11 +55,11 @@ func TestStationPairAndPrint(t *testing.T) {
 	}
 	r := intemReply(base, me, []string{"tram", "abcd", "efgh", "jklm"}, time.Now())
 	c := loadCfg()
-	if !strings.Contains(r, "Đã ghép nối") || !c.PrintPaper || c.StationKey == "" || strings.Contains(r, "ABCD") || strings.Contains(c.StationKey, "ABCDEFGH") {
+	if !strings.Contains(r, "Đã ghép nối") || c.StationAuto || c.StationKey == "" || strings.Contains(r, "ABCD") || strings.Contains(c.StationKey, "ABCDEFGH") {
 		t.Fatalf("%q %+v", r, c.StationKey)
 	}
 	cfg := base
-	cfg.StationKey, cfg.PrintPaper, cfg.StationAddr = c.StationKey, true, "10.0.0.99:1" // IP cũ → tự dò lại
+	cfg.StationKey, cfg.StationAuto, cfg.StationAddr = c.StationKey, true, "10.0.0.99:1" // IP cũ → tự dò lại
 
 	now := time.Now()
 	r = intemReply(cfg, me, []string{"GRL7AAAA", "GRL7BBBB"}, now)
@@ -113,7 +113,7 @@ func TestStationUnsureNeedsAgain(t *testing.T) {
 		return inproto.Reply{}, inproto.ErrUnsure
 	}
 	sealed, _ := sealSecret("ABCDEFGHJKLM")
-	cfg := Config{TelegramPersonal: "42", Session: "S", LocationID: "1", StationKey: sealed, StationAddr: "x:1", PrintPaper: true}
+	cfg := Config{TelegramPersonal: "42", Session: "S", LocationID: "1", StationKey: sealed, StationAddr: "x:1", StationAuto: true}
 	now := time.Now()
 	intemReply(cfg, ownerAt("42"), []string{"GRL7AAAA"}, now)
 	<-photos

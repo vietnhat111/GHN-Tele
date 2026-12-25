@@ -81,34 +81,65 @@ func stationOpen(cfg Config) (string, inproto.Key, inproto.Reply, error) {
 	return addr, key, r, err
 }
 
+// stationResult: kết quả in các tem ở trạm in.
+type stationResult struct {
+	Done, Queued, Unsure []string // in xong · máy in chưa báo xong · mất liên lạc giữa chừng (có thể đã in)
+	Warn                 []string // câu nhắn (HTML)
+}
+
+// sent: các mã đã (hoặc có thể đã) ra giấy.
+func (r stationResult) sent() map[string]bool {
+	m := map[string]bool{}
+	for _, l := range [][]string{r.Done, r.Queued, r.Unsure} {
+		for _, c := range l {
+			m[c] = true
+		}
+	}
+	return m
+}
+
+func (r stationResult) text() string {
+	lines := append([]string{}, r.Warn...)
+	if len(r.Done) > 0 {
+		lines = append(lines, "🖨 Đã in giấy: <b>"+strings.Join(r.Done, "</b>, <b>")+"</b>")
+	}
+	if len(r.Queued) > 0 {
+		lines = append(lines, "🖨 Đã gửi ra máy in, máy in chưa báo xong: <b>"+strings.Join(r.Queued, "</b>, <b>")+"</b> — anh nhìn giấy giúp em.")
+	}
+	return strings.Join(lines, "\n")
+}
+
 // stationPrint: in giấy các tem ở trạm in (giữ intemMu). Lỗi máy in thì dừng, không thử tiếp các tem sau.
-func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) []string {
-	var lines []string
+func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res stationResult) {
 	var todo []temShot
 	for _, s := range shots {
 		if msg := intemRepeat(s.code, again, now); msg != "" {
-			lines = append(lines, msg)
+			res.Warn = append(res.Warn, msg)
 		} else {
 			todo = append(todo, s)
 		}
 	}
 	if len(todo) == 0 {
-		return lines
+		return res
 	}
-	addr, key, _, err := stationOpen(cfg)
+	if cfg.StationKey == "" {
+		res.Warn = append(res.Warn, "🖨 Chưa có trạm in. "+stationHelp)
+		return res
+	}
+	addr, key, hello, err := stationOpen(cfg)
 	if err != nil {
 		logf("[in] Trạm in: %v", err)
-		return append(lines, "⚠️ Chưa in giấy được: "+esc(err.Error()))
+		res.Warn = append(res.Warn, "⚠️ Chưa in giấy được: "+esc(err.Error()))
+		return res
 	}
-	var done, queued []string
 	for i, s := range todo {
 		r, err := stationCall(addr, key, inproto.Request{Op: inproto.OpPrint, Label: s.code, PNG: s.png}, stationPrintWait)
 		if err == nil && r.OK {
 			intemLast[s.code] = now
 			if r.Queued {
-				queued = append(queued, s.code)
+				res.Queued = append(res.Queued, s.code)
 			} else {
-				done = append(done, s.code)
+				res.Done = append(res.Done, s.code)
 			}
 			continue
 		}
@@ -116,23 +147,19 @@ func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) []stri
 		if err != nil {
 			why = err.Error()
 			if errors.Is(err, inproto.ErrUnsure) {
-				intemLast[s.code] = now // có thể đã ra giấy → in nữa phải gõ «lai»
+				intemLast[s.code] = now // có thể đã ra giấy → gõ lệnh in nữa phải «lai»
+				res.Unsure = append(res.Unsure, s.code)
 			}
 		}
 		logf("[in] Trạm in, tem %s: %s", s.code, why)
-		lines = append(lines, "⚠️ <b>"+s.code+"</b>: chưa in giấy được — "+esc(why))
+		res.Warn = append(res.Warn, "⚠️ <b>"+s.code+"</b>: chưa in giấy được — "+esc(why))
 		if n := len(todo) - i - 1; n > 0 {
-			lines = append(lines, fmt.Sprintf("Em dừng lại, còn %d tem chưa in. Xử lý máy in xong anh gõ /in lại các mã đó.", n))
+			res.Warn = append(res.Warn, fmt.Sprintf("Em dừng lại, còn %d tem chưa in. Xử lý máy in xong anh in tiếp các tem đó.", n))
 		}
 		break
 	}
-	if len(done) > 0 {
-		lines = append(lines, "🖨 Đã in giấy: <b>"+strings.Join(done, "</b>, <b>")+"</b>")
-	}
-	if len(queued) > 0 {
-		lines = append(lines, "🖨 Đã gửi ra máy in, máy in chưa báo xong: <b>"+strings.Join(queued, "</b>, <b>")+"</b> — anh nhìn giấy giúp em.")
-	}
-	return lines
+	safeGo("nâng cấp trạm in", func() { stationUpgrade(cfg, addr, key, hello.Ver, time.Now()) }) // in xong mới nâng cấp
+	return res
 }
 
 const stationHelp = "Mở <b>tram-in.exe</b> trên máy có cắm máy in tem, nó hiện mã ghép nối. Gửi mã đó cho em trong chat riêng: <code>/in tram XXXX-XXXX-XXXX</code>"
@@ -146,7 +173,7 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		return "🖨 Chưa có trạm in. " + stationHelp
 	}
 	if len(args) > 0 && foldVi(args[0]) == "xoa" {
-		if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.PrintPaper = "", "", false }); err != nil {
+		if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.StationAuto, c.PrintPaper = "", "", false, false }); err != nil {
 			return "⚠️ Không lưu được: " + esc(err.Error())
 		}
 		return "🗑 Đã bỏ trạm in, /in chỉ gửi ảnh. Trên máy có máy in, chọn mục 9 trong cửa sổ trạm in để gỡ."
@@ -167,6 +194,7 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		}
 		return "✅ Đã in trang thử (khung vuông 80×80, có ô và vạch). Khung bị cắt hoặc nhỏ quá thì khổ giấy trong driver chưa đúng."
 	}
+	safeGo("nâng cấp trạm in", func() { stationUpgrade(cfg, addr, key, r.Ver, time.Now()) })
 	return stationStatus(cfg, r)
 }
 
@@ -177,8 +205,15 @@ func stationStatus(cfg Config, r inproto.Reply) string {
 	} else {
 		s += "⚠️ " + esc(r.Msg)
 	}
-	if !cfg.PrintPaper {
-		s += "\nIn giấy đang tắt — bật: /in may bat"
+	if p, ok := stationPack(); ok {
+		if old, manual := stationOld(r.Ver, p.Version); manual {
+			s += "\n⬆️ Trạm in là bản 1.0.0, chưa biết tự nâng cấp: đóng cửa sổ của nó rồi mở tram-in.exe " + p.Version + " một lần, không phải ghép nối lại."
+		} else if old {
+			s += "\n⬆️ Bản " + esc(r.Ver) + ", em sẽ tự nâng lên " + p.Version
+		}
+	}
+	if cfg.StationAuto {
+		s += "\nĐang in thẳng, không qua nút · đổi: /in may tat"
 	}
 	return s + "\nIn thử: /in tram thu · bỏ: /in tram xoa"
 }
@@ -199,9 +234,9 @@ func stationPair(raw string, private bool) string {
 	if err != nil {
 		return "❌ Không mã hoá được mã trên máy kho: " + esc(err.Error())
 	}
-	if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.PrintPaper = sealed, addr, true }); err != nil {
+	if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.StationAuto = sealed, addr, false }); err != nil {
 		return "⚠️ Không lưu được: " + esc(err.Error())
 	}
 	logf("[in] Đã ghép nối trạm in %s ở %s", r.PC, addr)
-	return "✅ Đã ghép nối, từ giờ /in của anh ra giấy ở trạm in (tin chứa mã em đã xoá).\n" + stationStatus(Config{PrintPaper: true}, r)
+	return "✅ Đã ghép nối, tin chứa mã em đã xoá. Gõ /in MÃĐƠN, xem ảnh rồi bấm 🖨 là ra giấy.\n" + stationStatus(Config{}, r)
 }

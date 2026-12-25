@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.1.0
+- Tự nhận bản mới từ bot: kiểm chữ ký, chạy thử rồi mới thay; bản mới không mở được thì quay về bản cũ.
+
 ## 1.0.0
 - Chạy trên máy Windows có cắm máy in tem, nhận tem từ bot qua mạng LAN và in khổ 80×80.
 - Tự chọn máy in tem, tự mở khi đăng nhập Windows, chỉ nhận lệnh từ bot có mã ghép nối, dữ liệu mã hoá.

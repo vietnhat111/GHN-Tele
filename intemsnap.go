@@ -149,7 +149,8 @@ func intemShot(link string) ([]byte, error) {
 }
 
 // intemSendShots: gửi ảnh tem (≥2 → 1 album) vào `to`; trong nhóm thì hẹn xoá sau 24 giờ.
-func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time) error {
+// buttons: kèm nút «In giấy». Telegram không cho gắn nút vào album → nút nằm ở tin ngay dưới.
+func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time, buttons bool) error {
 	if to.chat == "" {
 		return errors.New("app chưa có chat riêng của chủ app")
 	}
@@ -161,10 +162,31 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time) er
 	if strings.HasPrefix(to.chat, "-") {
 		cap += "\n🧹 Ảnh tự xoá sau 24 giờ"
 	}
-	ids, err := tgSendPhotos(cfg.TelegramToken, to, shots, cap)
+	var keys map[string]interface{}
+	if buttons {
+		id := temPut(shots, at)
+		temMu.Lock()
+		keys = temCards[id].keyboard(id)
+		temMu.Unlock()
+	}
+	onPhoto := keys
+	if len(shots) > 1 {
+		onPhoto = nil
+	}
+	ids, err := tgSendPhotos(cfg.TelegramToken, to, shots, cap, onPhoto)
 	if err != nil {
 		logf("[in] Gửi ảnh tem lỗi: %v", err)
 		return err
+	}
+	if keys != nil && onPhoto == nil {
+		p := tgSendParams(to.chat, to.thread, "👆 Xem ảnh rồi bấm in:", true)
+		p["reply_markup"] = keys
+		res, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
+		if err != nil {
+			logf("[in] Gửi nút in tem lỗi: %v", err)
+			return errors.New("ảnh đã gửi nhưng nút in chưa gửi được, anh gõ /in lại từng mã")
+		}
+		ids = append(ids, msgIDs(res)...)
 	}
 	if strings.HasPrefix(to.chat, "-") {
 		for _, id := range ids {
@@ -175,7 +197,7 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time) er
 }
 
 // tgSendPhotosHTTP: 1 ảnh → sendPhoto, nhiều ảnh → sendMediaGroup (chú thích ở ảnh đầu). Trả id các tin.
-func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption string) ([]int64, error) {
+func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption string, keys map[string]interface{}) ([]int64, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	_ = w.WriteField("chat_id", to.chat)
@@ -187,6 +209,10 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 	if len(shots) == 1 {
 		_ = w.WriteField("caption", caption)
 		_ = w.WriteField("parse_mode", "HTML")
+		if keys != nil {
+			kj, _ := json.Marshal(keys)
+			_ = w.WriteField("reply_markup", string(kj))
+		}
 		fw, _ := w.CreateFormFile("photo", "tem-"+shots[0].code+".png")
 		_, _ = fw.Write(shots[0].png)
 	} else {

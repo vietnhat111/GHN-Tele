@@ -66,6 +66,7 @@ type Config struct {
 	PrintGroup       bool            `json:"printGroup,omitempty"`      // anh em trong nhóm kho dùng /in, ảnh tem gửi vào nhóm (/in nhom bat)
 	PrintPaper       bool            `json:"printPaper,omitempty"`      // /in in giấy ra máy kho (/in may bat); mặc định chỉ gửi ảnh tem
 	StationKey       string          `json:"stationKey,omitempty"`      // mã ghép nối trạm in (mã hoá) — có thì /in in giấy ở trạm in (/in tram)
+	StationAuto      bool            `json:"stationAuto,omitempty"`     // /in ra giấy ở trạm in ngay, khỏi bấm nút (/in may bat)
 	StationAddr      string          `json:"stationAddr,omitempty"`     // máy:cổng của trạm in lần gần nhất; đổi IP thì bot tự dò lại
 	NoAIStream       bool            `json:"noAIStream,omitempty"`      // tắt AI trả lời hiện dần từng chữ (/hiendan tat)
 	NoShiftWeather   bool            `json:"noShiftWeather,omitempty"`  // tắt dòng thời tiết trong tin đầu ca (/thoitietca tat)     // tắt tự giãn nhịp quét theo thói quen xe đã học (/nhip tat)

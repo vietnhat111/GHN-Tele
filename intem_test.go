@@ -52,6 +52,8 @@ func TestIntemParse(t *testing.T) {
 	}
 }
 
+var intemTestKeys map[string]interface{} // nút kèm lần gửi ảnh gần nhất
+
 func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *map[string]string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(body)
@@ -69,7 +71,8 @@ func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *m
 	intemBase = srv.URL
 	intemOpen = func(link string, _ time.Duration) error { *opened = append(*opened, link); return nil }
 	intemSnap = func(string) ([]byte, error) { return pngOf(40, 30, image.Rect(10, 8, 20, 18)), nil }
-	tgSendPhotos = func(_ string, to chatTarget, shots []temShot, cap string) ([]int64, error) {
+	tgSendPhotos = func(_ string, to chatTarget, shots []temShot, cap string, keys map[string]interface{}) ([]int64, error) {
+		intemTestKeys = keys
 		photos <- fmt.Sprintf("%s|%d|%s", to.chat, len(shots), cap)
 		ids := []int64{}
 		for i := range shots {

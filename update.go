@@ -31,10 +31,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"ghn-tele/stationpkg"
 )
 
 // updatePubKey: khoá công khai ký bản phát hành (khoá bí mật: ghn-tele-update-key.secret, chủ app giữ).
-var updatePubKey = "1kJod0de0yJ3CiQ/3oesPFQgwmAKxApSgJ9sNNVOUlM="
+var updatePubKey = stationpkg.PubKey
 
 const (
 	defaultUpdateRepo = "vietnhat111/GHN-Tele"
@@ -774,16 +776,9 @@ func cmdUpdateNow() {
 
 // ---------------------------------------------------------------- công cụ phát hành (máy người phát hành)
 
-// --sign-update <khoá-bí-mật> <exe> <phiên-bản> [ghi chú...] → update.json cạnh exe.
-// signCheckin: --sign-checkin — ký gói chương trình phụ ghn-checkin.exe thay vì bản cập nhật app.
-var signCheckin bool
-
-func cmdSignUpdate(args []string) {
-	if len(args) < 3 {
-		fmt.Println("Dùng: ghn-tele --sign-update <khoá.secret> <ghn-tele.exe> <2.15.0> [ghi chú]")
-		os.Exit(2)
-	}
-	keyB, err := os.ReadFile(args[0])
+// releaseKey: đọc khoá bí mật; sai dạng hoặc không khớp khoá công khai trong app → dừng.
+func releaseKey(path string) ed25519.PrivateKey {
+	keyB, err := os.ReadFile(path)
 	if err != nil {
 		fmt.Println("❌", err)
 		os.Exit(1)
@@ -793,6 +788,25 @@ func cmdSignUpdate(args []string) {
 		fmt.Println("❌ khoá bí mật không hợp lệ")
 		os.Exit(1)
 	}
+	priv := ed25519.NewKeyFromSeed(seed)
+	if pubB64 := base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey)); pubB64 != updatePubKey && os.Getenv("GHN_ALLOW_OTHER_KEY") != "1" {
+		fmt.Println("❌ Khoá bí mật này KHÔNG khớp khoá công khai trong app — máy kho sẽ không cài được bản ký bằng nó.")
+		fmt.Println("   Khoá công khai của khoá này:", pubB64)
+		os.Exit(1)
+	}
+	return priv
+}
+
+// --sign-update <khoá-bí-mật> <exe> <phiên-bản> [ghi chú...] → update.json cạnh exe.
+// signCheckin: --sign-checkin — ký gói chương trình phụ ghn-checkin.exe thay vì bản cập nhật app.
+var signCheckin bool
+
+func cmdSignUpdate(args []string) {
+	if len(args) < 3 {
+		fmt.Println("Dùng: ghn-tele --sign-update <khoá.secret> <ghn-tele.exe> <2.15.0> [ghi chú]")
+		os.Exit(2)
+	}
+	priv := releaseKey(args[0])
 	exe, err := os.ReadFile(args[1])
 	if err != nil {
 		fmt.Println("❌", err)
@@ -818,12 +832,6 @@ func cmdSignUpdate(args []string) {
 		Size:    int64(len(exe)),
 		SHA256:  hex.EncodeToString(sum[:]),
 		Notes:   strings.Join(args[3:], " "),
-	}
-	priv := ed25519.NewKeyFromSeed(seed)
-	if pubB64 := base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey)); pubB64 != updatePubKey && os.Getenv("GHN_ALLOW_OTHER_KEY") != "1" {
-		fmt.Println("❌ Khoá bí mật này KHÔNG khớp khoá công khai trong app — máy kho sẽ không cài được bản ký bằng nó.")
-		fmt.Println("   Khoá công khai của khoá này:", pubB64)
-		os.Exit(1)
 	}
 	m.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, m.payload()))
 	if err := verifyManifest(m, base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey))); err != nil {

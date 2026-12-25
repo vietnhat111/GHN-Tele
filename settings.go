@@ -352,6 +352,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		}
 		return
 	}
+	if strings.HasPrefix(cb.Data, temPrefix) && cb.Message != nil { // 🖨 in giấy tem đang xem
+		temCallback(cfg, cb, answer, now)
+		return
+	}
 	if strings.HasPrefix(cb.Data, remarkPrefix) && cb.Message != nil { // 💬 chọn lời bình thử
 		remarkCallback(cfg, cb, answer, now)
 		return

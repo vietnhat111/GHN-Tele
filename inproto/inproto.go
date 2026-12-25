@@ -42,12 +42,16 @@ const (
 	OpHello = "chao"
 	OpPrint = "in"
 	OpTest  = "thu"
+	OpNew   = "nangcap" // gói bản mới của trạm in
 )
 
 type Request struct {
 	Op    string `json:"op"`
 	Label string `json:"label,omitempty"` // mã đơn, để đặt tên lệnh in
 	PNG   []byte `json:"png,omitempty"`
+	Ver   string `json:"ver,omitempty"` // OpNew: số bản, chữ ký, tệp nén
+	Sig   []byte `json:"sig,omitempty"`
+	Gz    []byte `json:"gz,omitempty"`
 }
 
 type Reply struct {
@@ -56,6 +60,7 @@ type Reply struct {
 	Msg     string `json:"msg,omitempty"`
 	PC      string `json:"pc,omitempty"`
 	Printer string `json:"printer,omitempty"`
+	Ver     string `json:"ver,omitempty"` // bản trạm in; trống = 1.0.0
 }
 
 var (

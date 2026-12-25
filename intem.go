@@ -160,7 +160,8 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if err != nil {
 		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
 	}
-	paper := cfg.PrintPaper && who.owner
+	station := cfg.StationKey != "" && who.owner // có trạm in: xem ảnh rồi bấm nút, hoặc in thẳng nếu /in may bat
+	paper := cfg.PrintPaper && who.owner && !station
 	to := who.photoTo(cfg)
 	intemMu.Lock()
 	defer intemMu.Unlock()
@@ -184,7 +185,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			lines = append(lines, "⚠️ <b>"+code+"</b>: "+esc(err.Error()))
 			continue
 		}
-		if paper && cfg.StationKey == "" {
+		if paper {
 			lines = append(lines, intemPaper(code, link, again, now)...)
 		}
 		img, err := intemShot(link)
@@ -195,11 +196,13 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 		}
 		shots = append(shots, temShot{code, img})
 	}
-	if paper && cfg.StationKey != "" && len(shots) > 0 {
-		lines = append(lines, stationPrint(cfg, shots, again, now)...)
+	if station && cfg.StationAuto && len(shots) > 0 {
+		if t := stationPrint(cfg, shots, again, now).text(); t != "" {
+			lines = append(lines, t)
+		}
 	}
 	if len(shots) > 0 {
-		if err := intemSendShots(cfg, to, shots, now); err != nil {
+		if err := intemSendShots(cfg, to, shots, now, station && !cfg.StationAuto); err != nil {
 			lines = append(lines, "⚠️ Chưa gửi được ảnh tem: "+esc(err.Error()))
 		} else if to.chat != who.chat.chat {
 			lines = append(lines, fmt.Sprintf("📷 %d ảnh tem em gửi vào chat riêng của anh (tem có thông tin khách).", len(shots)))
@@ -289,16 +292,23 @@ func intemPaperSetting(cfg Config, args []string) string {
 		default:
 			return "Cách dùng: /in may · /in may bat · /in may tat"
 		}
-		if err := updateCfg(func(c *Config) { c.PrintPaper = on }); err != nil {
+		set := func(c *Config) {
+			if c.StationKey != "" {
+				c.StationAuto = on
+			} else {
+				c.PrintPaper = on
+			}
+		}
+		if err := updateCfg(set); err != nil {
 			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
 		}
-		cfg.PrintPaper = on
+		set(&cfg)
 	}
 	if cfg.StationKey != "" {
-		if cfg.PrintPaper {
-			return "🖨 In giấy ở trạm in: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra giấy. Tắt: /in may tat · xem trạm in: /in tram"
+		if cfg.StationAuto {
+			return "🖨 Trạm in: <b>in thẳng</b> — gõ /in là ra giấy ngay. Muốn xem ảnh rồi mới bấm in: /in may tat"
 		}
-		return "🖨 In giấy ở trạm in: <b>đang tắt</b> — /in chỉ gửi ảnh tem. Bật: /in may bat"
+		return "🖨 Trạm in: <b>xem trước</b> — /in gửi ảnh, anh bấm nút 🖨 dưới ảnh mới ra giấy. Muốn in thẳng: /in may bat"
 	}
 	if cfg.PrintPaper {
 		return "🖨 In giấy ra máy kho: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra máy in mặc định của máy kho. Tắt: /in may tat"

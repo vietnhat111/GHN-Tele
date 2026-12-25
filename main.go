@@ -13,7 +13,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.81.0"
+var version = "2.83.0"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -107,6 +107,9 @@ func main() {
 		case "--sign-checkin": // ký gói chương trình phụ tự nhận quà (.ghnchk)
 			signCheckin = true
 			cmdSignUpdate(os.Args[2:])
+			return
+		case "--sign-station": // nén + ký trạm in để nhúng vào bot (build-station.sh)
+			cmdSignStation(os.Args[2:])
 			return
 		case "--sign-update":
 			cmdSignUpdate(os.Args[2:])

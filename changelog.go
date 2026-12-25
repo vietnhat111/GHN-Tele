@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.83.0",
+		New: []string{"⬆️ Trạm in tự lên bản: bản mới nằm sẵn trong bot, bot thấy trạm in cũ hơn thì gửi sang. Trạm in kiểm chữ ký, chạy thử rồi mới thay; không chạy được thì giữ bản cũ. Bản 1.0.0 phải mở tram-in.exe mới một lần."},
+	},
+	{Ver: "2.82.0",
+		New: []string{"🖨 Có trạm in thì /in gửi ảnh kèm nút In giấy: xem ảnh trước, bấm mới ra giấy; nhiều mã thì in cả hoặc chọn từng tem. Chỉ chủ app bấm được. Muốn in thẳng như cũ: /in may bat."},
+	},
 	{Ver: "2.81.0",
 		New: []string{"🖨 Trạm in: máy in tem cắm ở máy khác cùng Wi-Fi cũng in được, không cần chia sẻ máy in Windows. Mở tram-in.exe trên máy đó, gửi mã nó hiện ra: /in tram MÃ. Sau đó /in MÃĐƠN là ra giấy, bot báo lại khi máy in tắt, hết giấy, kẹt giấy. Xem: /in tram · in thử: /in tram thu."},
 	},

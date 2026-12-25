@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"image"
 	"image/color"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"ghn-tele/inproto"
+	"ghn-tele/stationpkg"
 	"ghn-tele/winkit"
 )
 
@@ -20,6 +23,8 @@ type fakeMachine struct {
 	err     error
 	titles  []string
 	saved   settings
+	exe     string
+	instErr error
 }
 
 func (f *fakeMachine) PC() string                          { return "MAY2" }
@@ -29,6 +34,58 @@ func (f *fakeMachine) Save(s settings) error               { f.saved = s; return
 func (f *fakeMachine) Print(_, title string, _ image.Image) error {
 	f.titles = append(f.titles, title)
 	return f.err
+}
+
+func (f *fakeMachine) Install(exe []byte, _ string) error {
+	if f.instErr == nil {
+		f.exe = string(exe)
+	}
+	return f.instErr
+}
+
+func TestUpgrade(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	pack := func(ver, exe string) inproto.Request {
+		p, err := stationpkg.Make(priv, ver, []byte(exe))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inproto.Request{Op: inproto.OpNew, Ver: p.Version, Sig: p.Sig, Gz: p.Gz}
+	}
+	m := &fakeMachine{}
+	s := newStation(m, settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true}, func(string, ...interface{}) {})
+	restarted := make(chan bool, 9)
+	s.restart = func() { restarted <- true }
+	if r := s.handle(pack("9.0.0", "lạ")); r.OK || m.exe != "" {
+		t.Error("ký bằng khoá khác phải bị từ chối")
+	}
+	s.pubKey = base64.StdEncoding.EncodeToString(pub)
+	if r := s.handle(pack("1.0.0", "cũ")); r.OK || m.exe != "" {
+		t.Error("không cho lùi bản")
+	}
+	m.instErr = errors.New("chạy thử hỏng")
+	if r := s.handle(pack("9.0.0", "mới")); r.OK || r.Msg != "chạy thử hỏng" {
+		t.Errorf("%+v", r)
+	}
+	if r := s.handle(inproto.Request{Op: inproto.OpTest}); !r.OK {
+		t.Error("cài hỏng thì vẫn in được bằng bản cũ")
+	}
+	m.instErr = nil
+	if r := s.handle(pack("9.0.0", "mới")); !r.OK || r.Ver != version || m.exe != "mới" {
+		t.Fatalf("%+v %q", r, m.exe)
+	}
+	<-restarted
+	n := len(m.titles)
+	if r := s.handle(inproto.Request{Op: inproto.OpTest}); r.OK || r.Msg != msgUpgrading || len(m.titles) != n {
+		t.Error("đang đổi bản thì không nhận in")
+	}
+	s.stay() // bản mới không lên được
+	if r := s.handle(inproto.Request{Op: inproto.OpTest}); !r.OK {
+		t.Errorf("%+v", r)
+	}
+	if r := s.handle(pack("9.0.0", "mới")); r.OK {
+		t.Error("bản đã hỏng thì không thử lại mãi")
+	}
 }
 
 func onePNG() []byte {

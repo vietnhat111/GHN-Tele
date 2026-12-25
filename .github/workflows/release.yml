@@ -100,6 +100,19 @@ jobs:
           GOOS=windows go vet ./...
           go test ./... -count=1
 
+      - name: Đóng gói trạm in
+        env:
+          SIGNING_KEY: ${{ secrets.GHN_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "Chưa có secret GHN_UPDATE_SIGNING_KEY trong Environment 'release'." >&2; exit 1
+          fi
+          umask 077
+          key="$(mktemp)"; trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          bash build-station.sh "$key"
+
       - name: Build exe Windows
         env:
           VER: ${{ steps.ver.outputs.version }}

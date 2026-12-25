@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,14 @@ const (
 	runKey   = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 	runName  = "TramInGHN"
 	readWait = 60 * time.Second
+
+	newName, oldName, badName = "tram-in-moi.exe", "tram-in-cu.exe", "tram-in-hong.exe"
+	flagCheck                 = "--kiem" // chỉ in số bản rồi thoát
+	flagReplace               = "--thay" // bản mới lên thay: đợi bản cũ nhả cổng
+	checkWait                 = 30 * time.Second
+	portWait                  = 20 * time.Second
+	upWait                    = 40 * time.Second
+	pollEvery                 = 300 * time.Millisecond
 )
 
 var (
@@ -117,7 +126,7 @@ func settle() {
 	if err := copyFile(self, dst); err != nil {
 		fail("Không chép được chương trình: %v", err)
 	}
-	if err := startWindow(dst, false); err != nil {
+	if err := startWindow(dst, false, ""); err != nil {
 		fail("Không mở được bản đã cài: %v", err)
 	}
 	os.Exit(0)
@@ -145,17 +154,17 @@ func copyFile(src, dst string) error {
 }
 
 // startLine: mở cửa sổ riêng; lúc tự chạy thì thu nhỏ dưới thanh tác vụ.
-func startLine(exe string, small bool) string {
+func startLine(exe string, small bool, flags string) string {
 	opt := ""
 	if small {
 		opt = "/min "
 	}
-	return `cmd.exe /d /c start "Tram in GHN" ` + opt + `"` + exe + `"`
+	return `cmd.exe /d /c start "Tram in GHN" ` + opt + `"` + exe + `"` + flags
 }
 
-func startWindow(exe string, small bool) error {
+func startWindow(exe string, small bool, flags string) error {
 	c := exec.Command("cmd.exe")
-	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: startLine(exe, small)}
+	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: startLine(exe, small, flags)}
 	return c.Run()
 }
 
@@ -166,8 +175,93 @@ func reg(cmdline string) error {
 }
 
 func autostart(exe string) error {
-	v := strings.ReplaceAll(startLine(exe, true), `"`, `\"`)
+	v := strings.ReplaceAll(startLine(exe, true, ""), `"`, `\"`)
 	return reg(`add "` + runKey + `" /v ` + runName + ` /t REG_SZ /d "` + v + `" /f`)
+}
+
+// ---- lên bản mới
+
+func inHome(name string) string { return filepath.Join(homeDir(), name) }
+
+// Install: ghi ra tệp riêng, chạy thử, rồi đổi chỗ. Windows cho đổi tên tệp exe đang chạy.
+func (win) Install(exe []byte, ver string) error {
+	fresh, cur, old := inHome(newName), inHome(exeName), inHome(oldName)
+	if err := os.WriteFile(fresh, exe, 0o700); err != nil {
+		return fmt.Errorf("không ghi được bản mới: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), checkWait)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, fresh, flagCheck).Output()
+	if err != nil || strings.TrimSpace(string(out)) != ver {
+		_ = os.Remove(fresh)
+		return fmt.Errorf("bản mới chạy thử không được (%v)", err)
+	}
+	_ = os.Remove(old)
+	if err := os.Rename(cur, old); err != nil {
+		return fmt.Errorf("không cất được bản cũ: %w", err)
+	}
+	if err := os.Rename(fresh, cur); err != nil {
+		_ = os.Rename(old, cur)
+		return fmt.Errorf("không thế được bản mới: %w", err)
+	}
+	return nil
+}
+
+func waitPort(open bool, limit time.Duration) bool {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(pollEvery) {
+		if lan.Open("127.0.0.1", inproto.Port) == open {
+			return true
+		}
+	}
+	return false
+}
+
+// swap: nhả cổng, mở bản mới, thấy nó nhận lệnh thì thoát; không thì trả bản cũ về chỗ và chạy tiếp.
+func swap(s *station, l *listener) {
+	l.stop()
+	err := startWindow(inHome(exeName), true, " "+flagReplace)
+	if err == nil && waitPort(true, upWait) {
+		os.Exit(0)
+	}
+	_ = os.Remove(inHome(badName))
+	_ = os.Rename(inHome(exeName), inHome(badName))
+	if e := os.Rename(inHome(oldName), inHome(exeName)); e != nil {
+		say("Không trả được bản cũ về chỗ: %v", e)
+	}
+	if e := l.start(); e != nil {
+		say("Trạm in ngừng nhận lệnh: %v. Đóng cửa sổ rồi mở lại.", e)
+	}
+	s.stay()
+	say("Bản mới không mở được (%v), vẫn dùng bản %s.", err, version)
+}
+
+// listener: cổng nhận lệnh, đóng mở lại được.
+type listener struct {
+	h   http.Handler
+	srv *http.Server
+}
+
+func (l *listener) start() error {
+	ln, err := net.Listen("tcp4", ":"+inproto.Port)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: l.h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: readWait}
+	l.srv = srv
+	go func() {
+		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			say("Trạm in ngừng nhận lệnh: %v", err)
+		}
+	}()
+	return nil
+}
+
+func (l *listener) stop() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if l.srv.Shutdown(ctx) != nil {
+		_ = l.srv.Close()
+	}
 }
 
 // ---- chọn máy in
@@ -199,12 +293,25 @@ func choosePrinter(cur string) string {
 }
 
 func main() {
+	replacing := false
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case flagCheck:
+			fmt.Println(version)
+			return
+		case flagReplace:
+			replacing = true
+		}
+	}
 	winkit.ConsoleUTF8()
 	winkit.ConsoleNoFreeze()
 	settle()
 	say("=== TRẠM IN GHN %s ===", version)
 
 	const busy = "Trạm in đang chạy ở cửa sổ khác, hoặc cổng %s bị chương trình khác dùng."
+	if replacing {
+		waitPort(false, portWait)
+	}
 	if lan.Open("127.0.0.1", inproto.Port) {
 		fail(busy, inproto.Port)
 	}
@@ -240,17 +347,12 @@ func main() {
 	}
 
 	// mở cổng SAU khi có luật tường lửa, để Windows khỏi hiện thêm hộp hỏi riêng
-	ln, err := net.Listen("tcp4", ":"+inproto.Port)
-	if err != nil {
+	s := newStation(win{}, st, func(f string, v ...interface{}) { say("%s", stamp(time.Now(), f, v...)) })
+	l := &listener{h: &s.srv}
+	s.restart = func() { swap(s, l) }
+	if err := l.start(); err != nil {
 		fail(busy, inproto.Port)
 	}
-	s := newStation(win{}, st, func(f string, v ...interface{}) { say("%s", stamp(time.Now(), f, v...)) })
-	srv := &http.Server{Handler: &s.srv, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: readWait}
-	go func() {
-		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-			say("Trạm in ngừng nhận lệnh: %v", err)
-		}
-	}()
 	menu(s)
 }
 

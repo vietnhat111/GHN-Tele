@@ -8,10 +8,16 @@ import (
 	"time"
 
 	"ghn-tele/inproto"
+	"ghn-tele/stationpkg"
 	"ghn-tele/winkit"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
+
+const (
+	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
+	restartDelay = time.Second // để câu trả lời kịp về tới bot
+)
 
 // errQueued: đã vào hàng đợi của Windows nhưng chưa biết giấy ra chưa.
 var errQueued = errors.New("lệnh in còn nằm trong hàng đợi")
@@ -23,6 +29,7 @@ type machine interface {
 	Trouble(printer string) string // "" = sẵn sàng
 	Print(printer, title string, img image.Image) error
 	Save(settings) error
+	Install(exe []byte, ver string) error // chạy thử bản mới rồi thế chỗ; lỗi thì bản cũ còn nguyên
 }
 
 type settings struct {
@@ -41,10 +48,15 @@ type station struct {
 	mu      sync.Mutex // giữ st
 	st      settings
 	printMu sync.Mutex // máy in làm từng việc
+	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
+	badVer  string     // bản mới chạy không nổi ở máy này → không thử lại (giữ printMu)
+
+	pubKey  string // khoá công khai phát hành (test thay được)
+	restart func() // mở bản mới, đóng bản này (main_windows.go)
 }
 
 func newStation(m machine, st settings, log func(string, ...interface{})) *station {
-	s := &station{m: m, st: st, log: log}
+	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}}
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))
 	return s
@@ -80,7 +92,7 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 			s.log("Không lưu được cài đặt: %v", err)
 		}
 	}
-	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer}
+	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version}
 	switch q.Op {
 	case inproto.OpHello:
 		r.Msg = s.m.Trouble(st.Printer)
@@ -94,15 +106,67 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 			break
 		}
 		s.print(&r, "Tem "+q.Label, img)
+	case inproto.OpNew:
+		if err := s.upgrade(stationpkg.Pack{Version: q.Ver, Sig: q.Sig, Gz: q.Gz}); err != nil {
+			r.Msg = err.Error()
+			s.log("Bản mới %s: %v", clean(q.Ver), err)
+		} else {
+			r.OK = true
+			s.log("Đang chuyển sang bản %s…", q.Ver)
+			time.AfterFunc(restartDelay, s.restart)
+		}
 	default:
 		r.Msg = "trạm in bản cũ, chưa hiểu lệnh này"
 	}
 	return r
 }
 
+// upgrade: đợi in xong tem đang dở, kiểm chữ ký, thế bản mới.
+func (s *station) upgrade(p stationpkg.Pack) error {
+	s.printMu.Lock()
+	defer s.printMu.Unlock()
+	if s.leaving {
+		return errors.New(msgUpgrading)
+	}
+	exe, err := stationpkg.Open(p, s.pubKey)
+	if err != nil {
+		return err
+	}
+	if !stationpkg.Newer(p.Version, version) { // có chữ ký thật cũng không cho lùi bản
+		return fmt.Errorf("đang chạy %s, không cần bản %s", version, p.Version)
+	}
+	if p.Version == s.badVer {
+		return fmt.Errorf("bản %s không chạy được ở máy này", p.Version)
+	}
+	if err := s.m.Install(exe, p.Version); err != nil {
+		return err
+	}
+	s.leaving, s.badVer = true, p.Version // mở lại được thì tiến trình này đã thoát; còn sống = bản mới hỏng
+	return nil
+}
+
+// stay: bản mới không chạy được, tiếp tục bằng bản này.
+func (s *station) stay() {
+	s.printMu.Lock()
+	s.leaving = false
+	s.printMu.Unlock()
+}
+
+// clean: số bản do máy khác gửi — không cho chữ lạ ra màn hình.
+func clean(s string) string {
+	if !stationpkg.Newer(s, "0.0.0") {
+		return "(số lạ)"
+	}
+	return s
+}
+
 func (s *station) print(r *inproto.Reply, title string, img image.Image) {
 	s.printMu.Lock()
 	defer s.printMu.Unlock()
+	if s.leaving {
+		r.Msg = msgUpgrading
+		return
+	}
 	if t := s.m.Trouble(r.Printer); t != "" { // máy in tắt thì không nhét vào hàng đợi, khỏi tự in lúc bật lại
 		r.Msg = t
 		s.log("%s: %s", title, t)
