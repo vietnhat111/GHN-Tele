@@ -27,7 +27,6 @@ const (
 	stationSendWait  = 2 * time.Minute
 	stationUpWait    = 90 * time.Second // đợi bản mới lên tiếng
 	stationUpPoll    = 5 * time.Second
-	stationFirstLook = 2 * time.Minute  // sau khi bot khởi động
 	stationLookEvery = 30 * time.Minute // máy đó có thể đang tắt → thử lại
 	stationRetryGap  = 25 * time.Minute // hỏng thì nghỉ, khỏi gửi đi gửi lại
 )
@@ -49,6 +48,7 @@ var (
 	stationUpLast time.Time  // lần thử gần nhất
 	stationUpSaid string     // bản đã báo lỗi cho chủ app (báo 1 lần)
 	stationSleep  = time.Sleep
+	stationWG     sync.WaitGroup // việc nâng cấp đang chạy nền
 )
 
 // stationOld: thuần — trạm in cần lên bản không; manual = bản đầu tiên chưa biết tự nâng cấp.
@@ -90,6 +90,15 @@ func stationUpgrade(cfg Config, addr string, key inproto.Key, have string, now t
 	}
 }
 
+// stationUpgradeSoon: nâng cấp ở nền, không giữ chân lệnh in.
+func stationUpgradeSoon(cfg Config, addr string, key inproto.Key, have string) {
+	stationWG.Add(1)
+	safeGo("nâng cấp trạm in", func() {
+		defer stationWG.Done()
+		stationUpgrade(cfg, addr, key, have, time.Now())
+	})
+}
+
 func stationSend(addr string, key inproto.Key, p stationpkg.Pack) error {
 	r, err := stationCall(addr, key, inproto.Request{Op: inproto.OpNew, Ver: p.Version, Sig: p.Sig, Gz: p.Gz}, stationSendWait)
 	if err != nil {
@@ -105,21 +114,6 @@ func stationSend(addr string, key inproto.Key, p stationpkg.Pack) error {
 		}
 	}
 	return errors.New("đã gửi nhưng chưa thấy bản mới chạy")
-}
-
-// stationLoop: sau khi bot lên bản, đợi lúc máy kia bật thì nâng cấp. Chỉ hỏi địa chỉ đã biết, không dò cả mạng.
-func stationLoop(stop <-chan struct{}) {
-	t := time.NewTimer(stationFirstLook)
-	defer t.Stop()
-	for {
-		select {
-		case <-stop:
-			return
-		case <-t.C:
-			safeRun("trạm in", func() { stationLook(loadCfg(), time.Now()) })
-			t.Reset(stationLookEvery)
-		}
-	}
 }
 
 func stationLook(cfg Config, now time.Time) {

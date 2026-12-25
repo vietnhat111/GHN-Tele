@@ -24,6 +24,7 @@ type fakeMachine struct {
 	titles  []string
 	saved   settings
 	exe     string
+	tune    inproto.Tune
 	instErr error
 }
 
@@ -31,7 +32,8 @@ func (f *fakeMachine) PC() string                          { return "MAY2" }
 func (f *fakeMachine) Printers() ([]winkit.Printer, error) { return nil, nil }
 func (f *fakeMachine) Trouble(string) string               { return f.trouble }
 func (f *fakeMachine) Save(s settings) error               { f.saved = s; return nil }
-func (f *fakeMachine) Print(_, title string, _ image.Image) error {
+func (f *fakeMachine) Print(_, title string, _ image.Image, t inproto.Tune) error {
+	f.tune = t
 	f.titles = append(f.titles, title)
 	return f.err
 }
@@ -163,7 +165,7 @@ func TestBlackWhite(t *testing.T) {
 	}
 	for _, size := range [][2]int{{10, 5}, {80, 40}, {13, 7}} {
 		w, h := size[0], size[1]
-		ink := blackWhite(img, w, h)
+		ink := blackWhite(img, w, h, inkLevel)
 		if !ink[0] || ink[w-1] || !ink[(h-1)*w] || ink[h*w-1] {
 			t.Error("trái đen, phải trắng", size)
 		}
@@ -209,5 +211,39 @@ func TestFirewallScript(t *testing.T) {
 	s := scriptOpen(`C:\Kho 'A'\tram-in.exe`)
 	if !strings.Contains(s, "-RemoteAddress LocalSubnet") || !strings.Contains(s, "''A''") || !strings.Contains(s, inproto.Port) {
 		t.Error(s)
+	}
+}
+
+func TestRender(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 100, 100)) // đen hết
+	p := page{800, 800, 254, 254}                    // 1 mm = 10 điểm
+	at := func(tn inproto.Tune, x, y int) bool { ink, w, _ := render(img, p, tn); return ink[y*w+x] }
+	if _, w, h := render(img, p, inproto.Tune{}); w < 799 || h != w {
+		t.Fatal(w, h)
+	}
+	if at(inproto.Tune{DX: 20}, 19, 400) || !at(inproto.Tune{DX: 20}, 21, 400) { // phải 2 mm
+		t.Error("dịch ngang")
+	}
+	if !at(inproto.Tune{DY: -30}, 400, 760) || at(inproto.Tune{DY: -30}, 400, 772) { // lên 3 mm
+		t.Error("dịch dọc")
+	}
+	if at(inproto.Tune{Zoom: 80}, 75, 400) || !at(inproto.Tune{Zoom: 80}, 85, 400) {
+		t.Error("thu nhỏ giữa khung")
+	}
+	render(img, p, inproto.Tune{DX: 99999, DY: -99999, Zoom: 5, Ink: 99}) // số lạ không được sập
+	for i := range img.Pix {
+		img.Pix[i] = 180 // xám nhạt
+	}
+	if at(inproto.Tune{}, 400, 400) || !at(inproto.Tune{Ink: 2}, 400, 400) {
+		t.Error("đậm lên thì chữ xám phải ra mực")
+	}
+}
+
+func TestTunePassedToPrinter(t *testing.T) {
+	m := &fakeMachine{}
+	s := newStation(m, settings{Printer: "XP", Paired: true}, func(string, ...interface{}) {})
+	s.handle(inproto.Request{Op: inproto.OpPrint, PNG: onePNG(), Tune: inproto.Tune{DX: 5, Ink: 1}})
+	if m.tune.DX != 5 || m.tune.Ink != 1 {
+		t.Error(m.tune)
 	}
 }

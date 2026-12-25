@@ -12,7 +12,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -27,7 +27,7 @@ type machine interface {
 	PC() string
 	Printers() ([]winkit.Printer, error)
 	Trouble(printer string) string // "" = sẵn sàng
-	Print(printer, title string, img image.Image) error
+	Print(printer, title string, img image.Image, t inproto.Tune) error
 	Save(settings) error
 	Install(exe []byte, ver string) error // chạy thử bản mới rồi thế chỗ; lỗi thì bản cũ còn nguyên
 }
@@ -98,14 +98,14 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		r.Msg = s.m.Trouble(st.Printer)
 		r.OK = r.Msg == ""
 	case inproto.OpTest:
-		s.print(&r, "Trang thu", testLabel())
+		s.print(&r, "Trang thu", testLabel(), q.Tune)
 	case inproto.OpPrint:
 		img, err := decode(q.PNG)
 		if err != nil {
 			r.Msg = err.Error()
 			break
 		}
-		s.print(&r, "Tem "+q.Label, img)
+		s.print(&r, "Tem "+q.Label, img, q.Tune)
 	case inproto.OpNew:
 		if err := s.upgrade(stationpkg.Pack{Version: q.Ver, Sig: q.Sig, Gz: q.Gz}); err != nil {
 			r.Msg = err.Error()
@@ -160,19 +160,19 @@ func clean(s string) string {
 	return s
 }
 
-func (s *station) print(r *inproto.Reply, title string, img image.Image) {
+func (s *station) print(r *inproto.Reply, title string, img image.Image, t inproto.Tune) {
 	s.printMu.Lock()
 	defer s.printMu.Unlock()
 	if s.leaving {
 		r.Msg = msgUpgrading
 		return
 	}
-	if t := s.m.Trouble(r.Printer); t != "" { // máy in tắt thì không nhét vào hàng đợi, khỏi tự in lúc bật lại
-		r.Msg = t
-		s.log("%s: %s", title, t)
+	if bad := s.m.Trouble(r.Printer); bad != "" { // máy in tắt thì không nhét vào hàng đợi, khỏi tự in lúc bật lại
+		r.Msg = bad
+		s.log("%s: %s", title, bad)
 		return
 	}
-	switch err := s.m.Print(r.Printer, title, img); {
+	switch err := s.m.Print(r.Printer, title, img, t); {
 	case errors.Is(err, errQueued):
 		r.OK, r.Queued = true, true
 		s.log("%s: đã gửi, máy in chưa báo xong", title)
@@ -194,6 +194,6 @@ func stampNow() string { return stamp(time.Now(), "") }
 // handleLocalTest: in thử từ bàn phím máy này.
 func (s *station) handleLocalTest() inproto.Reply {
 	r := inproto.Reply{Printer: s.get().Printer}
-	s.print(&r, "Trang thu", testLabel())
+	s.print(&r, "Trang thu", testLabel(), inproto.Tune{})
 	return r
 }

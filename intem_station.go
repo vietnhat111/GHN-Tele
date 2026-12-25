@@ -112,6 +112,14 @@ func (r stationResult) text() string {
 // stationPrint: in giấy các tem ở trạm in (giữ intemMu). Lỗi máy in thì dừng, không thử tiếp các tem sau.
 func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res stationResult) {
 	var todo []temShot
+	defer func() { // sổ in: tem nào ra giấy, tem nào còn thiếu
+		sent := res.sent()
+		var log []soInLine
+		for _, s := range todo {
+			log = append(log, soInLine{At: now, Code: s.code, Fail: !sent[s.code]})
+		}
+		soInAdd(log, now)
+	}()
 	for _, s := range shots {
 		if msg := intemRepeat(s.code, again, now); msg != "" {
 			res.Warn = append(res.Warn, msg)
@@ -133,7 +141,7 @@ func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res s
 		return res
 	}
 	for i, s := range todo {
-		r, err := stationCall(addr, key, inproto.Request{Op: inproto.OpPrint, Label: s.code, PNG: s.png}, stationPrintWait)
+		r, err := stationCall(addr, key, inproto.Request{Op: inproto.OpPrint, Label: s.code, PNG: s.png, Tune: cfg.StationTune}, stationPrintWait)
 		if err == nil && r.OK {
 			intemLast[s.code] = now
 			if r.Queued {
@@ -154,11 +162,11 @@ func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res s
 		logf("[in] Trạm in, tem %s: %s", s.code, why)
 		res.Warn = append(res.Warn, "⚠️ <b>"+s.code+"</b>: chưa in giấy được — "+esc(why))
 		if n := len(todo) - i - 1; n > 0 {
-			res.Warn = append(res.Warn, fmt.Sprintf("Em dừng lại, còn %d tem chưa in. Xử lý máy in xong anh in tiếp các tem đó.", n))
+			res.Warn = append(res.Warn, fmt.Sprintf("Em dừng lại, còn %d tem chưa in. Xử lý máy in xong anh gõ /in tiep.", n))
 		}
 		break
 	}
-	safeGo("nâng cấp trạm in", func() { stationUpgrade(cfg, addr, key, hello.Ver, time.Now()) }) // in xong mới nâng cấp
+	stationUpgradeSoon(cfg, addr, key, hello.Ver) // in xong mới nâng cấp
 	return res
 }
 
@@ -183,7 +191,7 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		return "⚠️ " + esc(err.Error())
 	}
 	if len(args) > 0 { // thu
-		if r, err = stationCall(addr, key, inproto.Request{Op: inproto.OpTest}, stationPrintWait); err != nil {
+		if r, err = stationCall(addr, key, inproto.Request{Op: inproto.OpTest, Tune: cfg.StationTune}, stationPrintWait); err != nil {
 			return "⚠️ In thử: " + esc(err.Error())
 		}
 		switch {
@@ -192,9 +200,9 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		case r.Queued:
 			return "🖨 Đã gửi trang thử, máy in chưa báo xong — anh nhìn giấy giúp em."
 		}
-		return "✅ Đã in trang thử (khung vuông 80×80, có ô và vạch). Khung bị cắt hoặc nhỏ quá thì khổ giấy trong driver chưa đúng."
+		return "✅ Đã in trang thử (khung vuông 80×80, có ô và vạch). Khung lệch, bị cắt hoặc mờ thì chỉnh ở /in chinh."
 	}
-	safeGo("nâng cấp trạm in", func() { stationUpgrade(cfg, addr, key, r.Ver, time.Now()) })
+	stationUpgradeSoon(cfg, addr, key, r.Ver)
 	return stationStatus(cfg, r)
 }
 
@@ -215,7 +223,7 @@ func stationStatus(cfg Config, r inproto.Reply) string {
 	if cfg.StationAuto {
 		s += "\nĐang in thẳng, không qua nút · đổi: /in may tat"
 	}
-	return s + "\nIn thử: /in tram thu · bỏ: /in tram xoa"
+	return s + "\nIn thử: /in tram thu · chỉnh tem: /in chinh · sổ in: /in so\nNhắc khi mất kết nối: /in nhac · bỏ trạm in: /in tram xoa"
 }
 
 func stationPair(raw string, private bool) string {

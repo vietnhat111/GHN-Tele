@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"ghn-tele/inproto"
 	"ghn-tele/winkit"
 )
 
@@ -17,7 +18,7 @@ func TestRealPrinter(t *testing.T) {
 	if tr := (win{}).Trouble(name); tr != "" {
 		t.Fatal(tr)
 	}
-	if err := (win{}).Print(name, "Trang thu", testLabel()); err != nil && !errors.Is(err, errQueued) {
+	if err := (win{}).Print(name, "Trang thu", testLabel(), inproto.Tune{DX: 20, Zoom: 90}); err != nil && !errors.Is(err, errQueued) {
 		t.Fatal(err)
 	}
 	if (win{}).Trouble("khong-co-may-nay") == "" {

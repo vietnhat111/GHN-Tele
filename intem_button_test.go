@@ -211,3 +211,5 @@ func TestEmbeddedStation(t *testing.T) {
 		t.Errorf("bản nhúng %s cũ hơn mã nguồn — chạy lại build-station.sh", p.Version)
 	}
 }
+
+func noPack() (stationpkg.Pack, bool) { return stationpkg.Pack{}, false }

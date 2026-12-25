@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.86.0",
+		New: []string{"📒 Sổ in: /in so xem hôm nay in tem nào, mấy tờ, tem nào còn thiếu (ngày khác: /in so 24/12). /in tiep in các tem còn thiếu, /in lai in lại tem cuối."},
+	},
+	{Ver: "2.85.0",
+		New: []string{"🔔 Trong giờ làm, trạm in đang chạy mà mất kết nối hoặc máy in hết giấy, tắt quá khoảng 10 phút thì bot nhắn anh, có lại cũng nhắn. Tắt: /in nhac tat."},
+	},
+	{Ver: "2.84.0",
+		New: []string{"🎚 /in chinh: chỉnh tem bằng nút — xê trái phải lên xuống, đậm nhạt, cỡ tem, in thử ngay."},
+	},
 	{Ver: "2.83.0",
 		New: []string{"⬆️ Trạm in tự lên bản: bản mới nằm sẵn trong bot, bot thấy trạm in cũ hơn thì gửi sang. Trạm in kiểm chữ ký, chạy thử rồi mới thay; không chạy được thì giữ bản cũ. Bản 1.0.0 phải mở tram-in.exe mới một lần."},
 	},

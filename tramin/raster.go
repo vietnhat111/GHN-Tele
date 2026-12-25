@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"strings"
 
+	"ghn-tele/inproto"
 	"ghn-tele/winkit"
 )
 
@@ -17,6 +18,8 @@ const (
 	paperMM    = 80
 	mmPerInch  = 25.4
 	inkLevel   = 150 // sáng dưới mức này → chấm đen
+	inkStep    = 20  // mỗi nấc đậm / nhạt
+	tenthMM    = 254 // 0,1 mm trong 1 inch
 	maxImgSide = 8000
 )
 
@@ -34,6 +37,26 @@ func fit(imgW, imgH int, p page) (w, h int) {
 	return int(s * float64(imgW) * float64(p.DpiX)), int(s * float64(imgH) * float64(p.DpiY))
 }
 
+// render: tem → chấm đen/trắng trên khung w×h, đã chỉnh cỡ, độ đậm và xê dịch. Phần lọt ra ngoài khung thì mất.
+func render(img image.Image, p page, t inproto.Tune) (ink []bool, w, h int) {
+	t = t.Clamp()
+	w, h = fit(img.Bounds().Dx(), img.Bounds().Dy(), p)
+	iw, ih := w*t.Zoom/100, h*t.Zoom/100
+	if iw < 1 || ih < 1 {
+		return nil, 0, 0
+	}
+	in := blackWhite(img, iw, ih, inkLevel+t.Ink*inkStep)
+	x0 := (w-iw)/2 + t.DX*p.DpiX/tenthMM
+	y0 := (h-ih)/2 + t.DY*p.DpiY/tenthMM
+	ink = make([]bool, w*h)
+	for y := max(0, -y0); y < ih && y+y0 < h; y++ {
+		for x := max(0, -x0); x < iw && x+x0 < w; x++ {
+			ink[(y+y0)*w+x+x0] = in[y*iw+x]
+		}
+	}
+	return ink, w, h
+}
+
 // decode: đọc PNG, chặn ảnh to bất thường.
 func decode(data []byte) (image.Image, error) {
 	c, err := png.DecodeConfig(bytes.NewReader(data))
@@ -49,7 +72,7 @@ func decode(data []byte) (image.Image, error) {
 
 // blackWhite: co ảnh về w×h (lấy trung bình vùng) rồi chia đen/trắng — mã vạch sắc nét, máy in không tự pha xám.
 // Kết quả: true = chấm đen, theo hàng từ trên xuống.
-func blackWhite(img image.Image, w, h int) []bool {
+func blackWhite(img image.Image, w, h, level int) []bool {
 	b := img.Bounds()
 	gray := make([]uint8, b.Dx()*b.Dy())
 	for y := 0; y < b.Dy(); y++ {
@@ -70,7 +93,7 @@ func blackWhite(img image.Image, w, h int) []bool {
 					sum += int(gray[yy*b.Dx()+xx])
 				}
 			}
-			out[y*w+x] = sum/((y1-y0)*(x1-x0)) < inkLevel
+			out[y*w+x] = sum/((y1-y0)*(x1-x0)) < level
 		}
 	}
 	return out

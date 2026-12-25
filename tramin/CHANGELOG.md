@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.2.0
+- Nhận chỉnh tem từ bot: xê dịch, đậm nhạt, cỡ tem.
+
 ## 1.1.0
 - Tự nhận bản mới từ bot: kiểm chữ ký, chạy thử rồi mới thay; bản mới không mở được thì quay về bản cũ.
 

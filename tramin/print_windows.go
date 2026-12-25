@@ -10,6 +10,7 @@ import (
 	"time"
 	"unsafe"
 
+	"ghn-tele/inproto"
 	"ghn-tele/winkit"
 )
 
@@ -141,7 +142,7 @@ type bmpHeader struct {
 	Rest          [6]uint32
 }
 
-func (win) Print(printer, title string, img image.Image) error {
+func (win) Print(printer, title string, img image.Image, t inproto.Tune) error {
 	runtime.LockOSThread() // GDI gắn với luồng
 	defer runtime.UnlockOSThread()
 	h, err := openPrinter(printer)
@@ -149,14 +150,14 @@ func (win) Print(printer, title string, img image.Image) error {
 		return err
 	}
 	defer pClosePrinter.Call(h)
-	job, err := draw(h, printer, title, img)
+	job, err := draw(h, printer, title, img, t)
 	if err != nil {
 		return err
 	}
 	return watchJob(h, job)
 }
 
-func draw(h uintptr, printer, title string, img image.Image) (uint32, error) {
+func draw(h uintptr, printer, title string, img image.Image, t inproto.Tune) (uint32, error) {
 	name, err := syscall.UTF16PtrFromString(printer)
 	if err != nil {
 		return 0, err
@@ -178,11 +179,11 @@ func draw(h uintptr, printer, title string, img image.Image) (uint32, error) {
 	defer pDeleteDC.Call(dc)
 	caps := func(i uintptr) int { r, _, _ := pGetDeviceCaps.Call(dc, i); return int(int32(r)) }
 	pg := page{caps(capHorzRes), caps(capVertRes), caps(capDpiX), caps(capDpiY)}
-	w, ht := fit(img.Bounds().Dx(), img.Bounds().Dy(), pg)
+	ink, w, ht := render(img, pg, t)
 	if w < 1 || ht < 1 {
 		return 0, errors.New("máy in báo khổ giấy sai")
 	}
-	bits := dib24(blackWhite(img, w, ht), w, ht)
+	bits := dib24(ink, w, ht)
 	hdr := bmpHeader{Size: 40, Width: int32(w), Height: int32(ht), Planes: 1, Bits: 24}
 
 	di := docInfo{Name: doc}

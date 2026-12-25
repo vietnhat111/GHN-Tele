@@ -45,7 +45,32 @@ const (
 	OpNew   = "nangcap" // gói bản mới của trạm in
 )
 
+// Tune: chỉnh tem trên giấy. Giá trị 0 = như gốc.
+type Tune struct {
+	DX   int `json:"dx,omitempty"`   // sang phải, 0,1 mm
+	DY   int `json:"dy,omitempty"`   // xuống dưới, 0,1 mm
+	Ink  int `json:"ink,omitempty"`  // đậm (+) / nhạt (−), theo nấc
+	Zoom int `json:"zoom,omitempty"` // cỡ, % (0 = 100)
+}
+
+// Giới hạn chỉnh.
+const (
+	TuneMove    = 100 // ±10 mm
+	TuneInk     = 4
+	TuneZoomMin = 70
+)
+
+// Clamp: đưa về trong giới hạn.
+func (t Tune) Clamp() Tune {
+	if t.Zoom == 0 {
+		t.Zoom = 100
+	}
+	return Tune{min(max(t.DX, -TuneMove), TuneMove), min(max(t.DY, -TuneMove), TuneMove),
+		min(max(t.Ink, -TuneInk), TuneInk), min(max(t.Zoom, TuneZoomMin), 100)}
+}
+
 type Request struct {
+	Tune
 	Op    string `json:"op"`
 	Label string `json:"label,omitempty"` // mã đơn, để đặt tên lệnh in
 	PNG   []byte `json:"png,omitempty"`

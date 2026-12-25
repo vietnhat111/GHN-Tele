@@ -33,7 +33,7 @@ func stationTestSetup(t *testing.T) (got *[]inproto.Request, reply *inproto.Repl
 		}
 		return inproto.Call(real, k, q, d)
 	}
-	t.Cleanup(func() { stationCall, stationScan = oldC, oldS })
+	t.Cleanup(func() { stationWG.Wait(); stationCall, stationScan = oldC, oldS })
 	return
 }
 
@@ -103,7 +103,7 @@ func TestStationUnsureNeedsAgain(t *testing.T) {
 	defer botTestDir(t)()
 	_, photos, _ := intemTestSetup(t)
 	oldC, oldS := stationCall, stationScan
-	defer func() { stationCall, stationScan = oldC, oldS }()
+	defer func() { stationWG.Wait(); stationCall, stationScan = oldC, oldS }()
 	prints := 0
 	stationCall = func(_ string, _ inproto.Key, q inproto.Request, _ time.Duration) (inproto.Reply, error) {
 		if q.Op == inproto.OpHello {

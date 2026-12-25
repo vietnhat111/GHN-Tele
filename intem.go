@@ -156,9 +156,22 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			return intemTeamSetting(cfg, args[1:])
 		}
 	}
+	if who.owner && len(args) > 0 {
+		text, codes, ok := intemTools(cfg, args, who.chat.chat == cfg.TelegramPersonal, now)
+		if ok && len(codes) == 0 {
+			return text
+		}
+		if ok {
+			args = codes // /in tiep · /in lai → in như gõ các mã đó
+		}
+	}
 	codes, again, err := intemArgs(args)
 	if err != nil {
-		return "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
+		help := "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
+		if who.owner && cfg.StationKey != "" {
+			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in tram"
+		}
+		return help
 	}
 	station := cfg.StationKey != "" && who.owner // có trạm in: xem ảnh rồi bấm nút, hoặc in thẳng nếu /in may bat
 	paper := cfg.PrintPaper && who.owner && !station

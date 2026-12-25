@@ -28,10 +28,12 @@ func TestMergeChangedOnlyTouchesEdited(t *testing.T) {
 
 func TestCloneCfgIndependent(t *testing.T) {
 	c := Config{LiveMin: intPtr(5), GroupMsg: map[string]bool{"a": true}}
+	c.StationTune.DX = 3
 	d := cloneCfg(c)
+	d.StationTune.DX = 9
 	*d.LiveMin = 9
 	d.GroupMsg["a"] = false
-	if *c.LiveMin != 5 || !c.GroupMsg["a"] {
+	if c.StationTune.DX != 3 || *c.LiveMin != 5 || !c.GroupMsg["a"] {
 		t.Fatal("bản sao phải độc lập với bản gốc")
 	}
 	if !reflect.DeepEqual(cloneCfg(c), c) {
@@ -42,6 +44,12 @@ func TestCloneCfgIndependent(t *testing.T) {
 	for i := 0; i < rt.NumField(); i++ {
 		switch k := rt.Field(i).Type.Kind(); k {
 		case reflect.String, reflect.Int, reflect.Int64, reflect.Bool, reflect.Float64, reflect.Map, reflect.Ptr, reflect.Slice:
+		case reflect.Struct: // chỉ gồm số thì chép giá trị là đủ
+			for ft, j := rt.Field(i).Type, 0; j < ft.NumField(); j++ {
+				if ft.Field(j).Type.Kind() != reflect.Int {
+					t.Errorf("trường %s.%s: cloneCfg chưa xử lý", rt.Field(i).Name, ft.Field(j).Name)
+				}
+			}
 		default:
 			t.Errorf("trường %s kiểu %v: cloneCfg chưa xử lý", rt.Field(i).Name, k)
 		}
