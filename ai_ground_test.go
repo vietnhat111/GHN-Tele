@@ -19,7 +19,7 @@ func TestAIFactsBlockShifts(t *testing.T) {
 }
 
 func TestOrderCodesAndNhipAsk(t *testing.T) {
-	if got := strings.Join(orderCodesIn("mã GRL7EWCA đi đâu, xe 19h30 với 45P"), ","); got != "GRL7EWCA" {
+	if got := strings.Join(orderCodesIn("mã GRL7TST4 đi đâu, xe 19h30 với 45P"), ","); got != "GRL7TST4" {
 		t.Errorf("mã đơn: %q", got)
 	}
 	if len(orderCodesIn("xe QB tới chưa")) != 0 {
@@ -32,8 +32,8 @@ func TestOrderCodesAndNhipAsk(t *testing.T) {
 
 func TestAIToolBlockCode(t *testing.T) {
 	defer botTestDir(t)()
-	b := aiToolBlock(Config{}, "GRL7EWCA tới đâu rồi", time.Now())
-	if !strings.Contains(b, "/don GRL7EWCA") || !strings.Contains(b, "/in GRL7EWCA") {
+	b := aiToolBlock(Config{}, "GRL7TST4 tới đâu rồi", time.Now())
+	if !strings.Contains(b, "/don GRL7TST4") || !strings.Contains(b, "/in GRL7TST4") {
 		t.Errorf("ghi chú mã đơn:\n%s", b)
 	}
 	if aiToolBlock(Config{}, "chào bot", time.Now()) != "" {
@@ -55,9 +55,9 @@ func TestUngroundedClocks(t *testing.T) {
 }
 
 func TestDropPromises(t *testing.T) {
-	in := "Dạ, em không tra được mã GRL7EWCA. Nếu có cập nhật mới em sẽ báo ngay cho anh nhé! Anh gõ /in GRL7EWCA để xem tem."
+	in := "Dạ, em không tra được mã GRL7TST4. Nếu có cập nhật mới em sẽ báo ngay cho anh nhé! Anh gõ /in GRL7TST4 để xem tem."
 	out := dropPromises(in)
-	if strings.Contains(out, "báo ngay") || !strings.Contains(out, "/in GRL7EWCA") || !strings.Contains(out, "không tra được") {
+	if strings.Contains(out, "báo ngay") || !strings.Contains(out, "/in GRL7TST4") || !strings.Contains(out, "không tra được") {
 		t.Errorf("bỏ câu hứa: %q", out)
 	}
 	if dropPromises("Em sẽ báo lại.") != "Em sẽ báo lại." {

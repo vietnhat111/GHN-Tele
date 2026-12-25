@@ -13,7 +13,7 @@ func inWarehouse(code string, arrived time.Time, status string) Transport {
 	t := trip(code, 10)
 	t.ArrivalTime = arrived.Format(time.RFC3339)
 	t.StopSessionStatus = status
-	t.DriverPhone = "0966123132"
+	t.DriverPhone = "0900000011"
 	return t
 }
 
@@ -103,7 +103,7 @@ func TestStuckMessages(t *testing.T) {
 	now := time.Date(2026, 11, 22, 14, 20, 0, 0, time.Local)
 	a := inWarehouse("E261122BWA53MVY", now.Add(-85*time.Minute), "TRANSFERRING")
 	m := plain(stuckMsg(a, now, 60))
-	for _, want := range []string{"⏳ KẸT BÀN GIAO · 1h25p\n", "Vào kho 12:55 · Đang bàn giao", "📞 0966123132"} {
+	for _, want := range []string{"⏳ KẸT BÀN GIAO · 1h25p\n", "Vào kho 12:55 · Đang bàn giao", "📞 0900000011"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("thiếu %q:\n%s", want, m)
 		}
@@ -144,9 +144,9 @@ func TestStuckMsgCompact(t *testing.T) {
 	now := time.Date(2026, 12, 14, 20, 56, 0, 0, time.Local)
 	it := Transport{PartnerTransportationCode: "E261213WFCEQ6T0", RouteScheduleName: "MT_HU_01", TypeOps: "DELIVER",
 		ArrivalTime: now.Add(-95 * time.Minute).Format(time.RFC3339), StopSessionStatus: "TRANSFERRING",
-		DriverName: "Năm Thắng Minh Đăng", DriverPhone: "0966378343", WillDropOff: WillDropOff{NumOfPkg: 20, NumOfPkgBulky: 212}}
+		DriverName: "Năm Thắng Minh Khang", DriverPhone: "0900000012", WillDropOff: WillDropOff{NumOfPkg: 20, NumOfPkgBulky: 212}}
 	m := plain(stuckMsg(it, now, 90))
-	want := "⏳ KẸT BÀN GIAO · 1h35p\n🚚 MT_HU_01 (E261213WFCEQ6T0)\n🕐 Vào kho 19:21 · Đang bàn giao\n👤 Năm Thắng Minh Đăng · 📞 0966378343\n📦 232 kiện · bao 20 · cồng kềnh 212"
+	want := "⏳ KẸT BÀN GIAO · 1h35p\n🚚 MT_HU_01 (E261213WFCEQ6T0)\n🕐 Vào kho 19:21 · Đang bàn giao\n👤 Năm Thắng Minh Khang · 📞 0900000012\n📦 232 kiện · bao 20 · cồng kềnh 212"
 	if m != want {
 		t.Fatalf("tin kẹt bàn giao:\n%s\n--- muốn ---\n%s", m, want)
 	}

@@ -238,6 +238,7 @@ var tgSendDoc = func(token, chat, name string, data []byte, caption string) erro
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
+		err = hideErr(err)
 		return err
 	}
 	defer resp.Body.Close()

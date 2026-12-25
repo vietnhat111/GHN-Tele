@@ -1,7 +1,7 @@
 package main
 
 // Tên gọi trong nhóm. Telegram hiện tên theo DANH BẠ của người xem (anh lưu "Cuu Ghn"),
-// còn bot chỉ thấy TÊN THẬT người đó tự đặt (vd. "Duẩn_0707504259") → bot gọi khác cái anh thấy.
+// còn bot chỉ thấy TÊN THẬT người đó tự đặt (vd. "Duẩn_0900000004") → bot gọi khác cái anh thấy.
 // Cách sửa tận gốc: mỗi người tự đặt tên gọi bằng /ten, hoặc chủ app trả lời tin của người đó bằng /ten <tên>.
 // Không đặt thì bot dùng tên thật đã lọc (bỏ mã NV, số điện thoại, chữ viết tắt).
 
@@ -78,7 +78,7 @@ func scrubAnswer(ans string, u *tgUser) string {
 		}
 	}
 	return longDigits.ReplaceAllStringFunc(ans, func(s string) string {
-		if strings.HasPrefix(strings.TrimSpace(s), "_") { // "Duẩn_0707504259" → "Duẩn"
+		if strings.HasPrefix(strings.TrimSpace(s), "_") { // "Duẩn_0900000004" → "Duẩn"
 			return ""
 		}
 		return s

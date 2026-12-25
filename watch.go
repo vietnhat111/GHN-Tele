@@ -94,6 +94,7 @@ func watch() {
 	logf("[watch] Bắt đầu: mỗi %d phút (nhanh %s), khung %s-%s, ca %s, báo trễ %s",
 		cfg.liveMin(), minOrOff(cfg.fastMin()), cfg.watchFrom(), cfg.watchTo(), cfg.shiftsRaw(), minOrOff(cfg.lateMin()))
 
+	safeGo("dọn nhật ký", cleanOldLogs)
 	seen := loadSeen()
 	last := lastScanTime()
 	// silent = chưa có gốc để so. Chỉ hạ cờ khi quét THÀNH CÔNG, nếu không lần
@@ -161,6 +162,7 @@ func watch() {
 				setSnapshot(arr, upList, time.Now())
 				noteShiftLoads(cfg, getSnapshot())
 				confirmUpdate() // bản mới quét thành công → hết thử việc
+				sealOldConfig()
 			}
 			sh, hasShift := currentShift(now, cfg)
 			if ok {

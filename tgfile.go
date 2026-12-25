@@ -44,6 +44,7 @@ func tgDownloadRetryWait(token, fileID string, limit int64, wait time.Duration, 
 		}
 		resp, err := (&http.Client{Timeout: tgPackTimeout}).Do(req)
 		if err != nil {
+			err = hideErr(err)
 			return 0, nil, err
 		}
 		return resp.StatusCode, resp.Body, nil

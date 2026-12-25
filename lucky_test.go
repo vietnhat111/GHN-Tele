@@ -26,7 +26,7 @@ func TestLucky(t *testing.T) {
 	if lottoResultQ("hôm nay số gì bot", morning) != "" || lottoResultQ("hôm nay số gì bot", evening) != "hôm nay số gì bot kết quả xổ số" {
 		t.Error("sau giờ quay hỏi số gì → tra kết quả xổ số")
 	}
-	b := luckyBlock("cho con số đẹp", "3041592 - DUY - NVPTTT-306 Lê Duẩn", morning)
+	b := luckyBlock("cho con số đẹp", "3000004 - DUY - NVPTTT-306 Lê Mẫu", morning)
 	if !regexp.MustCompile(`cho Duy: \d\d · \d\d · \d\d`).MatchString(b) || !strings.Contains(b, "miền Bắc 18:15") {
 		t.Errorf("khối số may mắn sai:\n%s", b)
 	}

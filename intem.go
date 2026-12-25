@@ -40,7 +40,7 @@ var intemCodeRe = regexp.MustCompile(`^[A-Z0-9]{6,16}$`)
 
 const intemMaxCodes = 10 // tối đa mã / lần (1 album Telegram tối đa 10 ảnh)
 
-// intemArgs: thuần — "/in grl7euwe", "/in M1 M2 M3", "/in M1 lai" → các mã (viết hoa, bỏ trùng), có xác nhận in lại không.
+// intemArgs: thuần — "/in grl7tst3", "/in M1 M2 M3", "/in M1 lai" → các mã (viết hoa, bỏ trùng), có xác nhận in lại không.
 // Mã cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng.
 func intemArgs(args []string) (codes []string, again bool, err error) {
 	var toks []string
@@ -170,7 +170,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	}
 	codes, again, err := intemArgs(args)
 	if err != nil {
-		help := "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
+		help := "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7TST3</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
 		if who.owner && cfg.StationKey != "" {
 			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in tram"
 		}
@@ -332,8 +332,8 @@ func intemPaperSetting(cfg Config, args []string) string {
 	return "🖨 In giấy ra máy kho: <b>đang tắt</b> — /in chỉ gửi ảnh tem vào chat riêng. Bật: /in may bat"
 }
 
-// intemIntent: thuần — câu nói thường có ý lấy tem không ("GRL7EWCA in mã này", "in tem giúp GRL7AAAA GRL7BBBB",
-// "bot ơi in lại tem grl7euwe"). Cần CẢ mã đơn (có cả chữ lẫn số, 6–16 ký tự) LẪN từ «in» / «tem» / «phiếu».
+// intemIntent: thuần — câu nói thường có ý lấy tem không ("GRL7TST4 in mã này", "in tem giúp GRL7AAAA GRL7BBBB",
+// "bot ơi in lại tem grl7tst3"). Cần CẢ mã đơn (có cả chữ lẫn số, 6–16 ký tự) LẪN từ «in» / «tem» / «phiếu».
 // Trả các mã (đã đủ để gọi intemReply) + "lai" nếu câu có «in lại».
 func intemIntent(text string) []string {
 	low := strings.ToLower(text)

@@ -586,6 +586,7 @@ var ckSendQR = func(cfg Config, chat, link, png string) (int64, error) {
 		req.Header.Set("Content-Type", w.FormDataContentType())
 		resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 		if err != nil {
+			err = hideErr(err)
 			return 0, err
 		}
 		defer resp.Body.Close()
@@ -726,7 +727,7 @@ func checkinCommand(cfg Config, m *tgIncoming, args []string, now time.Time) str
 			phone = "+84" + phone[1:]
 		}
 		if !regexp.MustCompile(`^\+\d{9,15}$`).MatchString(phone) {
-			return "Gõ: <code>/checkin sdt +84912345678</code>"
+			return "Gõ: <code>/checkin sdt +84900000007</code>"
 		}
 		if !ckHelperReady() || cfg.CkAPIID == "" {
 			return "Cài chương trình phụ và mã API trước — xem /checkin"

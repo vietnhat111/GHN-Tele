@@ -632,6 +632,7 @@ func rollback(st *updateState) bool {
 		logf("[update] Muốn quay về nhưng không có %s", filepath.Base(prev))
 		return false
 	}
+	plainForOld(st.From)
 	bad := cur + ".bad"
 	_ = os.Remove(bad)
 	if os.Rename(cur, bad) != nil {

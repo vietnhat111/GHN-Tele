@@ -55,7 +55,7 @@ func TestXeLooseAndQuick(t *testing.T) {
 		t.Errorf("ca 2: %q", g)
 	}
 	// chỉ nêu mục → mọi xe
-	if g := loose("tài xế"); !strings.Contains(g, "hiện có 3 xe") || !strings.Contains(g, "Lân NCC") || !strings.Contains(g, "Đạt Minh Đăng") {
+	if g := loose("tài xế"); !strings.Contains(g, "hiện có 3 xe") || !strings.Contains(g, "Lâm NCC") || !strings.Contains(g, "Tú Minh Khang") {
 		t.Errorf("tài xế: %q", g)
 	}
 	for _, q := range []string{"thôi khỏi", "cảm ơn em", "ok"} {
@@ -72,7 +72,7 @@ func TestXeLooseAndQuick(t *testing.T) {
 	// câu của từng nút phải ra câu trả lời
 	setSnapshotForTest(s)
 	defer setSnapshotForTest(snapshot{})
-	for d, want := range map[string]string{"xq:kho": "có 1 xe đang trong kho là QB_HU_01", "xq:up": "có 2 xe sắp đến", "xq:next": "Tài xế là Đạt Minh Đăng, số 0334142566", "xq:ca:3": "ca 3 (18:00–21:00) có 2 xe"} {
+	for d, want := range map[string]string{"xq:kho": "có 1 xe đang trong kho là QB_HU_01", "xq:up": "có 2 xe sắp đến", "xq:next": "Tài xế là Tú Minh Khang, số 0900000001", "xq:ca:3": "ca 3 (18:00–21:00) có 2 xe"} {
 		if g := plain(xeQuickAnswer(Config{}, d, true, now)); !strings.Contains(g, want) {
 			t.Errorf("nút %s:\n%s", d, g)
 		}
@@ -120,7 +120,7 @@ func TestXeTopicCommands(t *testing.T) {
 	if g := ans("MT", topicKien); !strings.Contains(g, "MT_HU_01") || !strings.Contains(g, "Xe chở 2 kiện") || strings.Contains(g, "Tài xế") {
 		t.Errorf("/kien MT: %q", g)
 	}
-	if g := ans("MT", topicDriver); !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") || strings.Contains(g, "kiện") {
+	if g := ans("MT", topicDriver); !strings.Contains(g, "Tài xế là Tú Minh Khang, số 0900000001") || strings.Contains(g, "kiện") {
 		t.Errorf("/taixe MT: %q", g)
 	}
 	if g := ans("2", topicCa); !strings.Contains(g, "ca 2 (11:00–14:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
@@ -129,7 +129,7 @@ func TestXeTopicCommands(t *testing.T) {
 	if g := ans("ca 2", topicKien); !strings.Contains(g, "ca 2 (11:00–14:00) có 1 xe") || !strings.Contains(g, "112 kiện") {
 		t.Errorf("/kien ca 2: %q", g)
 	}
-	if g := ans("MT biển số", topicKien); !strings.Contains(g, "Biển số 43H-02327") {
+	if g := ans("MT biển số", topicKien); !strings.Contains(g, "Biển số 43H-00001") {
 		t.Errorf("/kien MT biển số → người hỏi nói rõ mục thì theo người hỏi: %q", g)
 	}
 	if ans("zzz", topicKien) != "" {
@@ -174,12 +174,12 @@ func TestXeCarButtons(t *testing.T) {
 	setSnapshotForTest(s)
 	defer setSnapshotForTest(snapshot{})
 	g := plain(xeQuickAnswer(Config{}, "xq:g:x:E2612011TNIKG3Y", true, now))
-	if !strings.Contains(g, "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") || !strings.Contains(g, "Tài xế là Đạt Minh Đăng, số 0334142566") ||
-		!strings.Contains(g, "Biển số 43H-02327") {
+	if !strings.Contains(g, "Dạ, xe MT_HU_01 (E2612011TNIKG3Y) dự kiến") || !strings.Contains(g, "Xe chở 2 kiện") || !strings.Contains(g, "Tài xế là Tú Minh Khang, số 0900000001") ||
+		!strings.Contains(g, "Biển số 43H-00001") {
 		t.Errorf("nút xe (lệnh /xe): %s", g)
 	}
 	g = plain(xeQuickAnswer(Config{}, "xq:t:x:E261205OD0TN64W", true, now))
-	if !strings.Contains(g, "QB_HU_01") || !strings.Contains(g, "Tài xế là Lân NCC, số 0983340897") || strings.Contains(g, "kiện") {
+	if !strings.Contains(g, "QB_HU_01") || !strings.Contains(g, "Tài xế là Lâm NCC, số 0900000013") || strings.Contains(g, "kiện") {
 		t.Errorf("nút xe (lệnh /taixe): %s", g)
 	}
 	g = plain(xeQuickAnswer(Config{}, "xq:k:x:E261205OD0TN64W", true, now))

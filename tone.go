@@ -80,8 +80,8 @@ func fixReplyStart(s string) string {
 	return s
 }
 
-// friendlyName: tên hiển thị Telegram kiểu "3041592 - DUY - NVPTTT-306 Lê Duẩn" → "Duy";
-// "3022131_ Nhật Lê" → "Nhật Lê". Bỏ mã nhân viên, chức danh, địa chỉ bưu cục.
+// friendlyName: tên hiển thị Telegram kiểu "3000004 - DUY - NVPTTT-306 Lê Mẫu" → "Duy";
+// "3000001_ Nhật Lê" → "Nhật Lê". Bỏ mã nhân viên, chức danh, địa chỉ bưu cục.
 func friendlyName(full string) string {
 	full = strings.TrimSpace(full)
 	if full == "" || full == "?" || strings.HasPrefix(full, "@") {
@@ -95,7 +95,7 @@ func friendlyName(full string) string {
 		if p == "" || strings.ContainsAny(p, "0123456789") {
 			continue
 		}
-		// mảnh ngay sau mã chức danh ("NVPTTT-306 Lê Duẩn") là tên bưu cục, không phải tên người
+		// mảnh ngay sau mã chức danh ("NVPTTT-306 Lê Mẫu") là tên bưu cục, không phải tên người
 		if i > 0 && hasDigit && best != "" {
 			continue
 		}

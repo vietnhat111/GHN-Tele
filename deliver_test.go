@@ -81,7 +81,7 @@ func TestVehicleMapAndExtras(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&b)
-		if r.URL.Path != "/tms/v1/transportation/get-vehicle-location" || b["vehiclePlate"] != "43H-051.88" {
+		if r.URL.Path != "/tms/v1/transportation/get-vehicle-location" || b["vehiclePlate"] != "43H-000.04" {
 			_, _ = w.Write([]byte(`{"status":"ERROR"}`))
 			return
 		}
@@ -92,7 +92,7 @@ func TestVehicleMapAndExtras(t *testing.T) {
 	apiBase = srv.URL
 	defer func() { apiBase = old }()
 
-	u := fetchVehicleMap(Config{Session: "s"}, "43H-051.88")
+	u := fetchVehicleMap(Config{Session: "s"}, "43H-000.04")
 	if u != "https://maps.google.com/?q=16.463700,107.590900" {
 		t.Fatalf("link vị trí: %q", u)
 	}

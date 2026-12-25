@@ -66,8 +66,8 @@ func TestNhatkyLimitsAndTail(t *testing.T) {
 }
 
 func TestStripTelLinks(t *testing.T) {
-	in := `👤 Tân · 📞 <a href="tel:+84812020220">0812020220</a>` + "\n<b>x</b>"
-	if got := stripTelLinks(in); got != "👤 Tân · 📞 0812020220\n<b>x</b>" {
+	in := `👤 Tân · 📞 <a href="tel:+84900000006">0900000006</a>` + "\n<b>x</b>"
+	if got := stripTelLinks(in); got != "👤 Tân · 📞 0900000006\n<b>x</b>" {
 		t.Errorf("bỏ link gọi, giữ định dạng khác: %q", got)
 	}
 }

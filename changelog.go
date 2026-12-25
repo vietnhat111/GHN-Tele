@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.94.1",
+		Fixed: []string{
+			"Token Telegram và SESSION trong config.json được mã hoá bằng tài khoản Windows của máy kho.",
+			"Nhật ký không còn ghi token khi lỗi mạng; nhật ký cũ được dọn lúc khởi động.",
+			"Bot không lưu nội dung tin nhắn cuối vào botstate.json nữa (có thể là PIN, key).",
+			"Đặt giờ theo dõi từ 06:00 thì đúng 06:00, không bị đổi thành 05:00.",
+			"Mã nguồn: thay tên, số điện thoại, mã đơn thật trong mẫu thử bằng dữ liệu giả.",
+		},
+	},
 	{Ver: "2.94.0",
 		New: []string{"🖥 In từ máy kho: /in so và /in cho đếm được số tem trong mỗi lệnh. Dữ liệu kiểu lạ thì bot ghi là không đếm được, không đoán."},
 	},
@@ -187,7 +196,7 @@ var changelog = []relNote{
 	{Ver: "2.70.3",
 		Fixed: []string{
 			"📦 /don đơn đang giao: trước thiếu dòng 🚚 → giờ lấy chuyến gán gần nhất (ưu tiên kho mình) từ lịch sử thao tác, kèm giờ gán.",
-			"🚚 Đơn đã giao xong: thêm mã nhân viên trước tên (vd 3022131 Lê Viết Nhật) cho dễ đối chiếu trang Danh sách chuyến đi.",
+			"🚚 Đơn đã giao xong: thêm mã nhân viên trước tên (vd 3000001 Lê Văn Mẫu) cho dễ đối chiếu trang Danh sách chuyến đi.",
 		},
 	},
 	{Ver: "2.70.2",
@@ -200,7 +209,7 @@ var changelog = []relNote{
 	},
 	{Ver: "2.70.0",
 		New: []string{
-			"📦 /don MÃĐƠN: tra đơn — trạng thái (đã giao, đang giao…), kho lấy → kho giao, đang ở kho nào, khối lượng, cồng kềnh. KHÔNG hiện tên / SĐT / địa chỉ khách. Nói thường cũng được: «GRLGF6A9 tới đâu rồi», «tra GRLGF6A9».",
+			"📦 /don MÃĐƠN: tra đơn — trạng thái (đã giao, đang giao…), kho lấy → kho giao, đang ở kho nào, khối lượng, cồng kềnh. KHÔNG hiện tên / SĐT / địa chỉ khách. Nói thường cũng được: «GRLTST01 tới đâu rồi», «tra GRLTST01».",
 			"Chủ app luôn dùng được; cho cả nhóm: /don nhom bat (lệnh hiện trong menu «/» của nhóm). Hỏi lại cùng mã trong 10 phút không gọi GHN; cả nhóm tối đa 60 lần tra / giờ.",
 			"🧠 AI dùng kết quả vừa tra: hỏi «mã này giao chưa» sau khi tra → AI trả lời đúng số liệu; chưa tra thì AI gợi ý /don MÃ.",
 		},
@@ -220,7 +229,7 @@ var changelog = []relNote{
 	},
 	{Ver: "2.68.0",
 		New: []string{
-			"💬 Lấy tem bằng câu nói thường: «GRL7EWCA in mã này», «in lại tem grl7euwe», «in tem GRL7AAAA, GRL7BBBB» — bot hiểu như /in. Chat riêng chủ app: nói thẳng. Nhóm kho (đã /in nhom bat): không cần gọi «bot ơi». Câu phải có cả mã đơn (chữ + số) lẫn chữ «in» / «tem» / «phiếu».",
+			"💬 Lấy tem bằng câu nói thường: «GRL7TST4 in mã này», «in lại tem grl7tst3», «in tem GRL7AAAA, GRL7BBBB» — bot hiểu như /in. Chat riêng chủ app: nói thẳng. Nhóm kho (đã /in nhom bat): không cần gọi «bot ơi». Câu phải có cả mã đơn (chữ + số) lẫn chữ «in» / «tem» / «phiếu».",
 		},
 		Fixed: []string{"🖨 Ảnh tem lại dùng biểu tượng máy in như trước: «🖨 Tem … · in lúc …»."},
 	},
@@ -744,7 +753,7 @@ var changelog = []relNote{
 		}},
 	{Ver: "2.44.0",
 		New: []string{
-			"💬 Hỏi tình hình xe, bot trả lời bằng lời nói thường thay cho kiểu thẻ có biểu tượng. Ví dụ: «Dạ, xe MT_HU_01 (…KG3Y) dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Đạt Minh Đăng, số 0334…».",
+			"💬 Hỏi tình hình xe, bot trả lời bằng lời nói thường thay cho kiểu thẻ có biểu tượng. Ví dụ: «Dạ, xe MT_HU_01 (…KG3Y) dự kiến 19:30 tới, còn khoảng 1 tiếng 27 phút nữa. Tài xế là Tú Minh Khang, số 0334…».",
 			"🤖 Đang bật AI thì bot nhờ AI nói lại cho đúng giọng đã cài và gọi đúng tên người hỏi. Mọi con số, giờ, tên tài xế, số điện thoại phải khớp số liệu — AI lệch một số là bot bỏ câu đó, dùng câu tự ghép.",
 			"⚡ AI chậm quá 6 giây, lỗi, hay đang bị hỏi dồn dập → bot trả lời ngay bằng câu tự ghép, không để anh em chờ.",
 		},
@@ -804,7 +813,7 @@ var changelog = []relNote{
 		}},
 	{Ver: "2.39.0",
 		Fixed: []string{
-			"Gọi sai tên (\"anh Duẩn_0707504259\", \"anh Ttb\"): nguyên nhân là Telegram hiện tên theo DANH BẠ của người xem, còn bot chỉ thấy tên thật người đó tự đặt. Bot giờ lọc số điện thoại / mã NV khỏi tên và không bao giờ đọc nguyên tên thô",
+			"Gọi sai tên (\"anh Duẩn_0900000004\", \"anh Ttb\"): nguyên nhân là Telegram hiện tên theo DANH BẠ của người xem, còn bot chỉ thấy tên thật người đó tự đặt. Bot giờ lọc số điện thoại / mã NV khỏi tên và không bao giờ đọc nguyên tên thô",
 		},
 		New: []string{
 			"🏷 /ten <tên>: mỗi người tự đặt tên bot gọi mình (vd. /ten Cửu); chủ app trả lời tin của ai bằng /ten <tên> để đặt cho người đó; /ten xem tên đang dùng, /ten - để xoá. Có trong bản sao lưu",
@@ -882,7 +891,7 @@ var changelog = []relNote{
 		}},
 	{Ver: "2.35.3",
 		Fixed: []string{
-			"Bot gọi đúng tên người hỏi: tên Telegram kiểu \"3041592 - DUY - NVPTTT-306 Lê Duẩn\" → gọi \"Duy\", không gọi bằng mã số nhân viên hay nhầm sang người khác; tên 3 chữ gọi bằng tên riêng (Đỗ Tiến Thành → Thành)",
+			"Bot gọi đúng tên người hỏi: tên Telegram kiểu \"3000004 - DUY - NVPTTT-306 Lê Mẫu\" → gọi \"Duy\", không gọi bằng mã số nhân viên hay nhầm sang người khác; tên 3 chữ gọi bằng tên riêng (Đỗ Tiến Thành → Thành)",
 		},
 		Team: []string{
 			"Bot gọi đúng tên anh em, không gọi bằng mã số",
@@ -1125,7 +1134,7 @@ var changelog = []relNote{
 		New: []string{
 			"Menu lệnh (nút /) gọn lại: mọi người chỉ thấy /xe /hoi /gioithieu /moi /app /lenh; chat riêng chủ app thấy thêm /caidat /capnhat /tat /bat (lệnh gõ tay cũ vẫn dùng được)",
 			"/gioithieu không nói chi tiết cách bot lấy dữ liệu; dòng AI ghi đúng các dịch vụ đang dùng (Gemini, Groq, Claude)",
-			"Tên liên hệ bỏ đuôi đơn vị: \"Nhật Lê _ BC 352 Lê Duẩn\" → \"anh Nhật Lê\"",
+			"Tên liên hệ bỏ đuôi đơn vị: \"Nhật Lê _ BC 352 Lê Mẫu\" → \"anh Nhật Lê\"",
 		}},
 	{Ver: "2.28.0",
 		New: []string{

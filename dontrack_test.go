@@ -9,17 +9,17 @@ import (
 	"time"
 )
 
-// rút gọn từ trả lời thật tracking-logs GRLGF94M 20/12 (tên / SĐT GHN đã che ***)
-const trackSample = `{"code":200,"message":"Success","data":{"order_info":{"order_code":"GRLGF94M","to_phone":"xxxxx"},
+// rút gọn từ trả lời thật tracking-logs GRLTST02 20/12 (tên / SĐT GHN đã che ***)
+const trackSample = `{"code":200,"message":"Success","data":{"order_info":{"order_code":"GRLTST02","to_phone":"xxxxx"},
 "tracking_logs":[
-{"order_code":"GRLGF94M","action_code":"START_PICKING","status":"picking","executor":{"employee_id":3197154,"name":"***","phone":"***"},"action_at":"2026-12-18T08:50:00Z"},
-{"order_code":"GRLGF94M","action_code":"TRANSPORTING","status":"transporting","executor":{"employee_id":8888,"name":"***"},"action_at":"2026-12-18T13:00:00Z"},
-{"order_code":"GRLGF94M","action_code":"ADD_DELIVERY_TRIP","status":"storing","executor":{"employee_id":3026087,"name":"***"},"action_at":"2026-12-20T01:57:00Z"},
-{"order_code":"GRLGF94M","action_code":"START_DELIVERY","status":"delivering","executor":{"employee_id":3022131,"name":"***","phone":"***"},"action_at":"2026-12-20T01:58:00Z"}]}}`
+{"order_code":"GRLTST02","action_code":"START_PICKING","status":"picking","executor":{"employee_id":3197154,"name":"***","phone":"***"},"action_at":"2026-12-18T08:50:00Z"},
+{"order_code":"GRLTST02","action_code":"TRANSPORTING","status":"transporting","executor":{"employee_id":8888,"name":"***"},"action_at":"2026-12-18T13:00:00Z"},
+{"order_code":"GRLTST02","action_code":"ADD_DELIVERY_TRIP","status":"storing","executor":{"employee_id":3026087,"name":"***"},"action_at":"2026-12-20T01:57:00Z"},
+{"order_code":"GRLTST02","action_code":"START_DELIVERY","status":"delivering","executor":{"employee_id":3000001,"name":"***","phone":"***"},"action_at":"2026-12-20T01:58:00Z"}]}}`
 
 func TestTrackDriver(t *testing.T) {
 	id, at, err := trackDriver(200, []byte(trackSample))
-	if err != nil || id != 3022131 || at.IsZero() {
+	if err != nil || id != 3000001 || at.IsZero() {
 		t.Fatalf("NV bắt đầu giao: %d %v %v", id, at, err)
 	}
 	if _, _, err := trackDriver(401, []byte(`{}`)); !errors.Is(err, errTrackAuth) {
@@ -29,16 +29,16 @@ func TestTrackDriver(t *testing.T) {
 	if id, _, err := trackDriver(200, []byte(none)); err != nil || id != 0 {
 		t.Errorf("chưa giao → không có NV: %d %v", id, err)
 	}
-	fail := `{"code":200,"data":{"tracking_logs":[{"action_code":"DELIVERY_FAIL","status":"delivery_fail","executor":{"employee_id":3198123},"action_at":"2026-12-20T09:00:00Z"}]}}`
-	if id, _, _ := trackDriver(200, []byte(fail)); id != 3198123 {
+	fail := `{"code":200,"data":{"tracking_logs":[{"action_code":"DELIVERY_FAIL","status":"delivery_fail","executor":{"employee_id":3000002},"action_at":"2026-12-20T09:00:00Z"}]}}`
+	if id, _, _ := trackDriver(200, []byte(fail)); id != 3000002 {
 		t.Errorf("giao thất bại → NV của bước đó: %d", id)
 	}
 }
 
 func TestEmpLabel(t *testing.T) {
-	rememberEmp("3198123 Ngô Văn Thịnh")
-	if empLabel(3198123) != "3198123 Ngô Văn Thịnh" || empLabel(42) != "NV 42" {
-		t.Errorf("%q %q", empLabel(3198123), empLabel(42))
+	rememberEmp("3000002 Ngô Văn Mẫu")
+	if empLabel(3000002) != "3000002 Ngô Văn Mẫu" || empLabel(42) != "NV 42" {
+		t.Errorf("%q %q", empLabel(3000002), empLabel(42))
 	}
 }
 
@@ -70,11 +70,11 @@ func TestDonUsesTracking(t *testing.T) {
 	old := trackFetch
 	defer func() { trackFetch = old }()
 	trackFetch = func(Config, string) (trackResult, error) {
-		return trackResult{Emp: 3022131, At: time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local)}, nil
+		return trackResult{Emp: 3000001, At: time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local)}, nil
 	}
 	d, _ := donParse(200, []byte(donSample))
-	d.Driver, d.DriverAt = empLabel(3022131), time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local)
-	if txt := plain(donText(d, "22127000")); !strings.Contains(txt, "🚚 Đã gán NV giao: ") || !strings.Contains(txt, "3022131") || !strings.Contains(txt, "giao lúc 08:58 20/12") {
+	d.Driver, d.DriverAt = empLabel(3000001), time.Date(2026, 12, 20, 8, 58, 0, 0, time.Local)
+	if txt := plain(donText(d, "22127000")); !strings.Contains(txt, "🚚 Đã gán NV giao: ") || !strings.Contains(txt, "3000001") || !strings.Contains(txt, "giao lúc 08:58 20/12") {
 		t.Errorf("dòng NV từ tra cứu nội bộ:\n%s", txt)
 	}
 }
@@ -100,21 +100,21 @@ func TestDonFetchFallsBackToTracking(t *testing.T) {
 	calls := 0
 	trackFetch = func(Config, string) (trackResult, error) {
 		calls++
-		return trackResult{Emp: 3022131, At: time.Now()}, nil
+		return trackResult{Emp: 3000001, At: time.Now()}, nil
 	}
 	defer func() { intemBase, trackFetch = oldB, oldT; donHistBlockedAt.Store(0) }()
-	d, err := donFetchHTTP(Config{Session: "S", LocationID: "22127000", TrackToken: "x"}, "GRLGF94M")
-	if err != nil || calls != 1 || !strings.Contains(d.Driver, "3022131") {
+	d, err := donFetchHTTP(Config{Session: "S", LocationID: "22127000", TrackToken: "x"}, "GRLTST02")
+	if err != nil || calls != 1 || !strings.Contains(d.Driver, "3000001") {
 		t.Fatalf("thiếu NV → tra cứu nội bộ: %v calls=%d driver=%q", err, calls, d.Driver)
 	}
 	trackFetch = func(Config, string) (trackResult, error) { return trackResult{}, errTrackAuth }
-	d, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000", TrackToken: "x"}, "GRLGF94M")
+	d, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000", TrackToken: "x"}, "GRLTST02")
 	if !strings.Contains(d.Note, "/tokentra") {
 		t.Errorf("token hết hạn → nhắc chủ app: %q", d.Note)
 	}
 	calls = 0
 	trackFetch = func(Config, string) (trackResult, error) { calls++; return trackResult{Emp: 1, At: time.Now()}, nil }
-	_, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLGF94M")
+	_, _ = donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLTST02")
 	if calls != 1 {
 		t.Error("chưa có token vẫn thử (bot tự tìm token trong trình duyệt máy kho)")
 	}
@@ -147,13 +147,13 @@ func TestTrackFetchAutoToken(t *testing.T) {
 	trackCall = func(tok, code string) (trackResult, error) {
 		used = append(used, tok)
 		if tok == good {
-			return trackResult{Emp: 3022131, At: time.Now()}, nil
+			return trackResult{Emp: 3000001, At: time.Now()}, nil
 		}
 		return trackResult{}, errTrackAuth
 	}
 	trackBrowserTokens = func(Config) []string { return []string{good} }
-	res, err := trackFetch(Config{}, "GRLGF94M")
-	if id := res.Emp; err != nil || id != 3022131 {
+	res, err := trackFetch(Config{}, "GRLTST02")
+	if id := res.Emp; err != nil || id != 3000001 {
 		t.Fatalf("tự lấy token từ trình duyệt: %d %v", res.Emp, err)
 	}
 	saved, _ := openSecret(loadCfg().TrackToken)
@@ -162,7 +162,7 @@ func TestTrackFetchAutoToken(t *testing.T) {
 	}
 	// lần sau: dùng token đã lưu, không dò trình duyệt
 	used, trackBrowserTokens = nil, func(Config) []string { t.Error("không cần dò lại"); return nil }
-	if r2, _ := trackFetch(loadCfg(), "X"); r2.Emp != 3022131 || len(used) != 1 {
+	if r2, _ := trackFetch(loadCfg(), "X"); r2.Emp != 3000001 || len(used) != 1 {
 		t.Errorf("dùng token đã lưu: %d %v", r2.Emp, used)
 	}
 	// không có token nào trong trình duyệt
@@ -179,17 +179,17 @@ func TestTrackFetchAutoToken(t *testing.T) {
 
 func TestTrackParseSteps(t *testing.T) {
 	sample := `{"code":200,"data":{"tracking_logs":[
-{"action_code":"START_DELIVERY","status":"delivering","status_name":"Đang giao hàng","location":{"warehouse_id":22127000},"executor":{"employee_id":3022131,"name":"***"},"action_at":"2026-12-20T01:58:00Z"},
+{"action_code":"START_DELIVERY","status":"delivering","status_name":"Đang giao hàng","location":{"warehouse_id":22127000},"executor":{"employee_id":3000001,"name":"***"},"action_at":"2026-12-20T01:58:00Z"},
 {"action_code":"TRANSPORTING","status":"transporting","location":{"warehouse_id":22110000},"executor":{"employee_id":8888},"action_at":"2026-12-19T13:00:00Z"}]}}`
 	res, err := trackParse(200, []byte(sample))
-	if err != nil || res.Emp != 3022131 || len(res.Steps) != 2 {
+	if err != nil || res.Emp != 3000001 || len(res.Steps) != 2 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if res.Steps[0].Action != "TRANSPORTING" || res.Steps[0].Emp != 0 || res.Steps[1].Emp != 3022131 || res.Steps[1].Hub != "22127000" {
+	if res.Steps[0].Action != "TRANSPORTING" || res.Steps[0].Emp != 0 || res.Steps[1].Emp != 3000001 || res.Steps[1].Hub != "22127000" {
 		t.Errorf("xếp cũ→mới, bỏ mã hệ thống: %+v", res.Steps)
 	}
 	txt := plain(donStepsText(res.Steps, "22127000"))
-	if !strings.Contains(txt, "Bắt đầu giao") || !strings.Contains(txt, "3022131") || !strings.Contains(txt, "kho mình") || !strings.Contains(txt, "Trung chuyển") {
+	if !strings.Contains(txt, "Bắt đầu giao") || !strings.Contains(txt, "3000001") || !strings.Contains(txt, "kho mình") || !strings.Contains(txt, "Trung chuyển") {
 		t.Errorf("văn bản bước:\n%s", txt)
 	}
 	if donStepsText(nil, "x") != "" {
@@ -262,8 +262,8 @@ func TestTokenTraQuet(t *testing.T) {
 	if r := tokenTraCommand(Config{}, []string{"quet"}, true); !strings.Contains(r, "dò lại") || trackAutoLast.Load() != 0 {
 		t.Errorf("quet mở lại việc dò: %q", r)
 	}
-	trackFetch = func(Config, string) (trackResult, error) { return trackResult{Emp: 3022131}, nil }
-	if r := tokenTraCommand(Config{}, []string{"quét", "grqeg3bc"}, true); !strings.Contains(r, "3022131") || !strings.Contains(r, "GRQEG3BC") {
+	trackFetch = func(Config, string) (trackResult, error) { return trackResult{Emp: 3000001}, nil }
+	if r := tokenTraCommand(Config{}, []string{"quét", "grqtst07"}, true); !strings.Contains(r, "3000001") || !strings.Contains(r, "GRQTST07") {
 		t.Errorf("%q", r)
 	}
 	trackFetch = func(Config, string) (trackResult, error) { return trackResult{}, errTrackAuth }
@@ -303,7 +303,7 @@ func TestTrackRejectedBacksOff(t *testing.T) {
 // đúng tên trường của web tracuunoibo
 func TestRouteRealFields(t *testing.T) {
 	sample := `{"code":200,"data":[
-{"actionTime":"2026-12-19T20:00:00Z","locationId":22127000,"locationName":"(HUE) Phú Xuân","description":"Nhận kiện","packageCode":"P2","userId":"3022131","userName":"không đọc","extraInfo":"không đọc"},
+{"actionTime":"2026-12-19T20:00:00Z","locationId":22127000,"locationName":"(HUE) Phú Xuân","description":"Nhận kiện","packageCode":"P2","userId":"3000001","userName":"không đọc","extraInfo":"không đọc"},
 {"actionTime":1797600000000,"locationId":22110000,"locationName":"(HCM) Kho A","description":"Đóng kiện","packageCode":"P1","userId":12},
 {"actionTime":"2026-12-19T21:00:00Z","locationId":22127000,"locationName":"(HUE) Phú Xuân","description":"gọi 0912 345 678"}]}`
 	hops, err := routeParse(200, []byte(sample))
@@ -311,7 +311,7 @@ func TestRouteRealFields(t *testing.T) {
 		t.Fatalf("%+v %v", hops, err)
 	}
 	txt := plain(routeText(hops, "22127000"))
-	for _, want := range []string{"🗺 (HCM) Kho A → kho mình", "Đóng kiện P1 · NV 12", "Nhận kiện P2", "3022131"} {
+	for _, want := range []string{"🗺 (HCM) Kho A → kho mình", "Đóng kiện P1 · NV 12", "Nhận kiện P2", "3000001"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("thiếu %q:\n%s", want, txt)
 		}

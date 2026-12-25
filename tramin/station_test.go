@@ -124,7 +124,7 @@ func TestStationOverHTTP(t *testing.T) {
 	if r := call(inproto.Request{Op: inproto.OpHello}); !r.OK || r.PC != "MAY2" || r.Printer != "XP" || !m.saved.Paired {
 		t.Errorf("%+v %+v", r, m.saved)
 	}
-	if r := call(inproto.Request{Op: inproto.OpPrint, Label: "GRL7EUWE", PNG: onePNG()}); !r.OK || r.Queued || m.titles[0] != "Tem GRL7EUWE" {
+	if r := call(inproto.Request{Op: inproto.OpPrint, Label: "GRL7TST3", PNG: onePNG()}); !r.OK || r.Queued || m.titles[0] != "Tem GRL7TST3" {
 		t.Errorf("%+v %v", r, m.titles)
 	}
 	if r := call(inproto.Request{Op: inproto.OpPrint, PNG: []byte("x")}); r.OK || len(m.titles) != 1 {

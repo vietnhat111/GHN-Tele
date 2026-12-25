@@ -10,7 +10,7 @@ func TestCompactChangeLine(t *testing.T) {
 	now := time.Date(2026, 12, 9, 5, 41, 0, 0, time.Local)
 	it := Transport{PartnerTransportationCode: "E261207HMBCLK14", RouteScheduleName: "QB_HU_DN_01",
 		ExpectedArrivalTime: time.Date(2026, 12, 9, 6, 25, 0, 0, time.Local).UTC().Format(time.RFC3339),
-		DriverName:          "Trần Công Tân", DriverPhone: "0812020220", VehiclePlate: "43H-08145"}
+		DriverName:          "Trần Công Bình", DriverPhone: "0900000006", VehiclePlate: "43H-00002"}
 	m := plain(changesMsg([]pkgChange{{It: it, Old: "4 0 0 0", New: "29 147 0 0"}}, now))
 	if m != "🔥 TĂNG MẠNH 172 KIỆN\n🚚 Chuyến: E261207HMBCLK14\n🛣 Tuyến: QB_HU_DN_01\n🕐 Dự kiến 06:25 · còn 44p\n📦 Tổng: 4 → 176 kiện\n   • Bao cần rã: 29\n   • Cồng kềnh: 147" {
 		t.Errorf("tin tăng mạnh gọn:\n%s", m)

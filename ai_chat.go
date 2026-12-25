@@ -159,7 +159,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 		}
 	}
-	// nói thường "GRL7EWCA in mã này" → như /in GRL7EWCA. Trong nhóm kho (đã /in nhom bat) không cần gọi "bot ơi".
+	// nói thường "GRL7TST4 in mã này" → như /in GRL7TST4. Trong nhóm kho (đã /in nhom bat) không cần gọi "bot ơi".
 	if txt := strings.TrimSpace(m.Text); !strings.HasPrefix(txt, "/") {
 		if args := intemIntent(txt); args != nil {
 			owner := isOwner(cfg, m.From)
@@ -169,7 +169,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 				return true
 			}
 		}
-		if codes := donIntent(txt); codes != nil { // "GRLGF6A9 tới đâu rồi" → như /don GRLGF6A9
+		if codes := donIntent(txt); codes != nil { // "GRLTST01 tới đâu rồi" → như /don GRLTST01
 			owner := isOwner(cfg, m.From)
 			team := cfg.DonGroup && chatID == cfg.TelegramChat
 			if team || (owner && ok) {

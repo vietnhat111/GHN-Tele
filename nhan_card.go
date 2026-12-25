@@ -356,6 +356,7 @@ func tgEditPhoto(token, chat string, msg int, img []byte, caption string, keys m
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	resp, err := (&http.Client{Timeout: 90 * time.Second}).Do(req)
 	if err != nil {
+		err = hideErr(err)
 		return errors.New(friendlyNetErr(err))
 	}
 	defer resp.Body.Close()

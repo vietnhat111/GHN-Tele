@@ -237,6 +237,7 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	resp, err := (&http.Client{Timeout: 90 * time.Second}).Do(req)
 	if err != nil {
+		err = hideErr(err)
 		return nil, errors.New(friendlyNetErr(err))
 	}
 	defer resp.Body.Close()

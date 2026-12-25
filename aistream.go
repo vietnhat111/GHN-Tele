@@ -178,6 +178,7 @@ func aiPostStream(url string, headers map[string]string, body interface{}, timeo
 	}
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
+		err = hideErr(err)
 		return err
 	}
 	defer resp.Body.Close()

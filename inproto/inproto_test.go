@@ -40,11 +40,11 @@ func TestCall(t *testing.T) {
 	defer srv.Close()
 	addr := strings.TrimPrefix(srv.URL, "http://")
 
-	r, err := Call(addr, good, Request{Op: OpPrint, Label: "GRL7EUWE", PNG: []byte("ANH")}, time.Second*5)
+	r, err := Call(addr, good, Request{Op: OpPrint, Label: "GRL7TST3", PNG: []byte("ANH")}, time.Second*5)
 	if err != nil || !r.OK || r.PC != "KHO2" || len(got) != 1 || string(got[0].PNG) != "ANH" {
 		t.Fatalf("%+v %v %+v", r, err, got)
 	}
-	if bytes.Contains(seen, []byte("GRL7EUWE")) {
+	if bytes.Contains(seen, []byte("GRL7TST3")) {
 		t.Error("gói tin phải được mã hoá")
 	}
 	// gửi lại y nguyên gói cũ, kể cả với số mới → không in

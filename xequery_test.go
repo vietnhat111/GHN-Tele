@@ -13,10 +13,10 @@ import (
 func xeSnap(now time.Time) snapshot {
 	iso := func(d time.Duration) string { return now.Add(d).UTC().Format("2006-01-02T15:04:05Z") }
 	a := Transport{PartnerTransportationCode: "E261205OD0TN64W", RouteScheduleName: "QB_HU_01", ArrivalTime: iso(-30 * time.Minute),
-		ExpectedArrivalTime: iso(-20 * time.Minute), DriverName: "Lân NCC", DriverPhone: "0983340897", VehiclePlate: "73E-00254",
+		ExpectedArrivalTime: iso(-20 * time.Minute), DriverName: "Lâm NCC", DriverPhone: "0900000013", VehiclePlate: "73E-00003",
 		WillDropOff: WillDropOff{NumOfPkg: 18, NumOfPkgBulky: 94}}
 	b := Transport{PartnerTransportationCode: "E2612011TNIKG3Y", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(87 * time.Minute),
-		DriverName: "Đạt Minh Đăng", DriverPhone: "0334142566", VehiclePlate: "43H-02327", WillDropOff: WillDropOff{NumOfPkg: 2}}
+		DriverName: "Tú Minh Khang", DriverPhone: "0900000001", VehiclePlate: "43H-00001", WillDropOff: WillDropOff{NumOfPkg: 2}}
 	c := Transport{PartnerTransportationCode: "E2612013I36E1L5", RouteScheduleName: "QB_HU_DN_01", ExpectedArrivalTime: iso(107 * time.Minute)}
 	return snapshot{Arr: []Transport{a}, Up: []Transport{b, c}, At: now}
 }
@@ -26,7 +26,7 @@ func TestQuickXe(t *testing.T) {
 	s := xeSnap(now)
 	ask := func(q string) string { return plain(quickXe(Config{}, q, s, true, now)) }
 
-	if a := ask("tài xế xe MT là ai"); !strings.Contains(a, "E2612011TNIKG3Y · MT_HU_01") || !strings.Contains(a, "👤 Đạt Minh Đăng · 📞 0334142566") ||
+	if a := ask("tài xế xe MT là ai"); !strings.Contains(a, "E2612011TNIKG3Y · MT_HU_01") || !strings.Contains(a, "👤 Tú Minh Khang · 📞 0900000001") ||
 		!strings.Contains(a, "còn 1h27p") || strings.Contains(a, "kiện") || strings.Contains(a, "Lân") {
 		t.Errorf("hỏi tài xế theo tuyến:\n%s", a)
 	}
@@ -45,10 +45,10 @@ func TestQuickXe(t *testing.T) {
 	if a := ask("hôm nay bao nhiêu kiện"); !strings.Contains(a, "Đang có: 3 xe · tổng 114 kiện (kềnh 94)") {
 		t.Errorf("hỏi chung → liệt kê + tổng:\n%s", a)
 	}
-	if a := ask("xe tiếp theo tài xế là ai"); !strings.Contains(a, "Đạt Minh Đăng") || strings.Contains(a, "Lân") {
+	if a := ask("xe tiếp theo tài xế là ai"); !strings.Contains(a, "Tú Minh Khang") || strings.Contains(a, "Lân") {
 		t.Errorf("xe tiếp theo:\n%s", a)
 	}
-	if a := plain(quickXe(Config{}, "sđt tài xế xe MT", s, false, now)); strings.Contains(a, "0334142566") || !strings.Contains(a, "Đạt Minh Đăng") {
+	if a := plain(quickXe(Config{}, "sđt tài xế xe MT", s, false, now)); strings.Contains(a, "0900000001") || !strings.Contains(a, "Tú Minh Khang") {
 		t.Errorf("chat lạ không được đưa SĐT:\n%s", a)
 	}
 	// theo ca (mặc định: ca 1 05:00, ca 2 11:00, ca 3 18:00)

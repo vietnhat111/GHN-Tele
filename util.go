@@ -7,16 +7,21 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 )
 
 // ------------------------------------------------------------------ log
 
+var logMu sync.Mutex
+
 func logf(format string, a ...interface{}) {
-	msg := fmt.Sprintf(format, a...)
+	msg := hideSecrets(fmt.Sprintf(format, a...))
 	line := time.Now().Format("2006-01-02 15:04:05") + " " + msg
 	fmt.Println(line)
-	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	logMu.Lock()
+	defer logMu.Unlock()
+	f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return
 	}
@@ -55,7 +60,7 @@ func httpJSONTimeout(method, url string, headers map[string]string, body interfa
 	cli := &http.Client{Timeout: timeout}
 	resp, err := cli.Do(req)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, hideErr(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)

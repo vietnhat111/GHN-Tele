@@ -117,7 +117,7 @@ func recordDone(seen *SeenStore, code string, k inKho) {
 //	⏳ KẸT BÀN GIAO · 1h35p
 //	🚚 MT_HU_01 (E261213WFCEQ6T0)
 //	🕐 Vào kho 19:21 · Đang bàn giao
-//	👤 Năm Thắng Minh Đăng · 📞 0966378343
+//	👤 Năm Thắng Minh Khang · 📞 0900000012
 //	📦 232 kiện · bao 20 · cồng kềnh 212
 func stuckMsg(it Transport, now time.Time, handoverMin int) string {
 	head := fmt.Sprintf("⏳ <b>KẸT BÀN GIAO</b> · quá %dp", handoverMin)

@@ -229,7 +229,7 @@ func TestManagerLink(t *testing.T) {
 		t.Errorf("chưa có chủ app → chỉ hiện tên (đã escape): %s", got)
 	}
 	// tin cả nhóm đọc: chỉ ghi tên "anh Nhật Lê", không gắn link Telegram, bỏ mã nhân viên
-	c.ManagerName = "3022131_ Nhật Lê"
+	c.ManagerName = "3000001_ Nhật Lê"
 	m := introText(c)
 	if !strings.Contains(m, "liên hệ anh Nhật Lê.") || strings.Contains(m, "<a href") {
 		t.Errorf("/gioithieu: liên hệ anh Nhật Lê, không link:\n%s", m)
@@ -240,8 +240,8 @@ func TestManagerLink(t *testing.T) {
 	if n, _ := restartNotice(c, "killed", time.Now(), time.Now()); !strings.Contains(n.Text, "Liên hệ anh Nhật Lê") || strings.Contains(n.Text, "<a href") {
 		t.Error("tin bị tắt ngang: liên hệ không link")
 	}
-	if managerPlain(Config{ManagerName: "3022131_ Nhật Lê _ BC 352 Lê Duẩn"}) != "anh Nhật Lê" {
-		t.Errorf("bỏ đuôi đơn vị: %q", managerPlain(Config{ManagerName: "3022131_ Nhật Lê _ BC 352 Lê Duẩn"}))
+	if managerPlain(Config{ManagerName: "3000001_ Nhật Lê _ BC 352 Lê Mẫu"}) != "anh Nhật Lê" {
+		t.Errorf("bỏ đuôi đơn vị: %q", managerPlain(Config{ManagerName: "3000001_ Nhật Lê _ BC 352 Lê Mẫu"}))
 	}
 	if strings.Contains(plain(introText(c)), "2 tab") {
 		t.Error("/gioithieu không nói chi tiết cách lấy dữ liệu")

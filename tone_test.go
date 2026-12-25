@@ -81,9 +81,9 @@ func TestNoDuplicateNewListAtShiftStart(t *testing.T) {
 
 func TestPhoneLinkAndRouteMemo(t *testing.T) {
 	for in, want := range map[string]string{
-		"0334142566":   `<a href="tel:+84334142566">0334142566</a>`,
-		"84966123132":  `<a href="tel:+84966123132">84966123132</a>`,
-		"+84912345678": `<a href="tel:+84912345678">+84912345678</a>`,
+		"0900000001":   `<a href="tel:+84900000001">0900000001</a>`,
+		"84900000011":  `<a href="tel:+84900000011">84900000011</a>`,
+		"+84900000007": `<a href="tel:+84900000007">+84900000007</a>`,
 		"12":           "12",
 	} {
 		if got := phoneLink(in); got != want {
@@ -104,13 +104,13 @@ func TestPhoneLinkAndRouteMemo(t *testing.T) {
 
 func TestFriendlyName(t *testing.T) {
 	for in, want := range map[string]string{
-		"3041592 - DUY - NVPTTT-306 Lê Duẩn": "Duy",
-		"3022131_ Nhật Lê":                   "Nhật Lê",
-		"Đỗ tiến Thành":                      "Đỗ Tiến Thành",
-		"Cuu Ghn":                            "Cuu",
-		"Hoàng phú thịnh Ggh":                "Hoàng Phú Thịnh",
-		"@abc":                               "@abc",
-		"3093905":                            "3093905",
+		"3000004 - DUY - NVPTTT-306 Lê Mẫu": "Duy",
+		"3000001_ Nhật Lê":                  "Nhật Lê",
+		"Đỗ tiến Thành":                     "Đỗ Tiến Thành",
+		"Cuu Ghn":                           "Cuu",
+		"Hoàng phú thịnh Ggh":               "Hoàng Phú Thịnh",
+		"@abc":                              "@abc",
+		"3093905":                           "3093905",
 	} {
 		if got := friendlyName(in); got != want {
 			t.Errorf("%q → %q, muốn %q", in, got, want)
@@ -122,7 +122,7 @@ func TestFriendlyName(t *testing.T) {
 	if c := callName("Đỗ tiến Thành"); !strings.HasPrefix(c, "anh/chị Thành") {
 		t.Error(c)
 	}
-	if c := callName("3041592 - DUY - NVPTTT-306 Lê Duẩn"); !strings.HasPrefix(c, "anh/chị Duy") || strings.Contains(c, "3041592") {
+	if c := callName("3000004 - DUY - NVPTTT-306 Lê Mẫu"); !strings.HasPrefix(c, "anh/chị Duy") || strings.Contains(c, "3000004") {
 		t.Error(c)
 	}
 }

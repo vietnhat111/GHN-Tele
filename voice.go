@@ -60,6 +60,7 @@ func groqTranscribe(key string, audio []byte, fname string) (string, error) {
 		req.Header.Set("Content-Type", w.FormDataContentType())
 		resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 		if err != nil {
+			err = hideErr(err)
 			last = err
 			continue
 		}

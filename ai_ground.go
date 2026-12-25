@@ -52,7 +52,7 @@ func aiFactsBlock(cfg Config) string {
 // aiGroundRules: thêm vào system prompt.
 const aiGroundRules = "ĐÚNG SỰ THẬT: giờ ca, giờ xe, số xe, số kiện, backlog chỉ lấy từ các phần [THÔNG TIN CỐ ĐỊNH], [DỮ LIỆU KHO], " +
 	"[CÔNG CỤ] bên dưới — tuyệt đối không tự nghĩ ra. Không có thì nói gọn «em không có số này» và gợi ý lệnh đúng " +
-	"trong [BOT LÀM ĐƯỢC] nếu có. Mã đơn hàng (dạng GRL7EWCA): chỉ nói theo dòng «Đơn …» trong [CÔNG CỤ]; không có thì " +
+	"trong [BOT LÀM ĐƯỢC] nếu có. Mã đơn hàng (dạng GRL7TST4): chỉ nói theo dòng «Đơn …» trong [CÔNG CỤ]; không có thì " +
 	"gợi ý «/don MÃ» để tra, «/in MÃ» để xem tem. KHÔNG BAO GIỜ hứa «có cập nhật em sẽ báo», «em sẽ báo lại» — bot không tự theo dõi câu hỏi."
 
 var (

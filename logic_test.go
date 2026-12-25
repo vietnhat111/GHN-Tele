@@ -312,10 +312,10 @@ func TestArrivedMsgCompact(t *testing.T) {
 	at := time.Date(today.Year(), today.Month(), today.Day(), 5, 52, 0, 0, time.Local)
 	it := Transport{PartnerTransportationCode: "E261211LTSSJF5V", RouteScheduleName: "QB_HU_DN_01", TypeOps: "delivery_and_pickup",
 		ArrivalTime: at.Format(time.RFC3339), ExpectedArrivalTime: at.Add(33 * time.Minute).Format(time.RFC3339),
-		DriverName: "Trần Công Tân", DriverPhone: "0812020220", VehiclePlate: "43H-08145", StopSessionStatus: "TRANSFERRING",
+		DriverName: "Trần Công Bình", DriverPhone: "0900000006", VehiclePlate: "43H-00002", StopSessionStatus: "TRANSFERRING",
 		WillDropOff: WillDropOff{NumOfPkg: 17, NumOfPkgBulky: 187}}
 	m := plain(arrivedMsg(it))
-	want := "🟠 XE ĐÃ ĐẾN KHO · 204 KIỆN\n🚚 QB_HU_DN_01 (E261211LTSSJF5V)\n🕐 05:52 · sớm 33p\n👤 Trần Công Tân · 📞 0812020220\n📦 Bao 17 · cồng kềnh 187\n📋 Đang bàn giao"
+	want := "🟠 XE ĐÃ ĐẾN KHO · 204 KIỆN\n🚚 QB_HU_DN_01 (E261211LTSSJF5V)\n🕐 05:52 · sớm 33p\n👤 Trần Công Bình · 📞 0900000006\n📦 Bao 17 · cồng kềnh 187\n📋 Đang bàn giao"
 	if m != want {
 		t.Fatalf("tin xe đến:\n%s\n--- muốn ---\n%s", m, want)
 	}

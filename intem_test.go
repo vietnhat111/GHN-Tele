@@ -16,10 +16,10 @@ import (
 )
 
 func TestIntemArgs(t *testing.T) {
-	if c, again, err := intemArgs([]string{"grl7euwe"}); err != nil || len(c) != 1 || c[0] != "GRL7EUWE" || again {
+	if c, again, err := intemArgs([]string{"grl7tst3"}); err != nil || len(c) != 1 || c[0] != "GRL7TST3" || again {
 		t.Errorf("%q %v %v", c, again, err)
 	}
-	if c, again, err := intemArgs([]string{"GRL7EUWE", "lai"}); err != nil || !again || len(c) != 1 {
+	if c, again, err := intemArgs([]string{"GRL7TST3", "lai"}); err != nil || !again || len(c) != 1 {
 		t.Error("«lai» = in lại")
 	}
 	if c, _, err := intemArgs([]string{"grl7aaaa,GRL7BBBB", "grl7aaaa", "GRL7CCCC"}); err != nil || strings.Join(c, " ") != "GRL7AAAA GRL7BBBB GRL7CCCC" {
@@ -29,7 +29,7 @@ func TestIntemArgs(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		eleven = append(eleven, fmt.Sprintf("GRL7AA%02d", i))
 	}
-	for _, bad := range [][]string{nil, {"lai"}, {"abc"}, {"GRL7EUWE;rm -rf"}, eleven} {
+	for _, bad := range [][]string{nil, {"lai"}, {"abc"}, {"GRL7TST3;rm -rf"}, eleven} {
 		if _, _, err := intemArgs(bad); err == nil {
 			t.Errorf("phải từ chối %q", bad)
 		}
@@ -93,20 +93,20 @@ func TestIntemPhotoOnlyByDefault(t *testing.T) {
 	cfg := Config{Session: "S", LocationID: "22127000", TelegramPersonal: "42"}
 	now := time.Now()
 	// gõ trong chat riêng: chỉ có ảnh, không nhắn thêm, không in giấy
-	if r := intemReply(cfg, ownerAt("42"), []string{"grl7euwe"}, now); r != "" || len(*opened) != 0 || (*body)["order_codes"] != "GRL7EUWE" {
+	if r := intemReply(cfg, ownerAt("42"), []string{"grl7tst3"}, now); r != "" || len(*opened) != 0 || (*body)["order_codes"] != "GRL7TST3" {
 		t.Fatalf("mặc định chỉ gửi ảnh: %q opened=%v body=%v", r, *opened, *body)
 	}
-	if got := <-photos; !strings.HasPrefix(got, "42|") || !strings.Contains(got, "GRL7EUWE") || strings.Contains(got, "online-gateway") {
+	if got := <-photos; !strings.HasPrefix(got, "42|") || !strings.Contains(got, "GRL7TST3") || strings.Contains(got, "online-gateway") {
 		t.Errorf("ảnh vào chat riêng, không kèm link: %q", got)
 	}
 	// gõ trong nhóm: ảnh vẫn vào chat riêng, nhóm chỉ nhận lời báo
-	if r := intemReply(cfg, ownerAt("-100"), []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "chat riêng") {
+	if r := intemReply(cfg, ownerAt("-100"), []string{"GRL7TST3"}, now.Add(10*time.Second)); !strings.Contains(r, "chat riêng") {
 		t.Errorf("nhóm: %q", r)
 	}
 	if got := <-photos; !strings.HasPrefix(got, "42|") {
 		t.Errorf("ảnh không được vào nhóm: %q", got)
 	}
-	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now.Add(12*time.Second)); !strings.Contains(r, "chờ") {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7TST3"}, now.Add(12*time.Second)); !strings.Contains(r, "chờ") {
 		t.Errorf("dồn dập: %q", r)
 	}
 	if r := intemReply(Config{TelegramPersonal: "42"}, ownerAt("42"), []string{"GRL7BBBB"}, now.Add(time.Minute)); !strings.Contains(r, "phiên") {
@@ -119,15 +119,15 @@ func TestIntemPaperOn(t *testing.T) {
 	opened, photos, _ := intemTestSetup(t)
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", PrintPaper: true}
 	now := time.Now()
-	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now); !strings.Contains(r, "máy in kho") || len(*opened) != 1 {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7TST3"}, now); !strings.Contains(r, "máy in kho") || len(*opened) != 1 {
 		t.Fatalf("bật in giấy: %q %v", r, *opened)
 	}
 	<-photos
-	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE"}, now.Add(10*time.Second)); !strings.Contains(r, "lai") || len(*opened) != 1 {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7TST3"}, now.Add(10*time.Second)); !strings.Contains(r, "lai") || len(*opened) != 1 {
 		t.Errorf("in giấy cùng mã trong 1 phút phải xác nhận: %q", r)
 	}
 	<-photos // chưa in giấy nhưng ảnh vẫn gửi
-	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7EUWE", "lai"}, now.Add(20*time.Second)); len(*opened) != 2 || !strings.Contains(r, "máy in kho") {
+	if r := intemReply(cfg, ownerAt("42"), []string{"GRL7TST3", "lai"}, now.Add(20*time.Second)); len(*opened) != 2 || !strings.Contains(r, "máy in kho") {
 		t.Errorf("in lại: %q", r)
 	}
 	<-photos
@@ -182,7 +182,7 @@ func TestIntemTeamMode(t *testing.T) {
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true, PrintPaper: true}
 	member := intemWho{chat: chatTarget{chat: "-100", thread: 7}, inTeam: true}
 	now := time.Now()
-	if r := intemReply(cfg, member, []string{"GRL7EUWE"}, now); r != "" || len(*opened) != 0 {
+	if r := intemReply(cfg, member, []string{"GRL7TST3"}, now); r != "" || len(*opened) != 0 {
 		t.Fatalf("anh em trong nhóm: chỉ ảnh, không in giấy, không nhắn thêm: %q %v", r, *opened)
 	}
 	if got := <-photos; !strings.HasPrefix(got, "-100|") {
@@ -278,11 +278,11 @@ func TestMsgIDs(t *testing.T) {
 
 func TestIntemIntent(t *testing.T) {
 	cases := map[string]string{
-		"GRL7EWCA in mã này":             "GRL7EWCA",
-		"bot ơi in lại tem grl7euwe nha": "GRL7EUWE lai",
+		"GRL7TST4 in mã này":             "GRL7TST4",
+		"bot ơi in lại tem grl7tst3 nha": "GRL7TST3 lai",
 		"In tem GRL7AAAA, GRL7BBBB giúp": "GRL7AAAA GRL7BBBB",
 		"lấy phiếu GRL7AAAA":             "GRL7AAAA",
-		"mã GRL7EWCA đi đâu rồi":         "",
+		"mã GRL7TST4 đi đâu rồi":         "",
 		"in 22127000":                    "",
 		"tem tuyến QB300 đẹp ghê":        "",
 		"ca 1 in ấn gì chưa":             "",
@@ -296,7 +296,7 @@ func TestIntemIntent(t *testing.T) {
 }
 
 func TestIntemIntentRealGroupMsg(t *testing.T) {
-	if got := strings.Join(intemIntent("GRL9CQG9\nIn mã này bot"), " "); got != "GRL9CQG9" {
+	if got := strings.Join(intemIntent("GRL9TST6\nIn mã này bot"), " "); got != "GRL9TST6" {
 		t.Errorf("tin thật trong nhóm 20/12: %q", got)
 	}
 }
@@ -305,10 +305,10 @@ func TestIntemCaptionOneLine(t *testing.T) {
 	defer botTestDir(t)()
 	_, photos, _ := intemTestSetup(t)
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true}
-	_ = intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"GRLGEUH6"}, time.Date(2026, 12, 20, 19, 30, 0, 0, time.Local))
+	_ = intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"GRLTST05"}, time.Date(2026, 12, 20, 19, 30, 0, 0, time.Local))
 	got := <-photos
 	first := strings.SplitN(strings.SplitN(got, "|", 3)[2], "\n", 2)[0]
-	if plain(first) != "🖨 Tem GRLGEUH6 · 19:30 20/12" {
+	if plain(first) != "🖨 Tem GRLTST05 · 19:30 20/12" {
 		t.Errorf("dòng đầu chú thích phải gọn 1 dòng trên điện thoại: %q", plain(first))
 	}
 }

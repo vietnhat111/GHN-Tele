@@ -152,7 +152,7 @@ var (
 	empNames = map[string]string{}
 )
 
-func rememberEmp(label string) { // label "3022131 Lê Viết Nhật"
+func rememberEmp(label string) { // label "3000001 Lê Văn Mẫu"
 	id, name, ok := strings.Cut(label, " ")
 	if !ok || id == "" || name == "" {
 		return

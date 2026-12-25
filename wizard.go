@@ -55,7 +55,7 @@ func scanChats(token string) ([]chatChoice, error) {
 		}
 		idx[c.ID] = len(list)
 		list = append(list, chatChoice{chat: tgChat{ID: json.RawMessage(strconv.Quote(c.ID)), Type: c.Type, Title: c.Name},
-			id: c.ID, thread: c.Thread, last: c.Last})
+			id: c.ID, thread: c.Thread})
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].chat.isGroup() && !list[j].chat.isGroup() })
 	return list, nil

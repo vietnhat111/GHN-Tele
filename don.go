@@ -284,7 +284,7 @@ var donStepLabel = map[string]string{
 
 const donStepsShow = 4 // số bước cuối hiện trong /don (màn hình điện thoại)
 
-// donStepsText: thuần — vài bước cuối của đơn: «• 07:05 20/12 Bắt đầu giao · NV 3022131 · kho X».
+// donStepsText: thuần — vài bước cuối của đơn: «• 07:05 20/12 Bắt đầu giao · NV 3000001 · kho X».
 func donStepsText(steps []trackStep, mine string) string {
 	if len(steps) == 0 {
 		return ""
@@ -582,7 +582,7 @@ func donReply(cfg Config, owner bool, args []string, now time.Time) string {
 		if err == nil {
 			err = fmt.Errorf("mỗi lần tối đa %d mã", donMaxCodes)
 		}
-		return "📦 " + esc(err.Error()) + "\nCách dùng: <code>/don GRLGF6A9</code> hoặc nói «GRLGF6A9 tới đâu rồi»."
+		return "📦 " + esc(err.Error()) + "\nCách dùng: <code>/don GRLTST01</code> hoặc nói «GRLTST01 tới đâu rồi»."
 	}
 	var parts []string
 	for _, c := range codes {
@@ -623,7 +623,7 @@ func donTeamSetting(cfg Config, args []string) string {
 	return "👥 Tra đơn cho nhóm: <b>đang tắt</b> — chỉ chủ app tra được. Bật: /don nhom bat"
 }
 
-// donIntent: thuần — câu nói thường hỏi về đơn ("GRLGF6A9 tới đâu rồi", "tra đơn GRLGF6A9", "mã X giao chưa").
+// donIntent: thuần — câu nói thường hỏi về đơn ("GRLTST01 tới đâu rồi", "tra đơn GRLTST01", "mã X giao chưa").
 // Câu có «in» / «tem» thì để intemIntent lo (lấy tem).
 func donIntent(text string) []string {
 	if intemIntent(text) != nil {

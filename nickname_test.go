@@ -9,14 +9,14 @@ import (
 func TestNicknameAndScrub(t *testing.T) {
 	defer botTestDir(t)()
 	nicks = nil
-	u := &tgUser{ID: json.RawMessage("555"), FirstName: "Duẩn_0707504259"}
+	u := &tgUser{ID: json.RawMessage("555"), FirstName: "Duẩn_0900000004"}
 	if u.display() != "Duẩn" {
 		t.Fatalf("tên thật đã lọc: %q", u.display())
 	}
-	if got := scrubAnswer("Dạ em nghe đây anh Duẩn_0707504259 ơi!", u); got != "Dạ em nghe đây anh Duẩn ơi!" {
+	if got := scrubAnswer("Dạ em nghe đây anh Duẩn_0900000004 ơi!", u); got != "Dạ em nghe đây anh Duẩn ơi!" {
 		t.Errorf("phải bỏ tên thô có số điện thoại: %q", got)
 	}
-	if got := scrubAnswer("Gọi tài xế 0983340897 nha", u); !strings.Contains(got, "0983340897") {
+	if got := scrubAnswer("Gọi tài xế 0900000013 nha", u); !strings.Contains(got, "0900000013") {
 		t.Error("số điện thoại đứng riêng (tài xế) giữ nguyên")
 	}
 	// tự đặt tên
@@ -25,7 +25,7 @@ func TestNicknameAndScrub(t *testing.T) {
 	if r := cmdTen(cfg, m, []string{"Cửu"}); !strings.Contains(r, "Cửu") || u.display() != "Cửu" {
 		t.Fatalf("/ten: %s → %q", r, u.display())
 	}
-	if got := scrubAnswer("anh Duẩn_0707504259 ơi", u); got != "anh Cửu ơi" {
+	if got := scrubAnswer("anh Duẩn_0900000004 ơi", u); got != "anh Cửu ơi" {
 		t.Errorf("tên thô → tên gọi: %q", got)
 	}
 	// chủ app đặt tên cho người khác bằng cách trả lời tin

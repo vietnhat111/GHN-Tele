@@ -53,7 +53,6 @@ type savedChat struct {
 	Type   string `json:"type"`
 	Name   string `json:"name"`
 	Thread int    `json:"thread"`
-	Last   string `json:"last"`
 	At     int64  `json:"at"`
 }
 
@@ -83,7 +82,7 @@ func rememberChat(st *botState, inc *tgIncoming) {
 		return
 	}
 	c := savedChat{ID: id, Type: inc.Chat.Type, Name: inc.Chat.name(), Thread: inc.MessageThreadID,
-		Last: truncate(strings.TrimSpace(inc.Text), 40), At: time.Now().UnixMilli()}
+		At: time.Now().UnixMilli()} // không lưu nội dung: tin có thể là PIN, key, mã đăng nhập
 	out := []savedChat{c}
 	for _, x := range st.Chats {
 		if x.ID != id && len(out) < 20 {
@@ -172,6 +171,7 @@ func botLoop(stop <-chan struct{}) {
 	registerCommands(cfg)
 	loadBotSelf(cfg.TelegramToken)
 	st := loadBotState()
+	saveBotState(st) // bỏ nội dung tin mà bản trước 2.94.1 lỡ lưu
 	if st.Offset == 0 {
 		st.Offset = skipBacklog(cfg) // lần đầu: bỏ tin cũ, không thực hiện lệnh tồn đọng
 		saveBotState(st)
@@ -252,10 +252,10 @@ func managerLink(cfg Config) string {
 var mgrCodeRe = regexp.MustCompile(`^[\d\s_.\-]+`)
 
 // managerPlain: "anh Nhật Lê" — chữ thường, KHÔNG gắn link Telegram (dùng cho tin cả nhóm đọc).
-// Bỏ mã nhân viên đầu tên Telegram (vd. "3022131_ Nhật Lê" → "Nhật Lê").
+// Bỏ mã nhân viên đầu tên Telegram (vd. "3000001_ Nhật Lê" → "Nhật Lê").
 func managerPlain(cfg Config) string {
 	name := strings.TrimSpace(mgrCodeRe.ReplaceAllString(strings.TrimSpace(cfg.ManagerName), ""))
-	for _, sep := range []string{" _ ", " - ", " | "} { // bỏ đuôi kiểu " _ BC 352 Lê Duẩn"
+	for _, sep := range []string{" _ ", " - ", " | "} { // bỏ đuôi kiểu " _ BC 352 Lê Mẫu"
 		if i := strings.Index(name, sep); i > 0 {
 			name = strings.TrimSpace(name[:i])
 		}

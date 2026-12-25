@@ -20,6 +20,8 @@ type Config struct {
 	NotifyUpcoming   *bool           `json:"notifyUpcoming"`
 	LiveMin          *int            `json:"liveMin"`
 	WatchFrom        string          `json:"watchFrom"`
+	SessionEnc       string          `json:"sessionEnc,omitempty"`       // SESSION đã mã hoá (chỉ trên đĩa, xem config_seal.go)
+	TokenEnc         string          `json:"telegramTokenEnc,omitempty"` // token bot đã mã hoá
 	WatchTo          string          `json:"watchTo"`
 	WatchSet         bool            `json:"watchSet,omitempty"` // khung giờ do chủ app tự đặt (22:00 là giờ thật, không phải mặc định cũ)
 	Shifts           string          `json:"shifts"`
@@ -188,7 +190,7 @@ func (c Config) shiftsRaw() string {
 
 func (c Config) watchFrom() string {
 	t := strings.TrimSpace(c.WatchFrom)
-	if t == "" || t == "06:00" {
+	if t == "" || (t == "06:00" && !c.WatchSet) { // 06:00 cũ là mặc định; chủ app tự đặt thì giữ đúng
 		return "05:00"
 	}
 	return t

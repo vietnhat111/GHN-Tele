@@ -209,8 +209,8 @@ func TestBlankDriverAndPkgDetail(t *testing.T) {
 	if strings.Contains(msg, "👤 -") || strings.Contains(msg, "🚛 -") || strings.Contains(msg, "- kg") {
 		t.Errorf("không được in dấu '-' của GHN:\n%s", msg)
 	}
-	it.VehiclePlate = "43H-051.88"
-	if got := driverLine(it); got != "👤 Tài xế: chưa gán\n🚛 Xe: 43H-051.88" {
+	it.VehiclePlate = "43H-000.04"
+	if got := driverLine(it); got != "👤 Tài xế: chưa gán\n🚛 Xe: 43H-000.04" {
 		t.Errorf("chỉ có xe: %q", got)
 	}
 	c := plain(kindsLine(WillDropOff{NumOfPkg: 8, NumOfPkgBulky: 1, NumOfPkgFwd: 5}))
@@ -284,9 +284,9 @@ func TestShiftTitleAndLateCompact(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 15, 7, 10, 0, 0, time.Local)
 	it := Transport{PartnerTransportationCode: "E2612123SVRLY6F", RouteScheduleName: "QB_HU_01",
-		ExpectedArrivalTime: now.Add(-45 * time.Minute).Format(time.RFC3339), DriverName: "Lâm", DriverPhone: "0964450437",
+		ExpectedArrivalTime: now.Add(-45 * time.Minute).Format(time.RFC3339), DriverName: "Lâm", DriverPhone: "0900000009",
 		WillDropOff: WillDropOff{NumOfPkg: 16, NumOfPkgBulky: 148}}
-	want := "⏰ XE TRỄ 45p · CHƯA VÀO KHO\n🚚 QB_HU_01 (E2612123SVRLY6F)\n🕐 Dự kiến 06:25\n👤 Lâm · 📞 0964450437\n📦 164 kiện · bao 16 · cồng kềnh 148"
+	want := "⏰ XE TRỄ 45p · CHƯA VÀO KHO\n🚚 QB_HU_01 (E2612123SVRLY6F)\n🕐 Dự kiến 06:25\n👤 Lâm · 📞 0900000009\n📦 164 kiện · bao 16 · cồng kềnh 148"
 	if got := plain(lateMsg(it, now, "")); got != want {
 		t.Errorf("tin trễ:\n%s\n--- muốn ---\n%s", got, want)
 	}

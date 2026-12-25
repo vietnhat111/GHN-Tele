@@ -9,25 +9,25 @@ import (
 	"time"
 )
 
-// donSample: trả lời thật của GHN 20/12 (GRLGF6A9), rút gọn; người nhận đã bị GHN che.
-const donSample = `{"code":0,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","sss":true,"serviceTypeID":5,
+// donSample: trả lời thật của GHN 20/12 (GRLTST01), rút gọn; người nhận đã bị GHN che.
+const donSample = `{"code":0,"message":"Thao tác thành công","data":{"orderCode":"GRLTST01","sss":true,"serviceTypeID":5,
 "partnerAction":"DELIVER_IN_TRIP","partnerStatus":"delivered","action":"NONE","status":"DELIVERED","tags":["truck","bulky"],
 "width":46,"length":79,"weight":16000,"converted_weight":29798,
-"items":[{"parcelCode":"GRLGF6A9_1","code":"","name":"hoài nam","length":41,"width":46,"height":79,"weight":16000,"status":"ready_to_pick","action":"","current_warehouse_id":"1"}],
+"items":[{"parcelCode":"GRLTST01_1","code":"","name":"hoài nam","length":41,"width":46,"height":79,"weight":16000,"status":"ready_to_pick","action":"","current_warehouse_id":"1"}],
 "orderValue":3000000,"currentId":"22127000","pickId":"1119","deliverId":"22127000","returnId":"1119",
 "receiverInfo":{"receiverName":"*******","receiverPhone":"*******"}},"status":"OK","errorCode":"","time":0,"total":0}`
 
 // trả lời thật 20/12 (rút gọn)
 const (
-	donCollectSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","codAmount":2370000,"totalAmount":0,"realPayAmount":0,"senderPayAmount":0,"receiverPayAmount":2489996,"codFailedAmount":0,"collectedCodFailAmount":0},"status":"OK"}`
-	donDeliverSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLGF6A9","driverId":"3022131","driverName":"Lê Viết Nhật","driverPhone":"0774563211","tripCode":"26C22127000DHZC01","hubId":"22127000","type":"DELIVER","startedAt":"2026-12-20T01:57:16.123Z","finishedAt":"2026-12-20T13:13:08.063Z"},"status":"OK"}`
+	donCollectSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLTST01","codAmount":2370000,"totalAmount":0,"realPayAmount":0,"senderPayAmount":0,"receiverPayAmount":2489996,"codFailedAmount":0,"collectedCodFailAmount":0},"status":"OK"}`
+	donDeliverSample = `{"code":200,"message":"Thao tác thành công","data":{"orderCode":"GRLTST01","driverId":"3000001","driverName":"Lê Văn Mẫu","driverPhone":"0900000005","tripCode":"26C22127000DHZC01","hubId":"22127000","type":"DELIVER","startedAt":"2026-12-20T01:57:16.123Z","finishedAt":"2026-12-20T13:13:08.063Z"},"status":"OK"}`
 )
 
 func TestDonExtrasParse(t *testing.T) {
 	if cod, rcv, ok := donParseCollect(200, []byte(donCollectSample)); !ok || cod != 2370000 || rcv != 2489996 {
 		t.Errorf("tiền: %d %d %v", cod, rcv, ok)
 	}
-	if trip, drv, _, st, end, ok := donParseDeliver(200, []byte(donDeliverSample)); !ok || trip != "26C22127000DHZC01" || drv != "3022131 Lê Viết Nhật" || st.IsZero() || end.IsZero() {
+	if trip, drv, _, st, end, ok := donParseDeliver(200, []byte(donDeliverSample)); !ok || trip != "26C22127000DHZC01" || drv != "3000001 Lê Văn Mẫu" || st.IsZero() || end.IsZero() {
 		t.Errorf("chuyến: %q %q %v", trip, drv, ok)
 	}
 	if vndVi(2489996) != "2.489.996đ" || vndVi(500) != "500đ" {
@@ -41,7 +41,7 @@ func TestDonParseAndText(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt := plain(donText(d, "22127000"))
-	for _, want := range []string{"GRLGF6A9 · Đã giao", "1119 → 22127000 (kho mình) · đã về kho giao"} {
+	for _, want := range []string{"GRLTST01 · Đã giao", "1119 → 22127000 (kho mình) · đã về kho giao"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("thiếu %q:\n%s", want, txt)
 		}
@@ -61,10 +61,10 @@ func TestDonParseAndText(t *testing.T) {
 
 func TestDonIntent(t *testing.T) {
 	cases := map[string]string{
-		"GRLGF6A9 tới đâu rồi":     "GRLGF6A9",
-		"tra giúp grlgf6a9":        "GRLGF6A9",
-		"mã GRLGF6A9 giao chưa":    "GRLGF6A9",
-		"GRLGF6A9 in tem":          "", // lấy tem, không phải tra
+		"GRLTST01 tới đâu rồi":     "GRLTST01",
+		"tra giúp grltst01":        "GRLTST01",
+		"mã GRLTST01 giao chưa":    "GRLTST01",
+		"GRLTST01 in tem":          "", // lấy tem, không phải tra
 		"xe QB tới chưa":           "",
 		"hôm nay trời sao rồi bot": "",
 	}
@@ -101,31 +101,31 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 
 	cfg := Config{Session: "S", LocationID: "22127000"}
 	now := time.Now()
-	r := donReply(cfg, true, []string{"grlgf6a9"}, now)
-	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLGF6A9" {
+	r := donReply(cfg, true, []string{"grltst01"}, now)
+	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLTST01" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	want := "📦 GRLGF6A9 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · đi xe tải, cồng kềnh\nℹ️ Khai giá 3.000.000đ\n🚚 Đã gán NV giao: 3022131 Lê Viết Nhật · xong "
+	want := "📦 GRLTST01 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · đi xe tải, cồng kềnh\nℹ️ Khai giá 3.000.000đ\n🚚 Đã gán NV giao: 3000001 Lê Văn Mẫu · xong "
 	if !strings.HasPrefix(plain(r), want) || strings.Count(plain(r), "\n") != 5 {
 		t.Errorf("6 dòng (2.74.0 thêm hàng hoá):\n%s", plain(r))
 	}
-	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "Đã gán NV giao: 3022131 Lê Viết Nhật"} {
+	for _, want := range []string{"Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)", "Đã gán NV giao: 3000001 Lê Văn Mẫu"} {
 		if !strings.Contains(plain(r), want) {
 			t.Errorf("thiếu %q:\n%s", want, plain(r))
 		}
 	}
-	for _, bad := range []string{"0774563211", "View receiver", "VIEW_RECEIVER"} {
+	for _, bad := range []string{"0900000005", "View receiver", "VIEW_RECEIVER"} {
 		if strings.Contains(r, bad) {
 			t.Errorf("không được hiện %q", bad)
 		}
 	}
-	if r := donReply(cfg, false, []string{"GRLGF6A9"}, now.Add(time.Second)); !strings.Contains(r, "Đã giao") || hits != 1 {
+	if r := donReply(cfg, false, []string{"GRLTST01"}, now.Add(time.Second)); !strings.Contains(r, "Đã giao") || hits != 1 {
 		t.Errorf("hỏi lại trong 10 phút: dùng kết quả cũ, không gọi GHN: hits=%d", hits)
 	}
-	if d, ok := donCachedOnly("GRLGF6A9", now.Add(time.Minute)); !ok || d.Status != "DELIVERED" {
+	if d, ok := donCachedOnly("GRLTST01", now.Add(time.Minute)); !ok || d.Status != "DELIVERED" {
 		t.Error("AI đọc được kết quả vừa tra")
 	}
-	if _, ok := donCachedOnly("GRLGF6A9", now.Add(11*time.Minute)); ok {
+	if _, ok := donCachedOnly("GRLTST01", now.Add(11*time.Minute)); ok {
 		t.Error("quá 10 phút thì hết")
 	}
 	if r := donReply(cfg, false, []string{"GRL7AAAA"}, now.Add(2*time.Second)); !strings.Contains(r, "chờ vài giây") {
@@ -134,7 +134,7 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if r := donReply(cfg, false, []string{"nhom", "bat"}, now); !strings.Contains(r, "Chỉ chủ app") {
 		t.Errorf("anh em không đổi cài đặt: %q", r)
 	}
-	b := aiToolBlock(cfg, "GRLGF6A9 giao chưa bot", now.Add(time.Minute))
+	b := aiToolBlock(cfg, "GRLTST01 giao chưa bot", now.Add(time.Minute))
 	if !strings.Contains(b, "Đơn (bot vừa tra)") || !strings.Contains(b, "Đã giao") {
 		t.Errorf("AI có số liệu đơn:\n%s", b)
 	}
@@ -150,7 +150,7 @@ func TestDonTeamSetting(t *testing.T) {
 	}
 }
 
-// đơn đang giao (GRLGF94M 20/12): chưa có thông tin giao → lấy chuyến từ lịch sử, ưu tiên kho mình
+// đơn đang giao (GRLTST02 20/12): chưa có thông tin giao → lấy chuyến từ lịch sử, ưu tiên kho mình
 const donHistTrips = `{"code":200,"data":{"data":[
 {"createdTime":"2026-12-20T01:57:11Z","hubId":"22127000","tripCode":"26C22127000DHZC01","historyType":"ADD_TO_TRIP"},
 {"createdTime":"2026-12-18T12:19:58Z","hubId":"23117000","tripCode":"","historyType":"X"},
@@ -177,11 +177,11 @@ func TestDonTripFromHistory(t *testing.T) {
 }
 
 // trả lời thật trip-detail 20/12 (rút gọn)
-const donTripSample = `{"error":0,"status":"OK","errorCode":"0","message":"Thao tác thành công","data":{"tripCode":"26C22127000MDZQ16","status":"ON_TRIP","hubId":"22127000","servicePartner":"GIAOHANGNHANH","driverId":"3198123","driverName":"Ngô Văn Thịnh","driverPhone":"0347188121","createdById":"3043494","createdByName":"Nguyễn Sĩ Đan","isReady":true,"isCollected":true,"startTime":"2026-12-20T13:54:40Z"}}`
+const donTripSample = `{"error":0,"status":"OK","errorCode":"0","message":"Thao tác thành công","data":{"tripCode":"26C22127000MDZQ16","status":"ON_TRIP","hubId":"22127000","servicePartner":"GIAOHANGNHANH","driverId":"3000002","driverName":"Ngô Văn Mẫu","driverPhone":"0900000003","createdById":"3000003","createdByName":"Nguyễn Văn Mẫu","isReady":true,"isCollected":true,"startTime":"2026-12-20T13:54:40Z"}}`
 
 func TestDonTripDetail(t *testing.T) {
 	drv, start, ok := donParseTrip(200, []byte(donTripSample))
-	if !ok || drv != "3198123 Ngô Văn Thịnh" || start.IsZero() {
+	if !ok || drv != "3000002 Ngô Văn Mẫu" || start.IsZero() {
 		t.Fatalf("chi tiết chuyến: %q %v %v", drv, start, ok)
 	}
 	if _, _, ok := donParseTrip(200, []byte(`{"error":1,"data":{}}`)); ok {
@@ -211,12 +211,12 @@ func TestDonTripDetail(t *testing.T) {
 	old := intemBase
 	intemBase = srv.URL
 	defer func() { intemBase = old }()
-	d, err := donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLGF94M")
-	if err != nil || tripAsked != "26C22127000DHZC01" || d.Driver != "3198123 Ngô Văn Thịnh" {
+	d, err := donFetchHTTP(Config{Session: "S", LocationID: "22127000"}, "GRLTST02")
+	if err != nil || tripAsked != "26C22127000DHZC01" || d.Driver != "3000002 Ngô Văn Mẫu" {
 		t.Fatalf("đang giao: %v asked=%q driver=%q", err, tripAsked, d.Driver)
 	}
 	txt := plain(donText(d, "22127000"))
-	if !strings.Contains(txt, "🚚 Đã gán NV giao: 3198123 Ngô Văn Thịnh · đi ") || strings.Contains(txt, "0347188121") || strings.Contains(txt, "26C22127000DHZC01") {
+	if !strings.Contains(txt, "🚚 Đã gán NV giao: 3000002 Ngô Văn Mẫu · đi ") || strings.Contains(txt, "0900000003") || strings.Contains(txt, "26C22127000DHZC01") {
 		t.Errorf("dòng chuyến:\n%s", txt)
 	}
 }

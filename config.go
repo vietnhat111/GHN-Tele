@@ -25,6 +25,7 @@ func loadCfg() Config {
 	if err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
+	c.unsealLogin()
 	if c.Limit <= 0 {
 		c.Limit = 50
 	}
@@ -44,6 +45,10 @@ func saveCfg(c Config) error {
 	c.TelegramPersonal = cleanChatID(c.TelegramPersonal)
 	if c.Limit <= 0 {
 		c.Limit = 50
+	}
+	rememberSecrets(c)
+	if sealReady() {
+		c.sealLogin()
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
