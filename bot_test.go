@@ -176,6 +176,8 @@ func TestBotLoopOverHTTP(t *testing.T) {
 	}
 	time.Sleep(300 * time.Millisecond)
 	close(stop)
+	botWG.Wait()
+	rawQ = newRawQueue() // hàng cũ đã đóng cổng theo stop
 
 	mu.Lock()
 	defer mu.Unlock()

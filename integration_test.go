@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -139,6 +140,10 @@ func TestPollLiveOverHTTP(t *testing.T) {
 		t.Errorf("tin lỗi phải dễ hiểu, không có link kỹ thuật:\n%s", last)
 	}
 
+	snap, _ := json.Marshal(seen)
+	before := newSeen()
+	_ = json.Unmarshal(snap, before)
+
 	// 4. khỏi lỗi: A vào kho → tin "kết nối lại" + 🟠
 	ghn.set([]Transport{trip("OLD", 1), a2}, []Transport{tripAt("B", now.Add(2*time.Hour))})
 	_, _, msgs, ok = pollLive(&cfg, seen, false)
@@ -150,7 +155,24 @@ func TestPollLiveOverHTTP(t *testing.T) {
 		t.Errorf("số liệu tổng kết sai: %+v", seen.Day)
 	}
 
-	// 5. seen.json lưu xuống đĩa và đọc lại được để tiếp tục
+	// 5a. tắt máy TRƯỚC khi tin được ghi: bật lại quét tiếp thì vẫn báo xe A đã đến
+	if err := os.Remove(seenFile()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if before.Arrived["A"] != 0 {
+		t.Fatal("ảnh chụp sai")
+	}
+	saveSeen(before)
+	crashed := loadSeen()
+	_, _, again, _ := pollLive(&cfg, crashed, false)
+	if !strings.Contains(strings.Join(texts(again), "\n"), "ĐÃ ĐẾN KHO") {
+		t.Errorf("mất tin xe đến khi tắt máy giữa chừng: %q", texts(again))
+	}
+	// 5b. ghi cùng lúc trạng thái + tin → tin nằm trên đĩa, seen.json đọc lại được để tiếp tục
+	commitMsgs(seen, msgs)
+	if n := len(outboxPeek()); n != len(msgs) {
+		t.Errorf("hàng đợi có %d tin, cần %d", n, len(msgs))
+	}
 	re := loadSeen()
 	if _, ok := re.Arrived["A"]; !ok || re.Sig["B"] == "" || !re.Day.Pending {
 		t.Errorf("seen.json đọc lại thiếu dữ liệu: %+v", re)

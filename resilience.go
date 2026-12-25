@@ -55,7 +55,7 @@ var (
 )
 
 // xePending: còn tin báo xe đang chờ gửi.
-var xePending = func() bool { return len(liveQueue) > 0 }
+var xePending = func() bool { return outQ.busy() }
 
 func aiSendSlot(chat string) {
 	if !strings.HasPrefix(chat, "-") {

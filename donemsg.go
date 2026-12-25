@@ -118,14 +118,26 @@ func rememberSent(code string, t chatTarget, id int64, text string, now time.Tim
 	saveSentLocked(now)
 }
 
-func takeSent(code string, now time.Time) []sentRef {
+func peekSent(code string) []sentRef {
 	sentMu.Lock()
 	defer sentMu.Unlock()
 	loadSentLocked()
-	l := sentRefs[code]
-	delete(sentRefs, code)
+	return append([]sentRef(nil), sentRefs[code]...)
+}
+
+// dropSent: tin đã sửa xong (hoặc không sửa được nữa) → quên.
+func dropSent(code string, r sentRef, now time.Time) {
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	loadSentLocked()
+	var keep []sentRef
+	for _, x := range sentRefs[code] {
+		if x.Chat != r.Chat || x.ID != r.ID {
+			keep = append(keep, x)
+		}
+	}
+	sentRefs[code] = keep
 	saveSentLocked(now)
-	return l
 }
 
 // doneUnsent: các xe bàn giao xong mà bot không còn nhớ tin "xe đã đến kho" nào để sửa.
@@ -135,7 +147,7 @@ func doneUnsent(list []doneHit) []doneHit {
 	loadSentLocked()
 	var out []doneHit
 	for _, h := range list {
-		if len(sentRefs[h.Code]) == 0 {
+		if len(sentRefs[h.Code]) == 0 && !outQ.hasRef(h.Code) {
 			out = append(out, h)
 		}
 	}
@@ -152,29 +164,36 @@ func withDone(text string, h doneHit) string {
 
 var editDelay = 1100 * time.Millisecond
 
-// editDone: sửa các tin xe đến kho của những chuyến vừa bàn giao xong. Lỗi thì bỏ qua (tin cũ vẫn đúng tới lúc đó).
-func editDone(c Config, list []doneHit) {
-	now := time.Now()
+// editDone: sửa các tin xe đến kho của những chuyến vừa bàn giao xong. Mất mạng thì trả lại các xe chưa sửa để thử tiếp.
+func editDone(c Config, list []doneHit) (left []doneHit, err error) {
 	n := 0
-	for _, h := range list {
-		refs := takeSent(h.Code, now)
+	for i, h := range list {
+		codes := []string{h.Code}
 		if h.Stuck {
-			refs = append(refs, takeSent(stuckRef(h.Code), now)...) // tin ⏳ kẹt cũng thêm dòng ✅
+			codes = append(codes, stuckRef(h.Code)) // tin ⏳ kẹt cũng thêm dòng ✅
 		}
-		for _, r := range refs {
-			if n > 0 {
-				time.Sleep(editDelay)
+		for _, code := range codes {
+			for _, r := range peekSent(code) {
+				if n > 0 {
+					time.Sleep(editDelay)
+				}
+				n++
+				p := map[string]interface{}{"chat_id": r.Chat, "message_id": r.ID, "text": withDone(r.Text, h),
+					"parse_mode": "HTML", "disable_web_page_preview": true}
+				err := tgCall(c.TelegramToken, "editMessageText", p)
+				if err != nil && (!isPermanent(err) || badToken(err)) {
+					return list[i:], err
+				}
+				dropSent(code, r, time.Now())
+				if err != nil {
+					logf("[telegram] Không sửa được tin xe %s (%s/%d): %v", h.Code, r.Chat, r.ID, err)
+					continue
+				}
+				logf("[watch] Đã sửa tin xe %s → bàn giao xong", h.Code)
 			}
-			n++
-			p := map[string]interface{}{"chat_id": r.Chat, "message_id": r.ID, "text": withDone(r.Text, h),
-				"parse_mode": "HTML", "disable_web_page_preview": true}
-			if err := tgCall(c.TelegramToken, "editMessageText", p); err != nil {
-				logf("[telegram] Không sửa được tin xe %s (%s/%d): %v", h.Code, r.Chat, r.ID, err)
-				continue
-			}
-			logf("[watch] Đã sửa tin xe %s → bàn giao xong", h.Code)
 		}
 	}
+	return nil, nil
 }
 
 // sentDupWindow: trong khoảng này đã gửi tin "xe đến kho" của 1 chuyến tới 1 nơi thì không gửi lại.

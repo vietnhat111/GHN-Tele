@@ -25,6 +25,8 @@ type SeenStore struct {
 	HeldNew  map[string]int64    `json:"heldNew,omitempty"`  // xe mới thuộc ca sau — chờ tin đầu ca nhắc
 	HeldGone map[string]heldGone `json:"heldGone,omitempty"` // chuyến biến mất thuộc ca sau — chờ tin đầu ca nhắc
 
+	Out []outboxItem `json:"out,omitempty"` // tin phát sinh cùng trạng thái này, chưa chắc đã vào hàng đợi (commitMsgs)
+
 	JustDone []doneHit `json:"-"` // xe vừa bàn giao xong ở lần quét này (chỉ trong RAM)
 
 	// số liệu cho 📊 tổng kết — cộng dồn trong khung giờ, xoá khi đã gửi

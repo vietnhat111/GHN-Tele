@@ -473,13 +473,13 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	d.Done, seen.JustDone = seen.JustDone, nil
 	d.StuckMin = cfg.handoverMin()
 	cleanSeen(seen)
-	saveSeen(seen)
 	markScan()
 
 	// Lần gốc phải lấy đủ cả 2 tab: nếu tab Sắp đến lỗi thì phần đã đến
 	// được ghi nhớ im lặng, nhưng vẫn giữ "lần gốc" để vòng sau làm tiếp —
 	// không thì mọi xe sắp đến sẽ bị coi là mới.
 	if silent && !upOK {
+		saveSeen(seen)
 		return arr, up, nil, false
 	}
 	if upOK {
@@ -506,8 +506,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	d.Changes = bigChangesOnly(seen.Told, d.Changes)     // đổi kiện nhỏ: không báo, cộng dồn tới khi tăng mạnh
 	holdOffShift(*cfg, seen, &d, now)                    // xe mới / xe huỷ của ca sau: để tin đầu ca nhắc
 	d.Arrived = dropRepeatArrivals(seen, d.Arrived, now) // 🛡 không báo 🟠 cùng 1 chuyến 2 lần trong thời gian ngắn
-	saveSeen(seen)
-	msgs = diffMessages(d, now)
+	msgs = diffMessages(d, now)                          // chưa ghi trạng thái: watch() ghi cùng lúc với tin (commitMsgs)
 	down := netRecovered(now)
 	if alertsClear() && !silent {
 		txt := "✅ <b>Đã kết nối lại GHN</b>"

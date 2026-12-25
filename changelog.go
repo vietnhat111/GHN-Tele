@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.94.2",
+		Fixed: []string{
+			"Máy tắt đột ngột không còn làm mất tin báo xe: tin được ghi xuống đĩa cùng lúc với việc ghi nhớ xe, mở máy lại là gửi tiếp.",
+			"Tin chờ gửi chỉ bị xoá khi Telegram đã nhận. Mất mạng, cập nhật bot giữa chừng cũng không mất.",
+			"Một nhóm bị lỗi không còn giữ chân tin của nơi khác; tin dài gửi dở thì gửi tiếp từ phần còn thiếu.",
+			"Mất mạng lúc xe bàn giao xong: có mạng lại bot vẫn sửa tin thành ✅.",
+			"Tin phải bỏ vì chờ quá 12 giờ, hoặc bị Telegram từ chối, thì bot báo anh.",
+		},
+	},
 	{Ver: "2.94.1",
 		Fixed: []string{
 			"Token Telegram và SESSION trong config.json được mã hoá bằng tài khoản Windows của máy kho.",

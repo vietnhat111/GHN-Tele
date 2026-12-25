@@ -96,6 +96,11 @@ func (q *rawQueue) first() (rawJob, bool) {
 	return q.jobs[0], true
 }
 
+func (q *rawQueue) empty() bool {
+	_, ok := q.first()
+	return !ok
+}
+
 // drop: bỏ các lệnh mà gone trả true (đang giữ mu).
 func (q *rawQueue) drop(gone func(rawJob) bool) (n int) {
 	var keep []rawJob
@@ -371,7 +376,7 @@ func rawCommand(args []string, private bool, now time.Time) string {
 
 // rawListen: nghe máy in ảo. Cổng bận (bản cũ chưa thoát hẳn), đang tạm đóng hoặc hỏng giữa chừng thì mở lại.
 func rawListen(stop <-chan struct{}) {
-	safeGo("hàng đợi in máy kho", func() { rawWork(stop) })
+	bgGo("hàng đợi in máy kho", func() { rawWork(stop) })
 	go func() { <-stop; rawQ.shut() }()
 	said := false
 	for {
@@ -508,7 +513,11 @@ func upFirst(s string) string {
 func rawWork(stop <-chan struct{}) {
 	for {
 		wait, wake := rawRetry, rawQ.wake
-		if !safeRun("in từ máy kho", func() { wait = rawStep(loadCfg(), time.Now()) }) && rawQ.crashed() {
+		if !safeRun("in từ máy kho", func() {
+			if wait = rawIdleWait; !rawQ.empty() {
+				wait = rawStep(loadCfg(), time.Now())
+			}
+		}) && rawQ.crashed() {
 			khoLog(khoRun{Unsure: 1}, time.Now())
 			rawTell("⚠️ Một lệnh in từ máy kho bị lỗi giữa chừng. Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
 			continue

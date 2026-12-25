@@ -45,18 +45,18 @@ func TestAIQuotaWarnOnce(t *testing.T) {
 	exeDir = t.TempDir()
 	defer func() { exeDir = old }()
 	now := time.Now()
-	n0 := len(liveQueue)
 	aiQuotaWatch("gemini", 7, 10, now) // < 80%
 	aiQuotaWatch("gemini", 8, 10, now) // 80%
 	aiQuotaWatch("gemini", 9, 10, now) // đã báo 80%
 	aiQuotaWatch("gemini", 10, 10, now)
 	aiQuotaWatch("gemini", 10, 10, now)
-	if got := len(liveQueue) - n0; got != 2 {
+	items := outboxPeek()
+	if got := len(items); got != 2 {
 		t.Fatalf("báo 80%% 1 lần + hết lượt 1 lần, được %d", got)
 	}
 	var texts []string
 	for i := 0; i < 2; i++ {
-		m := <-liveQueue
+		m := items[i]
 		texts = append(texts, m.Text)
 		if m.Kind != "aibaocao" {
 			t.Error("chỉ gửi chủ app")

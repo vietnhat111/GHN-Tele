@@ -96,6 +96,8 @@ func watch() {
 
 	safeGo("dọn nhật ký", cleanOldLogs)
 	seen := loadSeen()
+	replayMsgs(seen) // lần trước tắt máy giữa lúc ghi → tin nằm trong trạng thái được gửi tiếp
+	safeGo("gửi tin", func() { outQ.run(botStop) })
 	last := lastScanTime()
 	// silent = chưa có gốc để so. Chỉ hạ cờ khi quét THÀNH CÔNG, nếu không lần
 	// quét đầu lỗi sẽ làm lần sau coi mọi chuyến là mới.
@@ -132,18 +134,17 @@ func watch() {
 		inWin := inWatchWindow(now, cfg)
 		if summaryDue(cfg, seen.Day, now, inWin) {
 			// hết khung giờ (hoặc máy bật lại sau giờ / qua ngày) → tổng kết một lần
-			enqueue(loud(summaryWithAI(cfg, seen.Day, now)).as("tongket")) // có chuông (chủ app chọn, 2.58.4)
-			go sendNeedDigest(cfg, now)                                    // cụm từ anh em hỏi mà bot chưa hiểu → nhờ chủ app dạy (kèm nút 🎓)
+			out := []outMsg{loud(summaryWithAI(cfg, seen.Day, now)).as("tongket")} // có chuông (chủ app chọn, 2.58.4)
+			go sendNeedDigest(cfg, now)                                            // cụm từ anh em hỏi mà bot chưa hiểu → nhờ chủ app dạy (kèm nút 🎓)
 			if day := dayOf(seen.Day, now); weeklyDue(day) {
 				if w := weeklyMsg(cfg, weekTotals(day), loadRoster()); w != "" {
-					enqueue(quiet(w).as("tongket"))
+					out = append(out, quiet(w).as("tongket"))
 				}
 			}
 			logf("[watch] Đã gửi tổng kết: %d xe vào kho", len(seen.Day.Arrived))
 			seen.Day = newDay()
-			saveSeen(seen)
+			commitMsgs(seen, out)
 		}
-		outboxFlush(now)     // tin chưa gửi được lúc mất mạng → gửi bù
 		heartbeat(cfg, now)  // 💓 báo "còn sống" cho healthchecks.io
 		autoBackup(cfg, now) // 💾 chưa có bản sao lưu nào → tự gửi 1 bản cho chủ app
 		if botStale(now) {   // vòng nghe lệnh im quá 5 phút (báo xe vẫn chạy, nhưng lệnh /xe, AI… không nhận)
@@ -166,15 +167,16 @@ func watch() {
 			}
 			sh, hasShift := currentShift(now, cfg)
 			if ok {
+				var out []outMsg
 				if opening {
 					opening = false
 					if silent {
-						enqueue(quiet(startMsg(cfg, arr, up)).as("batapp"))
+						out = append(out, quiet(startMsg(cfg, arr, up)).as("batapp"))
 					} else if afterUpd && len(msgs) == 0 {
 						// vừa cài bản mới, không có gì đổi → nhóm đã có tin 🆕 nâng cấp, khỏi báo thêm
-						enqueue(quiet(resumeQuietMsg(arr, up)).as("capnhat"))
+						out = append(out, quiet(resumeQuietMsg(arr, up)).as("capnhat"))
 					} else {
-						enqueue(quiet(resumeMsg(cfg, last, len(msgs), arr, up)).as("batapp"))
+						out = append(out, quiet(resumeMsg(cfg, last, len(msgs), arr, up)).as("batapp"))
 					}
 					if hasShift {
 						curShift = sh.Name // vừa bật: tin mở đầu đã có tóm tắt
@@ -182,9 +184,7 @@ func watch() {
 				}
 				silent = false
 				shiftDue := hasShift && sh.Name != curShift
-				for _, m := range dropNewIfShift(msgs, shiftDue) {
-					enqueue(m)
-				}
+				commitMsgs(seen, append(out, dropNewIfShift(msgs, shiftDue)...))
 				switch {
 				case !hasShift:
 					curShift = "" // ra khỏi ca → ca sau lại báo đầu ca
@@ -195,9 +195,8 @@ func watch() {
 					if wx := shiftWeatherLine(cfg, sh.Name, now); wx != "" { // 🌦 thời tiết trong ca
 						msg += "\n" + wx
 					}
-					enqueue(quiet(msg).as("ca")) // qua hàng đợi để đúng thứ tự
 					heldClear(seen)
-					saveSeen(seen)
+					commitMsgs(seen, []outMsg{quiet(msg).as("ca")}) // qua hàng đợi để đúng thứ tự
 				}
 			}
 			// quét lỗi: không đổi ca, không gửi tóm tắt rỗng — vòng sau thử lại
@@ -220,6 +219,18 @@ func watch() {
 	}
 }
 
+var pollPanics int // số vòng quét lỗi lạ liên tiếp (chỉ luồng theo dõi dùng)
+
+// undoPoll: vòng quét chết giữa chừng, tin chưa kịp tạo → trả trạng thái về như trước để vòng sau báo lại.
+// Lỗi lặp lại thì chấp nhận bỏ lần đó, không thì cứ vấp mãi một chỗ và không báo được gì nữa.
+func undoPoll(seen *SeenStore, times int) {
+	if times == 1 {
+		*seen = *loadSeen()
+		return
+	}
+	saveSeen(seen)
+}
+
 // safePoll: một vòng quét lỗi không được làm chết cả tiến trình.
 func safePoll(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, msgs []outMsg, ok bool) {
 	defer func() {
@@ -227,7 +238,11 @@ func safePoll(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 			logf("[watch] LỖI NGHIÊM TRỌNG: %v", r)
 			alert(*cfg, "panic", "⚠️ <b>Vòng quét bị lỗi</b>\n"+esc(fmt.Sprint(r))+"\nApp vẫn chạy tiếp.")
 			ok = false
+			pollPanics++
+			undoPoll(seen, pollPanics)
+			return
 		}
+		pollPanics = 0
 	}()
 	return pollLive(cfg, seen, silent)
 }

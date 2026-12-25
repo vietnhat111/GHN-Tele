@@ -26,6 +26,8 @@ func tgCall(token, method string, params map[string]interface{}) error {
 	return err
 }
 
+var tgRetryStep = 2 * time.Second // nghỉ giữa các lần thử trong 1 lần gọi
+
 // tgCallResult: như tgCall, trả thêm phần "result" của Telegram (vd. tin vừa gửi → message_id).
 func tgCallResult(token, method string, params map[string]interface{}) (json.RawMessage, error) {
 	var last error
@@ -36,7 +38,7 @@ func tgCallResult(token, method string, params map[string]interface{}) (json.Raw
 			if tgTimeout(method) == tgSendTimeout && isTimeoutErr(err) {
 				break // gửi tin mà quá hạn chờ: Telegram có thể ĐÃ nhận → không gửi lại ngay (tránh tin trùng)
 			}
-			time.Sleep(time.Duration(try+1) * 2 * time.Second)
+			time.Sleep(time.Duration(try+1) * tgRetryStep)
 			continue
 		}
 		var resp struct {
@@ -61,7 +63,7 @@ func tgCallResult(token, method string, params map[string]interface{}) (json.Raw
 			continue
 		}
 		if code >= 500 { // lỗi tạm thời của Telegram
-			time.Sleep(time.Duration(try+1) * 2 * time.Second)
+			time.Sleep(time.Duration(try+1) * tgRetryStep)
 			continue
 		}
 		return nil, tgPermanent{last} // 400/401/403: thử lại cũng vô ích
@@ -134,10 +136,18 @@ func sendTelegramAt(c Config, t chatTarget, text string, quiet bool) error {
 
 // sendTelegramAtID: gửi, trả về message_id (chỉ khi tin gửi nguyên 1 phần, HTML — để sửa lại sau; 0 = không sửa được).
 func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, error) {
+	id, _, err := sendParts(c, t, text, quiet, 0)
+	return id, err
+}
+
+// sendParts: gửi từ phần thứ from. sent = số phần đã gửi xong, kể cả khi lỗi giữa chừng → lần sau gửi tiếp từ đó.
+func sendParts(c Config, t chatTarget, text string, quiet bool, from int) (id int64, sent int, err error) {
 	parts := splitMsg(text)
-	var id int64
 	for i, part := range parts {
-		if i > 0 {
+		if i < from {
+			continue
+		}
+		if i > from {
 			time.Sleep(tgGap)
 		}
 		res, err := tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, part, quiet))
@@ -162,7 +172,7 @@ func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, e
 			}
 		}
 		if err != nil {
-			return 0, err
+			return 0, i, err
 		}
 		_ = plain
 		if len(parts) == 1 { // cả khi gửi dạng chữ thường vẫn lấy mã tin — để nhớ, sửa, và không gửi trùng
@@ -174,7 +184,7 @@ func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, e
 			}
 		}
 	}
-	return id, nil
+	return id, len(parts), nil
 }
 
 // sendTelegramTo: gửi tới từng nơi; trả về những nơi lỗi (để chỉ gửi lại nơi đó,
@@ -183,34 +193,30 @@ func sendTelegramTo(c Config, targets []chatTarget, text string, quiet bool) (fa
 	return sendTelegramToRef(c, targets, text, quiet, "")
 }
 
-// sendTelegramToMsg: gửi tin + nhớ để sửa (Ref) + thả cảm xúc theo tình hình (Mood).
-func sendTelegramToMsg(c Config, targets []chatTarget, m outMsg) (failed []chatTarget, errs []error) {
-	for _, t := range targets {
-		if m.Ref != "" && sentRecently(m.Ref, t.chat, time.Now()) {
-			logf("[telegram] Bỏ tin trùng: xe %s đã báo tới %s", m.Ref, t.chat)
-			continue // đã gửi tin "xe đến kho" của chuyến này tới nơi này rồi → không gửi lần nữa
+// sendOne: gửi 1 tin tới 1 nơi từ phần thứ from + nhớ để sửa (Ref) + thả cảm xúc theo tình hình (Mood).
+func sendOne(c Config, t chatTarget, m outMsg, from int) (sent int, err error) {
+	if m.Ref != "" && sentRecently(m.Ref, t.chat, time.Now()) {
+		logf("[telegram] Bỏ tin trùng: xe %s đã báo tới %s", m.Ref, t.chat)
+		return 0, nil // đã gửi tin "xe đến kho" của chuyến này tới nơi này rồi → không gửi lần nữa
+	}
+	text, quiet := m.Text, m.Quiet
+	if c.AskOnly && m.Short != "" && t.chat == c.TelegramChat && t.chat != c.TelegramPersonal {
+		text, quiet = m.Short, true // nhóm chỉ nhận 1 dòng, không chuông
+	}
+	id, sent, err := sendParts(c, t, text, quiet, from)
+	if err != nil {
+		return sent, fmt.Errorf("gửi tới %s: %w", t.chat, err)
+	}
+	if id > 0 {
+		rememberDel(c, m.Kind, t.chat, id, time.Now())
+		if m.Ref != "" {
+			rememberSent(m.Ref, t, id, text, time.Now())
 		}
-		text, quiet := m.Text, m.Quiet
-		if c.AskOnly && m.Short != "" && t.chat == c.TelegramChat && t.chat != c.TelegramPersonal {
-			text, quiet = m.Short, true // nhóm chỉ nhận 1 dòng, không chuông
-		}
-		id, err := sendTelegramAtID(c, t, text, quiet)
-		if err != nil {
-			failed = append(failed, t)
-			errs = append(errs, fmt.Errorf("gửi tới %s: %w", t.chat, err))
-			continue
-		}
-		if id > 0 {
-			rememberDel(c, m.Kind, t.chat, id, time.Now())
-			if m.Ref != "" {
-				rememberSent(m.Ref, t, id, text, time.Now())
-			}
-			if e := c.moodEmoji(m.Mood, m.Kien); e != "" {
-				reactTo(c, t.chat, id, e)
-			}
+		if e := c.moodEmoji(m.Mood, m.Kien); e != "" {
+			reactTo(c, t.chat, id, e)
 		}
 	}
-	return
+	return sent, nil
 }
 
 // sendTelegramToRef: ref = mã chuyến → nhớ tin đã gửi để sau sửa lại (vd. ✅ bàn giao xong).

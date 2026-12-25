@@ -173,9 +173,9 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 		aiHealthMu.Lock()
 		aiBadUntil = map[string]time.Time{}
 		aiHealthMu.Unlock()
-		for len(liveQueue) > 0 {
-			<-liveQueue
-		}
+		outQ.mu.Lock()
+		outQ.items = nil
+		outQ.mu.Unlock()
 		tgBase, geminiBase, claudeBase, cfgPath, exeDir = oldTg, oldG, oldC, oldCfg, oldDir
 		chatMu.Lock()
 		chatData = nil

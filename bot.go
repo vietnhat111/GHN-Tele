@@ -144,14 +144,23 @@ var ownerCommands = []struct{ cmd, desc string }{
 	{"bat", "Báo lại"},
 }
 
+var botWG sync.WaitGroup // các luồng của startBot: dừng hẳn hết thì mới về 0
+
+func bgGo(name string, fn func()) {
+	botWG.Add(1)
+	safeGo(name, func() { defer botWG.Done(); fn() })
+}
+
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
-	safeGo("dọn tin cũ", func() { sweeper(stop) })
-	safeGo("in từ máy kho", func() { rawListen(stop) })   // 🖥 máy in «Tem GHN» trên máy kho → trạm in
-	safeGo("tin trạm in", func() { stationListen(stop) }) // 🔧 có người đổi cài đặt ở trạm in → báo chủ app
-	safeGo("trạm in", func() { stationLoop(stop) })       // 🖨 trạm in cũ hơn bản trong bot → tự nâng cấp
-	safeGo("duyệt lời bình", func() { nightLoop(stop) })  // 🌙 trước giờ nghỉ 10 phút
+	bgGo("dọn tin cũ", func() { sweeper(stop) })
+	bgGo("in từ máy kho", func() { rawListen(stop) })   // 🖥 máy in «Tem GHN» trên máy kho → trạm in
+	bgGo("tin trạm in", func() { stationListen(stop) }) // 🔧 có người đổi cài đặt ở trạm in → báo chủ app
+	bgGo("trạm in", func() { stationLoop(stop) })       // 🖨 trạm in cũ hơn bản trong bot → tự nâng cấp
+	bgGo("duyệt lời bình", func() { nightLoop(stop) })  // 🌙 trước giờ nghỉ 10 phút
+	botWG.Add(1)
 	go func() {
+		defer botWG.Done()
 		// vòng nghe lệnh lỗi lạ → tự chạy lại sau 10 giây (không kéo cả app chết theo)
 		for {
 			if safeRun("bot", func() { botLoop(stop) }) {

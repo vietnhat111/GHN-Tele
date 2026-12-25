@@ -1,9 +1,6 @@
 package main
 
-import (
-	"sync"
-	"time"
-)
+import "time"
 
 // ---------------------------------------------------------------- gửi tin
 
@@ -26,68 +23,34 @@ type outMsg struct {
 func loud(t string) outMsg  { return outMsg{Text: t} }
 func quiet(t string) outMsg { return outMsg{Text: t, Quiet: true} }
 
-var liveQueue = make(chan outMsg, 200)
-var liveOnce sync.Once
-
-// sendBackoff: thử lại nơi bị lỗi (mất mạng tạm) — tổng ~3 phút rồi mới bỏ.
+// sendBackoff: giờ thử lại ở nơi bị lỗi; hết danh sách thì giữ nhịp cuối tới khi gửi được hoặc quá outboxKeep.
 var sendBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.Second, 2 * time.Minute}
 
-// deliver: gửi một tin tới mọi nơi nhận; nơi lỗi tạm thời thì thử lại riêng nơi đó.
-// Thử hết mà vẫn lỗi (mất mạng / Telegram bị chặn lâu) → cất vào hộp thư chờ, gửi bù sau
-// chứ không bỏ tin — app đã ghi nhớ "đã báo" nên bỏ tin là mất hẳn.
+// deliver: gửi ngay 1 tin, đợi tới khi xong ở mọi nơi hoặc hết các lần thử (dùng cho kiểm thử và gửi trực tiếp).
 func deliver(c Config, m outMsg) {
-	if len(m.Done) > 0 {
-		editDone(c, m.Done)
-		return
-	}
-	if m.Sticker { // tin sticker còn sót trong hộp thư chờ của bản cũ — đã bỏ tính năng, không gửi
-		return
-	}
-	targets := m.To
-	if targets == nil {
-		targets = c.targetsFor(m.Kind)
-	}
-	if len(targets) == 0 {
-		return // loại tin này đã tắt ở mọi nơi
-	}
-	for attempt := 0; ; attempt++ {
-		failed, errs := sendTelegramToMsg(c, targets, m)
-		if len(failed) == 0 {
-			return
+	o := newOutbox()
+	o.mem = true
+	o.add(newOutboxItem(m))
+	for tries := 0; ; {
+		did, wait := o.step(c, time.Now())
+		if did {
+			continue
 		}
-		var retry []chatTarget
-		for i, t := range failed {
-			if isPermanent(errs[i]) {
-				logf("[telegram] Bỏ %s: %v", t.chat, errs[i])
-				continue
-			}
-			retry = append(retry, t)
+		if tries++; wait >= outboxIdle || tries > len(sendBackoff) {
+			break
 		}
-		if len(retry) == 0 {
-			return
-		}
-		if attempt >= len(sendBackoff) {
-			logf("[telegram] Chưa gửi được sau %d lần thử: %v → cất vào hộp thư chờ", attempt+1, errs[0])
-			m.To = retry
-			if m.At == 0 {
-				m.At = time.Now().UnixMilli()
-			}
-			outboxAdd(m)
-			return
-		}
-		logf("[telegram] Gửi lỗi (%v) — thử lại %d nơi sau %v", errs[0], len(retry), sendBackoff[attempt])
-		time.Sleep(sendBackoff[attempt])
-		targets = retry
+		time.Sleep(wait)
+	}
+	for _, it := range o.items { // chưa gửi được → hàng đợi trên đĩa lo tiếp
+		outQ.add(it)
 	}
 }
 
-// drainQueue: chờ hàng đợi gửi hết (trước khi thoát để cập nhật).
+// drainQueue: chờ gửi nốt các tin gửi được ngay (trước khi thoát để cập nhật). Tin còn lại nằm trên đĩa, bản mới gửi tiếp.
 func drainQueue(max time.Duration) {
-	end := time.Now().Add(max)
-	for len(liveQueue) > 0 && time.Now().Before(end) {
+	for end := time.Now().Add(max); outQ.busy() && time.Now().Before(end); {
 		time.Sleep(200 * time.Millisecond)
 	}
-	time.Sleep(1500 * time.Millisecond) // tin đang gửi dở
 }
 
 // watchWake: đánh thức vòng theo dõi (vd. chủ app bấm "Cài ngay").
@@ -100,27 +63,40 @@ func wakeWatch() {
 	}
 }
 
-func enqueue(m outMsg) {
-	liveOnce.Do(func() {
-		go func() {
-			for m := range liveQueue {
-				deliver(loadCfg(), m)
-				time.Sleep(tgGap)
-			}
-		}()
-	})
+// noteMsg: tin mới tạo → nhật ký cho trợ lý AI biết hôm nay bot đã báo gì.
+func noteMsg(m outMsg) {
 	if k, ok := kindInfo(m.Kind); m.At == 0 && ok && !k.Tech {
-		logBotEvent(loadCfg(), m) // để trợ lý AI biết hôm nay bot đã báo gì
+		logBotEvent(loadCfg(), m)
 	}
-	select {
-	case liveQueue <- m:
-	default:
-		// hàng đợi đầy (mất mạng lâu) → cất hộp thư chờ, không bỏ tin
-		logf("[watch] Hàng đợi Telegram đầy → cất hộp thư chờ")
-		if m.To == nil {
-			m.To = loadCfg().targetsFor(m.Kind)
-		}
-		m.At = time.Now().UnixMilli()
-		outboxAdd(m)
+}
+
+// enqueue: xếp tin vào hàng đợi trên đĩa; luồng gửi lo phần còn lại.
+func enqueue(m outMsg) {
+	noteMsg(m)
+	outQ.add(newOutboxItem(m))
+}
+
+// commitMsgs: ghi trạng thái theo dõi VÀ các tin phát sinh trong cùng 1 lần ghi tệp, rồi mới chuyển sang hàng đợi.
+// Tắt máy ở bất kỳ bước nào cũng không mất tin: chưa ghi → lần sau so lại vẫn thấy thay đổi; đã ghi → replayMsgs.
+func commitMsgs(seen *SeenStore, msgs []outMsg) {
+	for _, m := range msgs {
+		noteMsg(m)
+		seen.Out = append(seen.Out, newOutboxItem(m))
+	}
+	saveSeen(seen)
+	replayMsgs(seen)
+}
+
+// replayMsgs: chuyển tin nằm trong trạng thái sang hàng đợi. Chạy lại không nhân đôi (trùng ID).
+func replayMsgs(seen *SeenStore) {
+	if len(seen.Out) == 0 {
+		return
+	}
+	for _, it := range seen.Out {
+		outQ.add(it)
+	}
+	if outQ.durable() { // đĩa lỗi thì giữ cả hai nơi
+		seen.Out = nil
+		saveSeen(seen)
 	}
 }
