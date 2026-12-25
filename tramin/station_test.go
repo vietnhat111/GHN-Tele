@@ -25,13 +25,16 @@ type fakeMachine struct {
 	saved   settings
 	exe     string
 	tune    inproto.Tune
+	notices []inproto.Notice
 	instErr error
 }
 
-func (f *fakeMachine) PC() string                          { return "MAY2" }
-func (f *fakeMachine) Printers() ([]winkit.Printer, error) { return nil, nil }
-func (f *fakeMachine) Trouble(string) string               { return f.trouble }
-func (f *fakeMachine) Save(s settings) error               { f.saved = s; return nil }
+func (f *fakeMachine) PC() string                           { return "MAY2" }
+func (f *fakeMachine) Printers() ([]winkit.Printer, error)  { return nil, nil }
+func (f *fakeMachine) Trouble(string) string                { return f.trouble }
+func (f *fakeMachine) SaveNotices(l []inproto.Notice) error { f.notices = l; return nil }
+func (f *fakeMachine) Who() string                          { return "kho" }
+func (f *fakeMachine) Save(s settings) error                { f.saved = s; return nil }
 func (f *fakeMachine) Print(_, title string, _ image.Image, t inproto.Tune) error {
 	f.tune = t
 	f.titles = append(f.titles, title)

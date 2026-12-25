@@ -24,11 +24,12 @@ import (
 )
 
 const (
-	exeName  = "tram-in.exe"
-	confName = "tram-in.json"
-	runKey   = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-	runName  = "TramInGHN"
-	readWait = 60 * time.Second
+	exeName    = "tram-in.exe"
+	confName   = "tram-in.json"
+	noticeName = "tin-bao.json" // tin báo chủ app chưa giao được
+	runKey     = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+	runName    = "TramInGHN"
+	readWait   = 60 * time.Second
 
 	newName, oldName, badName = "tram-in-moi.exe", "tram-in-cu.exe", "tram-in-hong.exe"
 	flagCheck                 = "--kiem" // chỉ in số bản rồi thoát
@@ -55,40 +56,73 @@ func fail(f string, v ...interface{}) {
 
 type confFile struct {
 	settings
-	Sealed string `json:"code"`
+	Sealed    string `json:"code"`
+	SealedPIN string `json:"pin,omitempty"`
+}
+
+func unseal(s string) string {
+	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || len(raw) == 0 {
+		return ""
+	}
+	p, err := winkit.Unprotect(raw, entropy)
+	if err != nil {
+		return ""
+	}
+	return string(p)
+}
+
+func seal(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	raw, err := winkit.Protect([]byte(s), entropy)
+	return base64.StdEncoding.EncodeToString(raw), err
 }
 
 func loadConf() settings {
 	var c confFile
-	b, err := os.ReadFile(filepath.Join(homeDir(), confName))
+	b, err := os.ReadFile(inHome(confName))
 	if err != nil || json.Unmarshal(b, &c) != nil {
 		return settings{}
 	}
-	if raw, err := base64.StdEncoding.DecodeString(c.Sealed); err == nil && len(raw) > 0 {
-		if p, err := winkit.Unprotect(raw, entropy); err == nil {
-			c.settings.Code = string(p)
-		}
-	}
+	c.settings.Code, c.settings.PIN = unseal(c.Sealed), unseal(c.SealedPIN)
 	return c.settings
 }
 
-func (win) Save(s settings) error {
+func (win) Save(s settings) (err error) {
 	c := confFile{settings: s}
-	raw, err := winkit.Protect([]byte(s.Code), entropy)
+	if c.Sealed, err = seal(s.Code); err != nil {
+		return err
+	}
+	if c.SealedPIN, err = seal(s.PIN); err != nil {
+		return err
+	}
+	return writeJSON(confName, c)
+}
+
+func writeJSON(name string, v interface{}) error {
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	c.Sealed = base64.StdEncoding.EncodeToString(raw)
-	b, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	p := filepath.Join(homeDir(), confName)
+	p := inHome(name)
 	if err := os.WriteFile(p+".tmp", b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(p+".tmp", p)
 }
+
+func (win) SaveNotices(l []inproto.Notice) error { return writeJSON(noticeName, l) }
+
+func loadNotices() (l []inproto.Notice) {
+	if b, err := os.ReadFile(inHome(noticeName)); err == nil {
+		_ = json.Unmarshal(b, &l)
+	}
+	return l
+}
+
+func (win) Who() string { return os.Getenv("USERNAME") }
 
 // ---- tự cài
 
@@ -262,14 +296,23 @@ func printerNames(s *station) ([]string, string) {
 }
 
 func setPrinter(s *station, name string) {
+	old := s.get().Printer
+	if name == old {
+		return
+	}
 	if err := s.edit(func(c *settings) { c.Printer = name }); err != nil {
 		say(kBad, "Không lưu được cài đặt", err.Error())
 		return
 	}
 	say(kInfo, "Đã chọn máy in", name)
+	if old != "" {
+		s.report("đổi máy in từ «" + old + "» sang «" + name + "»")
+	}
 }
 
 func newCode(s *station) {
+	s.report("tạo mã ghép nối mới, bot phải ghép nối lại mới in được")
+	s.box.flush(deliverWait) // đổi mã xong thì bot này không lấy tin được nữa
 	if _, err := s.renew(); err != nil {
 		say(kBad, "Không đổi được mã", err.Error())
 		return
@@ -277,13 +320,22 @@ func newCode(s *station) {
 	say(kInfo, "Đã tạo mã ghép nối mới", "Nhắn lại cho bot dòng chữ ở trên")
 }
 
-func remove() {
+func remove(s *station) {
+	s.report("gỡ trạm in khỏi máy")
+	s.box.flush(deliverWait)
 	if err := winkit.Admin(scriptClose); err != nil {
 		say(kBad, "Chưa gỡ được luật tường lửa", err.Error())
 	}
 	_ = reg(`delete "` + runKey + `" /v ` + runName + ` /f`)
 	_ = os.Remove(inHome(confName))
+	_ = os.Remove(inHome(noticeName))
 	box(0, "Đã gỡ, máy sẽ không tự mở trạm in nữa. Thư mục còn lại, xoá tay được:\n"+homeDir(), 0)
+	quit(0)
+}
+
+func quitByUser(s *station) {
+	s.report("tắt trạm in (bấm Thoát), bot không in được cho tới khi mở lại")
+	s.box.flush(deliverWait)
 	quit(0)
 }
 
@@ -336,12 +388,14 @@ func main() {
 		fail("Không lưu được cài đặt: %v", err)
 	}
 	s := newStation(win{}, st, say)
+	s.box = newInbox(loadNotices(), win{}.SaveNotices)
 	l := &listener{h: &s.srv}
 	s.restart = func() { swap(s, l) }
 	hidden := inTray && st.Printer != "" && st.Paired && st.Opened // còn việc phải làm thì để cửa sổ hiện
 	if !startUI(actions{
-		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: remove,
+		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: func() { remove(s) }, quit: func() { quitByUser(s) },
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
+		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
 		settings: s.get, trouble: func() string { return s.trouble(s.get().Printer) },
 	}, hidden) {
 		fail("Không mở được cửa sổ trạm in.")

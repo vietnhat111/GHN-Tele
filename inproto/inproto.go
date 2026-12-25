@@ -43,6 +43,8 @@ const (
 	OpPrint = "in"
 	OpTest  = "thu"
 	OpNew   = "nangcap" // gói bản mới của trạm in
+	OpWait  = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
+	OpLock  = "khoa"    // đặt / bỏ PIN
 )
 
 // Tune: chỉnh tem trên giấy. Giá trị 0 = như gốc.
@@ -69,6 +71,32 @@ func (t Tune) Clamp() Tune {
 		min(max(t.Ink, -TuneInk), TuneInk), min(max(t.Zoom, TuneZoomMin), 100)}
 }
 
+// PIN khoá cài đặt trên trạm in: số chữ số.
+const (
+	PINMin = 4
+	PINMax = 8
+)
+
+// ValidPIN: 4–8 chữ số.
+func ValidPIN(s string) bool {
+	if len(s) < PINMin || len(s) > PINMax {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// Notice: 1 tin trạm in báo chủ app. ID tăng dần.
+type Notice struct {
+	ID   int64  `json:"id"`
+	At   int64  `json:"at"` // giây Unix
+	Text string `json:"text"`
+}
+
 type Request struct {
 	Tune
 	Op    string `json:"op"`
@@ -77,15 +105,19 @@ type Request struct {
 	Ver   string `json:"ver,omitempty"` // OpNew: số bản, chữ ký, tệp nén
 	Sig   []byte `json:"sig,omitempty"`
 	Gz    []byte `json:"gz,omitempty"`
+	Ack   int64  `json:"ack,omitempty"` // OpWait: đã nhận các tin tới số này
+	PIN   string `json:"pin,omitempty"` // OpLock: rỗng = bỏ PIN
 }
 
 type Reply struct {
-	OK      bool   `json:"ok"`
-	Queued  bool   `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
-	Msg     string `json:"msg,omitempty"`
-	PC      string `json:"pc,omitempty"`
-	Printer string `json:"printer,omitempty"`
-	Ver     string `json:"ver,omitempty"` // bản trạm in; trống = 1.0.0
+	OK      bool     `json:"ok"`
+	Queued  bool     `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
+	Msg     string   `json:"msg,omitempty"`
+	PC      string   `json:"pc,omitempty"`
+	Printer string   `json:"printer,omitempty"`
+	Ver     string   `json:"ver,omitempty"`    // bản trạm in; trống = 1.0.0
+	Locked  bool     `json:"locked,omitempty"` // có đặt PIN
+	Notices []Notice `json:"notices,omitempty"`
 }
 
 var (

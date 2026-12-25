@@ -36,6 +36,7 @@ const (
 	wmTray, wmShowMe, wmRefresh, wmPick         = 0x8001, 0x8002, 0x8003, 0x8004 // WM_APP + …
 	vkTab, vkReturn, vkSpace, vkShift, vkEscape = 0x09, 0x0D, 0x20, 0x10, 0x1B
 	swHide, swMinimize, swRestore               = 0, 7, 9
+	vkBack, vkNumpad0                           = 0x08, 0x60
 	sizeMinimized, htClient, tmeLeave           = 1, 1, 2
 	nimAdd, nimModify, nimDelete                = 0, 1, 2
 	nifMessage, nifIcon, nifTip, nifInfo        = 0x1, 0x2, 0x4, 0x10
@@ -187,11 +188,12 @@ func wakeOther() bool {
 
 // actions: việc của các nút. Chạy ngoài luồng cửa sổ, mỗi lúc 1 việc.
 type actions struct {
-	test, open, code, remove func()
-	printers                 func() (names []string, current string)
-	setPrinter               func(string)
-	settings                 func() settings
-	trouble                  func() string
+	test, open, code, remove, quit func()
+	printers                       func() (names []string, current string)
+	setPrinter                     func(string)
+	settings                       func() settings
+	trouble                        func() string
+	pinAlarm                       func() // sai PIN nhiều lần
 }
 
 type ui struct {
@@ -205,6 +207,9 @@ type ui struct {
 	shapes                 []shape
 	hover, down, focus     action
 	scroll                 int
+	pad                    *pinPad // đang hỏi PIN
+	pending                func()  // việc làm sau khi đúng PIN
+	gate                   pinGate
 	told                   bool   // đã nhắc «vẫn chạy ở đây»
 	tip                    string // chữ đang hiện khi rê vào biểu tượng
 	waited                 int    // số nhịp đang ẩn mà chưa có biểu tượng
@@ -338,7 +343,7 @@ func (u *ui) view() view {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return view{St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
-		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now)}
+		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad}
 }
 
 func (u *ui) notify(op uintptr, flags uint32, info string) bool {
@@ -399,6 +404,7 @@ func (u *ui) show() {
 
 // tuck: ẩn xuống biểu tượng.
 func (u *ui) tuck() {
+	u.closePad()
 	if !u.added.Load() {
 		pShowWindow.Call(u.wnd, swMinimize)
 		return
@@ -484,6 +490,25 @@ func (u *ui) mouseUp(l uintptr) {
 }
 
 func (u *ui) key(vk uintptr) {
+	if u.pad != nil {
+		switch {
+		case vk >= '0' && vk <= '9':
+			u.padKey(actDigit + action(vk-'0'))
+			return
+		case vk >= vkNumpad0 && vk <= vkNumpad0+9:
+			u.padKey(actDigit + action(vk-vkNumpad0))
+			return
+		case vk == vkBack:
+			u.padKey(actErase)
+			return
+		case vk == vkReturn && u.focus == actNone:
+			u.padKey(actEnter)
+			return
+		case vk == vkEscape:
+			u.padKey(actCancel)
+			return
+		}
+	}
 	switch vk {
 	case vkTab:
 		dir := 1
@@ -570,7 +595,7 @@ func (u *ui) trayMenu() {
 	case menuTest:
 		u.do(u.act.test)
 	case menuQuit:
-		quit(0)
+		u.guard("thoát trạm in", func() { u.tuck(); go u.act.quit() })
 	}
 }
 
@@ -595,16 +620,7 @@ func (u *ui) press(a action) {
 	case actOpen:
 		u.do(u.act.open)
 	case actPrinter:
-		u.do(func() { // hỏi Windows mất vài giây → lấy xong mới bật menu ở luồng cửa sổ
-			names, cur := u.act.printers()
-			if len(names) == 0 {
-				return
-			}
-			u.mu.Lock()
-			u.names, u.cur = names, cur
-			u.mu.Unlock()
-			pPostMessage.Call(u.wnd, wmPick, 0, 0)
-		})
+		u.guard("đổi máy in", u.askPrinters)
 	case actCopy:
 		if u.copyText(pairText(u.act.settings().Code)) {
 			u.mu.Lock()
@@ -615,18 +631,76 @@ func (u *ui) press(a action) {
 		}
 	case actMore:
 		u.moreMenu()
+	default: // phím trên bảng PIN
+		u.padKey(a)
 	}
+}
+
+// guard: có đặt PIN thì hỏi trước, đúng mới làm f. Mỗi lần đúng chỉ mở cho 1 việc.
+func (u *ui) guard(title string, f func()) {
+	if u.act.settings().PIN == "" {
+		f()
+		return
+	}
+	u.pad, u.pending, u.focus = &pinPad{Title: title}, f, actNone
+	u.show()
+}
+
+func (u *ui) closePad() {
+	if u.pad != nil {
+		u.pad, u.pending, u.focus = nil, nil, actNone
+		u.refresh()
+	}
+}
+
+func (u *ui) padKey(a action) {
+	if u.pad == nil {
+		return
+	}
+	submit, cancel := u.pad.feed(a)
+	if cancel {
+		u.closePad()
+		return
+	}
+	if submit {
+		ok, msg, alarm := u.gate.check(u.act.settings().PIN, u.pad.Entry, time.Now())
+		if alarm {
+			go u.act.pinAlarm()
+		}
+		if ok {
+			f := u.pending
+			u.closePad()
+			f()
+			return
+		}
+		u.pad.Entry, u.pad.Err = "", msg
+	}
+	u.refresh()
+}
+
+// askPrinters: hỏi danh sách máy in rồi bật menu chọn.
+func (u *ui) askPrinters() {
+	u.do(func() { // hỏi Windows mất vài giây → lấy xong mới bật menu ở luồng cửa sổ
+		names, cur := u.act.printers()
+		if len(names) == 0 {
+			return
+		}
+		u.mu.Lock()
+		u.names, u.cur = names, cur
+		u.mu.Unlock()
+		pPostMessage.Call(u.wnd, wmPick, 0, 0)
+	})
 }
 
 func (u *ui) moreMenu() {
 	switch u.popup([]menuItem{{menuCode, "Mã ghép nối mới…", false}, {menuRemove, "Gỡ trạm in khỏi máy này…", false}}) {
 	case menuCode:
-		if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được.", mbYesNo|mbQuestion) == idYes {
-			u.do(u.act.code)
+		if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion) == idYes {
+			u.guard("tạo mã ghép nối mới", func() { u.do(u.act.code) })
 		}
 	case menuRemove:
-		if box(u.wnd, "Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa.", mbYesNo|mbQuestion) == idYes {
-			u.do(u.act.remove)
+		if box(u.wnd, "Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion) == idYes {
+			u.guard("gỡ trạm in", func() { u.do(u.act.remove) })
 		}
 	}
 }

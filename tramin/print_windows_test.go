@@ -31,7 +31,7 @@ func TestConfRoundTrip(t *testing.T) {
 	if err := os.MkdirAll(homeDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	in := settings{Printer: "XP-365B", Code: "ABCDEFGHJKLM", Paired: true, Opened: true}
+	in := settings{Printer: "XP-365B", Code: "ABCDEFGHJKLM", PIN: "4821", Paired: true, Opened: true}
 	if err := (win{}).Save(in); err != nil {
 		t.Fatal(err)
 	}

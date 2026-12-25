@@ -29,6 +29,7 @@ const (
 	kGood
 	kWarn
 	kBad
+	kOff // xám: ô PIN chưa nhập
 )
 
 // event: 1 dòng trong «Gần đây».
@@ -49,6 +50,10 @@ const (
 	actOpen // mở tường lửa cho bot gọi vào
 	actCopy
 	actMore
+	actErase
+	actEnter
+	actCancel
+	actDigit action = 100 // 100…109: phím số
 )
 
 type box4 struct{ X, Y, W, H int }
@@ -90,6 +95,10 @@ const (
 	stPrimary
 	stPlain
 	stLink
+	stKey // phím số
+	stCenterHead
+	stCenter
+	stCenterBad
 )
 
 // view: mọi thứ giao diện cần biết.
@@ -101,6 +110,7 @@ type view struct {
 	Events  []event // mới nhất đứng đầu
 	Scroll  int     // số dòng đã cuộn
 	Today   string  // ngày hôm nay (dayOf)
+	Pad     *pinPad // khác nil: đang hỏi PIN
 }
 
 func dayOf(t time.Time) string { return t.Format("2006-01-02") }
@@ -171,6 +181,9 @@ func (v view) clampScroll(s int) int {
 }
 
 func (v view) compose() []shape {
+	if v.Pad != nil {
+		return v.Pad.compose()
+	}
 	in := viewW - 2*pad
 	k, head, sub := v.headline()
 	out := []shape{

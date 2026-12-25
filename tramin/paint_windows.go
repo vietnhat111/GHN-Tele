@@ -33,6 +33,7 @@ var kindColor = map[kind][2]argb{
 	kGood: {0xFF2B8A3E, 0xFFE6F5EA},
 	kWarn: {0xFFD9780B, 0xFFFDF1DF},
 	kBad:  {0xFFC92A2A, 0xFFFBE9E9},
+	kOff:  {0xFFD5DAE1, 0xFFF4F5F7},
 }
 
 const (
@@ -98,6 +99,7 @@ type painter struct {
 var fontSpec = map[style][2]int{
 	stBody: {10, 400}, stTitle: {10, 600}, stHead: {15, 600}, stCode: {13, 700}, stMuted: {9, 400}, stMutedRight: {9, 400},
 	stPrimary: {10, 600}, stPlain: {10, 400}, stLink: {9, 600},
+	stKey: {15, 400}, stCenterHead: {15, 600}, stCenter: {9, 400}, stCenterBad: {9, 600},
 }
 
 func newPainter(scale float64) *painter {
@@ -180,7 +182,7 @@ func (p *painter) block(g uintptr, s shape, lk look) {
 			} else if hover {
 				fill = colAccentH
 			}
-		case stPlain:
+		case stPlain, stKey:
 			fill, edge = colCard, colBar
 		}
 		if s.Style != stPrimary {
@@ -286,6 +288,12 @@ func (p *painter) label(dc uintptr, s shape, lk look) {
 		c = colWhite
 	case stLink:
 		c = colAccent
+	case stCenterHead:
+		flags = dtCenter
+	case stCenter:
+		c, flags = colMuted, dtCenter
+	case stCenterBad:
+		c, flags = kindColor[kBad][0], dtCenter
 	}
 	if s.Type == shButton {
 		flags = dtCenter

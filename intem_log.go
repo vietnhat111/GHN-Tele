@@ -171,6 +171,8 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 			return "Cách dùng: /in so · /in so hom qua · /in so 24/12", nil, true
 		}
 		return soInText(loadSoIn(), d, dayKey(d) == dayKey(now)), nil, true
+	case "khoa", "pin":
+		return lockCommand(cfg, args[1:], private), nil, true
 	case "nhac":
 		return watchCommand(cfg, args[1:]), nil, true
 	case "chinh":

@@ -12,7 +12,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.5.0"
+const version = "1.6.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -30,12 +30,15 @@ type machine interface {
 	Trouble(printer string) string // "" = sẵn sàng
 	Print(printer, title string, img image.Image, t inproto.Tune) error
 	Save(settings) error
+	SaveNotices([]inproto.Notice) error
+	Who() string                          // tài khoản Windows đang dùng
 	Install(exe []byte, ver string) error // chạy thử bản mới rồi thế chỗ; lỗi thì bản cũ còn nguyên
 }
 
 type settings struct {
 	Printer string `json:"printer"`
 	Code    string `json:"-"` // mã ghép nối, lưu mã hoá riêng
+	PIN     string `json:"-"` // khoá đổi cài đặt, chủ app đặt từ bot; lưu mã hoá riêng
 	Paired  bool   `json:"paired"`
 	Opened  bool   `json:"opened"`        // đã mở tường lửa
 	Day     string `json:"day,omitempty"` // đếm tem trong ngày
@@ -47,6 +50,8 @@ type station struct {
 	m   machine
 	srv inproto.Server
 	log func(k kind, title, note string)
+
+	box *inbox // tin báo chủ app
 
 	mu      sync.Mutex // giữ st
 	st      settings
@@ -60,6 +65,7 @@ type station struct {
 
 func newStation(m machine, st settings, log func(k kind, title, note string)) *station {
 	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}}
+	s.box = newInbox(nil, m.SaveNotices)
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))
 	return s
@@ -95,7 +101,7 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		}
 		s.log(kGood, "Đã ghép nối với bot", "")
 	}
-	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version}
+	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version, Locked: st.PIN != ""}
 	switch q.Op {
 	case inproto.OpHello:
 		r.Msg = s.trouble(st.Printer)
@@ -109,6 +115,11 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 			break
 		}
 		s.print(&r, "Tem "+q.Label, img, q.Tune)
+	case inproto.OpWait:
+		r.OK, r.Notices = true, s.box.take(q.Ack, noticeWait)
+	case inproto.OpLock:
+		r.Msg = s.setPIN(q.PIN)
+		r.OK, r.Locked = r.Msg == "", s.get().PIN != ""
 	case inproto.OpNew:
 		if err := s.upgrade(stationpkg.Pack{Version: q.Ver, Sig: q.Sig, Gz: q.Gz}); err != nil {
 			r.Msg = err.Error()
@@ -116,6 +127,7 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		} else {
 			r.OK = true
 			s.log(kInfo, "Đang chuyển sang bản "+q.Ver, "")
+			s.box.nudge() // bot đang đợi tin thì trả lời luôn, khỏi giữ chân lúc đổi bản
 			time.AfterFunc(restartDelay, s.restart)
 		}
 	default:

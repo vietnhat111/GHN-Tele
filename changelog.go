@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.89.0",
+		New: []string{"🔧 Có người đổi máy in, tạo mã ghép nối mới, gỡ hoặc tắt trạm in thì bot nhắn anh ngay. 🔐 /in khoa 4821 (chat riêng): các việc đó phải nhập PIN mới làm được; bỏ PIN: /in khoa tat."},
+	},
 	{Ver: "2.88.0",
 		New: []string{"🖨 Trạm in có giao diện mới: thẻ tình trạng có màu, số tem hôm nay, danh sách tem gần đây kèm lý do khi hỏng. In hỏng lúc đang ẩn thì báo cạnh đồng hồ. Trạm in từ 1.1.0 tự nhận."},
 	},

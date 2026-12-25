@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.6.0
+- Có người đổi máy in, tạo mã mới, gỡ hoặc tắt trạm in thì báo về chủ app.
+- Khoá PIN (chủ app đặt từ bot): các việc trên phải nhập PIN mới làm được. Sai 5 lần thì nghỉ 1 phút và báo chủ app.
+
 ## 1.5.0
 - Giao diện mới: thẻ tình trạng có màu, số tem trong ngày, danh sách tem gần đây kèm lý do khi hỏng, nút Chép mã ghép nối.
 - Lỡ bấm No khi Windows hỏi quyền thì có nút «Cho phép bot» để làm lại, không phải mở lại chương trình.

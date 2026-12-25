@@ -29,6 +29,9 @@ var (
 
 // stationArgHasCode: thuần — «/in tram MÃ-GHÉP-NỐI» (kể cả gõ sai vài ký tự) → tin phải xoá.
 func stationArgHasCode(args []string) bool {
+	if len(args) >= 2 && (foldVi(args[0]) == "khoa" || foldVi(args[0]) == "pin") { // /in khoa <PIN>
+		return foldVi(args[1]) != "tat"
+	}
 	if len(args) < 2 || (args[0] != "tram" && args[0] != "trạm") {
 		return false
 	}
@@ -223,7 +226,7 @@ func stationStatus(cfg Config, r inproto.Reply) string {
 	if cfg.StationAuto {
 		s += "\nĐang in thẳng, không qua nút · đổi: /in may tat"
 	}
-	return s + "\nIn thử: /in tram thu · chỉnh tem: /in chinh · sổ in: /in so\nNhắc khi mất kết nối: /in nhac · bỏ trạm in: /in tram xoa"
+	return s + "\nIn thử: /in tram thu · chỉnh tem: /in chinh · sổ in: /in so\nNhắc khi mất kết nối: /in nhac · khoá PIN: /in khoa · bỏ trạm in: /in tram xoa"
 }
 
 func stationPair(raw string, private bool) string {
@@ -242,7 +245,7 @@ func stationPair(raw string, private bool) string {
 	if err != nil {
 		return "❌ Không mã hoá được mã trên máy kho: " + esc(err.Error())
 	}
-	if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.StationAuto = sealed, addr, false }); err != nil {
+	if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.StationAuto, c.StationSeen = sealed, addr, false, 0 }); err != nil {
 		return "⚠️ Không lưu được: " + esc(err.Error())
 	}
 	logf("[in] Đã ghép nối trạm in %s ở %s", r.PC, addr)
