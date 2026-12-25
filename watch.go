@@ -441,7 +441,7 @@ func makeStopShortcut() {
 	lnk := filepath.Join(os.Getenv("USERPROFILE"), "Desktop", "Dung GHN Tele.lnk")
 	ps := fmt.Sprintf(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');`+
 		`$s.TargetPath='wscript.exe';$s.Arguments='"%s"';$s.Hotkey='CTRL+ALT+S';$s.Save()`, lnk, vbs)
-	if out, err := exec.Command("powershell", "-NoProfile", "-Command", ps).CombinedOutput(); err != nil {
+	if out, err := quietCmd("powershell", "-NoProfile", "-Command", ps).CombinedOutput(); err != nil {
 		fmt.Println("❌ Không tạo được shortcut:", err, string(out))
 		waitEnter()
 		return

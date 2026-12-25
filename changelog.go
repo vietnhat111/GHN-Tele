@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.89.1",
+		Fixed: []string{"Cập nhật bot không còn cửa sổ đen nháy lên trên máy kho."},
+	},
 	{Ver: "2.89.0",
 		New: []string{"🔧 Có người đổi máy in, tạo mã ghép nối mới, gỡ hoặc tắt trạm in thì bot nhắn anh ngay. 🔐 /in khoa 4821 (chat riêng): các việc đó phải nhập PIN mới làm được; bỏ PIN: /in khoa tat."},
 	},

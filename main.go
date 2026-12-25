@@ -4,16 +4,14 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"time"
 	_ "time/tzdata"
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.89.0"
+var version = "2.89.1"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"
@@ -54,9 +52,7 @@ func main() {
 	logPath = filepath.Join(exeDir, logName)
 	stdin = bufio.NewReader(os.Stdin)
 
-	if runtime.GOOS == "windows" {
-		_ = exec.Command("cmd", "/c", "chcp 65001 >nul").Run()
-	}
+	consoleUTF8()
 
 	switch arg := ""; {
 	case len(os.Args) > 1:

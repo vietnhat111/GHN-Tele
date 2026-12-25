@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"ghn-tele/winkit"
 )
 
 const (
@@ -51,12 +53,18 @@ func procStartTime(pid int) (int64, bool) {
 	return created.Nanoseconds(), true
 }
 
-// detach: chạy tách khỏi console hiện tại (DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).
+const (
+	createNewGroup = 0x00000200 // CREATE_NEW_PROCESS_GROUP
+	createNoWindow = 0x08000000 // CREATE_NO_WINDOW
+)
+
+// detach: chạy tách khỏi console hiện tại, với console riêng KHÔNG cửa sổ. Không dùng DETACHED_PROCESS: tiến trình
+// đó không có console nào, nên mỗi lệnh phụ nó gọi (schtasks…) lại bị Windows bật một cửa sổ đen nháy lên.
 func detach(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CreationFlags = 0x00000008 | 0x00000200
+	cmd.SysProcAttr.CreationFlags = createNoWindow | createNewGroup
 }
 
 var procGetTickCount64 = syscall.NewLazyDLL("kernel32.dll").NewProc("GetTickCount64")
@@ -75,6 +83,9 @@ func noWindow(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CreationFlags |= 0x08000000 // CREATE_NO_WINDOW
+	cmd.SysProcAttr.CreationFlags |= createNoWindow
 	cmd.SysProcAttr.HideWindow = true
 }
+
+// consoleUTF8: hiện đúng tiếng Việt trong cửa sổ dòng lệnh, gọi thẳng Windows thay cho «cmd /c chcp».
+func consoleUTF8() { winkit.ConsoleUTF8() }

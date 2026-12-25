@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -142,7 +141,7 @@ func doctor() {
 
 	// --- task Windows
 	if runtime.GOOS == "windows" {
-		out, err := exec.Command("schtasks", "/Query", "/TN", "GHN-DenKho-Watch", "/FO", "LIST").CombinedOutput()
+		out, err := quietCmd("schtasks", "/Query", "/TN", "GHN-DenKho-Watch", "/FO", "LIST").CombinedOutput()
 		if err != nil {
 			fmt.Println("Task GHN-DenKho-Watch: KHÔNG có (chưa cài mục 6)")
 		} else {

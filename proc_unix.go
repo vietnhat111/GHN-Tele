@@ -69,3 +69,5 @@ func bootTime() time.Time {
 
 // noWindow: chỉ Windows mới cần ẩn cửa sổ.
 func noWindow(cmd *exec.Cmd) {}
+
+func consoleUTF8() {}

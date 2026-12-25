@@ -136,11 +136,11 @@ func accessDenied(out string) bool {
 func createTasks(exe string, atLogon bool) (string, error) {
 	if !atLogon {
 		tr := fmt.Sprintf(`"%s" --ensure`, exe)
-		if out, err := exec.Command("schtasks", "/Create", "/F", "/TN", taskWatch, "/TR", tr,
+		if out, err := quietCmd("schtasks", "/Create", "/F", "/TN", taskWatch, "/TR", tr,
 			"/SC", "ONSTART", "/RU", "SYSTEM", "/RL", "HIGHEST").CombinedOutput(); err != nil {
 			return string(out), err
 		}
-		out, err := exec.Command("schtasks", "/Create", "/F", "/TN", taskGuard, "/TR", tr,
+		out, err := quietCmd("schtasks", "/Create", "/F", "/TN", taskGuard, "/TR", tr,
 			"/SC", "MINUTE", "/MO", "5", "/RU", "SYSTEM", "/RL", "HIGHEST").CombinedOutput()
 		return string(out), err
 	}
@@ -149,12 +149,12 @@ func createTasks(exe string, atLogon bool) (string, error) {
 		return "", err
 	}
 	tr := `wscript.exe "` + guardVbsPath() + `"`
-	if out, err := exec.Command("schtasks", "/Create", "/F", "/TN", taskWatch, "/TR", tr,
+	if out, err := quietCmd("schtasks", "/Create", "/F", "/TN", taskWatch, "/TR", tr,
 		"/SC", "ONLOGON", "/DELAY", "0001:00").CombinedOutput(); err != nil && !accessDenied(string(out)) {
 		return string(out), err
 	}
 	// ONLOGON cần quyền admin; thiếu quyền thì chỉ dùng tác vụ canh mỗi 5 phút (không cần admin, cũng tự bật app)
-	out, err := exec.Command("schtasks", "/Create", "/F", "/TN", taskGuard, "/TR", tr,
+	out, err := quietCmd("schtasks", "/Create", "/F", "/TN", taskGuard, "/TR", tr,
 		"/SC", "MINUTE", "/MO", "5").CombinedOutput()
 	return string(out), err
 }
@@ -163,8 +163,8 @@ func deleteTasks() {
 	if runtime.GOOS != "windows" {
 		return
 	}
-	_ = exec.Command("schtasks", "/Delete", "/TN", taskWatch, "/F").Run()
-	_ = exec.Command("schtasks", "/Delete", "/TN", taskGuard, "/F").Run()
+	_ = quietCmd("schtasks", "/Delete", "/TN", taskWatch, "/F").Run()
+	_ = quietCmd("schtasks", "/Delete", "/TN", taskGuard, "/F").Run()
 }
 
 // refreshStopShortcut: phím Ctrl+Alt+S cũ chạy ẩn (không nhập được PIN) →
@@ -176,4 +176,11 @@ func refreshStopShortcut() {
 	}
 	content := "CreateObject(\"Wscript.Shell\").Run \"\"\"" + exePath() + "\"\" --stop\", 1, False\r\n"
 	_ = os.WriteFile(vbs, []byte(content), 0644)
+}
+
+// quietCmd: lệnh phụ của Windows, không bật cửa sổ đen.
+func quietCmd(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	noWindow(cmd)
+	return cmd
 }
