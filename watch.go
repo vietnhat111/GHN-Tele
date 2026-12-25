@@ -112,15 +112,18 @@ func watch() {
 		if fileExists(forceFlagPath()) { // --update gõ trên máy kho
 			upd.requestNow(true)
 		}
-		if p, v, ok := upd.takePrepared(cfg, now); ok {
-			latest, _, _, _, _ := upd.snapshot()
-			if err := installUpdate(p, v, latest.Notes); err != nil {
-				logf("[update] Cài v%s lỗi: %v", v, err)
-				alert(cfg, "update", "⚠️ <b>Chưa cài được bản v"+esc(v)+"</b>\n"+esc(truncate(err.Error(), 200))+"\nBản hiện tại vẫn chạy bình thường.")
-			} else {
-				drainQueue(10 * time.Second)
-				return // bản mới (--finish-update) nhận vòng theo dõi
+		if upd.isDue(cfg, now) && rawReadyToUpdate() { // tem từ máy kho đang chờ thì in xong đã
+			if p, v, ok := upd.takePrepared(cfg, now); ok {
+				latest, _, _, _, _ := upd.snapshot()
+				if err := installUpdate(p, v, latest.Notes); err != nil {
+					logf("[update] Cài v%s lỗi: %v", v, err)
+					alert(cfg, "update", "⚠️ <b>Chưa cài được bản v"+esc(v)+"</b>\n"+esc(truncate(err.Error(), 200))+"\nBản hiện tại vẫn chạy bình thường.")
+				} else {
+					drainQueue(10 * time.Second)
+					return // bản mới (--finish-update) nhận vòng theo dõi
+				}
 			}
+			rawQ.resume() // chưa cài được → nhận lệnh in tiếp
 		}
 		trucRemindTick(now) // 🔔 tới giờ thì nhắc nhóm trực (1 lần/ngày)
 		ckTick(now)         // 🎁 tới giờ thì tự nhận quà mỗi ngày (chạy nền)

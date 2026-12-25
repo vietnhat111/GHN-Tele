@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.92.1",
+		Fixed: []string{
+			"In danh sách dài từ máy kho: phần mềm tách hơn 20 tem thành từng lệnh riêng thì bot bỏ bớt tem. Giờ nhận tới 1000 lệnh chờ, đầy thì Windows giữ hộ, không bỏ.",
+			"Tem ra đúng thứ tự bấm in; bot đang in danh sách dài thì /in của người khác không phải đợi.",
+			"Còn tem chờ in thì bot in xong mới cập nhật, khỏi mất tem.",
+			"30 phút giữ lệnh tính từ lúc máy in kẹt, không tính lúc xếp hàng; bỏ nhiều lệnh thì báo gộp 1 tin.",
+		},
+	},
 	{Ver: "2.92.0",
 		New:   []string{"🖥 /in cho: xem các lệnh in từ máy kho đang chờ và lý do, có nút huỷ từng lệnh hoặc huỷ hết (/in cho bo)."},
 		Fixed: []string{"Bấm bỏ đúng lúc bot đang thử in thì tem vẫn có thể ra; giờ đã huỷ là không in, còn lệnh đang gửi thì bot nói rõ không huỷ kịp."},

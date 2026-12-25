@@ -504,15 +504,26 @@ func nextInstallText(cfg Config, now time.Time) string {
 	return "khi ngoài giờ theo dõi"
 }
 
+// due: có bản chờ cài và đã tới lúc (đang giữ mu).
+func (u *updater) due(cfg Config, now time.Time) bool {
+	if u.prepared == "" || !(installDue(cfg, now, u.force) || (u.manual && installWindow(cfg, now))) {
+		return false
+	}
+	return !cfg.approveOn() || u.manual || u.force // không thì chờ chủ app duyệt
+}
+
+func (u *updater) isDue(cfg Config, now time.Time) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.due(cfg, now)
+}
+
 // takePrepared: lấy bản đã chuẩn bị nếu tới lúc cài.
 func (u *updater) takePrepared(cfg Config, now time.Time) (string, string, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.prepared == "" || !(installDue(cfg, now, u.force) || (u.manual && installWindow(cfg, now))) {
+	if !u.due(cfg, now) {
 		return "", "", false
-	}
-	if cfg.approveOn() && !u.manual && !u.force {
-		return "", "", false // chờ chủ app duyệt
 	}
 	p, v := u.prepared, u.prepVer
 	u.prepared, u.prepVer, u.force, u.manual = "", "", false, false

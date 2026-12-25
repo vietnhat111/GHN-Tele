@@ -5,7 +5,6 @@ package main
 // chỉ nằm trong bộ nhớ, không ghi ra đĩa. Trạm in chưa sẵn sàng thì giữ lại, tự in khi có lại.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,19 +26,27 @@ const (
 	rawMinVer   = "1.8.0"
 	rawIdle     = 2 * time.Minute // phần mềm ngừng gửi lâu quá thì bỏ
 	rawRetry    = 15 * time.Second
-	rawKeep     = 30 * time.Minute // giữ lệnh chưa in được tối đa bấy lâu
-	rawQueueMax = 20
-	rawBytesMax = 512 << 20
-	rawLast     = 3 * time.Minute // đợi trạm in đẩy hết lệnh dài ra máy in
+	rawFarRetry = time.Minute      // không thấy trạm in: mỗi lần thử là dò cả mạng → thưa hơn
+	rawKeep     = 30 * time.Minute // kẹt lâu hơn thì bỏ
+	rawQueueMax = 1000
+	rawBytesMax = 256 << 20        // sau khi nén
+	rawLast     = 10 * time.Minute // đợi trạm in đẩy hết lệnh dài ra máy in
 	rawPrefix   = "raw:"
 	rawAll      = "bo"
 )
 
-var errRawGone = errors.New("lệnh in vừa bị huỷ")
+var (
+	errRawGone = errors.New("lệnh in vừa bị huỷ")
+	rawAddr    = "127.0.0.1:" + inproto.RawPort
+)
+
+// rawFar: không nói chuyện được với trạm in (khác với máy in hết giấy).
+type rawFar struct{ error }
 
 type rawJob struct {
-	id   int64 // do hàng đợi cấp; giờ nhận có thể trùng nhau
-	data []byte
+	id   int64  // do hàng đợi cấp; giờ nhận có thể trùng nhau
+	gz   []byte // đã nén
+	size int    // trước khi nén
 	at   time.Time
 }
 
@@ -48,23 +55,30 @@ type rawQueue struct {
 	jobs  []rawJob
 	bytes int
 	last  int64
-	busy  int64  // lệnh đang gửi sang trạm in: không huỷ được nữa
-	why   string // vì sao lệnh đầu hàng phải đợi
-	told  bool   // đã báo chủ app lần kẹt này
+	busy  int64     // lệnh đang gửi sang trạm in: không huỷ được nữa
+	why   string    // vì sao lệnh đầu hàng phải đợi
+	stuck time.Time // kẹt từ lúc nào; zero = đang chạy tốt (và chưa báo chủ app)
 	wake  chan struct{}
+
+	taking int  // số kết nối đang nhận dở
+	closed bool // sắp cập nhật bot: không nhận thêm, Windows giữ lệnh
+	update bool // có bản cập nhật đang đợi in xong
+	ln     net.Listener
 }
 
-var rawQ = &rawQueue{wake: make(chan struct{}, 1)}
+func newRawQueue() *rawQueue { return &rawQueue{wake: make(chan struct{}, 1)} }
+
+var rawQ = newRawQueue()
 
 func (q *rawQueue) push(j rawJob) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if len(q.jobs) >= rawQueueMax || q.bytes+len(j.data) > rawBytesMax {
+	if len(q.jobs) >= rawQueueMax || len(q.jobs) > 0 && q.bytes+len(j.gz) > rawBytesMax {
 		return false
 	}
 	q.last++
 	j.id = q.last
-	q.jobs, q.bytes = append(q.jobs, j), q.bytes+len(j.data)
+	q.jobs, q.bytes = append(q.jobs, j), q.bytes+len(j.gz)
 	select {
 	case q.wake <- struct{}{}:
 	default:
@@ -86,16 +100,24 @@ func (q *rawQueue) drop(gone func(rawJob) bool) (n int) {
 	var keep []rawJob
 	for _, j := range q.jobs {
 		if gone(j) {
-			q.bytes -= len(j.data)
+			q.bytes -= len(j.gz)
 			n++
 		} else {
 			keep = append(keep, j)
 		}
 	}
 	if q.jobs = keep; len(keep) == 0 {
-		q.told, q.why = false, ""
+		q.stuck, q.why = time.Time{}, ""
+		q.nudge()
 	}
 	return n
+}
+
+// nudge: hết việc mà có bản cập nhật đang đợi → gọi vòng theo dõi cài luôn (đang giữ mu).
+func (q *rawQueue) nudge() {
+	if q.update && len(q.jobs) == 0 && q.taking == 0 {
+		wakeWatch()
+	}
 }
 
 // start: sắp gửi j. false = vừa bị huỷ, đừng in.
@@ -109,18 +131,50 @@ func (q *rawQueue) start(j rawJob) bool {
 	return true
 }
 
-// done: gửi xong (keep = chưa in được, giữ lại chờ lần sau). Trả cờ «đã báo kẹt» trước đó.
-func (q *rawQueue) done(j rawJob, keep bool, why string) (told bool) {
+// done: lệnh j đã xong hoặc phải bỏ. Trả true nếu trước đó đang kẹt.
+func (q *rawQueue) done(j rawJob) (wasStuck bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.busy, told = 0, q.told
-	if !keep {
-		q.told, q.why = false, ""
-		q.drop(func(x rawJob) bool { return x.id == j.id })
-	} else if len(q.jobs) > 0 {
-		q.told, q.why = true, why
+	wasStuck = !q.stuck.IsZero()
+	q.busy, q.stuck, q.why = 0, time.Time{}, ""
+	q.drop(func(x rawJob) bool { return x.id == j.id })
+	return wasStuck
+}
+
+// block: chưa in được, giữ lại. gone = số lệnh chờ quá lâu nên bỏ; tell = lần kẹt này chưa báo.
+func (q *rawQueue) block(why string, now time.Time) (gone int, tell bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.busy = 0; len(q.jobs) == 0 { // vừa bị huỷ hết
+		return 0, false
 	}
-	return told
+	if tell = q.stuck.IsZero(); tell {
+		q.stuck = now
+	}
+	q.why = why
+	gone = q.drop(func(j rawJob) bool { return q.left(j, now) < 0 })
+	return gone, tell
+}
+
+// left: còn giữ lệnh này bao lâu. Tính từ lúc kẹt, không tính lúc xếp hàng chờ in (đang giữ mu).
+func (q *rawQueue) left(j rawJob, now time.Time) time.Duration {
+	from := q.stuck
+	if j.at.After(from) {
+		from = j.at
+	}
+	return rawKeep - now.Sub(from)
+}
+
+// crashed: lỗi lạ giữa lúc gửi → bỏ lệnh đó, khỏi in đi in lại.
+func (q *rawQueue) crashed() bool {
+	j, ok := q.first()
+	q.mu.Lock()
+	busy := ok && q.busy == j.id
+	q.mu.Unlock()
+	if busy {
+		q.done(j)
+	}
+	return busy
 }
 
 // cancel: huỷ 1 lệnh (id) hoặc tất cả (0). left = lệnh đang gửi, không huỷ kịp.
@@ -137,21 +191,96 @@ func (q *rawQueue) cancel(id int64) (n int, left bool) {
 	return n, left
 }
 
+// listen: cổng mới mở. false = đang tạm đóng.
+func (q *rawQueue) listen(ln net.Listener) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !q.closed {
+		q.ln = ln
+	}
+	return !q.closed
+}
+
+// enter / leave: bắt đầu / xong nhận 1 kết nối.
+func (q *rawQueue) enter() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !q.closed {
+		q.taking++
+	}
+	return !q.closed
+}
+
+func (q *rawQueue) leave() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.taking--
+	q.nudge()
+}
+
+// pause: trước khi cập nhật bot. Không còn lệnh nào thì đóng cổng, trả true. Còn thì giữ nguyên, trả số lệnh.
+func (q *rawQueue) pause() (ok bool, n int, first bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if n = len(q.jobs) + q.taking; n > 0 {
+		first, q.update = !q.update, true
+		return false, n, first
+	}
+	q.closed, q.update = true, false
+	if q.ln != nil {
+		q.ln.Close()
+	}
+	return true, 0, false
+}
+
+// shut: bot đang tắt → đóng cổng ngay, lệnh mới nằm lại hàng đợi của Windows.
+func (q *rawQueue) shut() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed = true; q.ln != nil {
+		q.ln.Close()
+	}
+}
+
+func (q *rawQueue) resume() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = false
+}
+
+// rawReadyToUpdate: cập nhật bot được chưa. Lệnh đang chờ chỉ nằm trong bộ nhớ nên phải in xong đã.
+func rawReadyToUpdate() bool {
+	ok, n, first := rawQ.pause()
+	if first {
+		logf("[update] Đợi in xong %d lệnh từ máy kho", n)
+		rawTell(fmt.Sprintf("⏳ Còn %d lệnh in từ máy kho, em in xong mới cập nhật. Muốn cập nhật ngay thì bỏ các lệnh đó.", n),
+			kb([]btn{{"🗑 Bỏ, không in nữa", rawPrefix + rawAll}}))
+	}
+	return ok
+}
+
 type rawView struct {
 	ID   int64
 	At   time.Time
 	Size int
+	Left time.Duration // còn giữ bao lâu; 0 = đang tới lượt, không kẹt
 	Busy bool
 }
 
-func (q *rawQueue) view() (l []rawView, why string) {
+func (q *rawQueue) view(now time.Time) (l []rawView, why string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, j := range q.jobs {
-		l = append(l, rawView{j.id, j.at, len(j.data), j.id == q.busy})
+		v := rawView{ID: j.id, At: j.at, Size: j.size, Busy: j.id == q.busy}
+		if !q.stuck.IsZero() {
+			v.Left = max(q.left(j, now), time.Second)
+		}
+		l = append(l, v)
 	}
 	return l, q.why
 }
+
+const rawShow = 10 // hàng dài thì chỉ kể bấy nhiêu, khỏi vượt cỡ tin Telegram
 
 // rawQueueText: danh sách lệnh đang chờ.
 func rawQueueText(l []rawView, why string, now time.Time) string {
@@ -159,12 +288,18 @@ func rawQueueText(l []rawView, why string, now time.Time) string {
 		return "👌 Không có lệnh in nào từ máy kho đang chờ."
 	}
 	lines := []string{fmt.Sprintf("🖥 <b>%d lệnh in từ máy kho đang chờ</b>", len(l))}
-	for i, v := range l {
-		state := fmt.Sprintf("tự bỏ sau %d phút", max(0, int(math.Ceil((rawKeep-now.Sub(v.At)).Minutes()))))
+	for i, v := range l[:min(len(l), rawShow)] {
+		state := "chờ tới lượt"
+		if v.Left > 0 {
+			state = fmt.Sprintf("tự bỏ sau %d phút", int(math.Ceil(v.Left.Minutes())))
+		}
 		if v.Busy {
 			state = "đang gửi sang trạm in"
 		}
 		lines = append(lines, fmt.Sprintf("%d. gửi lúc %s · %d KB · %s", i+1, v.At.Format("15:04:05"), (v.Size+1023)/1024, state))
+	}
+	if n := len(l) - rawShow; n > 0 {
+		lines = append(lines, fmt.Sprintf("… và %d lệnh nữa", n))
 	}
 	if why != "" {
 		lines = append(lines, "Lý do chờ: "+esc(why))
@@ -174,7 +309,7 @@ func rawQueueText(l []rawView, why string, now time.Time) string {
 
 func rawQueueKeys(l []rawView) map[string]interface{} {
 	var rows [][]btn
-	for i, v := range l {
+	for i, v := range l[:min(len(l), rawShow)] {
 		if !v.Busy {
 			rows = append(rows, []btn{{fmt.Sprintf("🗑 Huỷ lệnh %d", i+1), rawPrefix + strconv.FormatInt(v.ID, 10)}})
 		}
@@ -209,7 +344,7 @@ func rawCommand(args []string, private bool, now time.Time) string {
 		}
 		return "🗑 " + rawCancelText(rawQ.cancel(0))
 	}
-	l, why := rawQ.view()
+	l, why := rawQ.view(time.Now())
 	text, keys := rawQueueText(l, why, now), rawQueueKeys(l)
 	if keys == nil {
 		return text
@@ -221,66 +356,114 @@ func rawCommand(args []string, private bool, now time.Time) string {
 	return ""
 }
 
-// rawListen: nghe máy in ảo. Cổng bận (bản cũ chưa thoát hẳn) thì thử lại.
+// rawListen: nghe máy in ảo. Cổng bận (bản cũ chưa thoát hẳn), đang tạm đóng hoặc hỏng giữa chừng thì mở lại.
 func rawListen(stop <-chan struct{}) {
 	safeGo("hàng đợi in máy kho", func() { rawWork(stop) })
+	go func() { <-stop; rawQ.shut() }()
 	said := false
 	for {
-		ln, err := net.Listen("tcp4", "127.0.0.1:"+inproto.RawPort)
-		if err != nil {
-			if !said {
-				said = true
-				logf("[in] Chưa mở được cổng in từ máy kho: %v", err)
-			}
-			select {
-			case <-stop:
-				return
-			case <-time.After(rawRetry):
-			}
-			continue
+		err := rawAccept()
+		if err != nil && !said {
+			said = true
+			logf("[in] Cổng in từ máy kho: %v", err)
 		}
-		go func() { <-stop; ln.Close() }()
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			safeGo("nhận lệnh in máy kho", func() { rawServe(c, time.Now()) })
+		select {
+		case <-stop:
+			return
+		case <-time.After(rawReopen):
 		}
 	}
 }
 
-// rawServe: 1 kết nối = 1 lệnh in của Windows; hoặc câu hỏi của tiện ích cài máy in.
+const rawReopen = 3 * time.Second
+
+// rawAccept: nhận lần lượt từng kết nối để tem ra đúng thứ tự bấm in.
+func rawAccept() error {
+	ln, err := net.Listen("tcp4", rawAddr)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	if !rawQ.listen(ln) {
+		return nil
+	}
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return err
+		}
+		if !rawQ.enter() {
+			c.Close()
+			return nil
+		}
+		safeRun("nhận lệnh in máy kho", func() {
+			defer rawQ.leave()
+			rawServe(c, time.Now())
+		})
+	}
+}
+
+// rawServe: 1 kết nối = 1 lệnh in của Windows; hoặc câu hỏi của tiện ích cài máy in (trả lời ở nền).
 func rawServe(c net.Conn, now time.Time) {
-	defer c.Close()
-	var buf bytes.Buffer
+	job, ask, err := rawTake(c)
+	if ask {
+		safeGo("trả lời tiện ích máy in", func() {
+			defer c.Close()
+			_ = json.NewEncoder(c).Encode(rawInfo(loadCfg()))
+		})
+		return
+	}
+	c.Close()
+	switch {
+	case errors.Is(err, inproto.ErrRawBig):
+		rawTell("⚠️ Lệnh in từ máy kho lớn quá nên em bỏ. Anh chia danh sách ra in từng phần.", nil)
+		return
+	case err != nil:
+		logf("[in] Lệnh in máy kho bị đứt: %v", err) // thiếu dữ liệu thì không in tem dở dang
+		return
+	case job.size == 0:
+		return
+	}
+	job.at = now
+	for !rawQ.push(job) { // đầy: chưa nhận lệnh kế, Windows giữ hộ; không bỏ lệnh nào
+		time.Sleep(time.Second)
+	}
+}
+
+// rawTake: đọc hết 1 lệnh in, nén luôn trong lúc đọc.
+func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
+	var pack inproto.RawPack
+	var head []byte
+	var bad error
 	chunk := make([]byte, 64<<10)
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(rawIdle))
 		n, err := c.Read(chunk)
-		buf.Write(chunk[:n])
-		if buf.Len() == len(inproto.RawAsk) && buf.String() == inproto.RawAsk {
-			_ = json.NewEncoder(c).Encode(rawInfo(loadCfg()))
-			return
+		if len(head) <= len(inproto.RawAsk) {
+			head = append(head, chunk[:min(n, len(inproto.RawAsk)+1)]...)
+			if string(head) == inproto.RawAsk {
+				return job, true, nil
+			}
 		}
-		if buf.Len() > inproto.RawMax {
-			rawTell("⚠️ Lệnh in từ máy kho lớn quá nên em bỏ. Anh chia danh sách ra in từng phần.", nil)
-			return
+		if n > 0 && bad == nil { // lớn quá vẫn đọc cho hết: đóng ngang thì Windows gửi lại mãi
+			_, bad = pack.Write(chunk[:n])
 		}
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			logf("[in] Lệnh in máy kho bị đứt: %v", err) // thiếu dữ liệu thì không in tem dở dang
-			return
+			return job, false, err
 		}
 	}
-	if buf.Len() == 0 {
-		return
+	if bad != nil || pack.Size == 0 {
+		return job, false, bad
 	}
-	if !rawQ.push(rawJob{data: buf.Bytes(), at: now}) {
-		rawTell("⚠️ Hàng đợi in từ máy kho đầy, em không nhận thêm được lệnh vừa rồi.", nil)
-	}
+	job.size = pack.Size
+	job.gz, err = pack.Done()
+	return job, false, err
 }
 
 func rawInfo(cfg Config) inproto.RawInfo {
@@ -302,55 +485,61 @@ func upFirst(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-// rawWork: in lần lượt đúng thứ tự gửi.
+// rawWork: in lần lượt đúng thứ tự gửi, luồng riêng.
 func rawWork(stop <-chan struct{}) {
 	for {
-		wait := rawRetry
-		safeRun("in từ máy kho", func() { wait = rawStep(loadCfg(), time.Now()) })
+		wait, wake := rawRetry, rawQ.wake
+		if !safeRun("in từ máy kho", func() { wait = rawStep(loadCfg(), time.Now()) }) && rawQ.crashed() {
+			rawTell("⚠️ Một lệnh in từ máy kho bị lỗi giữa chừng. Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
+			continue
+		}
 		if wait == 0 {
 			continue
+		}
+		var timer <-chan time.Time
+		if wait != rawIdleWait { // đang kẹt: đợi đúng nhịp, lệnh mới tới không làm thử dồn dập
+			timer, wake = time.After(wait), nil
 		}
 		select {
 		case <-stop:
 			return
-		case <-rawQ.wake:
-		case <-time.After(wait):
+		case <-wake:
+		case <-timer:
 		}
 	}
 }
+
+const rawIdleWait = time.Duration(-1) // hết việc: ngủ tới khi có lệnh mới
 
 // rawStep: thử in lệnh đầu hàng. 0 = làm tiếp ngay.
 func rawStep(cfg Config, now time.Time) time.Duration {
 	j, ok := rawQ.first()
 	if !ok {
-		return time.Minute
+		return rawIdleWait
 	}
 	sent, err := rawSend(cfg, j)
-	if errors.Is(err, errRawGone) {
-		return 0
-	}
-	keep := err != nil && !sent && now.Sub(j.at) <= rawKeep && !errors.Is(err, inproto.ErrRawBig)
-	why := ""
-	if err != nil {
-		why = err.Error()
-	}
-	told := rawQ.done(j, keep, why)
 	switch {
+	case errors.Is(err, errRawGone):
 	case err == nil:
-		logf("[in] Đã chuyển lệnh in máy kho sang trạm in (%d KB)", len(j.data)/1024)
-		if told {
+		logf("[in] Đã chuyển lệnh in máy kho sang trạm in (%d KB)", j.size/1024)
+		if rawQ.done(j) {
 			rawTell("✅ Trạm in chạy lại, em đã in tiếp lệnh từ máy kho.", nil)
 		}
 	case sent: // có thể đã ra giấy → không tự in lại
+		rawQ.done(j)
 		logf("[in] Lệnh in máy kho: %v", err)
-		rawTell("⚠️ Lệnh in từ máy kho: "+esc(why)+". Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
-	case !keep:
-		rawTell("🗑 Em bỏ 1 lệnh in từ máy kho vì chưa in được: "+esc(why), nil)
+		rawTell("⚠️ Lệnh in từ máy kho: "+esc(err.Error())+". Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
 	default:
-		if l, _ := rawQ.view(); !told && len(l) > 0 { // rỗng = anh vừa huỷ
+		gone, tell := rawQ.block(err.Error(), now)
+		if gone > 0 {
+			rawTell(fmt.Sprintf("🗑 Em bỏ %d lệnh in từ máy kho vì chờ quá 30 phút chưa in được: %s", gone, esc(err.Error())), nil)
+		} else if tell {
 			logf("[in] Lệnh in máy kho phải đợi: %v", err)
-			rawTell("⏳ Có lệnh in từ máy kho nhưng chưa in được: "+esc(why)+".\nEm giữ lại, có máy in là tự in (tối đa 30 phút). Xem hàng chờ: /in cho",
+			rawTell("⏳ Có lệnh in từ máy kho nhưng chưa in được: "+esc(err.Error())+".\nEm giữ lại, có máy in là tự in (tối đa 30 phút). Xem hàng chờ: /in cho",
 				kb([]btn{{"🗑 Bỏ, không in nữa", rawPrefix + rawAll}}))
+		}
+		if errors.As(err, new(rawFar)) {
+			return rawFarRetry
 		}
 		return rawRetry
 	}
@@ -362,11 +551,9 @@ func rawSend(cfg Config, j rawJob) (sent bool, err error) {
 	if cfg.StationKey == "" {
 		return false, errors.New("chưa có trạm in")
 	}
-	intemMu.Lock()
-	defer intemMu.Unlock()
-	addr, key, hello, err := stationOpen(cfg)
+	addr, key, hello, err := stationOpen(cfg) // không giữ intemMu: in danh sách dài không chặn /in của người khác, trạm in tự xếp hàng
 	if err != nil {
-		return false, err
+		return false, rawFar{err}
 	}
 	if stationpkg.Newer(rawMinVer, hello.Ver) || hello.Ver == "" {
 		stationUpgradeSoon(cfg, addr, key, hello.Ver)
@@ -375,10 +562,7 @@ func rawSend(cfg Config, j rawJob) (sent bool, err error) {
 	if !hello.OK {
 		return false, errors.New(hello.Msg)
 	}
-	parts, err := inproto.RawSplit(j.data)
-	if err != nil {
-		return false, err
-	}
+	parts := inproto.RawParts(j.gz)
 	if !rawQ.start(j) {
 		return false, errRawGone
 	}
@@ -396,18 +580,30 @@ func rawSend(cfg Config, j rawJob) (sent bool, err error) {
 	return true, nil
 }
 
+var (
+	rawTellMu sync.Mutex // giữ thứ tự tin
+	rawTellWG sync.WaitGroup
+)
+
+// rawTell: nhắn chủ app ở nền — Telegram chậm thì tem vẫn ra.
 func rawTell(text string, keys map[string]interface{}) {
-	cfg := loadCfg()
-	if cfg.TelegramPersonal == "" {
-		return
-	}
-	p := tgSendParams(cfg.TelegramPersonal, 0, text, false)
-	if keys != nil {
-		p["reply_markup"] = keys
-	}
-	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-		logf("[in] Không báo được: %v", err)
-	}
+	rawTellWG.Add(1)
+	safeGo("báo in máy kho", func() {
+		defer rawTellWG.Done()
+		rawTellMu.Lock()
+		defer rawTellMu.Unlock()
+		cfg := loadCfg()
+		if cfg.TelegramPersonal == "" {
+			return
+		}
+		p := tgSendParams(cfg.TelegramPersonal, 0, text, false)
+		if keys != nil {
+			p["reply_markup"] = keys
+		}
+		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+			logf("[in] Không báo được: %v", err)
+		}
+	})
 }
 
 func rawCallback(cfg Config, cb *tgCallback, answer func(string)) {
@@ -424,7 +620,7 @@ func rawCallback(cfg Config, cb *tgCallback, answer func(string)) {
 		}
 	}
 	answer(rawCancelText(rawQ.cancel(id)))
-	if l, why := rawQ.view(); id != 0 && len(l) > 0 { // còn lệnh khác → vẽ lại danh sách
+	if l, why := rawQ.view(time.Now()); id != 0 && len(l) > 0 { // còn lệnh khác → vẽ lại danh sách
 		p := map[string]interface{}{"chat_id": rawIDString(cb.Message.Chat.ID), "message_id": cb.Message.MessageID,
 			"text": rawQueueText(l, why, time.Now()), "parse_mode": "HTML"}
 		if keys := rawQueueKeys(l); keys != nil {

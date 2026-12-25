@@ -30,26 +30,54 @@ type RawInfo struct {
 
 var ErrRawBig = errors.New("lệnh in lớn quá, chia danh sách ra in từng phần")
 
-// RawSplit: nén rồi chia khúc.
-func RawSplit(data []byte) ([][]byte, error) {
-	var buf bytes.Buffer
-	w := gzip.NewWriter(&buf)
-	if _, err := w.Write(data); err != nil {
+// RawPack: nén dần trong lúc nhận, để cả hàng dài lệnh in không ngốn bộ nhớ.
+type RawPack struct {
+	Size int // trước khi nén
+	buf  bytes.Buffer
+	w    *gzip.Writer
+}
+
+func (p *RawPack) Write(b []byte) (int, error) {
+	if p.w == nil {
+		p.w, _ = gzip.NewWriterLevel(&p.buf, gzip.BestSpeed) // mức hợp lệ thì không lỗi
+	}
+	if p.Size += len(b); p.Size > RawMax || p.buf.Len() > rawGzMax {
+		return 0, ErrRawBig
+	}
+	return p.w.Write(b)
+}
+
+// Done: chốt, trả dữ liệu đã nén.
+func (p *RawPack) Done() ([]byte, error) {
+	if p.w == nil {
+		return nil, errors.New("lệnh in rỗng")
+	}
+	if err := p.w.Close(); err != nil {
 		return nil, err
 	}
-	if err := w.Close(); err != nil {
-		return nil, err
-	}
-	if buf.Len() > rawGzMax {
+	if p.buf.Len() > rawGzMax {
 		return nil, ErrRawBig
 	}
-	var out [][]byte
-	for b := buf.Bytes(); len(b) > 0; {
-		n := min(len(b), RawChunk)
-		out = append(out, b[:n])
-		b = b[n:]
+	return bytes.Clone(p.buf.Bytes()), nil // bỏ phần đệm thừa
+}
+
+// RawParts: chia dữ liệu đã nén thành khúc.
+func RawParts(gz []byte) (out [][]byte) {
+	for len(gz) > 0 {
+		n := min(len(gz), RawChunk)
+		out, gz = append(out, gz[:n]), gz[n:]
 	}
-	return out, nil
+	return out
+}
+
+// RawSplit: nén rồi chia khúc.
+func RawSplit(data []byte) ([][]byte, error) {
+	var p RawPack
+	if _, err := p.Write(data); err != nil {
+		return nil, err
+	}
+	gz, err := p.Done()
+	return RawParts(gz), err
 }
 
 // RawJoin: phía trạm in — gom khúc của 1 lệnh in theo đúng thứ tự.

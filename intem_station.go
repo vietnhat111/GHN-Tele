@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"ghn-tele/inproto"
@@ -69,13 +70,35 @@ func stationFind(key inproto.Key, last string) (string, inproto.Reply, error) {
 	return "", inproto.Reply{}, errNoStation
 }
 
+// keyCache: tính khoá từ mã ghép nối cố ý chậm → nhớ lại, in cả trăm lệnh chỉ tính 1 lần. Đổi mã thì tự tính lại.
+type keyCache struct {
+	mu     sync.Mutex
+	sealed string
+	key    inproto.Key
+}
+
+var stationKeys keyCache
+
+func (k *keyCache) open(sealed string) (inproto.Key, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if sealed != "" && sealed == k.sealed {
+		return k.key, nil
+	}
+	code, err := openSecret(sealed)
+	if err != nil || inproto.CleanCode(code) == "" {
+		return inproto.Key{}, errors.New("không mở được mã ghép nối đã lưu — ghép nối lại: /in tram MÃ")
+	}
+	k.sealed, k.key = sealed, inproto.NewKey(code)
+	return k.key, nil
+}
+
 // stationOpen: khoá đã lưu + địa chỉ trạm đang sống (nhớ lại nếu IP đổi).
 func stationOpen(cfg Config) (string, inproto.Key, inproto.Reply, error) {
-	code, err := openSecret(cfg.StationKey)
-	if err != nil || inproto.CleanCode(code) == "" {
-		return "", inproto.Key{}, inproto.Reply{}, errors.New("không mở được mã ghép nối đã lưu — ghép nối lại: /in tram MÃ")
+	key, err := stationKeys.open(cfg.StationKey)
+	if err != nil {
+		return "", inproto.Key{}, inproto.Reply{}, err
 	}
-	key := inproto.NewKey(code)
 	addr, r, err := stationFind(key, cfg.StationAddr)
 	if err == nil && addr != cfg.StationAddr {
 		_ = updateCfg(func(c *Config) { c.StationAddr = addr })
