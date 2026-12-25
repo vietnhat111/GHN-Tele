@@ -15,3 +15,8 @@ else
 fi
 
 echo "OK  $OUT  ($(du -h "$OUT" | cut -f1))"
+
+# Tiện ích cài máy in «Tem GHN» (chạy 1 lần trên máy kho)
+if [ "${1:-windows}" != "local" ]; then
+  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/cai-may-in-tem.exe ./caimayin
+fi

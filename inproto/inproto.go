@@ -45,6 +45,7 @@ const (
 	OpNew   = "nangcap" // gói bản mới của trạm in
 	OpWait  = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
 	OpLock  = "khoa"    // đặt / bỏ PIN
+	OpRaw   = "tho"     // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
 
 // Tune: chỉnh tem trên giấy. Giá trị 0 = như gốc.
@@ -108,6 +109,9 @@ type Request struct {
 	Gz    []byte `json:"gz,omitempty"`
 	Ack   int64  `json:"ack,omitempty"` // OpWait: đã nhận các tin tới số này
 	PIN   string `json:"pin,omitempty"` // OpLock: rỗng = bỏ PIN
+	Job   string `json:"job,omitempty"`
+	Part  int    `json:"part,omitempty"`
+	Last  bool   `json:"last,omitempty"`
 }
 
 type Reply struct {
@@ -118,6 +122,7 @@ type Reply struct {
 	Printer string   `json:"printer,omitempty"`
 	Ver     string   `json:"ver,omitempty"`    // bản trạm in; trống = 1.0.0
 	Locked  bool     `json:"locked,omitempty"` // có đặt PIN
+	Driver  string   `json:"driver,omitempty"` // OpHello: driver của máy in tem
 	Notices []Notice `json:"notices,omitempty"`
 }
 

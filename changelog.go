@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.91.0",
+		New: []string{"🖥 In từ mọi phần mềm trên máy kho: chạy cai-may-in-tem.exe một lần là có máy in «Tem GHN», bấm Ctrl+P cả danh sách là ra trạm in đúng thứ tự. Trạm in tắt hoặc hết giấy thì bot giữ lại 30 phút, có lại tự in và báo anh."},
+	},
 	{Ver: "2.90.1",
 		New: []string{"🔄 /in chinh có nút Xoay 90°: đầu in bị sọc thì xoay tem cho mã vạch dễ quét hơn. Trang thử (/in tram thu) có mã vạch và mã QR thật, in ra quét là biết đạt chưa. Trạm in từ 1.1.0 tự nhận."},
 	},

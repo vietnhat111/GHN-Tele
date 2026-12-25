@@ -12,7 +12,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.7.0"
+const version = "1.8.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -23,12 +23,17 @@ const (
 // errQueued: đã vào hàng đợi của Windows nhưng chưa biết giấy ra chưa.
 var errQueued = errors.New("lệnh in còn nằm trong hàng đợi")
 
+// errPartial: dữ liệu đã vào máy in một phần.
+var errPartial = errors.New("máy in mới nhận một phần")
+
 // machine: phần chạm vào Windows — thay bằng bản giả khi test.
 type machine interface {
 	PC() string
 	Printers() ([]winkit.Printer, error)
 	Trouble(printer string) string // "" = sẵn sàng
 	Print(printer, title string, img image.Image, t inproto.Tune) error
+	Raw(printer, title string, data []byte) error // dữ liệu driver làm sẵn
+	Driver(printer string) string
 	Save(settings) error
 	SaveNotices([]inproto.Notice) error
 	Who() string                          // tài khoản Windows đang dùng
@@ -52,6 +57,9 @@ type station struct {
 	log func(k kind, title, note string)
 
 	box *inbox // tin báo chủ app
+
+	rawMu sync.Mutex // giữ raw
+	raw   inproto.RawJoin
 
 	mu      sync.Mutex // giữ st
 	st      settings
@@ -104,8 +112,10 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version, Locked: st.PIN != ""}
 	switch q.Op {
 	case inproto.OpHello:
-		r.Msg = s.trouble(st.Printer)
+		r.Msg, r.Driver = s.trouble(st.Printer), s.m.Driver(st.Printer)
 		r.OK = r.Msg == ""
+	case inproto.OpRaw:
+		s.printRaw(&r, q)
 	case inproto.OpTest:
 		s.print(&r, testTitle, testLabel(), q.Tune)
 	case inproto.OpPrint:
@@ -141,6 +151,43 @@ func (s *station) trouble(printer string) string {
 		return msgNoPrinter
 	}
 	return s.m.Trouble(printer)
+}
+
+const rawTitle = "In từ máy kho"
+
+// printRaw: gom đủ khúc rồi đẩy ra máy in. Queued khi !OK = máy in có thể đã nhận dữ liệu.
+func (s *station) printRaw(r *inproto.Reply, q inproto.Request) {
+	s.rawMu.Lock()
+	data, done, err := s.raw.Add(q.Job, q.Part, q.Last, q.Gz)
+	s.rawMu.Unlock()
+	if err != nil {
+		r.Msg = err.Error()
+		return
+	}
+	if !done {
+		r.OK = true
+		return
+	}
+	s.printMu.Lock()
+	defer s.printMu.Unlock()
+	if s.leaving {
+		r.Msg = msgUpgrading
+		return
+	}
+	if r.Msg = s.trouble(r.Printer); r.Msg != "" {
+		return
+	}
+	switch err := s.m.Raw(r.Printer, rawTitle, data); {
+	case errors.Is(err, errQueued):
+		r.OK, r.Queued = true, true
+		s.log(kGood, rawTitle, "Đã chuyển ra máy in")
+	case err != nil:
+		r.Msg, r.Queued = err.Error(), errors.Is(err, errPartial)
+		s.log(kBad, rawTitle, upperFirst(err.Error()))
+	default:
+		r.OK = true
+		s.log(kGood, rawTitle, "Đã in xong")
+	}
 }
 
 // count: đếm tem in trong ngày (không tính trang thử).

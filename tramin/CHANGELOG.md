@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.8.0
+- Nhận lệnh in từ mọi phần mềm trên máy kho (máy in «Tem GHN»), qua bot, mã hoá như tem thường.
+
 ## 1.7.0
 - Xoay tem 90° / 180° / 270° (chỉnh từ bot).
 - Trang thử mới: mã vạch dọc, mã vạch ngang và mã QR quét được, vạch đen kèm thước để soi điểm in hỏng.

@@ -32,6 +32,12 @@ var (
 	pGetPrinter    = winspool.NewProc("GetPrinterW")
 	pGetJob        = winspool.NewProc("GetJobW")
 	pSetJob        = winspool.NewProc("SetJobW")
+	pStartDocP     = winspool.NewProc("StartDocPrinterW")
+	pEndDocP       = winspool.NewProc("EndDocPrinter")
+	pStartPageP    = winspool.NewProc("StartPagePrinter")
+	pEndPageP      = winspool.NewProc("EndPagePrinter")
+	pAbortP        = winspool.NewProc("AbortPrinter")
+	pWriteP        = winspool.NewProc("WritePrinter")
 )
 
 const (
@@ -88,21 +94,87 @@ type printerInfo2 struct {
 	PPM                                                           uint32
 }
 
-func (win) Trouble(name string) string {
+// infoDriver: vị trí con trỏ tên driver trong PRINTER_INFO_2.
+const infoDriver = 4
+
+func printerInfo(name string) (buf []uint64, err error) {
 	h, err := openPrinter(name)
 	if err != nil {
-		return err.Error()
+		return nil, err
 	}
 	defer pClosePrinter.Call(h)
-	buf, err := query(func(b unsafe.Pointer, n uint32, need *uint32) (bool, error) {
+	buf, _ = query(func(b unsafe.Pointer, n uint32, need *uint32) (bool, error) {
 		ok, _, e := pGetPrinter.Call(h, 2, uintptr(b), uintptr(n), uintptr(unsafe.Pointer(need)))
 		return ok != 0, e
 	})
+	return buf, nil // buf rỗng: có máy in nhưng không hỏi được
+}
+
+func (win) Trouble(name string) string {
+	buf, err := printerInfo(name)
 	if err != nil {
+		return err.Error()
+	}
+	if buf == nil {
 		return "" // không hỏi được tình trạng thì cứ thử in
 	}
 	i := (*printerInfo2)(unsafe.Pointer(&buf[0]))
 	return printerTrouble(i.Status, i.Attributes)
+}
+
+func (win) Driver(name string) string {
+	buf, err := printerInfo(name)
+	if err != nil || buf == nil {
+		return ""
+	}
+	base := uintptr(unsafe.Pointer(&buf[0]))
+	off := (*printerInfo2)(unsafe.Pointer(&buf[0])).ptrs[infoDriver] - base
+	size := uintptr(len(buf) * 8)
+	if off >= size { // con trỏ phải nằm trong chính vùng nhớ này
+		return ""
+	}
+	return syscall.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Add(unsafe.Pointer(&buf[0]), off)), (size-off)/2))
+}
+
+const rawPiece = 256 << 10 // ghi từng khúc vào hàng đợi của Windows
+
+type docInfo1 struct{ Name, Output, Datatype *uint16 }
+
+// Raw: đẩy nguyên dữ liệu vào máy in, không qua driver.
+func (win) Raw(printer, title string, data []byte) error {
+	h, err := openPrinter(printer)
+	if err != nil {
+		return err
+	}
+	defer pClosePrinter.Call(h)
+	doc, err := syscall.UTF16PtrFromString(title)
+	if err != nil {
+		return err
+	}
+	raw, _ := syscall.UTF16PtrFromString("RAW")
+	di := docInfo1{Name: doc, Datatype: raw}
+	job, _, e := pStartDocP.Call(h, 1, uintptr(unsafe.Pointer(&di)))
+	if job == 0 {
+		return fmt.Errorf("Windows không nhận lệnh in (%v)", e)
+	}
+	if ok, _, e := pStartPageP.Call(h); ok == 0 {
+		pAbortP.Call(h)
+		return fmt.Errorf("không mở được trang in (%v)", e)
+	}
+	for left := data; len(left) > 0; {
+		var n uint32
+		ok, _, e := pWriteP.Call(h, uintptr(unsafe.Pointer(&left[0])), uintptr(min(len(left), rawPiece)), uintptr(unsafe.Pointer(&n)))
+		if ok == 0 || n == 0 {
+			pAbortP.Call(h)
+			return fmt.Errorf("%w (%v)", errPartial, e)
+		}
+		left = left[n:]
+	}
+	pEndPageP.Call(h)
+	if ok, _, e := pEndDocP.Call(h); ok == 0 {
+		return fmt.Errorf("%w (%v)", errPartial, e)
+	}
+	return waitJob(h, uint32(job))
 }
 
 // paper80: cài đặt của máy in, đổi khổ giấy thành 80×80 mm cho riêng lệnh in này. nil = dùng cài đặt sẵn.
@@ -223,6 +295,25 @@ type jobInfo1 struct {
 
 // watchJob: đợi lệnh in xong. Máy in báo lỗi → xoá lệnh khỏi hàng đợi để không tự in lại lúc sửa xong.
 func watchJob(h uintptr, job uint32) error {
+	err := waitJob(h, job)
+	if err == nil || err == errQueued {
+		return err
+	}
+	if ok, _, _ := pSetJob.Call(h, uintptr(job), 0, 0, jobDelete); ok == 0 {
+		return fmt.Errorf("%v; lệnh in còn trong hàng đợi, sửa xong máy in có thể tự in", errors.Unwrap(err))
+	}
+	return errors.Unwrap(err)
+}
+
+// jobTrouble: máy in báo lỗi khi lệnh còn trong hàng đợi — vẫn là errQueued với ai không xoá lệnh.
+type jobTrouble struct{ why error }
+
+func (j jobTrouble) Error() string        { return j.why.Error() }
+func (j jobTrouble) Unwrap() error        { return j.why }
+func (j jobTrouble) Is(target error) bool { return target == errQueued }
+
+// waitJob: đợi lệnh in rời hàng đợi, không xoá gì.
+func waitJob(h uintptr, job uint32) error {
 	trouble := ""
 	for end := time.Now().Add(jobWait); time.Now().Before(end); time.Sleep(jobEvery) {
 		buf, err := query(func(b unsafe.Pointer, n uint32, need *uint32) (bool, error) {
@@ -244,8 +335,5 @@ func watchJob(h uintptr, job uint32) error {
 	if trouble == "" {
 		return errQueued
 	}
-	if ok, _, _ := pSetJob.Call(h, uintptr(job), 0, 0, jobDelete); ok == 0 {
-		return fmt.Errorf("%s; lệnh in còn trong hàng đợi, sửa xong máy in có thể tự in", trouble)
-	}
-	return errors.New(trouble)
+	return jobTrouble{errors.New(trouble)}
 }

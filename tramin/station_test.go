@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -25,6 +26,7 @@ type fakeMachine struct {
 	saved   settings
 	exe     string
 	tune    inproto.Tune
+	raw     string
 	notices []inproto.Notice
 	instErr error
 }
@@ -33,8 +35,13 @@ func (f *fakeMachine) PC() string                           { return "MAY2" }
 func (f *fakeMachine) Printers() ([]winkit.Printer, error)  { return nil, nil }
 func (f *fakeMachine) Trouble(string) string                { return f.trouble }
 func (f *fakeMachine) SaveNotices(l []inproto.Notice) error { f.notices = l; return nil }
-func (f *fakeMachine) Who() string                          { return "kho" }
-func (f *fakeMachine) Save(s settings) error                { f.saved = s; return nil }
+func (f *fakeMachine) Driver(string) string                 { return "HPRT LPQ80" }
+func (f *fakeMachine) Raw(_, title string, data []byte) error {
+	f.titles, f.raw = append(f.titles, title), string(data)
+	return f.err
+}
+func (f *fakeMachine) Who() string           { return "kho" }
+func (f *fakeMachine) Save(s settings) error { f.saved = s; return nil }
 func (f *fakeMachine) Print(_, title string, _ image.Image, t inproto.Tune) error {
 	f.tune = t
 	f.titles = append(f.titles, title)
@@ -292,5 +299,38 @@ func TestTestPage(t *testing.T) {
 	}
 	if right < w*9/10 || top > w/2 {
 		t.Error("xoay 90° thì vạch đen trên cùng phải sang mép phải", top, right)
+	}
+}
+
+func TestRawPrint(t *testing.T) {
+	m := &fakeMachine{}
+	s := newStation(m, settings{Printer: "XP", Paired: true}, func(kind, string, string) {})
+	send := func(data string) (r inproto.Reply) {
+		parts, _ := inproto.RawSplit([]byte(data))
+		for i, p := range parts {
+			r = s.handle(inproto.Request{Op: inproto.OpRaw, Job: "j", Part: i, Last: i == len(parts)-1, Gz: p})
+		}
+		return
+	}
+	if r := s.handle(inproto.Request{Op: inproto.OpHello}); r.Driver != "HPRT LPQ80" {
+		t.Errorf("%+v", r)
+	}
+	if r := send("SIZE 80 mm\x00\xffPRINT 1"); !r.OK || m.raw != "SIZE 80 mm\x00\xffPRINT 1" || m.titles[0] != rawTitle {
+		t.Errorf("phải nguyên vẹn từng byte: %+v %q", r, m.raw)
+	}
+	m.err = errQueued
+	if r := send("x"); !r.OK || !r.Queued {
+		t.Errorf("%+v", r)
+	}
+	m.err = fmt.Errorf("%w (dây lỏng)", errPartial)
+	if r := send("x"); r.OK || !r.Queued {
+		t.Errorf("in dở thì phải báo có thể đã ra giấy: %+v", r)
+	}
+	m.trouble, m.titles = "máy in hết giấy", nil
+	if r := send("x"); r.OK || r.Queued || len(m.titles) != 0 {
+		t.Errorf("%+v", r)
+	}
+	if r := s.handle(inproto.Request{Op: inproto.OpRaw, Job: "k", Part: 2, Last: true}); r.OK || r.Queued {
+		t.Errorf("%+v", r)
 	}
 }

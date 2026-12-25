@@ -148,6 +148,7 @@ var ownerCommands = []struct{ cmd, desc string }{
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
 	safeGo("dọn tin cũ", func() { sweeper(stop) })
+	safeGo("in từ máy kho", func() { rawListen(stop) })   // 🖥 máy in «Tem GHN» trên máy kho → trạm in
 	safeGo("tin trạm in", func() { stationListen(stop) }) // 🔧 có người đổi cài đặt ở trạm in → báo chủ app
 	safeGo("trạm in", func() { stationLoop(stop) })       // 🖨 trạm in cũ hơn bản trong bot → tự nâng cấp
 	safeGo("duyệt lời bình", func() { nightLoop(stop) })  // 🌙 trước giờ nghỉ 10 phút
