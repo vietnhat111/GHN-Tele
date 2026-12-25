@@ -61,7 +61,7 @@ func stationFind(key inproto.Key, last string) (string, inproto.Reply, error) {
 		wrong = wrong || errors.Is(err, inproto.ErrKey)
 	}
 	if wrong {
-		return "", inproto.Reply{}, errors.New("thấy trạm in nhưng mã ghép nối không khớp — lấy mã đang hiện ở cửa sổ trạm in (mục 3) rồi gửi lại")
+		return "", inproto.Reply{}, errors.New("thấy trạm in nhưng mã ghép nối không khớp — mở cửa sổ trạm in, bấm «Mã ghép nối mới» rồi gửi lại")
 	}
 	return "", inproto.Reply{}, errNoStation
 }
@@ -184,7 +184,7 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.StationAuto, c.PrintPaper = "", "", false, false }); err != nil {
 			return "⚠️ Không lưu được: " + esc(err.Error())
 		}
-		return "🗑 Đã bỏ trạm in, /in chỉ gửi ảnh. Trên máy có máy in, chọn mục 9 trong cửa sổ trạm in để gỡ."
+		return "🗑 Đã bỏ trạm in, /in chỉ gửi ảnh. Trên máy có máy in, mở cửa sổ trạm in, bấm «Gỡ trạm in»."
 	}
 	addr, key, r, err := stationOpen(cfg)
 	if err != nil {
@@ -228,7 +228,7 @@ func stationStatus(cfg Config, r inproto.Reply) string {
 
 func stationPair(raw string, private bool) string {
 	if !private {
-		return "🔒 Gửi mã ghép nối trong CHAT RIÊNG với bot thôi anh. Mã vừa gửi coi như lộ: chọn mục 3 ở cửa sổ trạm in để lấy mã mới."
+		return "🔒 Gửi mã ghép nối trong CHAT RIÊNG với bot thôi anh. Mã vừa gửi coi như lộ: mở cửa sổ trạm in, bấm «Mã ghép nối mới»."
 	}
 	code := inproto.CleanCode(raw)
 	if code == "" {

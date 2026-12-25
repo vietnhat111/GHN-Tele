@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.4.0
+- Cửa sổ riêng có nút bấm thay cho cửa sổ dòng lệnh. Bấm X chỉ ẩn xuống biểu tượng cạnh đồng hồ; tắt hẳn bằng chuột phải → Thoát.
+
 ## 1.3.0
 - Chạy ẩn: bật máy là nằm sẵn ở biểu tượng máy in cạnh đồng hồ, không chiếm thanh tác vụ. Bấm để mở cửa sổ, chuột phải để in thử hoặc tắt.
 

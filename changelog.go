@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.87.1",
+		Fixed: []string{"🖨 Trạm in: bấm X chỉ ẩn xuống cạnh đồng hồ, không tắt nữa; tắt hẳn bằng chuột phải biểu tượng → Thoát. Cửa sổ có nút bấm thay cho gõ số."},
+	},
 	{Ver: "2.87.0",
 		New: []string{"🖨 Trạm in chạy ẩn: nằm ở biểu tượng máy in cạnh đồng hồ, bấm để mở cửa sổ, chuột phải để in thử hoặc tắt. Trạm in từ 1.1.0 tự nhận bản này."},
 	},

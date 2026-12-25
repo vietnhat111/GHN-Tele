@@ -13,12 +13,10 @@ import (
 )
 
 const (
-	utf8CodePage        = 65001
-	psTimeout           = 45 * time.Second
-	noWindow            = 0x08000000
-	cryptUIForbidden    = 0x1
-	enableQuickEdit     = 0x40
-	enableExtendedFlags = 0x80
+	utf8CodePage     = 65001
+	psTimeout        = 45 * time.Second
+	noWindow         = 0x08000000
+	cryptUIForbidden = 0x1
 )
 
 var (
@@ -26,7 +24,6 @@ var (
 	crypt32        = syscall.NewLazyDLL("crypt32.dll")
 	pSetOutCP      = kernel32.NewProc("SetConsoleOutputCP")
 	pSetInCP       = kernel32.NewProc("SetConsoleCP")
-	pSetMode       = kernel32.NewProc("SetConsoleMode")
 	pLocalFree     = kernel32.NewProc("LocalFree")
 	pProtectData   = crypt32.NewProc("CryptProtectData")
 	pUnprotectData = crypt32.NewProc("CryptUnprotectData")
@@ -36,18 +33,6 @@ var (
 func ConsoleUTF8() {
 	pSetOutCP.Call(utf8CodePage)
 	pSetInCP.Call(utf8CodePage)
-}
-
-// ConsoleNoFreeze: tắt kiểu bôi đen bằng chuột (lỡ bấm vào cửa sổ là chương trình đứng).
-func ConsoleNoFreeze() {
-	h, err := syscall.GetStdHandle(syscall.STD_INPUT_HANDLE)
-	if err != nil {
-		return
-	}
-	var mode uint32
-	if syscall.GetConsoleMode(h, &mode) == nil {
-		pSetMode.Call(uintptr(h), uintptr(mode&^enableQuickEdit|enableExtendedFlags))
-	}
 }
 
 // RunPS: chạy PowerShell không cửa sổ, trả chữ UTF-8.

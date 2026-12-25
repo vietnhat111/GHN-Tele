@@ -12,10 +12,11 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.3.0"
+const version = "1.4.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
+	msgNoPrinter = "chưa chọn máy in tem ở máy đó"
 	restartDelay = time.Second // để câu trả lời kịp về tới bot
 )
 
@@ -87,15 +88,15 @@ func (s *station) renew() (string, error) {
 func (s *station) handle(q inproto.Request) inproto.Reply {
 	st := s.get()
 	if !st.Paired {
-		s.log("Đã ghép nối với bot.")
 		if err := s.edit(func(c *settings) { c.Paired = true }); err != nil {
 			s.log("Không lưu được cài đặt: %v", err)
 		}
+		s.log("Đã ghép nối với bot.")
 	}
 	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version}
 	switch q.Op {
 	case inproto.OpHello:
-		r.Msg = s.m.Trouble(st.Printer)
+		r.Msg = s.trouble(st.Printer)
 		r.OK = r.Msg == ""
 	case inproto.OpTest:
 		s.print(&r, "Trang thu", testLabel(), q.Tune)
@@ -119,6 +120,25 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		r.Msg = "trạm in bản cũ, chưa hiểu lệnh này"
 	}
 	return r
+}
+
+func (s *station) trouble(printer string) string {
+	if printer == "" {
+		return msgNoPrinter
+	}
+	return s.m.Trouble(printer)
+}
+
+// headText: 2 dòng đầu cửa sổ. Chưa ghép nối thì hiện đúng câu cần nhắn cho bot.
+func headText(st settings) (printer, state string) {
+	printer = "Máy in tem: " + st.Printer
+	if st.Printer == "" {
+		printer = "Máy in tem: chưa chọn, bấm Đổi máy in"
+	}
+	if st.Paired {
+		return printer, "Đã ghép nối với bot"
+	}
+	return printer + "   |   Nhắn cho bot trong chat riêng:", "/in tram " + inproto.Pretty(inproto.CleanCode(st.Code))
 }
 
 // upgrade: đợi in xong tem đang dở, kiểm chữ ký, thế bản mới.
@@ -167,7 +187,7 @@ func (s *station) print(r *inproto.Reply, title string, img image.Image, t inpro
 		r.Msg = msgUpgrading
 		return
 	}
-	if bad := s.m.Trouble(r.Printer); bad != "" { // máy in tắt thì không nhét vào hàng đợi, khỏi tự in lúc bật lại
+	if bad := s.trouble(r.Printer); bad != "" { // máy in tắt thì không nhét vào hàng đợi, khỏi tự in lúc bật lại
 		r.Msg = bad
 		s.log("%s: %s", title, bad)
 		return
