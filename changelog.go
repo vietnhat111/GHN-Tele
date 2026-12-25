@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.88.0",
+		New: []string{"🖨 Trạm in có giao diện mới: thẻ tình trạng có màu, số tem hôm nay, danh sách tem gần đây kèm lý do khi hỏng. In hỏng lúc đang ẩn thì báo cạnh đồng hồ. Trạm in từ 1.1.0 tự nhận."},
+	},
 	{Ver: "2.87.1",
 		Fixed: []string{"🖨 Trạm in: bấm X chỉ ẩn xuống cạnh đồng hồ, không tắt nữa; tắt hẳn bằng chuột phải biểu tượng → Thoát. Cửa sổ có nút bấm thay cho gõ số."},
 	},

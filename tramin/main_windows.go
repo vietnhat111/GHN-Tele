@@ -45,8 +45,6 @@ var entropy = []byte("ghn-tele:tram-in:v1")
 
 func homeDir() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "TramInGHN") }
 
-func sayf(f string, v ...interface{}) { say(stamp(time.Now(), f, v...)) }
-
 // fail: lỗi không chạy tiếp được.
 func fail(f string, v ...interface{}) {
 	box(0, fmt.Sprintf(f, v...), mbError)
@@ -207,13 +205,13 @@ func swap(s *station, l *listener) {
 	_ = os.Remove(inHome(badName))
 	_ = os.Rename(inHome(exeName), inHome(badName))
 	if e := os.Rename(inHome(oldName), inHome(exeName)); e != nil {
-		sayf("Không trả được bản cũ về chỗ: %v", e)
+		say(kBad, "Không trả được bản cũ về chỗ", e.Error())
 	}
 	if e := l.start(); e != nil {
-		sayf("Trạm in ngừng nhận lệnh: %v. Chuột phải biểu tượng cạnh đồng hồ, chọn Thoát, rồi mở lại.", e)
+		say(kBad, "Trạm in ngừng nhận lệnh", "Thoát rồi mở lại. "+e.Error())
 	}
 	s.stay()
-	sayf("Bản mới không mở được (%v), vẫn dùng bản %s.", err, version)
+	say(kWarn, "Bản mới không mở được", "Vẫn dùng bản "+version)
 }
 
 // listener: cổng nhận lệnh, đóng mở lại được.
@@ -231,7 +229,7 @@ func (l *listener) start() error {
 	l.srv = srv
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-			sayf("Trạm in ngừng nhận lệnh: %v", err)
+			say(kBad, "Trạm in ngừng nhận lệnh", err.Error())
 		}
 	}()
 	return nil
@@ -250,7 +248,7 @@ func (l *listener) stop() {
 func printerNames(s *station) ([]string, string) {
 	ps, err := winkit.Printers()
 	if err != nil {
-		sayf("Không đọc được danh sách máy in: %v", err)
+		say(kBad, "Không đọc được danh sách máy in", err.Error())
 		return nil, ""
 	}
 	var names []string
@@ -258,30 +256,30 @@ func printerNames(s *station) ([]string, string) {
 		names = append(names, p.Name)
 	}
 	if len(names) == 0 {
-		sayf("Máy này chưa có máy in thật. Cài driver máy in tem, in thử được trong Windows rồi bấm Đổi máy in.")
+		say(kWarn, "Máy này chưa có máy in thật", "Cài driver máy in tem trước, rồi chọn lại")
 	}
 	return names, s.get().Printer
 }
 
 func setPrinter(s *station, name string) {
 	if err := s.edit(func(c *settings) { c.Printer = name }); err != nil {
-		sayf("Không lưu được: %v", err)
+		say(kBad, "Không lưu được cài đặt", err.Error())
 		return
 	}
-	sayf("Máy in tem: %s", name)
+	say(kInfo, "Đã chọn máy in", name)
 }
 
 func newCode(s *station) {
 	if _, err := s.renew(); err != nil {
-		sayf("Không đổi được mã: %v", err)
+		say(kBad, "Không đổi được mã", err.Error())
 		return
 	}
-	sayf("Đã tạo mã ghép nối mới, nhắn lại cho bot dòng chữ to ở trên.")
+	say(kInfo, "Đã tạo mã ghép nối mới", "Nhắn lại cho bot dòng chữ ở trên")
 }
 
 func remove() {
 	if err := winkit.Admin(scriptClose); err != nil {
-		sayf("Chưa gỡ được luật tường lửa: %v", err)
+		say(kBad, "Chưa gỡ được luật tường lửa", err.Error())
 	}
 	_ = reg(`delete "` + runKey + `" /v ` + runName + ` /f`)
 	_ = os.Remove(inHome(confName))
@@ -289,15 +287,17 @@ func remove() {
 	quit(0)
 }
 
+// openFirewall: Windows hỏi quyền, người dùng bấm Yes. Bấm No thì nút «Cho phép bot» vẫn còn để thử lại.
 func openFirewall(s *station) {
-	sayf("Windows sẽ hỏi quyền để bot gọi vào được, anh bấm Yes.")
 	if err := winkit.Admin(scriptOpen(inHome(exeName))); err != nil {
-		sayf("CHƯA MỞ ĐƯỢC ĐƯỜNG VÀO: %v. Bot sẽ không thấy máy này. Chuột phải biểu tượng cạnh đồng hồ, chọn Thoát, rồi mở lại để thử lần nữa.", err)
+		say(kWarn, "Chưa cho bot vào được", upperFirst(err.Error()))
 		return
 	}
 	if err := s.edit(func(c *settings) { c.Opened = true }); err != nil {
-		sayf("Không lưu được: %v", err)
+		say(kBad, "Không lưu được cài đặt", err.Error())
+		return
 	}
+	say(kGood, "Đã cho phép bot gọi vào", "")
 }
 
 func main() {
@@ -335,41 +335,33 @@ func main() {
 	if err := (win{}).Save(st); err != nil {
 		fail("Không lưu được cài đặt: %v", err)
 	}
-	s := newStation(win{}, st, sayf)
+	s := newStation(win{}, st, say)
 	l := &listener{h: &s.srv}
 	s.restart = func() { swap(s, l) }
 	hidden := inTray && st.Printer != "" && st.Paired && st.Opened // còn việc phải làm thì để cửa sổ hiện
 	if !startUI(actions{
-		test: func() { s.handleLocalTest() }, code: func() { newCode(s) }, remove: remove,
+		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: remove,
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
-		head: func() (string, string) { return headText(s.get()) },
+		settings: s.get, trouble: func() string { return s.trouble(s.get().Printer) },
 	}, hidden) {
 		fail("Không mở được cửa sổ trạm in.")
 	}
-	sayf("Trạm in %s", version)
 	if st.Printer == "" {
 		if ps, err := winkit.Printers(); err != nil {
-			sayf("Không đọc được danh sách máy in: %v", err)
+			say(kBad, "Không đọc được danh sách máy in", err.Error())
 		} else if n, ok := autoPick(ps); ok {
 			setPrinter(s, n)
-		} else {
-			sayf("Bấm «Đổi máy in» để chọn máy in tem.")
 		}
 	}
 	if !st.Opened {
 		openFirewall(s)
 	}
 	if err := autostart(inHome(exeName)); err != nil {
-		sayf("Không đặt được tự mở khi bật máy: %v", err)
+		say(kWarn, "Không đặt được tự mở khi bật máy", err.Error())
 	}
 	// mở cổng SAU khi có luật tường lửa, để Windows khỏi hiện thêm hộp hỏi riêng
 	if err := l.start(); err != nil {
 		fail(busy, inproto.Port)
-	}
-	if t := s.trouble(s.get().Printer); t != "" {
-		sayf("Lưu ý: %s.", t)
-	} else {
-		sayf("Sẵn sàng nhận lệnh in.")
 	}
 	select {} // cửa sổ, cổng nhận lệnh đều chạy ở luồng riêng; thoát bằng quit
 }

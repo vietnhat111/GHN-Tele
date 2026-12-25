@@ -55,7 +55,7 @@ func TestUpgrade(t *testing.T) {
 		return inproto.Request{Op: inproto.OpNew, Ver: p.Version, Sig: p.Sig, Gz: p.Gz}
 	}
 	m := &fakeMachine{}
-	s := newStation(m, settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true}, func(string, ...interface{}) {})
+	s := newStation(m, settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true}, func(kind, string, string) {})
 	restarted := make(chan bool, 9)
 	s.restart = func() { restarted <- true }
 	if r := s.handle(pack("9.0.0", "lạ")); r.OK || m.exe != "" {
@@ -98,7 +98,7 @@ func onePNG() []byte {
 
 func TestStationOverHTTP(t *testing.T) {
 	m := &fakeMachine{}
-	s := newStation(m, settings{Printer: "XP", Code: "ABCD-EFGH-JKLM"}, func(string, ...interface{}) {})
+	s := newStation(m, settings{Printer: "XP", Code: "ABCD-EFGH-JKLM"}, func(kind, string, string) {})
 	srv := httptest.NewServer(&s.srv)
 	defer srv.Close()
 	addr := strings.TrimPrefix(srv.URL, "http://")
@@ -241,27 +241,16 @@ func TestRender(t *testing.T) {
 
 func TestTunePassedToPrinter(t *testing.T) {
 	m := &fakeMachine{}
-	s := newStation(m, settings{Printer: "XP", Paired: true}, func(string, ...interface{}) {})
+	s := newStation(m, settings{Printer: "XP", Paired: true}, func(kind, string, string) {})
 	s.handle(inproto.Request{Op: inproto.OpPrint, PNG: onePNG(), Tune: inproto.Tune{DX: 5, Ink: 1}})
 	if m.tune.DX != 5 || m.tune.Ink != 1 {
 		t.Error(m.tune)
 	}
 }
 
-func TestHeadText(t *testing.T) {
-	p, st := headText(settings{Code: "ABCDEFGHJKLM"})
-	if !strings.Contains(p, "chưa chọn") || st != "/in tram ABCD-EFGH-JKLM" {
-		t.Error(p, st)
-	}
-	p, st = headText(settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true})
-	if !strings.Contains(p, "XP") || strings.Contains(st, "ABCD") {
-		t.Error("ghép nối rồi thì không hiện mã:", p, st)
-	}
-}
-
 func TestNoPrinterChosen(t *testing.T) {
 	m := &fakeMachine{}
-	s := newStation(m, settings{Paired: true}, func(string, ...interface{}) {})
+	s := newStation(m, settings{Paired: true}, func(kind, string, string) {})
 	if r := s.handle(inproto.Request{Op: inproto.OpHello}); r.OK || r.Msg != msgNoPrinter {
 		t.Errorf("%+v", r)
 	}

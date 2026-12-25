@@ -1,0 +1,112 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.Local)
+
+func texts(l []shape) string {
+	var b strings.Builder
+	for _, s := range l {
+		b.WriteString(s.Text + "\n")
+	}
+	return b.String()
+}
+
+func TestHeadline(t *testing.T) {
+	ok := settings{Printer: "XP", Paired: true, Opened: true}
+	for _, c := range []struct {
+		v    view
+		k    kind
+		head string
+	}{
+		{view{}, kWarn, "Chưa chọn máy in"},
+		{view{St: settings{Printer: "XP", Paired: true}}, kWarn, "Bot chưa vào được máy này"},
+		{view{St: ok, Trouble: "máy in hết giấy"}, kBad, "Máy in hết giấy"},
+		{view{St: settings{Printer: "XP", Opened: true}}, kWarn, "Chờ ghép nối với bot"},
+		{view{St: ok}, kGood, "Sẵn sàng in"},
+	} {
+		if k, h, _ := c.v.headline(); k != c.k || h != c.head {
+			t.Error(k, h, "≠", c.head)
+		}
+	}
+}
+
+func TestCompose(t *testing.T) {
+	var ev []event
+	for i := 0; i < 20; i++ {
+		ev = addEvent(ev, event{noon.Add(time.Duration(i) * time.Minute), kGood, "Tem GRL" + string(rune('A'+i)), "Đã in"})
+	}
+	ev = addEvent(ev, event{noon.Add(time.Hour), kBad, "Tem GRLX", "Máy in hết giấy"})
+	paired := settings{Printer: "XP-365B", Code: "ABCDEFGHJKLM", Paired: true, Opened: true, Day: "2026-12-25", Count: 7}
+	fresh := settings{Code: "ABCDEFGHJKLM"}
+	for name, v := range map[string]view{
+		"mới":  {St: fresh, Today: "2026-12-25"},
+		"đủ":   {St: paired, Events: ev, Today: "2026-12-25"},
+		"cuộn": {St: paired, Events: ev, Scroll: 999, Today: "2026-12-25"},
+		"bận":  {St: paired, Events: ev, Busy: true, Today: "2026-12-25"},
+	} {
+		l := v.compose()
+		var btns []shape
+		for _, s := range l {
+			if s.R.X < 0 || s.R.Y < 0 || s.R.W <= 0 || s.R.H <= 0 || s.R.X+s.R.W > viewW || s.R.Y+s.R.H > viewH {
+				t.Errorf("%s: ra ngoài cửa sổ: %+v", name, s)
+			}
+			if s.Type == shButton {
+				for _, b := range btns {
+					if s.R.X < b.R.X+b.R.W && b.R.X < s.R.X+s.R.W && s.R.Y < b.R.Y+b.R.H && b.R.Y < s.R.Y+s.R.H {
+						t.Errorf("%s: nút đè nhau: %+v %+v", name, s, b)
+					}
+				}
+				btns = append(btns, s)
+				if hit(l, s.R.X+s.R.W/2, s.R.Y+s.R.H/2) != s.Act {
+					t.Errorf("%s: bấm giữa nút %q không trúng", name, s.Text)
+				}
+			}
+		}
+	}
+	s := texts(view{St: paired, Events: ev, Today: "2026-12-25"}.compose())
+	if !strings.Contains(s, "7 tem") || !strings.Contains(s, "12:19 · GRLT") || !strings.Contains(s, "Máy in hết giấy") || strings.Contains(s, "ABCD") {
+		t.Error("đã ghép nối: có số tem, tem cuối in được, lý do hỏng, không lộ mã:\n", s)
+	}
+	if s = texts(view{St: paired, Today: "2026-12-26"}.compose()); !strings.Contains(s, "0 tem") {
+		t.Error("sang ngày mới phải đếm lại từ 0")
+	}
+	if s = texts(view{St: fresh}.compose()); !strings.Contains(s, "/in tram ABCD-EFGH-JKLM") || !strings.Contains(s, "Chọn máy in") {
+		t.Error(s)
+	}
+	v := view{St: paired, Events: ev}
+	if _, n := v.rows(); v.clampScroll(999) != len(ev)-n || v.clampScroll(-5) != 0 || n < 4 {
+		t.Error("cuộn", n)
+	}
+	if (view{St: paired}).clampScroll(3) != 0 {
+		t.Error("ít dòng thì không cuộn")
+	}
+}
+
+func TestNextFocus(t *testing.T) {
+	l := view{St: settings{Printer: "XP", Paired: true, Opened: true}}.compose()
+	if a := nextFocus(l, actNone, 1); a != actTest {
+		t.Error(a)
+	}
+	if a := nextFocus(l, actTest, -1); a != actMore {
+		t.Error("lùi từ nút đầu về nút cuối:", a)
+	}
+	if a := nextFocus(l, actMore, 1); a != actTest {
+		t.Error(a)
+	}
+}
+
+func TestDailyCount(t *testing.T) {
+	m := &fakeMachine{}
+	s := newStation(m, settings{Printer: "XP", Paired: true, Day: "2000-01-01", Count: 99}, func(kind, string, string) {})
+	s.count("Tem A")
+	s.count("Tem B")
+	s.count(testTitle)
+	if m.saved.Count != 2 || m.saved.Day != dayOf(time.Now()) {
+		t.Errorf("%+v", m.saved)
+	}
+}

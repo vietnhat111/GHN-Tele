@@ -12,7 +12,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.4.0"
+const version = "1.5.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -37,14 +37,16 @@ type settings struct {
 	Printer string `json:"printer"`
 	Code    string `json:"-"` // mã ghép nối, lưu mã hoá riêng
 	Paired  bool   `json:"paired"`
-	Opened  bool   `json:"opened"` // đã mở tường lửa
+	Opened  bool   `json:"opened"`        // đã mở tường lửa
+	Day     string `json:"day,omitempty"` // đếm tem trong ngày
+	Count   int    `json:"count,omitempty"`
 }
 
 // station: nhận lệnh từ bot, in lần lượt từng tem.
 type station struct {
 	m   machine
 	srv inproto.Server
-	log func(string, ...interface{})
+	log func(k kind, title, note string)
 
 	mu      sync.Mutex // giữ st
 	st      settings
@@ -56,7 +58,7 @@ type station struct {
 	restart func() // mở bản mới, đóng bản này (main_windows.go)
 }
 
-func newStation(m machine, st settings, log func(string, ...interface{})) *station {
+func newStation(m machine, st settings, log func(k kind, title, note string)) *station {
 	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}}
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))
@@ -89,9 +91,9 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 	st := s.get()
 	if !st.Paired {
 		if err := s.edit(func(c *settings) { c.Paired = true }); err != nil {
-			s.log("Không lưu được cài đặt: %v", err)
+			s.log(kBad, "Không lưu được cài đặt", err.Error())
 		}
-		s.log("Đã ghép nối với bot.")
+		s.log(kGood, "Đã ghép nối với bot", "")
 	}
 	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version}
 	switch q.Op {
@@ -99,7 +101,7 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		r.Msg = s.trouble(st.Printer)
 		r.OK = r.Msg == ""
 	case inproto.OpTest:
-		s.print(&r, "Trang thu", testLabel(), q.Tune)
+		s.print(&r, testTitle, testLabel(), q.Tune)
 	case inproto.OpPrint:
 		img, err := decode(q.PNG)
 		if err != nil {
@@ -110,10 +112,10 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 	case inproto.OpNew:
 		if err := s.upgrade(stationpkg.Pack{Version: q.Ver, Sig: q.Sig, Gz: q.Gz}); err != nil {
 			r.Msg = err.Error()
-			s.log("Bản mới %s: %v", clean(q.Ver), err)
+			s.log(kWarn, "Chưa lên được bản "+clean(q.Ver), err.Error())
 		} else {
 			r.OK = true
-			s.log("Đang chuyển sang bản %s…", q.Ver)
+			s.log(kInfo, "Đang chuyển sang bản "+q.Ver, "")
 			time.AfterFunc(restartDelay, s.restart)
 		}
 	default:
@@ -129,16 +131,20 @@ func (s *station) trouble(printer string) string {
 	return s.m.Trouble(printer)
 }
 
-// headText: 2 dòng đầu cửa sổ. Chưa ghép nối thì hiện đúng câu cần nhắn cho bot.
-func headText(st settings) (printer, state string) {
-	printer = "Máy in tem: " + st.Printer
-	if st.Printer == "" {
-		printer = "Máy in tem: chưa chọn, bấm Đổi máy in"
+// count: đếm tem in trong ngày (không tính trang thử).
+func (s *station) count(title string) {
+	if title == testTitle {
+		return
 	}
-	if st.Paired {
-		return printer, "Đã ghép nối với bot"
+	today := dayOf(time.Now())
+	if err := s.edit(func(c *settings) {
+		if c.Day != today {
+			c.Day, c.Count = today, 0
+		}
+		c.Count++
+	}); err != nil {
+		s.log(kBad, "Không lưu được số đếm", err.Error())
 	}
-	return printer + "   |   Nhắn cho bot trong chat riêng:", "/in tram " + inproto.Pretty(inproto.CleanCode(st.Code))
 }
 
 // upgrade: đợi in xong tem đang dở, kiểm chữ ký, thế bản mới.
@@ -187,33 +193,33 @@ func (s *station) print(r *inproto.Reply, title string, img image.Image, t inpro
 		r.Msg = msgUpgrading
 		return
 	}
+	name := title
+	if title == testTitle {
+		name = "Trang thử"
+	}
 	if bad := s.trouble(r.Printer); bad != "" { // máy in tắt thì không nhét vào hàng đợi, khỏi tự in lúc bật lại
 		r.Msg = bad
-		s.log("%s: %s", title, bad)
+		s.log(kBad, name, upperFirst(bad))
 		return
 	}
 	switch err := s.m.Print(r.Printer, title, img, t); {
 	case errors.Is(err, errQueued):
 		r.OK, r.Queued = true, true
-		s.log("%s: đã gửi, máy in chưa báo xong", title)
+		s.count(title)
+		s.log(kGood, name, "Đã gửi, máy in chưa báo xong")
 	case err != nil:
 		r.Msg = err.Error()
-		s.log("%s: %v", title, err)
+		s.log(kBad, name, upperFirst(err.Error()))
 	default:
 		r.OK = true
-		s.log("%s: đã in", title)
+		s.count(title)
+		s.log(kGood, name, "Đã in")
 	}
 }
-
-func stamp(now time.Time, f string, v ...interface{}) string {
-	return now.Format("15:04:05 02/01  ") + fmt.Sprintf(f, v...)
-}
-
-func stampNow() string { return stamp(time.Now(), "") }
 
 // handleLocalTest: in thử từ bàn phím máy này.
 func (s *station) handleLocalTest() inproto.Reply {
 	r := inproto.Reply{Printer: s.get().Printer}
-	s.print(&r, "Trang thu", testLabel(), inproto.Tune{})
+	s.print(&r, testTitle, testLabel(), inproto.Tune{})
 	return r
 }

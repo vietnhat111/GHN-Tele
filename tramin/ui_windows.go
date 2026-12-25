@@ -10,47 +10,45 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
 const (
 	uiClass    = "TramInGHNTray" // giữ tên cũ: bản mới gọi được cửa sổ bản cũ lên
 	uiTitle    = "Trạm in GHN"
-	uiTick     = 500 // ms: gắn lại biểu tượng khi thanh tác vụ chưa sẵn sàng
-	noIconMax  = 60  // số nhịp chờ biểu tượng khi chạy ẩn; quá thì để cửa sổ ở thanh tác vụ
-	logMax     = 200 // số dòng nhật ký giữ lại
+	uiTick     = 500             // ms: gắn lại biểu tượng khi thanh tác vụ chưa sẵn sàng
+	noIconMax  = 60              // số nhịp chờ biểu tượng khi chạy ẩn; quá thì để cửa sổ ở thanh tác vụ
+	askEvery   = 5 * time.Second // hỏi lại tình trạng máy in
+	copiedShow = 2 * time.Second
 	baseDPI    = 96
-	uiW, uiH   = 560, 420
-	uiPad      = 14
-	uiBtnH     = 32
-	fontNormal = 9
-	fontBig    = 14
+	screenKeep = 40 // chừa cho thanh tiêu đề khi màn hình thấp
 	fontFace   = "Segoe UI"
+	iconIDs    = 8 // số hiệu biểu tượng nhúng trong exe nằm trong khoảng 1…iconIDs
 
-	menuShow, menuTest, menuQuit                 = 1, 2, 3
-	btnTest, btnPrinter, btnCode, btnRemove      = 101, 102, 103, 104
-	pickBase                                     = 1000 // mục chọn máy in trong menu
-	wmDestroy, wmSize, wmClose, wmNull           = 0x2, 0x5, 0x10, 0x0
-	wmSetFont, wmCommand, wmTimer, wmCtlStatic   = 0x30, 0x111, 0x113, 0x138
-	wmLButtonUp, wmRButtonUp                     = 0x202, 0x205
-	wmTray, wmShowMe, wmRefresh, wmPick          = 0x8001, 0x8002, 0x8003, 0x8004 // WM_APP + …
-	emSetSel, emScrollCaret                      = 0xB1, 0xB7
-	swHide, swShow, swMinimize, swRestore        = 0, 5, 7, 9
-	sizeMinimized                                = 1
-	nimAdd, nimModify, nimDelete                 = 0, 1, 2
-	nifMessage, nifIcon, nifTip, nifInfo         = 0x1, 0x2, 0x4, 0x10
-	siidPrinter, shgsiIcon, shgsiSmall, idiApp   = 16, 0x100, 0x1, 32512
-	idcArrow, colorBtnFace                       = 32512, 15
-	tpmFlags                                     = 0x100 | 0x80 | 0x2 // trả mã mục, không gửi thông báo, nhận chuột phải
-	mfChecked, mfSeparator                       = 0x8, 0x800
-	mbYesNo, mbQuestion, mbError, mbTop          = 0x4, 0x20, 0x10, 0x40000
-	idYes                                        = 6
-	wsWindow                                     = 0xC00000 | 0x80000 | 0x20000 // tiêu đề, menu hệ thống, nút thu nhỏ
-	wsChild, wsVisible, wsTab, wsBorder, wsVScr  = 0x40000000, 0x10000000, 0x10000, 0x800000, 0x200000
-	esMultiline, esReadonly, esAutoV             = 0x4, 0x800, 0x40
-	cwDefault                                    = 0x80000000
-	defaultCharset, clearType, weightNormal, dpi = 1, 5, 400, 88
-	weightBold                                   = 700
+	menuShow, menuTest, menuQuit, menuCode, menuRemove = 1, 2, 3, 4, 5
+	pickBase                                           = 1000 // mục chọn máy in trong menu
+
+	wmNull, wmSize, wmPaint, wmClose, wmErase   = 0x0, 0x5, 0xF, 0x10, 0x14
+	wmSetCursor, wmKeyDown, wmTimer             = 0x20, 0x100, 0x113
+	wmMouseMove, wmLButtonDown, wmLButtonUp     = 0x200, 0x201, 0x202
+	wmRButtonUp, wmMouseWheel, wmMouseLeave     = 0x205, 0x20A, 0x2A3
+	wmTray, wmShowMe, wmRefresh, wmPick         = 0x8001, 0x8002, 0x8003, 0x8004 // WM_APP + …
+	vkTab, vkReturn, vkSpace, vkShift, vkEscape = 0x09, 0x0D, 0x20, 0x10, 0x1B
+	swHide, swMinimize, swRestore               = 0, 7, 9
+	sizeMinimized, htClient, tmeLeave           = 1, 1, 2
+	nimAdd, nimModify, nimDelete                = 0, 1, 2
+	nifMessage, nifIcon, nifTip, nifInfo        = 0x1, 0x2, 0x4, 0x10
+	idiApp, idcArrow, idcHand                   = 32512, 32512, 32649
+	tpmFlags                                    = 0x100 | 0x80 | 0x2 // trả mã mục, không gửi thông báo, nhận chuột phải
+	mfChecked, mfSeparator                      = 0x8, 0x800
+	mbYesNo, mbQuestion, mbError, mbTop         = 0x4, 0x20, 0x10, 0x40000
+	idYes                                       = 6
+	wsWindow                                    = 0xC00000 | 0x80000 | 0x20000 // tiêu đề, menu hệ thống, nút thu nhỏ
+	cwDefault                                   = 0x80000000
+	defaultCharset, clearType                   = 1, 5
+	cfUnicode, gmemMoveable, spiWorkArea        = 13, 2, 0x30
+	wheelNotch                                  = 120
 )
 
 var (
@@ -58,6 +56,11 @@ var (
 	shell32        = syscall.NewLazyDLL("shell32.dll")
 	kernel32       = syscall.NewLazyDLL("kernel32.dll")
 	pGetModule     = kernel32.NewProc("GetModuleHandleW")
+	pGlobalAlloc   = kernel32.NewProc("GlobalAlloc")
+	pGlobalLock    = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock  = kernel32.NewProc("GlobalUnlock")
+	pGlobalFree    = kernel32.NewProc("GlobalFree")
+	pMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 	pShowWindow    = user32.NewProc("ShowWindow")
 	pIsVisible     = user32.NewProc("IsWindowVisible")
 	pForeground    = user32.NewProc("SetForegroundWindow")
@@ -65,17 +68,15 @@ var (
 	pCreateWindow  = user32.NewProc("CreateWindowExW")
 	pDefWindowProc = user32.NewProc("DefWindowProcW")
 	pGetMessage    = user32.NewProc("GetMessageW")
-	pIsDialogMsg   = user32.NewProc("IsDialogMessageW")
 	pTranslate     = user32.NewProc("TranslateMessage")
 	pDispatch      = user32.NewProc("DispatchMessageW")
 	pPostMessage   = user32.NewProc("PostMessageW")
-	pSendMessage   = user32.NewProc("SendMessageW")
-	pSetText       = user32.NewProc("SetWindowTextW")
 	pFindWindow    = user32.NewProc("FindWindowW")
 	pRegisterMsg   = user32.NewProc("RegisterWindowMessageW")
 	pSetTimer      = user32.NewProc("SetTimer")
 	pLoadIcon      = user32.NewProc("LoadIconW")
 	pLoadCursor    = user32.NewProc("LoadCursorW")
+	pSetCursor     = user32.NewProc("SetCursor")
 	pCreateMenu    = user32.NewProc("CreatePopupMenu")
 	pAppendMenu    = user32.NewProc("AppendMenuW")
 	pDestroyMenu   = user32.NewProc("DestroyMenu")
@@ -85,9 +86,19 @@ var (
 	pGetDC         = user32.NewProc("GetDC")
 	pReleaseDC     = user32.NewProc("ReleaseDC")
 	pAdjustRect    = user32.NewProc("AdjustWindowRect")
-	pCreateFont    = gdi32.NewProc("CreateFontW")
+	pSysParams     = user32.NewProc("SystemParametersInfoW")
+	pBeginPaint    = user32.NewProc("BeginPaint")
+	pEndPaint      = user32.NewProc("EndPaint")
+	pInvalidate    = user32.NewProc("InvalidateRect")
+	pSetCapture    = user32.NewProc("SetCapture")
+	pReleaseCap    = user32.NewProc("ReleaseCapture")
+	pTrackMouse    = user32.NewProc("TrackMouseEvent")
+	pKeyState      = user32.NewProc("GetKeyState")
+	pOpenClip      = user32.NewProc("OpenClipboard")
+	pCloseClip     = user32.NewProc("CloseClipboard")
+	pEmptyClip     = user32.NewProc("EmptyClipboard")
+	pSetClip       = user32.NewProc("SetClipboardData")
 	pNotifyIcon    = shell32.NewProc("Shell_NotifyIconW")
-	pStockIcon     = shell32.NewProc("SHGetStockIconInfo")
 )
 
 type wndClassEx struct {
@@ -114,13 +125,6 @@ type notifyIcon struct {
 	BalloonIcon      uintptr
 }
 
-type stockIcon struct {
-	Size       uint32
-	Icon       uintptr
-	Sys, IIcon int32
-	Path       [260]uint16
-}
-
 type point struct{ X, Y int32 }
 
 type rect struct{ L, T, R, B int32 }
@@ -132,6 +136,20 @@ type winMsg struct {
 	Time    uint32
 	Pt      point
 	Private uint32
+}
+
+type paintStruct struct {
+	DC          uintptr
+	Erase       int32
+	Paint       rect
+	Restore, In int32
+	Reserved    [32]byte
+}
+
+type trackMouse struct {
+	Size, Flags uint32
+	Wnd         uintptr
+	Hover       uint32
 }
 
 func wide(s string) *uint16 {
@@ -169,37 +187,50 @@ func wakeOther() bool {
 
 // actions: việc của các nút. Chạy ngoài luồng cửa sổ, mỗi lúc 1 việc.
 type actions struct {
-	test, code, remove func()
-	printers           func() (names []string, current string)
-	setPrinter         func(string)
-	head               func() (printer, state string) // 2 dòng đầu cửa sổ
+	test, open, code, remove func()
+	printers                 func() (names []string, current string)
+	setPrinter               func(string)
+	settings                 func() settings
+	trouble                  func() string
 }
 
 type ui struct {
 	act    actions
 	hidden bool // chạy ẩn ngay từ đầu
 
-	wnd, icon             uintptr
-	hPrinter, hState, log uintptr
-	created               uint32 // tin «thanh tác vụ vừa khởi động lại»
-	scale                 float64
-	added                 atomic.Bool
-	busy                  atomic.Bool
-	told                  bool // đã nhắc «vẫn chạy ở đây»
-	waited                int  // số nhịp đang ẩn mà chưa có biểu tượng
-	ready                 chan bool
+	// chỉ luồng cửa sổ dùng
+	wnd, icon, arrow, hand uintptr
+	created                uint32 // tin «thanh tác vụ vừa khởi động lại»
+	paint                  *painter
+	shapes                 []shape
+	hover, down, focus     action
+	scroll                 int
+	told                   bool   // đã nhắc «vẫn chạy ở đây»
+	tip                    string // chữ đang hiện khi rê vào biểu tượng
+	waited                 int    // số nhịp đang ẩn mà chưa có biểu tượng
+	ready                  chan bool
 
-	mu    sync.Mutex
-	lines []string
-	names []string // máy in đang chờ chọn
-	cur   string
+	added  atomic.Bool
+	busy   atomic.Bool
+	asking atomic.Bool
+
+	mu      sync.Mutex
+	events  []event
+	trouble string
+	asked   time.Time
+	copied  time.Time
+	alert   string // in hỏng, chưa báo ở biểu tượng
+	names   []string
+	cur     string
 }
 
 var theUI *ui // 1 tiến trình 1 cửa sổ
 
-// startUI: mở cửa sổ (hoặc chỉ biểu tượng). Trả về khi cửa sổ đã sẵn sàng nhận chữ.
+// startUI: mở cửa sổ (hoặc chỉ biểu tượng). Trả về khi cửa sổ đã sẵn sàng.
 func startUI(act actions, hidden bool) bool {
-	u := &ui{act: act, hidden: hidden, told: hidden, ready: make(chan bool, 1)}
+	u := &ui{act: act, hidden: hidden, told: hidden, tip: uiTitle, ready: make(chan bool, 1)}
+	u.trouble = act.trouble()
+	u.asked = time.Now()
 	theUI = u
 	go func() {
 		runtime.LockOSThread() // cửa sổ Windows gắn với luồng tạo ra nó
@@ -208,17 +239,21 @@ func startUI(act actions, hidden bool) bool {
 	return <-u.ready
 }
 
-// say: thêm 1 dòng vào nhật ký trên cửa sổ.
-func say(text string) {
+// say: thêm 1 dòng vào «Gần đây».
+func say(k kind, title, note string) {
 	u := theUI
 	if u == nil {
 		return
 	}
 	u.mu.Lock()
-	u.lines = append(u.lines, text)
-	if n := len(u.lines); n > logMax {
-		u.lines = u.lines[n-logMax:]
+	u.events = addEvent(u.events, event{time.Now(), k, title, note})
+	if k == kBad {
+		u.alert = title
+		if note != "" {
+			u.alert += ": " + note
+		}
 	}
+	u.asked = time.Time{} // vừa in xong: hỏi lại máy in ngay
 	u.mu.Unlock()
 	pPostMessage.Call(u.wnd, wmRefresh, 0, 0)
 }
@@ -231,65 +266,43 @@ func quit(code int) {
 	os.Exit(code)
 }
 
-func (u *ui) px(n int) uintptr { return uintptr(int(float64(n) * u.scale)) }
-
-func (u *ui) font(size, weight int) uintptr {
-	h, _, _ := pCreateFont.Call(uintptr(-int(float64(size)*u.scale*baseDPI/72)), 0, 0, 0, uintptr(weight), 0, 0, 0,
-		defaultCharset, 0, 0, clearType, 0, uintptr(unsafe.Pointer(wide(fontFace))))
-	return h
-}
-
-func (u *ui) child(class, text string, style, id uintptr, x, y, w, h int, font uintptr) uintptr {
-	inst, _, _ := pGetModule.Call(0)
-	c, _, _ := pCreateWindow.Call(0, uintptr(unsafe.Pointer(wide(class))), uintptr(unsafe.Pointer(wide(text))),
-		wsChild|wsVisible|style, u.px(x), u.px(y), u.px(w), u.px(h), u.wnd, id, inst, 0)
-	pSendMessage.Call(c, wmSetFont, font, 1)
-	return c
-}
-
-func (u *ui) build() {
-	normal, bold, big := u.font(fontNormal, weightNormal), u.font(fontNormal, weightBold), u.font(fontBig, weightBold)
-	in := uiW - 2*uiPad
-	u.hPrinter = u.child("STATIC", "", 0, 0, uiPad, 12, in, 20, bold)
-	u.hState = u.child("EDIT", "", esReadonly, 0, uiPad, 36, in, 30, big) // ô chữ để chép được mã
-	u.log = u.child("EDIT", "", wsBorder|wsVScr|esMultiline|esReadonly|esAutoV, 0, uiPad, 76, in, 244, normal)
-	const n, gap = 4, 8
-	w := (in - (n-1)*gap) / n
-	for i, b := range []struct {
-		text string
-		id   uintptr
-	}{{"In thử", btnTest}, {"Đổi máy in", btnPrinter}, {"Mã ghép nối mới", btnCode}, {"Gỡ trạm in", btnRemove}} {
-		u.child("BUTTON", b.text, wsTab, b.id, uiPad+i*(w+gap), 330, w, uiBtnH, normal)
+// screenScale: phóng theo màn hình, nhưng không cao quá phần màn hình còn trống.
+func screenScale() float64 {
+	dc, _, _ := pGetDC.Call(0)
+	d, _, _ := pGetDeviceCaps.Call(dc, capDpiX)
+	pReleaseDC.Call(0, dc)
+	scale := max(1, float64(d)/baseDPI)
+	var work rect
+	if ok, _, _ := pSysParams.Call(spiWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0); ok != 0 && work.B > work.T {
+		scale = min(scale, float64(work.B-work.T-screenKeep)/viewH)
 	}
-	u.child("STATIC", "Bấm X thì cửa sổ ẩn xuống biểu tượng máy in cạnh đồng hồ, vẫn in bình thường.\r\nTắt hẳn: chuột phải biểu tượng, chọn Thoát.",
-		0, 0, uiPad, 372, in, 40, normal)
+	return scale
 }
 
 func (u *ui) loop() {
-	dc, _, _ := pGetDC.Call(0)
-	d, _, _ := pGetDeviceCaps.Call(dc, dpi)
-	pReleaseDC.Call(0, dc)
-	if u.scale = float64(d) / baseDPI; u.scale < 1 {
-		u.scale = 1
+	if !startGDIPlus() {
+		u.ready <- false
+		return
 	}
+	u.paint = newPainter(screenScale())
 	inst, _, _ := pGetModule.Call(0)
-	u.icon = printerIcon()
-	arrow, _, _ := pLoadCursor.Call(0, idcArrow)
-	cls := wndClassEx{Proc: syscall.NewCallback(u.proc), Instance: inst, Class: wide(uiClass), Icon: u.icon, IconSm: u.icon,
-		Cursor: arrow, Background: colorBtnFace + 1}
+	u.icon = appIcon(inst)
+	u.arrow, _, _ = pLoadCursor.Call(0, idcArrow)
+	u.hand, _, _ = pLoadCursor.Call(0, idcHand)
+	cls := wndClassEx{Proc: syscall.NewCallback(u.proc), Instance: inst, Class: wide(uiClass), Icon: u.icon, IconSm: u.icon}
 	cls.Size = uint32(unsafe.Sizeof(cls))
 	pRegisterClass.Call(uintptr(unsafe.Pointer(&cls)))
 	m, _, _ := pRegisterMsg.Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	u.created = uint32(m)
-	r := rect{R: int32(u.px(uiW)), B: int32(u.px(uiH))}
+	r := rect{R: int32(u.paint.px(viewW)), B: int32(u.paint.px(viewH))}
 	pAdjustRect.Call(uintptr(unsafe.Pointer(&r)), wsWindow, 0)
+	u.shapes = u.view().compose()
 	u.wnd, _, _ = pCreateWindow.Call(0, uintptr(unsafe.Pointer(cls.Class)), uintptr(unsafe.Pointer(wide(uiTitle+" "+version))),
 		wsWindow, cwDefault, cwDefault, uintptr(r.R-r.L), uintptr(r.B-r.T), 0, 0, inst, 0)
 	if u.wnd == 0 {
 		u.ready <- false
 		return
 	}
-	u.build()
 	pSetTimer.Call(u.wnd, 1, uiTick, 0)
 	u.tick()
 	if !u.hidden {
@@ -302,28 +315,36 @@ func (u *ui) loop() {
 		if int32(r) <= 0 {
 			return
 		}
-		if ok, _, _ := pIsDialogMsg.Call(u.wnd, uintptr(unsafe.Pointer(&msg))); ok != 0 { // phím Tab giữa các nút
-			continue
-		}
 		pTranslate.Call(uintptr(unsafe.Pointer(&msg)))
 		pDispatch.Call(uintptr(unsafe.Pointer(&msg)))
 	}
 }
 
-func printerIcon() uintptr {
-	var s stockIcon
-	s.Size = uint32(unsafe.Sizeof(s))
-	if r, _, _ := pStockIcon.Call(siidPrinter, shgsiIcon|shgsiSmall, uintptr(unsafe.Pointer(&s))); int32(r) == 0 && s.Icon != 0 {
-		return s.Icon
+// appIcon: biểu tượng nhúng trong exe (app.ico); không có thì dùng biểu tượng chung của Windows.
+func appIcon(inst uintptr) uintptr {
+	for id := uintptr(1); id <= iconIDs; id++ {
+		if h, _, _ := pLoadIcon.Call(inst, id); h != 0 {
+			return h
+		}
 	}
 	h, _, _ := pLoadIcon.Call(0, idiApp)
 	return h
 }
 
+// view: chụp tình trạng hiện tại để vẽ.
+func (u *ui) view() view {
+	st := u.act.settings()
+	now := time.Now()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return view{St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
+		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now)}
+}
+
 func (u *ui) notify(op uintptr, flags uint32, info string) bool {
 	n := notifyIcon{Wnd: u.wnd, ID: 1, Flags: flags, Msg: wmTray, Icon: u.icon}
 	n.Size = uint32(unsafe.Sizeof(n))
-	putWide(n.Tip[:], uiTitle)
+	putWide(n.Tip[:], u.tip)
 	putWide(n.InfoTitle[:], uiTitle)
 	putWide(n.Info[:], info)
 	r, _, _ := pNotifyIcon.Call(op, uintptr(unsafe.Pointer(&n)))
@@ -333,6 +354,7 @@ func (u *ui) notify(op uintptr, flags uint32, info string) bool {
 // tick: chưa có biểu tượng (vừa đăng nhập, thanh tác vụ chưa lên) thì gắn lại; ẩn mà mãi không gắn được → hiện
 // cửa sổ ở thanh tác vụ, không chạy mà không ai thấy.
 func (u *ui) tick() {
+	u.askPrinter()
 	if u.added.Load() {
 		return
 	}
@@ -341,17 +363,38 @@ func (u *ui) tick() {
 		u.waited = 0
 		return
 	}
-	if v, _, _ := pIsVisible.Call(u.wnd); v == 0 && !u.hidden || u.hidden && u.waited >= noIconMax {
+	if !u.visible() && !u.hidden || u.hidden && u.waited >= noIconMax {
 		u.hidden = false
 		pShowWindow.Call(u.wnd, swMinimize)
 	}
 	u.waited++
 }
 
+func (u *ui) visible() bool { v, _, _ := pIsVisible.Call(u.wnd); return v != 0 }
+
+// askPrinter: vài giây hỏi máy in 1 lần, ở luồng khác (máy in qua mạng có thể trả lời chậm).
+func (u *ui) askPrinter() {
+	u.mu.Lock()
+	due := time.Since(u.asked) >= askEvery
+	u.mu.Unlock()
+	if !due || !u.asking.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer u.asking.Store(false)
+		t := u.act.trouble()
+		u.mu.Lock()
+		u.trouble, u.asked = t, time.Now()
+		u.mu.Unlock()
+		pPostMessage.Call(u.wnd, wmRefresh, 0, 0)
+	}()
+}
+
 func (u *ui) show() {
 	u.hidden = false
 	pShowWindow.Call(u.wnd, swRestore)
 	pForeground.Call(u.wnd)
+	u.refresh()
 }
 
 // tuck: ẩn xuống biểu tượng.
@@ -372,24 +415,122 @@ func (u *ui) do(f func()) {
 	if !u.busy.CompareAndSwap(false, true) {
 		return
 	}
+	u.refresh()
 	go func() {
-		defer u.busy.Store(false)
+		defer func() {
+			u.busy.Store(false)
+			pPostMessage.Call(u.wnd, wmRefresh, 0, 0)
+		}()
 		f()
-		pPostMessage.Call(u.wnd, wmRefresh, 0, 0)
 	}()
 }
 
+// refresh: dựng lại hình, cập nhật chữ và tin báo ở biểu tượng.
 func (u *ui) refresh() {
-	p, st := u.act.head()
-	pSetText.Call(u.hPrinter, uintptr(unsafe.Pointer(wide(p))))
-	pSetText.Call(u.hState, uintptr(unsafe.Pointer(wide(st))))
+	v := u.view()
+	u.scroll = v.clampScroll(u.scroll)
+	v.Scroll = u.scroll
+	u.shapes = v.compose()
+	pInvalidate.Call(u.wnd, 0, 0)
+	_, head, _ := v.headline()
+	if tip := uiTitle + " · " + head; tip != u.tip {
+		u.tip = tip
+		if u.added.Load() {
+			u.notify(nimModify, nifTip, "")
+		}
+	}
 	u.mu.Lock()
-	text := strings.Join(u.lines, "\r\n")
+	alert := u.alert
+	u.alert = ""
 	u.mu.Unlock()
-	pSetText.Call(u.log, uintptr(unsafe.Pointer(wide(text))))
-	end := uintptr(len(syscall.StringToUTF16(text)) - 1)
-	pSendMessage.Call(u.log, emSetSel, end, end)
-	pSendMessage.Call(u.log, emScrollCaret, 0, 0)
+	if alert != "" && u.added.Load() && !u.visible() { // cửa sổ đang mở thì đã thấy rồi
+		u.notify(nimModify, nifInfo, alert)
+	}
+}
+
+func (u *ui) redraw() { pInvalidate.Call(u.wnd, 0, 0) }
+
+func (u *ui) draw() {
+	var ps paintStruct
+	dc, _, _ := pBeginPaint.Call(u.wnd, uintptr(unsafe.Pointer(&ps)))
+	u.paint.frame(dc, u.shapes, look{u.hover, u.down, u.focus, u.busy.Load()})
+	pEndPaint.Call(u.wnd, uintptr(unsafe.Pointer(&ps)))
+}
+
+// at: nút ở toạ độ trong tin chuột.
+func (u *ui) at(l uintptr) action {
+	x, y := int(int16(l)), int(int16(l>>16))
+	return hit(u.shapes, int(float64(x)/u.paint.scale), int(float64(y)/u.paint.scale))
+}
+
+func (u *ui) mouseMove(l uintptr) {
+	if a := u.at(l); a != u.hover {
+		u.hover = a
+		u.redraw()
+	}
+	t := trackMouse{Flags: tmeLeave, Wnd: u.wnd}
+	t.Size = uint32(unsafe.Sizeof(t))
+	pTrackMouse.Call(uintptr(unsafe.Pointer(&t)))
+}
+
+func (u *ui) mouseUp(l uintptr) {
+	pReleaseCap.Call()
+	a := u.down
+	u.down = actNone
+	u.redraw()
+	if a != actNone && a == u.at(l) { // kéo ra ngoài rồi thả = thôi
+		u.press(a)
+	}
+}
+
+func (u *ui) key(vk uintptr) {
+	switch vk {
+	case vkTab:
+		dir := 1
+		if k, _, _ := pKeyState.Call(vkShift); int16(k) < 0 {
+			dir = -1
+		}
+		u.focus = nextFocus(u.shapes, u.focus, dir)
+		u.redraw()
+	case vkReturn, vkSpace:
+		if u.focus != actNone {
+			u.press(u.focus)
+		}
+	case vkEscape:
+		u.tuck()
+	}
+}
+
+func (u *ui) wheel(w uintptr) {
+	u.scroll -= int(int16(w>>16)) / wheelNotch
+	u.refresh()
+}
+
+// copyText: chép vào bộ nhớ tạm.
+func (u *ui) copyText(text string) bool {
+	data := syscall.StringToUTF16(text)
+	size := uintptr(len(data) * 2)
+	if ok, _, _ := pOpenClip.Call(u.wnd); ok == 0 {
+		return false
+	}
+	defer pCloseClip.Call()
+	pEmptyClip.Call()
+	h, _, _ := pGlobalAlloc.Call(gmemMoveable, size)
+	if h == 0 {
+		return false
+	}
+	p, _, _ := pGlobalLock.Call(h)
+	if p == 0 {
+		pGlobalFree.Call(h)
+		return false
+	}
+	pMoveMemory.Call(p, uintptr(unsafe.Pointer(&data[0])), size)
+	pGlobalUnlock.Call(h)
+	if ok, _, _ := pSetClip.Call(cfUnicode, h); ok == 0 { // được nhận thì Windows giữ vùng nhớ
+		pGlobalFree.Call(h)
+		return false
+	}
+	return true
 }
 
 type menuItem struct {
@@ -446,11 +587,14 @@ func (u *ui) pickPrinter() {
 	}
 }
 
-func (u *ui) button(id uintptr) {
-	switch id {
-	case btnTest:
+// press: bấm 1 nút trên cửa sổ.
+func (u *ui) press(a action) {
+	switch a {
+	case actTest:
 		u.do(u.act.test)
-	case btnPrinter:
+	case actOpen:
+		u.do(u.act.open)
+	case actPrinter:
 		u.do(func() { // hỏi Windows mất vài giây → lấy xong mới bật menu ở luồng cửa sổ
 			names, cur := u.act.printers()
 			if len(names) == 0 {
@@ -461,11 +605,26 @@ func (u *ui) button(id uintptr) {
 			u.mu.Unlock()
 			pPostMessage.Call(u.wnd, wmPick, 0, 0)
 		})
-	case btnCode:
+	case actCopy:
+		if u.copyText(pairText(u.act.settings().Code)) {
+			u.mu.Lock()
+			u.copied = time.Now()
+			u.mu.Unlock()
+			time.AfterFunc(copiedShow, func() { pPostMessage.Call(u.wnd, wmRefresh, 0, 0) })
+			u.refresh()
+		}
+	case actMore:
+		u.moreMenu()
+	}
+}
+
+func (u *ui) moreMenu() {
+	switch u.popup([]menuItem{{menuCode, "Mã ghép nối mới…", false}, {menuRemove, "Gỡ trạm in khỏi máy này…", false}}) {
+	case menuCode:
 		if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được.", mbYesNo|mbQuestion) == idYes {
 			u.do(u.act.code)
 		}
-	case btnRemove:
+	case menuRemove:
 		if box(u.wnd, "Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa.", mbYesNo|mbQuestion) == idYes {
 			u.do(u.act.remove)
 		}
@@ -474,9 +633,42 @@ func (u *ui) button(id uintptr) {
 
 func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 	switch m := uint32(msg); {
+	case m == wmPaint:
+		u.draw()
+		return 0
+	case m == wmErase:
+		return 1 // tự vẽ kín cửa sổ, khỏi nháy
 	case m == wmTimer:
 		u.tick()
 		return 0
+	case m == wmMouseMove:
+		u.mouseMove(l)
+		return 0
+	case m == wmMouseLeave:
+		u.hover = actNone
+		u.redraw()
+		return 0
+	case m == wmLButtonDown:
+		u.down, u.focus = u.at(l), actNone
+		pSetCapture.Call(wnd)
+		u.redraw()
+		return 0
+	case m == wmLButtonUp:
+		u.mouseUp(l)
+		return 0
+	case m == wmMouseWheel:
+		u.wheel(w)
+		return 0
+	case m == wmKeyDown:
+		u.key(w)
+		return 0
+	case m == wmSetCursor && l&0xffff == htClient:
+		c := u.arrow
+		if u.hover != actNone {
+			c = u.hand
+		}
+		pSetCursor.Call(c)
+		return 1
 	case m == wmClose, m == wmSize && w == sizeMinimized && u.added.Load():
 		u.tuck()
 		return 0
@@ -491,11 +683,6 @@ func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 		return 0
 	case m == wmPick:
 		u.pickPrinter()
-		return 0
-	case m == wmCommand && l != 0:
-		if id := w & 0xffff; id >= btnTest && id <= btnRemove && w>>16 == 0 { // 0 = bấm nút
-			u.button(id)
-		}
 		return 0
 	case m == u.created && m != 0: // Explorer khởi động lại → biểu tượng mất, gắn lại
 		u.added.Store(false)

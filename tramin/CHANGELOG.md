@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.5.0
+- Giao diện mới: thẻ tình trạng có màu, số tem trong ngày, danh sách tem gần đây kèm lý do khi hỏng, nút Chép mã ghép nối.
+- Lỡ bấm No khi Windows hỏi quyền thì có nút «Cho phép bot» để làm lại, không phải mở lại chương trình.
+- Tình trạng máy in tự cập nhật; in hỏng lúc đang ẩn thì báo ở cạnh đồng hồ.
+
 ## 1.4.0
 - Cửa sổ riêng có nút bấm thay cho cửa sổ dòng lệnh. Bấm X chỉ ẩn xuống biểu tượng cạnh đồng hồ; tắt hẳn bằng chuột phải → Thoát.
 

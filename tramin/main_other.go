@@ -4,4 +4,4 @@ package main
 
 import "fmt"
 
-func main() { fmt.Println("Trạm in chỉ chạy trên Windows. Bản", version, stampNow()) }
+func main() { fmt.Println("Trạm in chỉ chạy trên Windows. Bản", version) }
