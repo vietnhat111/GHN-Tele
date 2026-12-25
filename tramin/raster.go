@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"image"
 	"image/color"
@@ -37,9 +38,10 @@ func fit(imgW, imgH int, p page) (w, h int) {
 	return int(s * float64(imgW) * float64(p.DpiX)), int(s * float64(imgH) * float64(p.DpiY))
 }
 
-// render: tem → chấm đen/trắng trên khung w×h, đã chỉnh cỡ, độ đậm và xê dịch. Phần lọt ra ngoài khung thì mất.
+// render: tem → chấm đen/trắng trên khung w×h, đã xoay, chỉnh cỡ, độ đậm và xê dịch. Phần lọt ra ngoài khung thì mất.
 func render(img image.Image, p page, t inproto.Tune) (ink []bool, w, h int) {
 	t = t.Clamp()
+	img = turn(img, t.Rot)
 	w, h = fit(img.Bounds().Dx(), img.Bounds().Dy(), p)
 	iw, ih := w*t.Zoom/100, h*t.Zoom/100
 	if iw < 1 || ih < 1 {
@@ -114,27 +116,50 @@ func dib24(ink []bool, w, h int) []byte {
 	return out
 }
 
-// testLabel: trang thử — khung vuông 80×80, ô bàn cờ và các vạch dày mỏng để soi nét.
+//go:embed trangthu/trang-thu.png
+var testPNG []byte
+
+// testLabel: trang thử — vạch đen kèm thước để soi điểm in hỏng, mã vạch A (vạch dọc), B (vạch ngang), mã QR C.
 func testLabel() image.Image {
-	const n, edge = 640, 6
-	img := image.NewGray(image.Rect(0, 0, n, n))
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			dark := x < edge || y < edge || x >= n-edge || y >= n-edge
-			if x > 60 && x < 580 {
-				switch {
-				case y > 60 && y < 260:
-					dark = dark || (x/40+y/40)%2 == 0
-				case y > 320 && y < 560:
-					dark = dark || (x-60)%(8+(x-60)/20) < 4
-				}
-			}
-			if !dark {
-				img.SetGray(x, y, color.Gray{Y: 255})
-			}
-		}
+	img, err := decode(testPNG)
+	if err != nil {
+		panic(err) // ảnh nhúng sẵn, có test
 	}
 	return img
+}
+
+// turned: ảnh gốc nhìn qua phép xoay n×90° theo chiều kim đồng hồ, không chép điểm ảnh.
+type turned struct {
+	image.Image
+	n int
+}
+
+func turn(img image.Image, n int) image.Image {
+	if n = (n%4 + 4) % 4; n == 0 {
+		return img
+	}
+	return turned{img, n}
+}
+
+func (t turned) Bounds() image.Rectangle {
+	b := t.Image.Bounds()
+	if t.n%2 == 1 {
+		return image.Rect(0, 0, b.Dy(), b.Dx())
+	}
+	return image.Rect(0, 0, b.Dx(), b.Dy())
+}
+
+func (t turned) At(x, y int) color.Color {
+	b := t.Image.Bounds()
+	switch t.n {
+	case 1:
+		x, y = y, b.Dy()-1-x
+	case 2:
+		x, y = b.Dx()-1-x, b.Dy()-1-y
+	default:
+		x, y = b.Dx()-1-y, x
+	}
+	return t.Image.At(b.Min.X+x, b.Min.Y+y)
 }
 
 // autoPick: máy in tem nếu nhận ra đúng 1 cái, hoặc máy chỉ có 1 máy in thật; còn lại để người chọn.

@@ -53,6 +53,7 @@ type Tune struct {
 	DY   int `json:"dy,omitempty"`   // xuống dưới, 0,1 mm
 	Ink  int `json:"ink,omitempty"`  // đậm (+) / nhạt (−), theo nấc
 	Zoom int `json:"zoom,omitempty"` // cỡ, % (0 = 100)
+	Rot  int `json:"rot,omitempty"`  // xoay theo chiều kim đồng hồ, số lần 90° (0…3)
 }
 
 // Giới hạn chỉnh.
@@ -68,7 +69,7 @@ func (t Tune) Clamp() Tune {
 		t.Zoom = 100
 	}
 	return Tune{min(max(t.DX, -TuneMove), TuneMove), min(max(t.DY, -TuneMove), TuneMove),
-		min(max(t.Ink, -TuneInk), TuneInk), min(max(t.Zoom, TuneZoomMin), 100)}
+		min(max(t.Ink, -TuneInk), TuneInk), min(max(t.Zoom, TuneZoomMin), 100), (t.Rot%4 + 4) % 4}
 }
 
 // PIN khoá cài đặt trên trạm in: số chữ số.

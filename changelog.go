@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.90.1",
+		New: []string{"🔄 /in chinh có nút Xoay 90°: đầu in bị sọc thì xoay tem cho mã vạch dễ quét hơn. Trang thử (/in tram thu) có mã vạch và mã QR thật, in ra quét là biết đạt chưa. Trạm in từ 1.1.0 tự nhận."},
+	},
 	{Ver: "2.90.0",
 		New: []string{"🏷 /in chu: in nhãn chữ to 80×80 để dán kiện, kệ. Có mẫu bấm sẵn, hoặc gõ chữ riêng: /in chu KỆ B2, /in chu DỄ VỠ x3 (3 tờ). 6 kiểu vẽ, đổi kiểu và chọn số tờ ngay dưới ảnh, bấm 🖨 mới in."},
 	},

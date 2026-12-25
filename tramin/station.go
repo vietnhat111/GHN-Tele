@@ -12,7 +12,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.6.0"
+const version = "1.7.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"

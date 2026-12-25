@@ -30,6 +30,11 @@ func TestTuneApply(t *testing.T) {
 	if _, ok := tuneApply(x, "xyz"); ok {
 		t.Error("nút lạ")
 	}
+	for i, want := range []string{"xoay 90°", "xoay 180°", "xoay 270°", "thẳng"} {
+		if x, _ = tuneApply(x, "xoay"); !strings.Contains(tuneText(x), "<b>"+want) {
+			t.Error(i, x.Rot)
+		}
+	}
 	if x, _ = tuneApply(x, "goc"); x != (inproto.Tune{Zoom: 100}) {
 		t.Error(x)
 	}
@@ -38,7 +43,7 @@ func TestTuneApply(t *testing.T) {
 func TestTuneFlow(t *testing.T) {
 	defer botTestDir(t)()
 	got, reply := stationTestSetup(t)
-	reply.Ver = "1.2.0"
+	reply.Ver = "1.7.0"
 	oldP := stationPack
 	defer func() { stationWG.Wait(); stationPack = oldP }()
 	stationPack = noPack

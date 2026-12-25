@@ -203,7 +203,7 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		case r.Queued:
 			return "🖨 Đã gửi trang thử, máy in chưa báo xong — anh nhìn giấy giúp em."
 		}
-		return "✅ Đã in trang thử (khung vuông 80×80, có ô và vạch). Khung lệch, bị cắt hoặc mờ thì chỉnh ở /in chinh."
+		return "✅ Đã in trang thử. Lấy máy quét thử từng mã:\n• Đọc được <b>A</b>: hướng này tốt, để nguyên.\n• Chỉ đọc được <b>B</b>: vào /in chinh bấm 🔄 Xoay 90°.\n• Không đọc được mã nào: lau đầu in rồi in lại.\nVạch đen trên cùng có sọc trắng là điểm in bẩn hoặc hỏng, thước mm cho biết ở chỗ nào (chỉ soi được khi in hướng thẳng). Khung lệch hoặc mất cạnh cũng chỉnh ở /in chinh."
 	}
 	stationUpgradeSoon(cfg, addr, key, r.Ver)
 	return stationStatus(cfg, r)

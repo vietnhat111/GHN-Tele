@@ -14,7 +14,7 @@ const (
 	tunePrefix   = "chinh:"
 	tuneStep     = 10 // 1 mm
 	tuneZoomStep = 2
-	tuneMinVer   = "1.2.0" // bản trạm in biết chỉnh tem
+	tuneMinVer   = "1.7.0" // bản trạm in biết chỉnh tem
 )
 
 // tuneApply: thuần — bấm nút act thì cài đặt thành gì. ok=false: nút lạ.
@@ -37,6 +37,8 @@ func tuneApply(t inproto.Tune, act string) (inproto.Tune, bool) {
 		t.Zoom -= tuneZoomStep
 	case "to":
 		t.Zoom += tuneZoomStep
+	case "xoay":
+		t.Rot++
 	case "goc":
 		t = inproto.Tune{}
 	default:
@@ -44,6 +46,8 @@ func tuneApply(t inproto.Tune, act string) (inproto.Tune, bool) {
 	}
 	return t.Clamp(), true
 }
+
+var tuneTurns = [4]string{"thẳng", "xoay 90°", "xoay 180°", "xoay 270°"}
 
 func tuneText(t inproto.Tune) string {
 	t = t.Clamp()
@@ -67,7 +71,8 @@ func tuneText(t inproto.Tune) string {
 		"Dọc: <b>" + side(t.DY, "lên", "xuống") + "</b>\n" +
 		"Độ đậm: <b>" + ink + "</b>\n" +
 		fmt.Sprintf("Cỡ: <b>%d%%</b>\n", t.Zoom) +
-		"Bấm rồi in thử, thấy vừa là xong, em đã lưu sẵn. Tem bị cắt mép thì bấm Nhỏ lại."
+		"Hướng: <b>" + tuneTurns[t.Rot] + "</b>\n" +
+		"Bấm rồi in thử, thấy vừa là xong, em đã lưu sẵn. Tem bị cắt mép thì bấm Nhỏ lại. Đầu in bị sọc mà mã vạch khó quét thì xoay 90°."
 }
 
 func tuneKeys() map[string]interface{} {
@@ -77,6 +82,7 @@ func tuneKeys() map[string]interface{} {
 		[]btn{b("⬆️ Lên", "len"), b("⬇️ Xuống", "xuong")},
 		[]btn{b("🌕 Nhạt", "nhat"), b("🌑 Đậm", "dam")},
 		[]btn{b("➖ Nhỏ lại", "nho"), b("➕ To ra", "to")},
+		[]btn{b("🔄 Xoay 90°", "xoay")},
 		[]btn{b("🖨 In thử", "thu"), b("↩️ Về gốc", "goc")})
 }
 

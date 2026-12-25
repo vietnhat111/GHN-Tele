@@ -261,3 +261,36 @@ func TestNoPrinterChosen(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestTurn(t *testing.T) {
+	img := image.NewGray(image.Rect(5, 5, 8, 7)) // 3×2, gốc lệch
+	img.SetGray(5, 5, color.Gray{Y: 200})        // góc trên trái
+	for n, want := range map[int]image.Point{0: {5, 5}, 1: {1, 0}, 2: {2, 1}, 3: {0, 2}, -1: {0, 2}, 5: {1, 0}} {
+		r := turn(img, n)
+		if g := r.At(want.X, want.Y).(color.Gray).Y; g != 200 {
+			t.Errorf("xoay %d: %v", n, g)
+		}
+		if b := r.Bounds(); n%2 != 0 && (b.Dx() != 2 || b.Dy() != 3) {
+			t.Error("cỡ sau khi xoay", b)
+		}
+	}
+}
+
+func TestTestPage(t *testing.T) {
+	if b := testLabel().Bounds(); b.Dx() != b.Dy() || b.Dx() < 1000 {
+		t.Error(b)
+	}
+	ink, w, h := render(testLabel(), page{640, 640, 203, 203}, inproto.Tune{Rot: 1})
+	top, right := 0, 0
+	for i := 0; i < w; i++ {
+		if ink[10*w+i] {
+			top++
+		}
+		if ink[(h/2)*w+w-10] && ink[i*w+w-10] {
+			right++
+		}
+	}
+	if right < w*9/10 || top > w/2 {
+		t.Error("xoay 90° thì vạch đen trên cùng phải sang mép phải", top, right)
+	}
+}
