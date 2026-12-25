@@ -157,6 +157,9 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 		}
 	}
 	if who.owner && len(args) > 0 {
+		if k := foldVi(args[0]); k == "chu" || k == "nhan" { // 🏷 nhãn chữ to
+			return nhanCommand(cfg, who.chat, args[1:], now)
+		}
 		text, codes, ok := intemTools(cfg, args, who.chat.chat == cfg.TelegramPersonal, now)
 		if ok && len(codes) == 0 {
 			return text
@@ -169,7 +172,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if err != nil {
 		help := "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7EUWE</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
 		if who.owner && cfg.StationKey != "" {
-			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in tram"
+			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in tram"
 		}
 		return help
 	}

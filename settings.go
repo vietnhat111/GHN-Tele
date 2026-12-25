@@ -356,6 +356,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		tuneCallback(cfg, cb, answer)
 		return
 	}
+	if strings.HasPrefix(cb.Data, nhanPrefix) && cb.Message != nil { // 🏷 nhãn chữ to
+		nhanCallback(cfg, cb, answer, now)
+		return
+	}
 	if strings.HasPrefix(cb.Data, temPrefix) && cb.Message != nil { // 🖨 in giấy tem đang xem
 		temCallback(cfg, cb, answer, now)
 		return

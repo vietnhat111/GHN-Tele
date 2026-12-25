@@ -73,6 +73,7 @@ type Config struct {
 	StationAuto      bool            `json:"stationAuto,omitempty"`     // /in ra giấy ở trạm in ngay, khỏi bấm nút (/in may bat)
 	StationTune      inproto.Tune    `json:"stationTune"`               // chỉnh lề, độ đậm, cỡ tem (/in chinh)
 	StationSeen      int64           `json:"stationSeen,omitempty"`     // số tin báo mới nhất đã nhận từ trạm in
+	NhanStyle        int             `json:"nhanStyle,omitempty"`       // kiểu nhãn chữ to dùng lần gần nhất (1…6)
 	NoStationWatch   bool            `json:"noStationWatch,omitempty"`  // tắt nhắc khi trạm in mất kết nối (/in nhac tat)
 	StationAddr      string          `json:"stationAddr,omitempty"`     // máy:cổng của trạm in lần gần nhất; đổi IP thì bot tự dò lại
 	NoAIStream       bool            `json:"noAIStream,omitempty"`      // tắt AI trả lời hiện dần từng chữ (/hiendan tat)

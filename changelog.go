@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.90.0",
+		New: []string{"🏷 /in chu: in nhãn chữ to 80×80 để dán kiện, kệ. Có mẫu bấm sẵn, hoặc gõ chữ riêng: /in chu KỆ B2, /in chu DỄ VỠ x3 (3 tờ). 6 kiểu vẽ, đổi kiểu và chọn số tờ ngay dưới ảnh, bấm 🖨 mới in."},
+	},
 	{Ver: "2.89.1",
 		Fixed: []string{"Cập nhật bot không còn cửa sổ đen nháy lên trên máy kho."},
 	},
