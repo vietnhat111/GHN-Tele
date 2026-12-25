@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.93.0",
+		New: []string{"📒 /in so có thêm phần máy kho: hôm đó in mấy đợt, giờ nào, bao nhiêu lệnh, lệnh nào bị bỏ hoặc không chắc đã ra giấy. Chỉ đếm, không lưu nội dung tem."},
+	},
 	{Ver: "2.92.1",
 		Fixed: []string{
 			"In danh sách dài từ máy kho: phần mềm tách hơn 20 tem thành từng lệnh riêng thì bot bỏ bớt tem. Giờ nhận tới 1000 lệnh chờ, đầy thì Windows giữ hộ, không bỏ.",

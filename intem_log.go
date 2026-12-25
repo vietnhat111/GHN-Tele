@@ -170,7 +170,15 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 		if !valid {
 			return "Cách dùng: /in so · /in so hom qua · /in so 24/12", nil, true
 		}
-		return soInText(loadSoIn(), d, dayKey(d) == dayKey(now)), nil, true
+		tem, kho := loadSoIn(), khoText(loadKho(), d)
+		text := soInText(tem, d, dayKey(d) == dayKey(now))
+		switch {
+		case kho == "":
+			return text, nil, true
+		case len(soInDay(tem, d)) == 0: // ngày đó chỉ in từ máy kho
+			return "📒 " + kho, nil, true
+		}
+		return text + "\n\n" + kho, nil, true
 	case "cho": // 🖥 lệnh in từ máy kho đang chờ
 		return rawCommand(args[1:], private, now), nil, true
 	case "khoa", "pin":

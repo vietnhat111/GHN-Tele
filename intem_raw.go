@@ -336,13 +336,20 @@ func rawCancelText(n int, left bool) string {
 	return fmt.Sprintf("Đã huỷ %d lệnh in.", n)
 }
 
+// rawCancel: huỷ theo ý chủ app, ghi sổ, trả câu trả lời.
+func rawCancel(id int64) string {
+	n, left := rawQ.cancel(id)
+	khoLog(khoRun{Lost: n}, time.Now())
+	return rawCancelText(n, left)
+}
+
 // rawCommand: /in cho [bo]. Chat riêng thì kèm nút huỷ từng lệnh (tự gửi, trả "").
 func rawCommand(args []string, private bool, now time.Time) string {
 	if len(args) > 0 {
 		if w := foldVi(args[0]); w != rawAll && w != "huy" {
 			return "Cách dùng: /in cho (xem) · /in cho bo (huỷ hết)"
 		}
-		return "🗑 " + rawCancelText(rawQ.cancel(0))
+		return "🗑 " + rawCancel(0)
 	}
 	l, why := rawQ.view(time.Now())
 	text, keys := rawQueueText(l, why, now), rawQueueKeys(l)
@@ -490,6 +497,7 @@ func rawWork(stop <-chan struct{}) {
 	for {
 		wait, wake := rawRetry, rawQ.wake
 		if !safeRun("in từ máy kho", func() { wait = rawStep(loadCfg(), time.Now()) }) && rawQ.crashed() {
+			khoLog(khoRun{Unsure: 1}, time.Now())
 			rawTell("⚠️ Một lệnh in từ máy kho bị lỗi giữa chừng. Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
 			continue
 		}
@@ -522,16 +530,20 @@ func rawStep(cfg Config, now time.Time) time.Duration {
 	case errors.Is(err, errRawGone):
 	case err == nil:
 		logf("[in] Đã chuyển lệnh in máy kho sang trạm in (%d KB)", j.size/1024)
-		if rawQ.done(j) {
+		stuck := rawQ.done(j)
+		khoLog(khoRun{Sent: 1}, time.Now())
+		if stuck {
 			rawTell("✅ Trạm in chạy lại, em đã in tiếp lệnh từ máy kho.", nil)
 		}
 	case sent: // có thể đã ra giấy → không tự in lại
 		rawQ.done(j)
+		khoLog(khoRun{Unsure: 1}, time.Now())
 		logf("[in] Lệnh in máy kho: %v", err)
 		rawTell("⚠️ Lệnh in từ máy kho: "+esc(err.Error())+". Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
 	default:
 		gone, tell := rawQ.block(err.Error(), now)
 		if gone > 0 {
+			khoLog(khoRun{Lost: gone}, time.Now())
 			rawTell(fmt.Sprintf("🗑 Em bỏ %d lệnh in từ máy kho vì chờ quá 30 phút chưa in được: %s", gone, esc(err.Error())), nil)
 		} else if tell {
 			logf("[in] Lệnh in máy kho phải đợi: %v", err)
@@ -619,7 +631,7 @@ func rawCallback(cfg Config, cb *tgCallback, answer func(string)) {
 			return
 		}
 	}
-	answer(rawCancelText(rawQ.cancel(id)))
+	answer(rawCancel(id))
 	if l, why := rawQ.view(time.Now()); id != 0 && len(l) > 0 { // còn lệnh khác → vẽ lại danh sách
 		p := map[string]interface{}{"chat_id": rawIDString(cb.Message.Chat.ID), "message_id": cb.Message.MessageID,
 			"text": rawQueueText(l, why, time.Now()), "parse_mode": "HTML"}
