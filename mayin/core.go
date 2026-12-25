@@ -3,47 +3,11 @@ package main
 // Lõi thuần: không gọi mạng, không gọi Windows — test được trên mọi máy.
 
 import (
-	"encoding/base64"
-	"encoding/binary"
 	"fmt"
-	"net"
 	"strings"
-	"unicode/utf16"
 )
 
 const shareNameMax = 12 // tên chia sẻ ngắn để gõ tay được
-
-// printer: 1 máy in trên máy đang chạy.
-type printer struct {
-	Name    string
-	Driver  string
-	Port    string
-	Share   string
-	Shared  bool
-	Default bool
-	Offline bool
-}
-
-// virtualPrinter: máy in ảo (PDF, OneNote, Fax…) — không phải máy in giấy.
-func virtualPrinter(p printer) bool {
-	s := strings.ToLower(p.Name + "|" + p.Driver + "|" + p.Port)
-	for _, w := range []string{"pdf", "onenote", "xps", "fax", "portprompt:", "anydesk", "teamviewer"} {
-		if strings.Contains(s, w) {
-			return true
-		}
-	}
-	return false
-}
-
-func realPrinters(ps []printer) []printer {
-	var out []printer
-	for _, p := range ps {
-		if !virtualPrinter(p) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
 
 // cleanShare: tên chia sẻ chỉ gồm chữ không dấu và số; rỗng → "" (gõ lại).
 func cleanShare(s string) string {
@@ -57,29 +21,6 @@ func cleanShare(s string) string {
 		}
 	}
 	return b.String()
-}
-
-// scanTargets: các IP cùng 3 số đầu với máy này (tối đa 254/mạng), bỏ chính nó.
-func scanTargets(own []net.IP) []string {
-	mine, seen := map[string]bool{}, map[string]bool{}
-	for _, ip := range own {
-		mine[ip.String()] = true
-	}
-	var out []string
-	for _, ip := range own {
-		v4 := ip.To4()
-		if v4 == nil || !v4.IsPrivate() {
-			continue
-		}
-		for i := 1; i < 255; i++ {
-			s := net.IPv4(v4[0], v4[1], v4[2], byte(i)).String()
-			if !mine[s] && !seen[s] {
-				seen[s] = true
-				out = append(out, s)
-			}
-		}
-	}
-	return out
 }
 
 // validHost: IP hoặc tên máy — chặn ký tự lạ lọt vào đường dẫn.
@@ -96,33 +37,6 @@ func validHost(s string) bool {
 }
 
 func unc(host, share string) string { return `\\` + host + `\` + share }
-
-// psQuote: chuỗi PowerShell trong nháy đơn; PowerShell coi cả nháy cong là nháy đơn nên phải nhân đôi hết.
-func psQuote(s string) string {
-	var b strings.Builder
-	b.WriteByte('\'')
-	for _, r := range s {
-		switch r {
-		case '\'', '‘', '’', '‚', '‛':
-			b.WriteRune(r)
-		case '\r', '\n', 0:
-			continue
-		}
-		b.WriteRune(r)
-	}
-	b.WriteByte('\'')
-	return b.String()
-}
-
-// psEncode: mã hoá cho powershell -EncodedCommand (UTF-16LE + base64).
-func psEncode(script string) string {
-	u := utf16.Encode([]rune(script))
-	buf := make([]byte, len(u)*2)
-	for i, c := range u {
-		binary.LittleEndian.PutUint16(buf[i*2:], c)
-	}
-	return base64.StdEncoding.EncodeToString(buf)
-}
 
 // Mã lỗi Windows hay gặp khi cài máy in qua mạng.
 const (

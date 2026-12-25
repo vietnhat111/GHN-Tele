@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-const version = "1.0.0"
+const version = "1.0.1"
 
 func main() {
 	(&app{in: bufio.NewReader(os.Stdin), out: os.Stdout, sys: newSystem()}).run()

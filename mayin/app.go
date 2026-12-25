@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"ghn-tele/winkit"
 )
 
 // system: mọi thứ chạm vào Windows / mạng — thay bằng bản giả khi test.
 type system interface {
 	HostName() string
 	IPs() []string
-	Printers() ([]printer, error)
+	Printers() ([]winkit.Printer, error)
 	Drivers() ([]string, error)
 	PublicNetwork() bool
 	Admin(script string) error // hiện hộp hỏi quyền của Windows
@@ -73,18 +75,18 @@ func (a *app) run() {
 	}
 }
 
-func (a *app) choose(ps []printer) (printer, bool) {
+func (a *app) choose(ps []winkit.Printer) (winkit.Printer, bool) {
 	for i, p := range ps {
 		a.say("  %d. %s%s", i+1, p.Name, marks(p))
 	}
 	i, ok := pick(a.ask("Chọn số máy in (Enter = quay lại):"), len(ps))
 	if !ok {
-		return printer{}, false
+		return winkit.Printer{}, false
 	}
 	return ps[i], true
 }
 
-func marks(p printer) string {
+func marks(p winkit.Printer) string {
 	var m []string
 	if p.Default {
 		m = append(m, "mặc định")
@@ -101,13 +103,13 @@ func marks(p printer) string {
 	return "  [" + strings.Join(m, " · ") + "]"
 }
 
-func (a *app) local() []printer {
+func (a *app) local() []winkit.Printer {
 	ps, err := a.sys.Printers()
 	if err != nil {
 		a.say("Không đọc được danh sách máy in: %v", err)
 		return nil
 	}
-	ps = realPrinters(ps)
+	ps = winkit.Real(ps)
 	if len(ps) == 0 {
 		a.say("Máy này chưa có máy in thật nào.")
 	}
@@ -115,7 +117,7 @@ func (a *app) local() []printer {
 }
 
 func (a *app) share() {
-	var ps []printer
+	var ps []winkit.Printer
 	for _, p := range a.local() {
 		if !strings.HasPrefix(p.Name, `\\`) && !strings.HasPrefix(p.Port, `\\`) { // chỉ máy in cắm ở máy này
 			ps = append(ps, p)
@@ -157,7 +159,7 @@ func (a *app) share() {
 }
 
 func (a *app) unshare() {
-	var ps []printer
+	var ps []winkit.Printer
 	for _, p := range a.local() {
 		if p.Shared {
 			ps = append(ps, p)

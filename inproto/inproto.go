@@ -1,0 +1,287 @@
+// Package inproto: giao thức giữa bot và trạm in trên mạng LAN.
+//
+// Hai bên cùng giữ mã ghép nối. Mỗi lệnh: bot xin số ngẫu nhiên dùng 1 lần (GET /tramin/so), rồi gửi lệnh
+// mã hoá AES-GCM gắn với số đó. Máy lạ không đọc được tem, không ra lệnh in được, gửi lại gói cũ cũng vô ích.
+package inproto
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	Port       = "47880"
+	noncePath  = "/tramin/so"
+	cmdPath    = "/tramin/lenh"
+	appMark    = "tram-in"
+	maxBody    = 16 << 20
+	maxNonces  = 256
+	nonceLife  = time.Minute
+	keyRounds  = 200000 // làm chậm việc dò mã
+	codeLen    = 12     // 12 ký tự × 5 bit = 60 bit
+	codeGroup  = 4
+	codeLetter = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // 32 ký tự, bỏ I O 0 1 dễ nhầm
+)
+
+// Lệnh.
+const (
+	OpHello = "chao"
+	OpPrint = "in"
+	OpTest  = "thu"
+)
+
+type Request struct {
+	Op    string `json:"op"`
+	Label string `json:"label,omitempty"` // mã đơn, để đặt tên lệnh in
+	PNG   []byte `json:"png,omitempty"`
+}
+
+type Reply struct {
+	OK      bool   `json:"ok"`
+	Queued  bool   `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
+	Msg     string `json:"msg,omitempty"`
+	PC      string `json:"pc,omitempty"`
+	Printer string `json:"printer,omitempty"`
+}
+
+var (
+	ErrKey     = errors.New("mã ghép nối không khớp")
+	ErrStation = errors.New("không phải trạm in")
+	// ErrUnsure: đã gửi lệnh nhưng mất liên lạc trước khi có trả lời — có thể đã in.
+	ErrUnsure = errors.New("mất liên lạc giữa chừng, có thể tem đã in")
+)
+
+// NewCode: mã ghép nối mới, dạng XXXX-XXXX-XXXX.
+func NewCode() (string, error) {
+	b := make([]byte, codeLen)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = codeLetter[int(b[i])%len(codeLetter)]
+	}
+	return Pretty(string(b)), nil
+}
+
+// Pretty: thêm gạch cho dễ đọc.
+func Pretty(code string) string {
+	var parts []string
+	for ; len(code) > codeGroup; code = code[codeGroup:] {
+		parts = append(parts, code[:codeGroup])
+	}
+	return strings.Join(append(parts, code), "-")
+}
+
+// CleanCode: bỏ gạch, dấu cách, viết hoa; sai dạng → "".
+func CleanCode(s string) string {
+	s = strings.ToUpper(strings.NewReplacer("-", "", " ", "", "–", "", "—", "").Replace(s))
+	if len(s) != codeLen {
+		return ""
+	}
+	for _, r := range s {
+		if !strings.ContainsRune(codeLetter, r) {
+			return ""
+		}
+	}
+	return s
+}
+
+// Key: khoá mã hoá suy từ mã ghép nối.
+type Key struct{ gcm cipher.AEAD }
+
+func NewKey(code string) Key {
+	k := []byte(CleanCode(code))
+	sum := sha256.Sum256([]byte("ghn-tele:tram-in:v1"))
+	out := sum[:]
+	for i := 0; i < keyRounds; i++ {
+		m := hmac.New(sha256.New, k)
+		m.Write(out)
+		out = m.Sum(out[:0])
+	}
+	b, err := aes.NewCipher(out)
+	if err != nil {
+		panic(err) // độ dài khoá luôn đúng 32 byte
+	}
+	g, err := cipher.NewGCM(b)
+	if err != nil {
+		panic(err)
+	}
+	return Key{g}
+}
+
+func (k Key) seal(v interface{}, bind string) ([]byte, error) {
+	plain, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	n := make([]byte, k.gcm.NonceSize())
+	if _, err := rand.Read(n); err != nil {
+		return nil, err
+	}
+	return k.gcm.Seal(n, n, plain, []byte(bind)), nil
+}
+
+func (k Key) open(data []byte, bind string, v interface{}) error {
+	ns := k.gcm.NonceSize()
+	if len(data) < ns {
+		return ErrKey
+	}
+	plain, err := k.gcm.Open(nil, data[:ns], data[ns:], []byte(bind))
+	if err != nil {
+		return ErrKey
+	}
+	return json.Unmarshal(plain, v)
+}
+
+type nonceReply struct {
+	App string `json:"app"`
+	N   string `json:"n"`
+}
+
+// Server: phía trạm in. Handle chỉ được gọi khi đúng mã ghép nối.
+type Server struct {
+	Handle func(Request) Reply
+
+	mu     sync.Mutex
+	key    Key
+	nonces map[string]time.Time
+}
+
+func (s *Server) SetKey(k Key) { s.mu.Lock(); s.key = k; s.mu.Unlock() }
+
+func (s *Server) issue(now time.Time) (string, bool) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", false
+	}
+	n := hex.EncodeToString(b)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.nonces == nil {
+		s.nonces = map[string]time.Time{}
+	}
+	for k, t := range s.nonces {
+		if now.Sub(t) > nonceLife {
+			delete(s.nonces, k)
+		}
+	}
+	if len(s.nonces) >= maxNonces {
+		return "", false
+	}
+	s.nonces[n] = now
+	return n, true
+}
+
+// take: số chỉ dùng được 1 lần.
+func (s *Server) take(n string, now time.Time) (Key, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.nonces[n]
+	delete(s.nonces, n)
+	return s.key, ok && now.Sub(t) <= nonceLife
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == noncePath:
+		n, ok := s.issue(time.Now())
+		if !ok {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(nonceReply{appMark, n})
+	case r.Method == http.MethodPost && r.URL.Path == cmdPath:
+		n := r.Header.Get("X-So")
+		key, ok := s.take(n, time.Now())
+		if !ok {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		var req Request
+		if err != nil || key.gcm == nil || key.open(data, "hoi|"+n, &req) != nil {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		out, err := key.seal(s.Handle(req), "dap|"+n)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(out)
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+// client: không đi qua proxy hệ thống — trạm in luôn ở mạng LAN.
+var client = &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true,
+	DialContext: (&net.Dialer{Timeout: 2 * time.Second}).DialContext}}
+
+const nonceTimeout = 4 * time.Second
+
+func getNonce(addr string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), nonceTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://"+addr+noncePath, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var r nonceReply
+	if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&r) != nil || r.App != appMark || r.N == "" {
+		return "", ErrStation
+	}
+	return r.N, nil
+}
+
+// Call: phía bot — gửi 1 lệnh tới addr (máy:cổng). Không tự gửi lại (tránh in 2 lần).
+func Call(addr string, key Key, q Request, timeout time.Duration) (Reply, error) {
+	var out Reply
+	n, err := getNonce(addr)
+	if err != nil {
+		return out, err
+	}
+	body, err := key.seal(q, "hoi|"+n)
+	if err != nil {
+		return out, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", "http://"+addr+cmdPath, bytes.NewReader(body))
+	if err != nil {
+		return out, err
+	}
+	req.Header.Set("X-So", n)
+	resp, err := client.Do(req)
+	if err != nil {
+		return out, ErrUnsure
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden {
+		return out, ErrKey
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return out, ErrUnsure
+	}
+	return out, key.open(data, "dap|"+n, &out)
+}

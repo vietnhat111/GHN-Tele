@@ -12,7 +12,7 @@ import (
 )
 
 // /in MÃ — tem nhiệt 80×80 của 1 đơn (2.64.0). Từ 2.65.1: mặc định CHỈ gửi ảnh tem vào chat riêng chủ app;
-// «/in may bat» mới in giấy ra máy kho.
+// «/in may bat» mới in giấy ra máy kho. Từ 2.81.0: có trạm in (/in tram) thì giấy ra ở trạm in — intem_station.go.
 //
 // Giống hệt anh bấm «In nhiệt (80×80)» trên nhanh.ghn.vn/lastmile/print-return:
 //  1. hỏi GHN link tem: POST nhanh-api…/order/gen-link-80x80 {"order_codes":"MÃ"} (phiên đăng nhập của app)
@@ -143,9 +143,12 @@ func (w intemWho) photoTo(cfg Config) chatTarget {
 func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if len(args) > 0 {
 		switch args[0] {
-		case "may", "máy", "nhom", "nhóm":
+		case "may", "máy", "nhom", "nhóm", "tram", "trạm":
 			if !who.owner {
 				return "🔒 Chỉ chủ app đổi cài đặt in tem."
+			}
+			if args[0] == "tram" || args[0] == "trạm" {
+				return stationCommand(cfg, args[1:], who.chat.chat == cfg.TelegramPersonal)
 			}
 			if args[0] == "may" || args[0] == "máy" {
 				return intemPaperSetting(cfg, args[1:])
@@ -181,7 +184,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			lines = append(lines, "⚠️ <b>"+code+"</b>: "+esc(err.Error()))
 			continue
 		}
-		if paper {
+		if paper && cfg.StationKey == "" {
 			lines = append(lines, intemPaper(code, link, again, now)...)
 		}
 		img, err := intemShot(link)
@@ -191,6 +194,9 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			continue
 		}
 		shots = append(shots, temShot{code, img})
+	}
+	if paper && cfg.StationKey != "" && len(shots) > 0 {
+		lines = append(lines, stationPrint(cfg, shots, again, now)...)
 	}
 	if len(shots) > 0 {
 		if err := intemSendShots(cfg, to, shots, now); err != nil {
@@ -202,10 +208,18 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	return strings.Join(lines, "\n")
 }
 
+// intemRepeat: vừa in giấy mã này trong 1 phút mà không gõ «lai» → câu nhắc (giữ intemMu).
+func intemRepeat(code string, again bool, now time.Time) string {
+	if t, ok := intemLast[code]; ok && now.Sub(t) < intemRepeatGap && !again {
+		return fmt.Sprintf("🖨 <b>%s</b> vừa in giấy lúc %s — in thêm: <code>/in %s lai</code>", code, t.Format("15:04"), code)
+	}
+	return ""
+}
+
 // intemPaper: in giấy 1 tem (giữ intemMu). Cùng mã trong 1 phút phải «lai».
 func intemPaper(code, link string, again bool, now time.Time) []string {
-	if t, ok := intemLast[code]; ok && now.Sub(t) < intemRepeatGap && !again {
-		return []string{fmt.Sprintf("🖨 <b>%s</b> vừa in giấy lúc %s — in thêm: <code>/in %s lai</code>", code, t.Format("15:04"), code)}
+	if msg := intemRepeat(code, again, now); msg != "" {
+		return []string{msg}
 	}
 	if err := intemOpen(link, intemWindowLife); err != nil {
 		logf("[in] Mở trình duyệt in tem %s lỗi: %v", code, err)
@@ -279,6 +293,12 @@ func intemPaperSetting(cfg Config, args []string) string {
 			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
 		}
 		cfg.PrintPaper = on
+	}
+	if cfg.StationKey != "" {
+		if cfg.PrintPaper {
+			return "🖨 In giấy ở trạm in: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra giấy. Tắt: /in may tat · xem trạm in: /in tram"
+		}
+		return "🖨 In giấy ở trạm in: <b>đang tắt</b> — /in chỉ gửi ảnh tem. Bật: /in may bat"
 	}
 	if cfg.PrintPaper {
 		return "🖨 In giấy ra máy kho: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra máy in mặc định của máy kho. Tắt: /in may tat"

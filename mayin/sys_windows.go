@@ -1,33 +1,28 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 	"unsafe"
+
+	"ghn-tele/lan"
+	"ghn-tele/winkit"
 )
 
 const (
-	utf8CodePage   = 65001
-	psTimeout      = 45 * time.Second
+	smbPort        = "445"
 	shareTypeMask  = 0xff
 	shareTypePrint = 1
 	maxPreferred   = 0xffffffff
-	noWindow       = 0x08000000
 )
 
 var (
-	kernel32       = syscall.NewLazyDLL("kernel32.dll")
 	netapi32       = syscall.NewLazyDLL("netapi32.dll")
 	winspool       = syscall.NewLazyDLL("winspool.drv")
-	pSetOutCP      = kernel32.NewProc("SetConsoleOutputCP")
-	pSetInCP       = kernel32.NewProc("SetConsoleCP")
 	pShareEnum     = netapi32.NewProc("NetShareEnum")
 	pBufferFree    = netapi32.NewProc("NetApiBufferFree")
 	pAddConn       = winspool.NewProc("AddPrinterConnectionW")
@@ -37,8 +32,7 @@ var (
 type winSystem struct{}
 
 func newSystem() system {
-	pSetOutCP.Call(utf8CodePage)
-	pSetInCP.Call(utf8CodePage)
+	winkit.ConsoleUTF8()
 	return winSystem{}
 }
 
@@ -46,64 +40,35 @@ func (winSystem) HostName() string { h, _ := os.Hostname(); return h }
 
 func (winSystem) IPs() []string {
 	var out []string
-	for _, ip := range ownIPs() {
+	for _, ip := range lan.OwnIPs() {
 		out = append(out, ip.String())
 	}
 	return out
 }
 
-func psRun(script string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), psTimeout)
-	defer cancel()
-	full := "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false\n" + script
-	c := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", psEncode(full))
-	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: noWindow}
-	out, err := c.Output()
-	return string(out), err
-}
-
-func (winSystem) Printers() ([]printer, error) {
-	out, err := psRun(psPrinters)
-	return parsePrinters(out), err
+func (winSystem) Printers() ([]winkit.Printer, error) {
+	return winkit.Printers()
 }
 
 func (winSystem) Drivers() ([]string, error) {
-	out, err := psRun(psDrivers)
-	return lines(out), err
+	out, err := winkit.RunPS(psDrivers)
+	return winkit.Lines(out), err
 }
 
 func (winSystem) PublicNetwork() bool {
-	out, _ := psRun(psNetworks)
+	out, _ := winkit.RunPS(psNetworks)
 	return hasPublic(out)
 }
 
-func (winSystem) Admin(script string) error {
-	dir, err := os.MkdirTemp("", "mayin")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	res := filepath.Join(dir, "ketqua.txt")
-	inner := psEncode(wrapAdmin(script, res))
-	// không đặt giới hạn thời gian: đang chờ người bấm hộp hỏi quyền
-	c := exec.Command("powershell.exe", "-NoProfile", "-EncodedCommand", psEncode(
-		"$ErrorActionPreference='Stop'\nStart-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -EncodedCommand "+inner+"'"))
-	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: noWindow}
-	runErr := c.Run()
-	b, err := os.ReadFile(res)
-	if err != nil {
-		if runErr != nil {
-			return errors.New("chưa được cấp quyền quản trị (anh cần bấm Yes ở hộp hỏi của Windows)")
-		}
-		return errors.New("không nhận được kết quả từ Windows")
-	}
-	if r := strings.TrimSpace(string(b)); r != "OK" {
-		return errors.New(r)
-	}
-	return nil
-}
+func (winSystem) Admin(script string) error { return winkit.Admin(script) }
 
-func (winSystem) Scan() []string { return scanOpen(scanTargets(ownIPs()), dialSMB) }
+func (winSystem) Scan() []string {
+	own := map[string]bool{}
+	for _, ip := range lan.OwnIPs() {
+		own[ip.String()] = true
+	}
+	return lan.Find(lan.Targets(lan.OwnIPs()), func(h string) bool { return !own[h] && lan.Open(h, smbPort) })
+}
 
 type shareInfo1 struct {
 	Name   *uint16

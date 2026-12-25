@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.81.0",
+		New: []string{"🖨 Trạm in: máy in tem cắm ở máy khác cùng Wi-Fi cũng in được, không cần chia sẻ máy in Windows. Mở tram-in.exe trên máy đó, gửi mã nó hiện ra: /in tram MÃ. Sau đó /in MÃĐƠN là ra giấy, bot báo lại khi máy in tắt, hết giấy, kẹt giấy. Xem: /in tram · in thử: /in tram thu."},
+	},
 	{Ver: "2.80.1",
 		Fixed: []string{"/don: phần hành trình qua kho đọc đúng dữ liệu tra cứu nội bộ, thêm vài thao tác luân chuyển gần nhất (mã kiện, mã NV). Chỉ hiện khi GHN cho bot lấy được."},
 	},

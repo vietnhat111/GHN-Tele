@@ -4,13 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"net"
 	"strings"
 	"testing"
+
+	"ghn-tele/winkit"
 )
 
 type fake struct {
-	ps       []printer
+	ps       []winkit.Printer
 	public   bool
 	admin    []string
 	adminErr error
@@ -24,13 +25,13 @@ type fake struct {
 	tested   string
 }
 
-func (f *fake) HostName() string             { return "KHO" }
-func (f *fake) IPs() []string                { return []string{"192.168.1.5"} }
-func (f *fake) Printers() ([]printer, error) { return f.ps, nil }
-func (f *fake) Drivers() ([]string, error)   { return []string{"Xprinter XP-365B"}, nil }
-func (f *fake) PublicNetwork() bool          { return f.public }
-func (f *fake) Admin(s string) error         { f.admin = append(f.admin, s); return f.adminErr }
-func (f *fake) Scan() []string               { return f.hosts }
+func (f *fake) HostName() string                    { return "KHO" }
+func (f *fake) IPs() []string                       { return []string{"192.168.1.5"} }
+func (f *fake) Printers() ([]winkit.Printer, error) { return f.ps, nil }
+func (f *fake) Drivers() ([]string, error)          { return []string{"Xprinter XP-365B"}, nil }
+func (f *fake) PublicNetwork() bool                 { return f.public }
+func (f *fake) Admin(s string) error                { f.admin = append(f.admin, s); return f.adminErr }
+func (f *fake) Scan() []string                      { return f.hosts }
 func (f *fake) Shares(h string) ([]string, uint32) {
 	if f.locked[h] {
 		return nil, errAccess
@@ -57,10 +58,10 @@ func play(f *fake, keys ...string) string {
 	return out.String()
 }
 
-var usb = printer{Name: "XP-365B", Driver: "Xprinter XP-365B", Port: "USB001"}
+var usb = winkit.Printer{Name: "XP-365B", Driver: "Xprinter XP-365B", Port: "USB001"}
 
 func TestShare(t *testing.T) {
-	f := &fake{ps: []printer{{Name: "Microsoft Print to PDF"}, usb}, public: true}
+	f := &fake{ps: []winkit.Printer{{Name: "Microsoft Print to PDF"}, usb}, public: true}
 	out := play(f, "1", "1", "tem kho", "c", "c", "0")
 	if len(f.admin) != 1 || !strings.Contains(f.admin[0], "-NetworkCategory Private") ||
 		!strings.Contains(f.admin[0], "'XP-365B' -Shared $true -ShareName 'TEMKHO'") {
@@ -72,13 +73,13 @@ func TestShare(t *testing.T) {
 }
 
 func TestShareRefusals(t *testing.T) {
-	f := &fake{ps: []printer{usb}, public: true}
+	f := &fake{ps: []winkit.Printer{usb}, public: true}
 	play(f, "1", "1", "", "", "0") // không xác nhận mạng tin cậy
 	play(f, "1", "1", "", "c", "", "0")
 	if len(f.admin) != 0 {
 		t.Error("chưa xác nhận mà đã đổi cài đặt")
 	}
-	f = &fake{ps: []printer{usb}, adminErr: errors.New("từ chối")}
+	f = &fake{ps: []winkit.Printer{usb}, adminErr: errors.New("từ chối")}
 	if out := play(f, "1", "1", "", "c", "0"); !strings.Contains(out, "CHƯA ĐƯỢC") || strings.Contains(out, "XONG") {
 		t.Error(out)
 	}
@@ -121,34 +122,16 @@ func TestNotFoundAndEOF(t *testing.T) {
 }
 
 func TestCore(t *testing.T) {
-	own := []net.IP{net.ParseIP("192.168.1.5"), net.ParseIP("8.8.8.8")}
-	if n := scanTargets(own); len(n) != 253 {
-		t.Error(len(n))
-	}
-	if got := psQuote("a'b’c\n"); got != "'a''b’’c'" {
-		t.Error(got)
-	}
 	if cleanShare(" tem-80 x ") != "TEM80X" || cleanShare("—") != "" {
 		t.Error("cleanShare")
 	}
 	if validHost("a b") || validHost(`a\b`) || !validHost("MAY-IN.local") {
 		t.Error("validHost")
 	}
-	ps := parsePrinters("A\tD\tUSB001\tTEM\t1\t0\t1\r\nhỏng\r\n")
-	if len(ps) != 1 || !ps[0].Shared || ps[0].Default || !ps[0].Offline {
-		t.Errorf("%+v", ps)
-	}
 	if !hasPublic("Kho\tPublic\r\n") || hasPublic("Kho\tPrivate\r\n") {
 		t.Error("hasPublic")
 	}
 	if !strings.Contains(explain(errRPCPrivacy), "0x0000011b") {
 		t.Error(explain(errRPCPrivacy))
-	}
-}
-
-func TestScanOpen(t *testing.T) {
-	got := scanOpen(scanTargets([]net.IP{net.ParseIP("10.0.0.1")}), func(h string) bool { return h == "10.0.0.7" || h == "10.0.0.3" })
-	if strings.Join(got, ",") != "10.0.0.3,10.0.0.7" {
-		t.Error(got)
 	}
 }

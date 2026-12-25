@@ -138,7 +138,7 @@ var botCommands = []struct{ cmd, desc string }{
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
 	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
-	{"in", "Ảnh tem nhiệt 80×80 · /in MÃĐƠN (in giấy: /in may bat)"},
+	{"in", "Ảnh tem nhiệt 80×80 · /in MÃĐƠN (in giấy: /in tram)"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
 	{"tat", "Tạm dừng báo — /tat PIN"},
@@ -560,6 +560,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "in" { // 🧾 ảnh tem nhiệt 80×80 — chủ app; anh em trong nhóm kho khi đã bật /in nhom bat
 		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if stationArgHasCode(args) { // tin có mã ghép nối trạm in → xoá ngay
+			_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
+		}
 		team := cfg.PrintGroup && chatID == cfg.TelegramChat
 		if !owner && !team {
 			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở /in cho nhóm.", true)
