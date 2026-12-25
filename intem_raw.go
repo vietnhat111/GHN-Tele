@@ -47,6 +47,7 @@ type rawJob struct {
 	id   int64  // do hàng đợi cấp; giờ nhận có thể trùng nhau
 	gz   []byte // đã nén
 	size int    // trước khi nén
+	tem  int    // số tem; 0 = không đếm được
 	at   time.Time
 }
 
@@ -263,6 +264,7 @@ type rawView struct {
 	ID   int64
 	At   time.Time
 	Size int
+	Tem  int
 	Left time.Duration // còn giữ bao lâu; 0 = đang tới lượt, không kẹt
 	Busy bool
 }
@@ -271,7 +273,7 @@ func (q *rawQueue) view(now time.Time) (l []rawView, why string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, j := range q.jobs {
-		v := rawView{ID: j.id, At: j.at, Size: j.size, Busy: j.id == q.busy}
+		v := rawView{ID: j.id, At: j.at, Size: j.size, Tem: j.tem, Busy: j.id == q.busy}
 		if !q.stuck.IsZero() {
 			v.Left = max(q.left(j, now), time.Second)
 		}
@@ -296,7 +298,11 @@ func rawQueueText(l []rawView, why string, now time.Time) string {
 		if v.Busy {
 			state = "đang gửi sang trạm in"
 		}
-		lines = append(lines, fmt.Sprintf("%d. gửi lúc %s · %d KB · %s", i+1, v.At.Format("15:04:05"), (v.Size+1023)/1024, state))
+		size := fmt.Sprintf("%d KB", (v.Size+1023)/1024)
+		if v.Tem > 0 {
+			size = fmt.Sprintf("%d tem", v.Tem)
+		}
+		lines = append(lines, fmt.Sprintf("%d. gửi lúc %s · %s · %s", i+1, v.At.Format("15:04:05"), size, state))
 	}
 	if n := len(l) - rawShow; n > 0 {
 		lines = append(lines, fmt.Sprintf("… và %d lệnh nữa", n))
@@ -443,6 +449,7 @@ func rawServe(c net.Conn, now time.Time) {
 // rawTake: đọc hết 1 lệnh in, nén luôn trong lúc đọc.
 func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
 	var pack inproto.RawPack
+	var count inproto.LabelCount
 	var head []byte
 	var bad error
 	chunk := make([]byte, 64<<10)
@@ -457,6 +464,7 @@ func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
 		}
 		if n > 0 && bad == nil { // lớn quá vẫn đọc cho hết: đóng ngang thì Windows gửi lại mãi
 			_, bad = pack.Write(chunk[:n])
+			_, _ = count.Write(chunk[:n])
 		}
 		if errors.Is(err, io.EOF) {
 			break
@@ -470,6 +478,10 @@ func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
 	}
 	job.size = pack.Size
 	job.gz, err = pack.Done()
+	tem, ok, why := count.Done()
+	if job.tem = tem; !ok {
+		logf("[in] Lệnh in máy kho %d KB: không đếm được tem (%s)", pack.Size/1024, why)
+	}
 	return job, false, err
 }
 
@@ -531,7 +543,7 @@ func rawStep(cfg Config, now time.Time) time.Duration {
 	case err == nil:
 		logf("[in] Đã chuyển lệnh in máy kho sang trạm in (%d KB)", j.size/1024)
 		stuck := rawQ.done(j)
-		khoLog(khoRun{Sent: 1}, time.Now())
+		khoLog(khoSent(j.tem), time.Now())
 		if stuck {
 			rawTell("✅ Trạm in chạy lại, em đã in tiếp lệnh từ máy kho.", nil)
 		}

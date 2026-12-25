@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.94.0",
+		New: []string{"🖥 In từ máy kho: /in so và /in cho đếm được số tem trong mỗi lệnh. Dữ liệu kiểu lạ thì bot ghi là không đếm được, không đoán."},
+	},
 	{Ver: "2.93.0",
 		New: []string{"📒 /in so có thêm phần máy kho: hôm đó in mấy đợt, giờ nào, bao nhiêu lệnh, lệnh nào bị bỏ hoặc không chắc đã ra giấy. Chỉ đếm, không lưu nội dung tem."},
 	},

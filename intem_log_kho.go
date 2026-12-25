@@ -24,15 +24,31 @@ type khoRun struct {
 	From   time.Time `json:"from"`
 	To     time.Time `json:"to"`
 	Sent   int       `json:"sent,omitempty"`   // đã chuyển ra máy in
+	Tem    int       `json:"tem,omitempty"`    // số tem trong các lệnh đếm được
+	Known  int       `json:"known,omitempty"`  // số lệnh (trong Sent) đếm được tem
 	Unsure int       `json:"unsure,omitempty"` // mất liên lạc giữa chừng, có thể đã ra giấy
 	Lost   int       `json:"lost,omitempty"`   // bị huỷ hoặc chờ quá lâu, không in
+}
+
+func (r *khoRun) sum(x khoRun) {
+	r.Sent, r.Tem, r.Known = r.Sent+x.Sent, r.Tem+x.Tem, r.Known+x.Known
+	r.Unsure, r.Lost = r.Unsure+x.Unsure, r.Lost+x.Lost
+}
+
+// khoSent: 1 lệnh đã chuyển ra máy in; tem = 0 là không đếm được.
+func khoSent(tem int) khoRun {
+	if tem <= 0 {
+		return khoRun{Sent: 1}
+	}
+	return khoRun{Sent: 1, Tem: tem, Known: 1}
 }
 
 // khoAdd: cộng vào đợt đang in, hoặc mở đợt mới. Qua ngày thì luôn là đợt mới.
 func khoAdd(l []khoRun, add khoRun, now time.Time) []khoRun {
 	if n := len(l); n > 0 {
 		if r := &l[n-1]; !now.Before(r.To) && now.Sub(r.To) <= khoGap && dayKey(r.To.In(time.Local)) == dayKey(now.In(time.Local)) {
-			r.To, r.Sent, r.Unsure, r.Lost = now, r.Sent+add.Sent, r.Unsure+add.Unsure, r.Lost+add.Lost
+			r.To = now
+			r.sum(add)
 			return l
 		}
 	}
@@ -54,7 +70,7 @@ func khoText(l []khoRun, day time.Time) string {
 	for _, r := range l {
 		if dayKey(r.From.In(time.Local)) == dayKey(day) {
 			runs = append(runs, r)
-			sum.Sent, sum.Unsure, sum.Lost = sum.Sent+r.Sent, sum.Unsure+r.Unsure, sum.Lost+r.Lost
+			sum.sum(r)
 		}
 	}
 	if len(runs) == 0 {
@@ -73,11 +89,20 @@ func khoText(l []khoRun, day time.Time) string {
 		}
 		lines = append(lines, from+" · "+khoCount(r))
 	}
-	return strings.Join(append(lines, "(1 lệnh có thể gồm nhiều tem)"), "\n")
+	if sum.Known < sum.Sent {
+		lines = append(lines, "(lệnh không đếm được tem: 1 lệnh có thể gồm nhiều tem)")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func khoCount(r khoRun) string {
 	s := fmt.Sprintf("%d lệnh in", r.Sent)
+	if r.Known > 0 {
+		s = fmt.Sprintf("%d tem (%s)", r.Tem, s)
+		if k := r.Sent - r.Known; k > 0 {
+			s += fmt.Sprintf(" · %d lệnh không đếm được tem", k)
+		}
+	}
 	if r.Unsure > 0 {
 		s += fmt.Sprintf(" · ⚠️ %d không chắc đã ra giấy", r.Unsure)
 	}

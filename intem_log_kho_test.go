@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -66,5 +68,30 @@ func TestKhoLogged(t *testing.T) {
 	}
 	if r := intemReply(cfg, me, []string{"lai"}, now); !strings.Contains(r, "chưa có tem") {
 		t.Error("/in lai không được lấy lệnh máy kho:", r)
+	}
+}
+
+func TestKhoLabels(t *testing.T) {
+	defer botTestDir(t)()
+	_, _, _, _ = rawTestSetup(t)
+	cfg, now := rawTestCfg(), time.Now()
+	_ = saveCfg(cfg)
+	send := func(data string) {
+		a, b := net.Pipe()
+		go func() { _, _ = io.WriteString(a, data); a.Close() }()
+		rawServe(b, now)
+	}
+	send("SIZE 80 mm,80 mm\r\n" + strings.Repeat("CLS\r\nBITMAP 0,0,1,3,0,\r\n\x00\r\nPRINT 1,1\r\n", 120))
+	if l, _ := rawQ.view(now); len(l) != 1 || !strings.Contains(rawQueueText(l, "", now), "120 tem") {
+		t.Errorf("%+v", l)
+	}
+	rawStep(cfg, now)
+	if s := khoText(loadKho(), now); !strings.Contains(s, "120 tem (1 lệnh in)") || strings.Contains(s, "không đếm") {
+		t.Error(s)
+	}
+	send("\x1b@KHACH") // kiểu lạ: vẫn in, chỉ không đếm
+	rawStep(cfg, now)
+	if s := khoText(loadKho(), now); !strings.Contains(s, "120 tem (2 lệnh in) · 1 lệnh không đếm được tem") {
+		t.Error(s)
 	}
 }
