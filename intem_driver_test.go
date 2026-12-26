@@ -18,7 +18,7 @@ func TestDriverText(t *testing.T) {
 		}
 	}
 	s = driverText("MAY2", "LPQ80", inproto.DriverInfo{Set: inproto.Area{W: 1000, H: 1500, DPI: 203}, Got: inproto.Area{W: 1000, H: 1500, DPI: 203}, Blind: true, USBErr: "x"})
-	for _, w := range []string{"⚠️ Đang đặt 100 × 150 mm", "driver đưa 100 × 150", "không đếm được", "chưa báo lần nào", "Windows không cho số đếm"} {
+	for _, w := range []string{"⚠️ Đang đặt 100 × 150 mm", "driver đưa 100 × 150", "không đếm được", "Tình trạng máy in", "Windows không cho số đếm"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q:\n%s", w, s)
 		}

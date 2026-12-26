@@ -34,11 +34,7 @@ func TestRollCommand(t *testing.T) {
 	if s := rollCommand(cfg, nil); !strings.Contains(s, "<b>380</b>/500") || !strings.Contains(s, "120 tem, trong đó 20 tem in thẳng") || !strings.Contains(s, "2 lệnh không rõ") || !strings.Contains(s, "không được đếm") {
 		t.Error(s)
 	}
-	if s := rollCommand(cfg, nil); !strings.Contains(s, "Chưa thấy máy in báo hết giấy") {
-		t.Error(s)
-	}
-	hello.Roll.Sensed = true
-	if s := rollCommand(cfg, nil); !strings.Contains(s, "tự nhận ra lúc thay cuộn") {
+	if s := rollCommand(cfg, nil); !strings.Contains(s, "Đã thay cuộn giấy") {
 		t.Error(s)
 	}
 	if s := rollCommand(cfg, []string{"xyz"}); !strings.Contains(s, "Cách dùng") {

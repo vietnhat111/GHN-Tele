@@ -300,7 +300,7 @@ func setPrinter(s *station, name string) {
 	if name == old {
 		return
 	}
-	if err := s.edit(func(c *settings) { c.Printer, c.Sensed = name, false }); err != nil {
+	if err := s.edit(func(c *settings) { c.Printer = name }); err != nil {
 		say(kBad, "Không lưu được cài đặt", err.Error())
 		return
 	}

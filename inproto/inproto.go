@@ -69,7 +69,6 @@ type RollInfo struct {
 	At     int64 `json:"at,omitempty"`    // giây Unix, lúc lắp
 	Guess  int   `json:"guess,omitempty"` // số lệnh không rõ mấy tem, tính tạm 1
 	Today  int   `json:"today,omitempty"`
-	Sensed bool  `json:"sensed,omitempty"` // máy in từng báo hết giấy / mở nắp → tự nhận thay cuộn được
 	Blind  bool  `json:"blind,omitempty"`  // không đọc được hàng đợi in → không đếm được tem in thẳng
 	Direct int   `json:"direct,omitempty"` // trong đó in thẳng từ máy có máy in
 }
@@ -99,7 +98,6 @@ type DriverInfo struct {
 	Jobs    int    `json:"jobs,omitempty"`
 	Waiting int    `json:"waiting,omitempty"`
 	Blind   bool   `json:"blind,omitempty"` // không đọc được hàng đợi
-	Sensed  bool   `json:"sensed,omitempty"`
 	USBErr  string `json:"usbErr,omitempty"`
 	HasLPT  bool   `json:"hasLpt,omitempty"`
 	LPT     int    `json:"lpt,omitempty"` // byte tình trạng chuẩn USB

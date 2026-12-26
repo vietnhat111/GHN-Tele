@@ -163,7 +163,7 @@ func TestStationRoll(t *testing.T) {
 	}
 }
 
-// Máy dùng chung: mỗi cuộn giấy chỉ 1 bong bóng; in hỏng, hỏi thay cuộn, in xong thì không.
+// Máy dùng chung: mỗi cuộn giấy chỉ 1 bong bóng; in hỏng, in xong thì không.
 func TestBubbles(t *testing.T) {
 	m := &fakeMachine{}
 	n := 0
@@ -187,7 +187,7 @@ func TestBubbles(t *testing.T) {
 	m.trouble = "máy in hết giấy"
 	s.handleLocalTest()
 	s.want("GRLTST01", time.Now())
-	if n != 2 || bubble(rollAskLog) {
+	if n != 2 {
 		t.Errorf("in hỏng không hiện bong bóng: %d", n)
 	}
 }

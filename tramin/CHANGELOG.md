@@ -1,7 +1,10 @@
 # Trạm in GHN
 
+## 1.14.2
+- Bỏ hẳn việc dò hết giấy ở nền: không mở cổng USB, không tự đoán lúc thay cuộn. Vẫn đếm tem và báo sắp hết giấy theo số đếm; thay cuộn thì bấm «Đã thay cuộn giấy».
+
 ## 1.14.1
-- Sửa: thôi mở cổng USB của máy in mỗi 5 giây để dò hết giấy. Việc này chen vào lúc phần mềm khác ở máy này đang in. Hết giấy vẫn nhận ra khi driver báo cho Windows.
+- Sửa: thôi mở cổng USB của máy in mỗi 5 giây để dò hết giấy. Việc này chen vào lúc phần mềm khác ở máy này đang in.
 
 ## 1.14.0
 - Cho máy kho chép cài đặt in (khổ giấy, độ đậm, tốc độ) của máy in tem. Chỉ đọc.

@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.14.1"
+const version = "1.14.2"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -54,7 +54,6 @@ type settings struct {
 	Count   int    `json:"count,omitempty"`
 	Direct  int    `json:"direct,omitempty"` // trong đó in thẳng từ máy này
 	Roll    roll   `json:"roll,omitempty"`
-	Sensed  bool   `json:"sensedDriver,omitempty"` // driver từng báo hết giấy / mở nắp → tự nhận thay cuộn được
 }
 
 // station: nhận lệnh từ bot, in lần lượt từng tem.
@@ -195,7 +194,7 @@ func (s *station) probe(r *inproto.Reply) {
 	s.printMu.Lock()
 	defer s.printMu.Unlock()
 	r.Probe = s.m.Probe(r.Printer)
-	r.Probe.Sensed, r.OK = s.get().Sensed, true
+	r.OK = true
 }
 
 const rawTitle = "In từ máy kho"

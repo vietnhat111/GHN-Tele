@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.2",
+		Fixed: []string{"Trạm in 1.14.2: bỏ hẳn việc dò hết giấy, chỉ còn đếm tem. Thay cuộn thì bấm «Đã thay cuộn giấy» ở trạm in hoặc nhắn /in cuon moi."},
+	},
 	{Ver: "2.103.1",
 		Fixed: []string{"Trạm in 1.14.1: thôi mở cổng USB của máy in mỗi 5 giây, vì việc này chen vào lúc Chrome hay phần mềm khác đang in."},
 	},

@@ -108,13 +108,7 @@ func driverText(pc, printer string, d inproto.DriverInfo) string {
 		l = append(l, fmt.Sprintf("⚠️ Em xin khổ 80 × 80 mà driver đưa %s × %s mm.", mm(d.Got.W), mm(d.Got.H)))
 	}
 
-	l = append(l, "", "🧻 <b>Báo hết giấy</b>")
-	switch {
-	case d.Sensed:
-		l = append(l, "✅ Driver có báo cho Windows.")
-	default:
-		l = append(l, "Driver chưa báo lần nào.")
-	}
+	l = append(l, "", "🩺 <b>Tình trạng máy in</b>")
 	if d.HasTSPL {
 		said := tsplStatus(d.TSPL)
 		if escReply(d.TSPL) {

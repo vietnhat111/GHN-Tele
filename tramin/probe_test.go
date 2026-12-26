@@ -27,8 +27,8 @@ func TestParseProbe(t *testing.T) {
 	if !strings.Contains(psProbe("Máy 'A'"), "'Máy ''A'''") {
 		t.Error("tên máy in phải được bọc lại")
 	}
-	s := newStation(&fakeMachine{}, settings{Printer: "XP", Paired: true, Sensed: true}, func(kind, string, string) {})
-	if r := s.handle(inproto.Request{Op: inproto.OpDriver}); !r.OK || r.Probe == nil || !r.Probe.Sensed {
+	s := newStation(&fakeMachine{}, settings{Printer: "XP", Paired: true}, func(kind, string, string) {})
+	if r := s.handle(inproto.Request{Op: inproto.OpDriver}); !r.OK || r.Probe == nil {
 		t.Errorf("%+v", r)
 	}
 	s = newStation(&fakeMachine{}, settings{Paired: true}, func(kind, string, string) {})

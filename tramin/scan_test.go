@@ -114,16 +114,6 @@ func TestListDone(t *testing.T) {
 	if len(m.notices) != 2 || !strings.Contains(m.notices[0].Text, "sắp in 120 tem mà cuộn giấy còn khoảng 80") || m.notices[1].Kind != inproto.NoticeDone {
 		t.Errorf("%+v", m.notices)
 	}
-	// hết giấy giữa chừng rồi thay: phần còn lại trừ vào cuộn mới
-	var w paperWatch
-	at := time.Now()
-	for _, p := range []paperState{{Known: true}, {Known: true, Out: true}, {Known: true, Out: true}, {Known: true}} {
-		s.paper(&w, p, at)
-		at = at.Add(4 * time.Second)
-	}
-	if left := s.get().Roll.left(); left != 460 {
-		t.Error("cuộn mới còn:", left)
-	}
 }
 
 func TestEscStatus(t *testing.T) {

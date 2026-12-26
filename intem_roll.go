@@ -103,11 +103,7 @@ func rollText(i inproto.RollInfo, act string) string {
 		l = append(l, s+".")
 	}
 	if act == inproto.RollAsk && i.Size > 0 {
-		if i.Sensed {
-			l = append(l, "✅ Máy in có báo hết giấy / mở nắp, em tự nhận ra lúc thay cuộn.")
-		} else {
-			l = append(l, "Chưa thấy máy in báo hết giấy lần nào, nên lúc này thay cuộn vẫn phải bấm hoặc nhắn em.")
-		}
+		l = append(l, "Thay cuộn xong thì bấm «Đã thay cuộn giấy» ở trạm in, hoặc nhắn /in cuon moi.")
 	}
 	if i.Blind {
 		l = append(l, "⚠️ Máy đó không cho đọc hàng đợi in, nên tem in thẳng <b>không được đếm</b>.")
