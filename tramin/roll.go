@@ -14,6 +14,7 @@ import (
 const (
 	rollLow      = 30 // còn chừng này tem thì báo
 	rollLowTitle = "Sắp hết cuộn giấy"
+	rollOutTitle = "Hết cuộn giấy"
 	directTitle  = "In trực tiếp ở máy này"
 )
 
@@ -60,7 +61,7 @@ func (s *station) used(n int, guess, day, direct bool) {
 	if n <= 0 {
 		return
 	}
-	tell, today := "", dayOf(time.Now())
+	tell, today, warned := "", dayOf(time.Now()), false
 	if err := s.edit(func(c *settings) {
 		if c.Day != today {
 			c.Day, c.Count, c.Direct = today, 0, 0
@@ -71,14 +72,23 @@ func (s *station) used(n int, guess, day, direct bool) {
 		if direct {
 			c.Direct += n
 		}
+		warned = c.Roll.Low
 		c.Roll, tell = c.Roll.use(n, guess)
 	}); err != nil {
 		s.log(kBad, "Không lưu được số đếm", err.Error())
 	}
 	if tell != "" {
-		s.tellRoll(rollLowTitle, tell)
+		title := rollLowTitle
+		if warned { // cuộn này đã báo ở máy này rồi, giờ chỉ nhắn chủ app
+			title = rollOutTitle
+		}
+		s.tellRoll(title, tell)
 	}
 }
+
+// bubble: việc nào hiện bong bóng cạnh đồng hồ. Máy dùng chung nên chỉ báo việc chuẩn bị giấy (sắp hết, lệnh in nhiều
+// hơn giấy còn lại); mọi việc khác xem trong cửa sổ, chủ app vẫn nhận tin riêng.
+func bubble(title string) bool { return title == rollLowTitle }
 
 // tellRoll: tin về cuộn giấy — hiện ở máy này (câu đầu) và báo chủ app.
 func (s *station) tellRoll(title, tell string) {

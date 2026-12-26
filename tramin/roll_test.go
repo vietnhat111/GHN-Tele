@@ -162,3 +162,32 @@ func TestStationRoll(t *testing.T) {
 		t.Error("số âm")
 	}
 }
+
+// Máy dùng chung: mỗi cuộn giấy chỉ 1 bong bóng; in hỏng, hỏi thay cuộn, in xong thì không.
+func TestBubbles(t *testing.T) {
+	m := &fakeMachine{}
+	n := 0
+	s := newStation(m, settings{Printer: "XP", Paired: true, Roll: newRoll(100, time.Now())}, func(_ kind, title, _ string) {
+		if bubble(title) {
+			n++
+		}
+	})
+	for i := 0; i < 105; i++ {
+		s.count("Tem A")
+	}
+	if n != 1 || len(m.notices) != 2 {
+		t.Errorf("sắp hết rồi hết: %d bong bóng, %d tin cho chủ app", n, len(m.notices))
+	}
+	s.swapRoll()
+	parts, _ := inproto.RawSplit([]byte("SIZE 80 mm,80 mm\r\n" + strings.Repeat("CLS\r\nPRINT 1,1\r\n", 120)))
+	s.handle(inproto.Request{Op: inproto.OpRaw, Job: "j", Last: true, Gz: parts[0]})
+	if n != 2 {
+		t.Errorf("lệnh in nhiều hơn giấy: %d", n)
+	}
+	m.trouble = "máy in hết giấy"
+	s.handleLocalTest()
+	s.want("GRLTST01", time.Now())
+	if n != 2 || bubble(rollAskLog) {
+		t.Errorf("in hỏng không hiện bong bóng: %d", n)
+	}
+}

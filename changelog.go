@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.98.1",
+		Fixed: []string{"Trạm in bớt thông báo: bong bóng trên máy đó chỉ còn báo sắp hết giấy và lệnh in nhiều hơn giấy còn lại, mỗi cuộn 1 lần."},
+	},
 	{Ver: "2.98.0",
 		New: []string{
 			"🔁 Quét mã ở máy có máy in là ra lại tem, khỏi mở Telegram. Tắt / bật: /in quet.",

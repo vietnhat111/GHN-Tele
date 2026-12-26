@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.12.1
+- Bong bóng cạnh đồng hồ chỉ còn báo sắp hết giấy và lệnh in nhiều hơn giấy còn lại. Việc khác xem trong cửa sổ.
+
 ## 1.12.0
 - Ô quét mã: quét (hoặc gõ) mã đơn rồi Enter là bot in lại tem.
 - In xong danh sách dài thì báo chủ app; lệnh in nhiều tem hơn số giấy còn lại thì báo trước.
