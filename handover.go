@@ -34,8 +34,8 @@ func (c Config) handoverMin() int {
 }
 
 // trackHandover: hàm thuần — cập nhật trạng thái bàn giao, trả về xe vừa bị kẹt.
-// silent = lần quét gốc: chỉ ghi nhớ.
-func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool, handoverMin int) []Transport {
+// silent = lần quét gốc: chỉ ghi nhớ. full = danh sách đủ: xe không có trong đó mới tính là đã rời.
+func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool, handoverMin int, full bool) []Transport {
 	ms := now.UnixMilli()
 	present := map[string]bool{}
 	var stuck []Transport
@@ -72,6 +72,9 @@ func trackHandover(seen *SeenStore, arr []Transport, now time.Time, silent bool,
 			}
 		}
 		seen.InKho[code] = k
+	}
+	if !full {
+		return stuck
 	}
 	// rời tab Đã đến kho = đã bàn giao xong và rời kho
 	for code, k := range seen.InKho {

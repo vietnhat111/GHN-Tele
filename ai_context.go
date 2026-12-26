@@ -50,6 +50,9 @@ func aiDataBlock(cfg Config, now time.Time) string {
 		b.WriteString("Chưa có số liệu quét (ngoài khung giờ hoặc app vừa bật).\n")
 	} else {
 		b.WriteString("Lần quét gần nhất: " + snap.At.Format("15:04") + "\n")
+		if t := gapText(snap); t != "" {
+			b.WriteString("LƯU Ý: " + t + " Khi trả lời phải nói rõ là số liệu chưa đủ, không được nói chắc là không có xe.\n")
+		}
 		b.WriteString(fmt.Sprintf("Đang trong kho: %d xe\n", len(snap.Arr)))
 		for i, it := range snap.Arr {
 			if i >= 15 {

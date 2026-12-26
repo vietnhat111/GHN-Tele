@@ -110,6 +110,7 @@ func watch() {
 		logf("[watch] Tiếp tục từ lần quét %s → báo bù thay đổi", last.Format("02/01 15:04"))
 	}
 	curShift := ""
+	var shiftWait shiftHold
 	for {
 		now := time.Now()
 		if fileExists(forceFlagPath()) { // --update gõ trên máy kho
@@ -160,7 +161,7 @@ func watch() {
 			arr, upList, msgs, ok := safePoll(&cfg, seen, silent)
 			up = upList
 			if ok {
-				setSnapshot(arr, upList, time.Now())
+				setSnapshotGap(arr, upList, lastGap, time.Now())
 				noteShiftLoads(cfg, getSnapshot())
 				confirmUpdate() // bản mới quét thành công → hết thử việc
 				sealOldConfig()
@@ -168,15 +169,16 @@ func watch() {
 			sh, hasShift := currentShift(now, cfg)
 			if ok {
 				var out []outMsg
+				note := gapNote(getSnapshot())
 				if opening {
 					opening = false
 					if silent {
-						out = append(out, quiet(startMsg(cfg, arr, up)).as("batapp"))
+						out = append(out, quiet(startMsg(cfg, arr, up)+note).as("batapp"))
 					} else if afterUpd && len(msgs) == 0 {
 						// vừa cài bản mới, không có gì đổi → nhóm đã có tin 🆕 nâng cấp, khỏi báo thêm
-						out = append(out, quiet(resumeQuietMsg(arr, up)).as("capnhat"))
+						out = append(out, quiet(resumeQuietMsg(arr, up)+note).as("capnhat"))
 					} else {
-						out = append(out, quiet(resumeMsg(cfg, last, len(msgs), arr, up)).as("batapp"))
+						out = append(out, quiet(resumeMsg(cfg, last, len(msgs), arr, up)+note).as("batapp"))
 					}
 					if hasShift {
 						curShift = sh.Name // vừa bật: tin mở đầu đã có tóm tắt
@@ -184,6 +186,9 @@ func watch() {
 				}
 				silent = false
 				shiftDue := hasShift && sh.Name != curShift
+				if shiftDue = shiftDue && !shiftWait.hold(getSnapshot(), sh.Name, now); !shiftDue && hasShift && sh.Name != curShift {
+					logf("[watch] Chưa có danh sách sắp đến → đợi rồi mới gửi tin đầu ca")
+				}
 				commitMsgs(seen, append(out, dropNewIfShift(msgs, shiftDue)...))
 				switch {
 				case !hasShift:
@@ -195,6 +200,7 @@ func watch() {
 					if wx := shiftWeatherLine(cfg, sh.Name, now); wx != "" { // 🌦 thời tiết trong ca
 						msg += "\n" + wx
 					}
+					msg += note
 					heldClear(seen)
 					commitMsgs(seen, []outMsg{quiet(msg).as("ca")}) // qua hàng đợi để đúng thứ tự
 				}

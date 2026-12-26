@@ -23,24 +23,24 @@ func TestHandoverStuckOnce(t *testing.T) {
 	a := inWarehouse("A", t0, "ARRIVED")
 	s.Day.Arrived["A"] = 10
 
-	if st := trackHandover(s, []Transport{a}, t0.Add(30*time.Minute), false, 60); len(st) != 0 {
+	if st := trackHandover(s, []Transport{a}, t0.Add(30*time.Minute), false, 60, true); len(st) != 0 {
 		t.Fatal("30 phút chưa kẹt")
 	}
 	a.StopSessionStatus = "TRANSFERRING"
-	st := trackHandover(s, []Transport{a}, t0.Add(61*time.Minute), false, 60)
+	st := trackHandover(s, []Transport{a}, t0.Add(61*time.Minute), false, 60, true)
 	if len(st) != 1 || s.Day.Stuck != 1 {
 		t.Fatalf("quá 60 phút đang bàn giao → báo kẹt: %v", st)
 	}
-	if st := trackHandover(s, []Transport{a}, t0.Add(80*time.Minute), false, 60); len(st) != 0 {
+	if st := trackHandover(s, []Transport{a}, t0.Add(80*time.Minute), false, 60, true); len(st) != 0 {
 		t.Error("chỉ báo kẹt 1 lần")
 	}
 	a.StopSessionStatus = "TRANSFERRED"
-	trackHandover(s, []Transport{a}, t0.Add(85*time.Minute), false, 60)
+	trackHandover(s, []Transport{a}, t0.Add(85*time.Minute), false, 60, true)
 	if s.Day.Done["A"] != 85 {
 		t.Errorf("thời gian bàn giao phải 85 phút, được %d", s.Day.Done["A"])
 	}
-	trackHandover(s, nil, t0.Add(100*time.Minute), false, 60) // rời kho
-	trackHandover(s, nil, t0.Add(105*time.Minute), false, 60) // 2 lần liên tiếp mới chốt
+	trackHandover(s, nil, t0.Add(100*time.Minute), false, 60, true) // rời kho
+	trackHandover(s, nil, t0.Add(105*time.Minute), false, 60, true) // 2 lần liên tiếp mới chốt
 	if _, ok := s.InKho["A"]; ok || s.Day.Done["A"] != 85 {
 		t.Error("rời kho: xoá theo dõi, giữ thời gian đã ghi")
 	}
@@ -50,9 +50,9 @@ func TestHandoverLeaveCountsAsDone(t *testing.T) {
 	s := newSeen()
 	t0 := time.Date(2026, 11, 22, 8, 0, 0, 0, time.Local)
 	s.Day.Arrived["B"] = 5
-	trackHandover(s, []Transport{inWarehouse("B", t0, "TRANSFERRING")}, t0.Add(20*time.Minute), false, 60)
-	trackHandover(s, nil, t0.Add(40*time.Minute), false, 60) // biến khỏi Đã đến kho
-	trackHandover(s, nil, t0.Add(45*time.Minute), false, 60)
+	trackHandover(s, []Transport{inWarehouse("B", t0, "TRANSFERRING")}, t0.Add(20*time.Minute), false, 60, true)
+	trackHandover(s, nil, t0.Add(40*time.Minute), false, 60, true) // biến khỏi Đã đến kho
+	trackHandover(s, nil, t0.Add(45*time.Minute), false, 60, true)
 	if s.Day.Done["B"] != 40 {
 		t.Errorf("rời tab Đã đến = bàn giao xong (40 phút), được %d", s.Day.Done["B"])
 	}
@@ -61,17 +61,17 @@ func TestHandoverLeaveCountsAsDone(t *testing.T) {
 func TestHandoverSilentAndOff(t *testing.T) {
 	s := newSeen()
 	t0 := time.Now().Add(-3 * time.Hour)
-	if st := trackHandover(s, []Transport{inWarehouse("C", t0, "ARRIVED")}, time.Now(), true, 60); len(st) != 0 {
+	if st := trackHandover(s, []Transport{inWarehouse("C", t0, "ARRIVED")}, time.Now(), true, 60, true); len(st) != 0 {
 		t.Error("lần gốc không báo")
 	}
 	s2 := newSeen()
-	if st := trackHandover(s2, []Transport{inWarehouse("C", t0, "ARRIVED")}, time.Now(), false, 0); len(st) != 0 {
+	if st := trackHandover(s2, []Transport{inWarehouse("C", t0, "ARRIVED")}, time.Now(), false, 0, true); len(st) != 0 {
 		t.Error("handoverMin=0 là tắt")
 	}
 	// đã bàn giao xong trước khi app thấy → không tính thời gian
 	s3 := newSeen()
 	s3.Day.Arrived["D"] = 1
-	trackHandover(s3, []Transport{inWarehouse("D", t0, "TRANSFERRED")}, time.Now(), false, 60)
+	trackHandover(s3, []Transport{inWarehouse("D", t0, "TRANSFERRED")}, time.Now(), false, 60, true)
 	if s3.Day.Done["D"] != -1 {
 		t.Errorf("không rõ thời gian → -1, được %d", s3.Day.Done["D"])
 	}
@@ -128,11 +128,11 @@ func TestHandoverGlitchNoDoubleStuck(t *testing.T) {
 	t0 := time.Date(2026, 11, 22, 8, 0, 0, 0, time.Local)
 	s.Day.Arrived["G"] = 5
 	a := inWarehouse("G", t0, "ARRIVED")
-	if st := trackHandover(s, []Transport{a}, t0.Add(95*time.Minute), false, 90); len(st) != 1 {
+	if st := trackHandover(s, []Transport{a}, t0.Add(95*time.Minute), false, 90, true); len(st) != 1 {
 		t.Fatal("quá 90 phút phải báo ⏳")
 	}
-	trackHandover(s, nil, t0.Add(100*time.Minute), false, 90) // GHN trả thiếu 1 lần
-	if st := trackHandover(s, []Transport{a}, t0.Add(105*time.Minute), false, 90); len(st) != 0 {
+	trackHandover(s, nil, t0.Add(100*time.Minute), false, 90, true) // GHN trả thiếu 1 lần
+	if st := trackHandover(s, []Transport{a}, t0.Add(105*time.Minute), false, 90, true); len(st) != 0 {
 		t.Error("GHN trả thiếu 1 lần rồi hiện lại không được báo ⏳ lần 2")
 	}
 	if _, done := s.Day.Done["G"]; done {

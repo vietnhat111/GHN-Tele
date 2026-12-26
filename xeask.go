@@ -115,6 +115,10 @@ func xeAskBack(s snapshot, miss, topic string, now time.Time) string {
 	if s.At.IsZero() {
 		return "Dạ, em chưa quét được lần nào từ lúc bật, anh chờ em chút rồi hỏi lại nha."
 	}
+	return xeAskBackText(s, miss, topic, now) + gapNote(s)
+}
+
+func xeAskBackText(s snapshot, miss, topic string, now time.Time) string {
 	up := sortedByETA(s.Up)
 	var b strings.Builder
 	if miss != "" {
@@ -123,7 +127,11 @@ func xeAskBack(s snapshot, miss, topic string, now time.Time) string {
 		b.WriteString("Dạ, ")
 	}
 	if len(s.Arr)+len(up) == 0 {
-		b.WriteString(upperFirstIf(miss != "", "hiện không có xe nào trong kho hay sắp đến."))
+		none := "hiện không có xe nào trong kho hay sắp đến."
+		if s.Gap.any() {
+			none = "em chưa thấy xe nào, nhưng số liệu chưa đủ."
+		}
+		b.WriteString(upperFirstIf(miss != "", none))
 		if len(s.Gone) > 0 {
 			b.WriteString(fmt.Sprintf(" Hôm nay đã có <b>%d</b> xe rời kho — anh muốn hỏi xe nào trong đó không ạ?", len(s.Gone)))
 		}

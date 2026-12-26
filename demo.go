@@ -118,7 +118,7 @@ func runDemo() {
 	}}))
 	gone := up
 	gone.PartnerTransportationCode = "E261121IBXWEOBS"
-	printTg("Chuyến biến mất, không thấy ở đâu (huỷ / đổi kho) — tin im lặng", goneMsg([]Transport{gone}))
+	printTg("Chuyến biến mất, không thấy ở đâu (huỷ / đổi kho) — tin im lặng", goneMsg([]Transport{gone}, false))
 
 	a2, a3, a4 := arr, arr, arr
 	a2.PartnerTransportationCode, a3.PartnerTransportationCode, a4.PartnerTransportationCode = "E26022806AA11", "E26022806BB22", "E26022806CC33"

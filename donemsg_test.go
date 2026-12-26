@@ -45,10 +45,10 @@ func TestDoneEditsArrivedMessage(t *testing.T) {
 	// 2) quét: đang bàn giao → chưa xong
 	s := newSeen()
 	s.Day.Arrived["E261202"] = 10
-	trackHandover(s, []Transport{a}, t0.Add(5*time.Minute), false, 90)
+	trackHandover(s, []Transport{a}, t0.Add(5*time.Minute), false, 90, true)
 	b := a
 	b.StopSessionStatus = "TRANSFERRED"
-	trackHandover(s, []Transport{b}, t0.Add(49*time.Minute), false, 90)
+	trackHandover(s, []Transport{b}, t0.Add(49*time.Minute), false, 90, true)
 	if len(s.JustDone) != 1 || s.JustDone[0].Mins != 49 {
 		t.Fatalf("phải thấy xe vừa bàn giao xong sau 49 phút: %+v", s.JustDone)
 	}
@@ -76,7 +76,7 @@ func TestDoneEditsArrivedMessage(t *testing.T) {
 		t.Error("đã sửa rồi thì thôi")
 	}
 	s2 := newSeen()
-	trackHandover(s2, []Transport{b}, t0, true, 90)
+	trackHandover(s2, []Transport{b}, t0, true, 90, true)
 	if len(s2.JustDone) != 0 {
 		t.Error("lần quét gốc / xe xong trước khi app thấy → không báo")
 	}

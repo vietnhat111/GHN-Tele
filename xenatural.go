@@ -327,9 +327,9 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.
 // staleNote: số liệu quét đã lâu → ghi rõ giờ quét.
 func staleNote(s snapshot, now time.Time) string {
 	if now.Sub(s.At) > 15*time.Minute {
-		return "\n<i>(Số liệu lúc " + s.At.Format("15:04") + ")</i>"
+		return "\n<i>(Số liệu lúc " + s.At.Format("15:04") + ")</i>" + gapNote(s)
 	}
-	return ""
+	return gapNote(s)
 }
 
 var digitRunRe = regexp.MustCompile(`\d+`)

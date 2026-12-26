@@ -26,6 +26,9 @@ type snapshot struct {
 	Arr, Up []Transport
 	Gone    []Transport // xe đã thấy hôm nay nhưng không còn trong 2 danh sách (đã rời kho…)
 	At      time.Time
+
+	Gap         scanGap   // danh sách nào lần này GHN trả thiếu
+	ArrAt, UpAt time.Time // lần cuối lấy đủ từng danh sách; zero = chưa lần nào từ lúc bật
 }
 
 var (
@@ -33,11 +36,21 @@ var (
 	lastSnap snapshot
 )
 
-func setSnapshot(arr, up []Transport, at time.Time) {
+func setSnapshot(arr, up []Transport, at time.Time) { setSnapshotGap(arr, up, scanGap{}, at) }
+
+// setSnapshotGap: arr, up đã gồm các xe đang theo dõi mà lần này GHN trả thiếu.
+func setSnapshotGap(arr, up []Transport, g scanGap, at time.Time) {
 	gone := noteToday(arr, up, at)
 	snapMu.Lock()
-	lastSnap = snapshot{Arr: arr, Up: up, Gone: gone, At: at}
-	snapMu.Unlock()
+	defer snapMu.Unlock()
+	s := snapshot{Arr: arr, Up: up, Gone: sureGone(gone, lastSnap.Gone, g), At: at, Gap: g, ArrAt: at, UpAt: at}
+	if g.Arr {
+		s.ArrAt = lastSnap.ArrAt
+	}
+	if g.Up {
+		s.UpAt = lastSnap.UpAt
+	}
+	lastSnap = s
 }
 
 func getSnapshot() snapshot {
@@ -983,7 +996,7 @@ func statusXe(cfg Config, now time.Time) string {
 		}
 		b.WriteString(fmt.Sprintf("📊 Từ đầu ngày: %d xe đã đến · %d kiện · %d xe trễ\n", len(seen.Day.Arrived), n, seen.Day.Late))
 	}
-	b.WriteString("🕐 Số liệu lúc " + s.At.Format("15:04"))
+	b.WriteString("🕐 Số liệu lúc " + s.At.Format("15:04") + gapNote(s))
 	return b.String()
 }
 

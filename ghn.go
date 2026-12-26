@@ -81,7 +81,8 @@ func fetchTransports(c Config, kind string) (*ArrivedResp, error) {
 			}
 		}
 		got := len(resp.list())
-		if got < limit || offset+got >= maxFetch || (resp.Total > 0 && offset+got >= resp.Total) {
+		if done := got < limit || (resp.Total > 0 && offset+got >= resp.Total); done || offset+got >= maxFetch {
+			out.More = !done
 			break
 		}
 		offset += limit

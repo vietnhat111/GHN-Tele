@@ -66,8 +66,9 @@ func (f *flexTime) UnmarshalJSON(b []byte) error {
 
 // fetchDeparted: tab "Đã rời kho". Trang web gọi GET kèm locationId/locationType/source
 // trên query string (newRequestInside tự gắn). Chỉ gọi khi có chuyến biến mất.
-func fetchDeparted(c Config) (map[string]DepartedTrip, error) {
-	out := map[string]DepartedTrip{}
+// miss = số dòng GHN còn giữ mà chưa thấy; 0 = đã xem hết, không thấy nghĩa là thật sự không có.
+func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) {
+	out = map[string]DepartedTrip{}
 	const limit, maxRows = 50, 200
 	for offset := 0; offset < maxRows; offset += limit {
 		q := url.Values{}
@@ -83,7 +84,7 @@ func fetchDeparted(c Config) (map[string]DepartedTrip, error) {
 			"Referer":       "https://nhanh.ghn.vn/ktc-van-tai/transport/transporting",
 		}, nil)
 		if err != nil {
-			return out, err
+			return out, 0, err
 		}
 		var r struct {
 			Status  string         `json:"status"`
@@ -92,10 +93,10 @@ func fetchDeparted(c Config) (map[string]DepartedTrip, error) {
 			Data    []DepartedTrip `json:"data"`
 		}
 		if err := json.Unmarshal(data, &r); err != nil {
-			return out, fmt.Errorf("Đã rời kho: phản hồi lạ (http %d)", code)
+			return out, 0, fmt.Errorf("Đã rời kho: phản hồi lạ (http %d)", code)
 		}
 		if r.Status != "OK" {
-			return out, fmt.Errorf("Đã rời kho: %s (http %d)", r.Message, code)
+			return out, 0, fmt.Errorf("Đã rời kho: %s (http %d)", r.Message, code)
 		}
 		for _, t := range r.Data {
 			if t.PartnerTransportationCode == "" {
@@ -107,11 +108,26 @@ func fetchDeparted(c Config) (map[string]DepartedTrip, error) {
 			}
 			out[t.PartnerTransportationCode] = t
 		}
-		if len(r.Data) < limit || (r.Total > 0 && offset+len(r.Data) >= r.Total) {
-			break
+		if got := offset + len(r.Data); r.Total > 0 && got >= r.Total || len(r.Data) < limit {
+			return out, max(r.Total-got, 0), nil
 		}
 	}
-	return out, nil
+	if covers(out, time.Now().Add(-departedBack)) {
+		return out, 0, nil
+	}
+	return out, 1, nil
+}
+
+// departedBack: danh sách đã lùi tới ngần này giờ trước thì đủ cho các xe đang theo dõi, khỏi lấy hết.
+const departedBack = 12 * time.Hour
+
+func covers(m map[string]DepartedTrip, from time.Time) bool {
+	for _, t := range m {
+		if at, ok := parseISO(string(t.DepartureTime)); ok && at.Before(from) {
+			return true
+		}
+	}
+	return false
 }
 
 func laterDeparture(a, b DepartedTrip) bool {
@@ -164,6 +180,7 @@ type ArrivedResp struct {
 	Message string        `json:"message"`
 	Total   int           `json:"total"`
 	Data    []ArrivedData `json:"data"`
+	More    bool          `json:"-"` // chạm trần maxFetch, còn dòng chưa lấy
 }
 
 func (r *ArrivedResp) list() []Transport {

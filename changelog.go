@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.102.0",
+		New: []string{"📡 GHN không trả danh sách xe sắp đến quá 5 phút thì em báo anh, xe vào kho vẫn báo bình thường."},
+		Fixed: []string{
+			"GHN lỗi hoặc trả thiếu danh sách: em giữ số cũ và ghi rõ là số liệu chưa đủ, không trả lời nhầm «0 xe» nữa.",
+			"Chưa tra được «Đã rời kho» thì chưa báo xe biến mất; tra lại tới khi có, quá lâu mới báo và nói rõ là chưa chắc.",
+			"Danh sách trong kho bị thiếu thì không tính nhầm xe đã bàn giao xong.",
+		},
+	},
 	{Ver: "2.101.0",
 		New: []string{
 			"🩺 /in kiemtra: xem đường in từ máy kho ra máy in thông tới đâu, hỏng chỗ nào thì chỉ cách sửa; bấm nút in thử 1 tem từ xa.",

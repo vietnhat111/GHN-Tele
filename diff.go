@@ -26,6 +26,7 @@ type scanDiff struct {
 	Stuck    []Transport       // trong kho quá handoverMin chưa bàn giao xong
 	Done     []doneHit         // xe vừa bàn giao xong
 	StuckMin int
+	Unsure   bool              // trong Gone có xe chưa tra được ở "Đã rời kho"
 	Surge    map[string]string // mã chuyến → dòng "➕ XE TĂNG CƯỜNG" (điền trong pollLive)
 }
 
@@ -175,8 +176,8 @@ type departedHit struct {
 const vanishAfter = 2
 
 // findVanished: hàm thuần — chuyến đang theo dõi (có chữ ký) mà vanishAfter lần quét
-// liên tiếp không có ở cả Sắp đến lẫn Đã đến. Chuyến trả về được chốt luôn (đánh dấu
-// đã xử lý) để không báo lại dù sau này GHN hiện lại.
+// liên tiếp không có ở cả Sắp đến lẫn Đã đến. Chỉ gọi khi cả hai danh sách đều đủ.
+// Chưa chốt gì: tra "Đã rời kho" xong mới settleGone, chưa tra được thì lần sau trả về lại.
 // Chỉ xét chuyến có giờ dự kiến trong hôm nay — giống bộ lọc ngày của tab Sắp đến,
 // để chuyến đổi lịch sang ngày khác không bị báo nhầm.
 func findVanished(seen *SeenStore, arr, up []Transport, now time.Time) []Transport {
@@ -208,15 +209,50 @@ func findVanished(seen *SeenStore, arr, up []Transport, now time.Time) []Transpo
 			continue
 		}
 		out = append(out, last)
-		seen.Gone[code] = now.UnixMilli() // pollLive đổi thành Arrived nếu thấy ở Đã rời kho
-		delete(seen.Sig, code)
-		delete(seen.SigAt, code)
-		delete(seen.Late, code)
-		delete(seen.Last, code)
-		delete(seen.Missing, code)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PartnerTransportationCode < out[j].PartnerTransportationCode })
 	return out
+}
+
+// settleGone: chốt chuyến biến mất, không báo lại dù sau này GHN hiện lại.
+func settleGone(seen *SeenStore, code string, now time.Time) {
+	seen.Gone[code] = now.UnixMilli() // đổi thành Arrived nếu thấy ở Đã rời kho
+	delete(seen.Sig, code)
+	delete(seen.SigAt, code)
+	delete(seen.Late, code)
+	delete(seen.Last, code)
+	delete(seen.Missing, code)
+}
+
+// checkGone: đối chiếu các chuyến biến mất với tab Đã rời kho. sure = tab đó xem được hết.
+// Chưa chắc thì chưa kết luận: để lần quét sau tra lại, quá vanishGiveUp lần mới báo kèm lời «chưa chắc».
+func checkGone(seen *SeenStore, d *scanDiff, list []Transport, dep map[string]DepartedTrip, sure bool, now time.Time) {
+	for _, it := range list {
+		code := it.PartnerTransportationCode
+		t, ok := dep[code]
+		hit := ok && departedFresh(t, seen.Visit[code])
+		if !hit && !sure && seen.Missing[code] < vanishGiveUp {
+			continue
+		}
+		settleGone(seen, code, now)
+		if !hit {
+			d.Gone = append(d.Gone, it)
+			d.Unsure = d.Unsure || !sure
+			continue
+		}
+		delete(seen.Gone, code)
+		seen.Arrived[code] = now.UnixMilli()
+		d.Departed = append(d.Departed, departedHit{It: it, Dep: t})
+		seen.Day.noteArrived(it)
+		// đã rời kho = bàn giao xong; thời gian = đến → rời (nếu GHN có)
+		mins := -1
+		a, okA := parseISO(string(t.ArrivalTime))
+		dp, okD := parseISO(string(t.DepartureTime))
+		if okA && okD && !dp.Before(a) {
+			mins = int(dp.Sub(a).Minutes())
+		}
+		seen.Day.Done[code] = mins
+	}
 }
 
 // departedMsg: xe đã vào rồi rời kho giữa 2 lần quét — vẫn là tin 🟠 (có chuông).
@@ -244,7 +280,7 @@ func departedMsg(h departedHit) string {
 }
 
 // goneMsg: chuyến biến mất, không thấy ở Đã đến / Đã rời kho — tin im lặng.
-func goneMsg(list []Transport) string {
+func goneMsg(list []Transport, unsure bool) string {
 	var b strings.Builder
 	if len(list) == 1 {
 		it := list[0]
@@ -261,6 +297,10 @@ func goneMsg(list []Transport) string {
 			}
 			b.WriteString(listItem(it, "Dự kiến đến "+fmtTimeShort(it.ExpectedArrivalTime)))
 		}
+	}
+	if unsure {
+		b.WriteString("GHN chưa cho xem đủ \"Đã rời kho\" nên em <b>chưa chắc</b>: xe có thể đã vào rồi đi, bị huỷ hoặc đổi lịch. Kiểm tra trên web giúp em.")
+		return b.String()
 	}
 	b.WriteString("Không thấy ở \"Đã đến kho\" lẫn \"Đã rời kho\" — có thể bị huỷ, đổi kho hoặc đổi lịch. Kiểm tra trên web nếu cần.")
 	return b.String()
@@ -348,7 +388,7 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 		out = append(out, m)
 	}
 	if len(d.Gone) > 0 {
-		m := quiet(goneMsg(d.Gone)).as("mat")
+		m := quiet(goneMsg(d.Gone, d.Unsure)).as("mat")
 		m.Mood = "huy"
 		out = append(out, m)
 	}
@@ -422,63 +462,65 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 		return nil, nil, nil, false
 	}
 	arr = arrResp.list()
+	gap := scanGap{Arr: !arrState.judge(arrResp, len(seen.InKho))}
+	defer func() { lastGap = gap }()
 
 	upOK := true
 	if cfg.upcomingOn() {
 		upResp, err := fetchUpcoming(*cfg)
 		if err != nil {
 			upOK = false
+			gap.Up = true
 			lastErr = err.Error()
 			logf("[watch] Lỗi sắp đến: %v", err)
+			if d, due := upFailed(now); due {
+				alert(*cfg, "sapden", upAlertMsg(d))
+			}
 		} else {
 			up = upResp.list()
+			gap.Up = !upState.judge(upResp, len(keepKnown(nil, knownUp(seen, now), arr)))
+			upRecovered()
 		}
+	}
+	if gap.any() {
+		logf("[watch] Danh sách chưa đủ: trong kho %v, sắp đến %v", gap.Arr, gap.Up)
 	}
 
 	if !seen.Day.Pending {
 		seen.Day.Pending = true
 		seen.Day.From = now.UnixMilli()
 	}
+	lateNow := seen.Day.LateNow
 	d := diffScan(seen, arr, up, now, silent, cfg.lateMin())
-	// chống sót: chỉ khi đã có gốc, tab Sắp đến lấy đủ (không lỗi, không chạm trần)
-	if !silent && upOK && cfg.upcomingOn() && len(up) < maxFetch {
-		if gone := findVanished(seen, arr, up, now); len(gone) > 0 {
-			dep, err := fetchDeparted(*cfg)
+	// chống sót: chỉ khi đã có gốc và cả hai danh sách đều đủ
+	if !silent && !gap.any() && cfg.upcomingOn() {
+		if list := findVanished(seen, arr, up, now); len(list) > 0 {
+			dep, miss, err := fetchDeparted(*cfg)
 			if err != nil {
 				logf("[watch] Lỗi tra Đã rời kho: %v", err)
 			}
-			for _, it := range gone {
-				code := it.PartnerTransportationCode
-				if t, ok := dep[code]; ok && departedFresh(t, seen.Visit[code]) {
-					delete(seen.Gone, code)
-					seen.Arrived[code] = now.UnixMilli()
-					d.Departed = append(d.Departed, departedHit{It: it, Dep: t})
-					seen.Day.noteArrived(it)
-					// đã rời kho = bàn giao xong; thời gian = đến → rời (nếu GHN có)
-					mins := -1
-					a, okA := parseISO(string(t.ArrivalTime))
-					dp, okD := parseISO(string(t.DepartureTime))
-					if okA && okD && !dp.Before(a) {
-						mins = int(dp.Sub(a).Minutes())
-					}
-					seen.Day.Done[code] = mins
-				} else {
-					d.Gone = append(d.Gone, it)
-				}
-			}
-			logf("[watch] Chuyến biến mất: %d (thấy ở Đã rời kho: %d)", len(gone), len(d.Departed))
+			checkGone(seen, &d, list, dep, err == nil && depState.trust(miss), now)
+			logf("[watch] Chuyến biến mất: %d (đã rời kho: %d, chờ tra lại: %d)", len(list), len(d.Departed), len(list)-len(d.Departed)-len(d.Gone))
 		}
 	}
-	d.Stuck = trackHandover(seen, arr, now, silent, cfg.handoverMin())
+	d.Stuck = trackHandover(seen, arr, now, silent, cfg.handoverMin(), !gap.Arr)
 	d.Done, seen.JustDone = seen.JustDone, nil
 	d.StuckMin = cfg.handoverMin()
 	cleanSeen(seen)
 	markScan()
+	freshUp := up
+	if gap.Arr { // thiếu: giữ các xe đang theo dõi, đừng để thành «0 xe»
+		arr = keepKnown(arr, knownIn(seen), up)
+	}
+	if gap.Up {
+		up = keepKnown(up, knownUp(seen, now), arr)
+		seen.Day.LastUp, seen.Day.LateNow = len(up), max(lateNow, seen.Day.LateNow)
+	}
 
 	// Lần gốc phải lấy đủ cả 2 tab: nếu tab Sắp đến lỗi thì phần đã đến
 	// được ghi nhớ im lặng, nhưng vẫn giữ "lần gốc" để vòng sau làm tiếp —
 	// không thì mọi xe sắp đến sẽ bị coi là mới.
-	if silent && !upOK {
+	if silent && (!upOK || gap.any() && !arrResp.More && len(freshUp) < maxFetch) {
 		saveSeen(seen)
 		return arr, up, nil, false
 	}
@@ -496,7 +538,7 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 			}
 		}
 	}
-	if upOK {
+	if !gap.any() {
 		d.Surge = surgeNotes(*cfg, arr, up, d.NewTrips, now) // học số xe mỗi ca + đánh dấu xe tăng cường
 	}
 	nhipNote(nhipTimes(d, now)) // 🧠 học giờ xe đến / đi
@@ -507,6 +549,9 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	holdOffShift(*cfg, seen, &d, now)                    // xe mới / xe huỷ của ca sau: để tin đầu ca nhắc
 	d.Arrived = dropRepeatArrivals(seen, d.Arrived, now) // 🛡 không báo 🟠 cùng 1 chuyến 2 lần trong thời gian ngắn
 	msgs = diffMessages(d, now)                          // chưa ghi trạng thái: watch() ghi cùng lúc với tin (commitMsgs)
+	if !upOK {                                           // mới có một nửa số liệu: chưa được nói «đã kết nối lại, đã bù»
+		return arr, up, msgs, true
+	}
 	down := netRecovered(now)
 	if alertsClear() && !silent {
 		txt := "✅ <b>Đã kết nối lại GHN</b>"

@@ -17,16 +17,16 @@ func TestFindVanishedNeedsTwoScans(t *testing.T) {
 	a := tripAt("A", now.Add(time.Hour))
 	diffScan(s, nil, []Transport{a}, now, true, 30)
 
-	if g := findVanished(s, nil, nil, now); len(g) != 0 {
+	if g := vanishNow(s, nil, nil, now); len(g) != 0 {
 		t.Fatal("mất 1 lần chưa được tính là biến mất")
 	}
 	// hiện lại → đếm lại từ đầu
 	diffScan(s, nil, []Transport{a}, now, false, 30)
-	if g := findVanished(s, nil, []Transport{a}, now); len(g) != 0 || s.Missing["A"] != 0 {
+	if g := vanishNow(s, nil, []Transport{a}, now); len(g) != 0 || s.Missing["A"] != 0 {
 		t.Fatal("hiện lại phải xoá bộ đếm")
 	}
-	findVanished(s, nil, nil, now)
-	g := findVanished(s, nil, nil, now)
+	vanishNow(s, nil, nil, now)
+	g := vanishNow(s, nil, nil, now)
 	if len(g) != 1 || g[0].PartnerTransportationCode != "A" {
 		t.Fatalf("mất 2 lần liên tiếp → biến mất: %+v", g)
 	}
@@ -44,8 +44,8 @@ func TestFindVanishedSkipsOtherDays(t *testing.T) {
 	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.Local)
 	tomorrow := tripAt("T", now.Add(20*time.Hour))
 	diffScan(s, nil, []Transport{tomorrow}, now, true, 30)
-	findVanished(s, nil, nil, now)
-	if g := findVanished(s, nil, nil, now); len(g) != 0 {
+	vanishNow(s, nil, nil, now)
+	if g := vanishNow(s, nil, nil, now); len(g) != 0 {
 		t.Error("chuyến dự kiến ngày khác (đổi lịch) không tính là biến mất")
 	}
 }
@@ -132,8 +132,8 @@ func TestGoneThenArrivesStillReports(t *testing.T) {
 	now := time.Date(2026, 11, 28, 5, 0, 0, 0, time.Local)
 	a := tripAt("E261126WRE4VF6I", now.Add(85*time.Minute))
 	diffScan(s, nil, []Transport{a}, now, true, 30)
-	findVanished(s, nil, nil, now)
-	if g := findVanished(s, nil, nil, now.Add(5*time.Minute)); len(g) != 1 {
+	vanishNow(s, nil, nil, now)
+	if g := vanishNow(s, nil, nil, now.Add(5*time.Minute)); len(g) != 1 {
 		t.Fatal("phải bị coi là biến mất")
 	}
 	// GHN đưa xe vào tab Đã đến kho lúc 06:02
@@ -154,8 +154,8 @@ func TestGoneThenReappearsNoDuplicateBlue(t *testing.T) {
 	now := time.Date(2026, 11, 28, 5, 0, 0, 0, time.Local)
 	a := tripAt("B", now.Add(3*time.Hour))
 	diffScan(s, nil, []Transport{a}, now, true, 30)
-	findVanished(s, nil, nil, now)
-	findVanished(s, nil, nil, now)
+	vanishNow(s, nil, nil, now)
+	vanishNow(s, nil, nil, now)
 	if d := diffScan(s, nil, []Transport{a}, now.Add(10*time.Minute), false, 30); len(d.NewTrips) != 0 {
 		t.Error("hiện lại sau ❔ thì theo dõi tiếp, không báo 🔵 lần nữa")
 	}
@@ -214,18 +214,18 @@ func TestSameCodeReturnsStraightToArrived(t *testing.T) {
 	if d := diffScan(s, []Transport{in}, nil, t1, false, 30); len(d.Arrived) != 1 {
 		t.Fatal("lượt đi phải báo 🟠")
 	}
-	trackHandover(s, []Transport{in}, t1, false, 90)
+	trackHandover(s, []Transport{in}, t1, false, 90, true)
 	// xe ở liên tục trong kho qua đêm (ngoài khung giờ) → sáng không báo lại
 	m := time.Date(2026, 11, 28, 5, 0, 0, 0, time.Local)
 	if d := diffScan(s, []Transport{in}, nil, m, false, 30); len(d.Arrived) != 0 {
 		t.Fatal("xe còn trong kho từ hôm qua không được báo 🟠 lại")
 	}
-	trackHandover(s, []Transport{in}, m, false, 90)
+	trackHandover(s, []Transport{in}, m, false, 90, true)
 	// rời kho (2 lần quét không thấy)
 	diffScan(s, nil, nil, m.Add(5*time.Minute), false, 30)
-	trackHandover(s, nil, m.Add(5*time.Minute), false, 90)
+	trackHandover(s, nil, m.Add(5*time.Minute), false, 90, true)
 	diffScan(s, nil, nil, m.Add(10*time.Minute), false, 30)
-	trackHandover(s, nil, m.Add(10*time.Minute), false, 90)
+	trackHandover(s, nil, m.Add(10*time.Minute), false, 90, true)
 	// tối 28/11 quay lại, vào thẳng Đã đến
 	back := tripAt(code, time.Date(2026, 11, 28, 19, 0, 0, 0, time.Local))
 	back.ArrivalTime = time.Date(2026, 11, 28, 18, 55, 0, 0, time.Local).Format(time.RFC3339)
@@ -251,4 +251,13 @@ func TestParseISONoZoneIsLocal(t *testing.T) {
 	if !ok || got.Hour() != 6 || got.Location() != time.Local {
 		t.Errorf("giờ không ghi múi phải hiểu là giờ máy: %v", got)
 	}
+}
+
+// vanishNow: tìm rồi chốt luôn, như khi đã tra xong «Đã rời kho».
+func vanishNow(s *SeenStore, arr, up []Transport, now time.Time) []Transport {
+	l := findVanished(s, arr, up, now)
+	for _, it := range l {
+		settleGone(s, it.PartnerTransportationCode, now)
+	}
+	return l
 }
