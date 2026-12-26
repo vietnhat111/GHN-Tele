@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.5",
+		New: []string{"🫥 Trạm in 1.16.0: cửa sổ để yên 1 phút thì tự ẩn xuống cạnh đồng hồ, vẫn in bình thường."},
+	},
 	{Ver: "2.103.4",
 		New: []string{"🔒 Trạm in 1.15.0: hỏi PIN trước rồi mới cho gỡ hay đổi mã ghép nối; chưa đặt PIN thì ẩn hai mục đó. Đặt PIN: /in khoa 4821 trong chat riêng."},
 	},

@@ -181,6 +181,16 @@ func (v view) rows() (area box4, n int) {
 	return area, (area.H - 44) / rowH
 }
 
+const idleHide = time.Minute // không ai đụng bấy lâu thì cửa sổ tự ẩn
+
+// ready: cài đặt xong hết, không còn việc gì cần người làm trên cửa sổ.
+func (c settings) ready() bool { return c.Printer != "" && c.Opened && c.Paired }
+
+// tuckNow: tới lúc tự ẩn cửa sổ. held = đang mở menu, hộp hỏi hoặc đang chạy việc của 1 nút.
+func tuckNow(st settings, held bool, idle time.Duration) bool {
+	return st.ready() && !held && idle >= idleHide
+}
+
 // clampScroll: không cuộn quá dòng cuối.
 func (v view) clampScroll(s int) int {
 	_, n := v.rows()
@@ -226,8 +236,12 @@ func (v view) compose() []shape {
 	out = append(out, v.buttons(midY+mid+12, in)...)
 	out = append(out, v.list()...)
 	fy := viewH - footH
+	foot := "Bấm X để ẩn, trạm in vẫn chạy"
+	if v.St.ready() {
+		foot = "Tự ẩn sau 1 phút, trạm in vẫn chạy"
+	}
 	return append(out,
-		shape{Type: shText, R: box4{pad, fy + 10, in - 100, 24}, Text: "Bấm X để ẩn, trạm in vẫn chạy", Style: stMuted},
+		shape{Type: shText, R: box4{pad, fy + 10, in - 100, 24}, Text: foot, Style: stMuted},
 		shape{Type: shButton, R: box4{pad + in - 84, fy + 7, 84, 30}, Text: "Thêm…", Style: stLink, Act: actMore})
 }
 

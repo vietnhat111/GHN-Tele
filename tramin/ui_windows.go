@@ -31,6 +31,7 @@ const (
 	pickBase                                                     = 1000 // mục chọn máy in trong menu
 
 	wmMouseActivate, mouseNoActivate            = 0x21, 3
+	wmMove                                      = 0x3
 	wmNull, wmSize, wmPaint, wmClose, wmErase   = 0x0, 0x5, 0xF, 0x10, 0x14
 	wmSetCursor, wmKeyDown, wmTimer             = 0x20, 0x100, 0x113
 	wmMouseMove, wmLButtonDown, wmLButtonUp     = 0x200, 0x201, 0x202
@@ -218,9 +219,12 @@ type ui struct {
 	pad                    *pinPad // đang hỏi PIN
 	pending                func()  // việc làm sau khi đúng PIN
 	gate                   pinGate
-	told                   bool   // đã nhắc «vẫn chạy ở đây»
-	tip                    string // chữ đang hiện khi rê vào biểu tượng
-	waited                 int    // số nhịp đang ẩn mà chưa có biểu tượng
+	told                   bool      // đã nhắc «vẫn chạy ở đây»
+	tip                    string    // chữ đang hiện khi rê vào biểu tượng
+	touched                time.Time // lần cuối có người đụng vào cửa sổ
+	mouse                  uintptr   // vị trí chuột lần trước: Windows gửi tin chuột cả khi chuột đứng yên
+	held                   bool      // đang mở menu / hộp hỏi
+	waited                 int       // số nhịp đang ẩn mà chưa có biểu tượng
 	ready                  chan bool
 
 	added  atomic.Bool
@@ -368,6 +372,11 @@ func (u *ui) notify(op uintptr, flags uint32, info string) bool {
 // cửa sổ ở thanh tác vụ, không chạy mà không ai thấy.
 func (u *ui) tick() {
 	u.askPrinter()
+	// phải có biểu tượng rồi mới tự ẩn: người dùng máy luôn thấy trạm in đang chạy
+	if u.added.Load() && u.visible() && tuckNow(u.act.settings(), u.held || u.busy.Load(), time.Since(u.touched)) {
+		u.told = true // tự ẩn thì im, khỏi hiện bong bóng
+		u.tuck()
+	}
 	if u.added.Load() {
 		return
 	}
@@ -404,7 +413,7 @@ func (u *ui) askPrinter() {
 }
 
 func (u *ui) show() {
-	u.hidden = false
+	u.hidden, u.touched = false, time.Now()
 	pShowWindow.Call(u.wnd, swRestore)
 	pForeground.Call(u.wnd)
 	u.refresh()
@@ -478,6 +487,9 @@ func (u *ui) at(l uintptr) action {
 }
 
 func (u *ui) mouseMove(l uintptr) {
+	if l != u.mouse {
+		u.mouse, u.touched = l, time.Now()
+	}
 	if a := u.at(l); a != u.hover {
 		u.hover = a
 		u.redraw()
@@ -595,7 +607,9 @@ func (u *ui) popup(items []menuItem) uintptr {
 	var p point
 	pCursorPos.Call(uintptr(unsafe.Pointer(&p)))
 	pForeground.Call(u.wnd) // không có dòng này thì bấm ra ngoài menu không tự đóng
+	u.held = true
 	id, _, _ := pTrackMenu.Call(m, tpmFlags, uintptr(p.X), uintptr(p.Y), 0, u.wnd, 0)
+	u.held, u.touched = false, time.Now()
 	pPostMessage.Call(u.wnd, wmNull, 0, 0)
 	return id
 }
@@ -716,6 +730,14 @@ func (u *ui) askPrinters() {
 	})
 }
 
+// ask: hỏi Có / Không, chọn sẵn «Không».
+func (u *ui) ask(text string) bool {
+	u.held = true
+	r := box(u.wnd, text, mbYesNo|mbQuestion|mbNo)
+	u.held, u.touched = false, time.Now()
+	return r == idYes
+}
+
 func (u *ui) moreMenu() {
 	items := append(u.rollItem(), menuItem{id: menuCode, text: "Mã ghép nối mới…"}, menuItem{id: menuRemove, text: "Gỡ trạm in khỏi máy này…"})
 	if !u.act.canReset() {
@@ -727,13 +749,13 @@ func (u *ui) moreMenu() {
 		u.do(u.act.swapRoll)
 	case menuCode:
 		u.guard("tạo mã ghép nối mới", func() {
-			if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion|mbNo) == idYes {
+			if u.ask("Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được. Chủ app sẽ nhận được thông báo.") {
 				u.do(u.act.code)
 			}
 		})
 	case menuRemove:
 		u.guard("gỡ trạm in", func() {
-			if box(u.wnd, "Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion|mbNo) == idYes {
+			if u.ask("Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa. Chủ app sẽ nhận được thông báo.") {
 				u.do(u.act.remove)
 			}
 		})
@@ -741,7 +763,11 @@ func (u *ui) moreMenu() {
 }
 
 func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
-	switch m := uint32(msg); {
+	m := uint32(msg)
+	if m == wmMove || m == wmLButtonDown || m == wmMouseWheel || m == wmKeyDown {
+		u.touched = time.Now()
+	}
+	switch {
 	case m == wmPaint:
 		u.draw()
 		return 0

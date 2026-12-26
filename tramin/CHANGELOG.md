@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.16.0
+- Cửa sổ để yên 1 phút thì tự ẩn xuống cạnh đồng hồ. Chưa ghép nối, chưa chọn máy in hoặc chưa cho bot vào thì vẫn để hiện.
+
 ## 1.15.0
 - Gỡ trạm in, tạo mã ghép nối mới: nhập đúng PIN rồi mới hiện câu hỏi, và chọn sẵn «Không».
 - Chưa đặt PIN thì ẩn hai mục này. Chưa ghép nối, hoặc bot vắng mặt quá 30 phút thì vẫn hiện để còn gỡ được.

@@ -110,3 +110,15 @@ func TestDailyCount(t *testing.T) {
 		t.Errorf("%+v", m.saved)
 	}
 }
+
+func TestTuckNow(t *testing.T) {
+	ok := settings{Printer: "XP", Opened: true, Paired: true}
+	if !tuckNow(ok, false, idleHide) || tuckNow(ok, false, idleHide-time.Second) || tuckNow(ok, true, time.Hour) {
+		t.Error("để yên đủ lâu mới ẩn, đang mở menu thì không")
+	}
+	for _, st := range []settings{{}, {Printer: "XP", Paired: true}, {Opened: true, Paired: true}, {Printer: "XP", Opened: true}} {
+		if tuckNow(st, false, time.Hour) {
+			t.Errorf("còn việc phải làm thì để cửa sổ hiện: %+v", st)
+		}
+	}
+}
