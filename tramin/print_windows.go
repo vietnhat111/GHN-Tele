@@ -94,8 +94,8 @@ type printerInfo2 struct {
 	PPM                                                           uint32
 }
 
-// infoDriver: vị trí con trỏ tên driver trong PRINTER_INFO_2.
-const infoDriver = 4
+// infoPort, infoDriver: vị trí con trỏ tên cổng, tên driver trong PRINTER_INFO_2.
+const infoPort, infoDriver = 3, 4
 
 func printerInfo(name string) (buf []uint64, err error) {
 	h, err := openPrinter(name)
@@ -132,13 +132,18 @@ func paperNow(name string) paperState {
 	return paperOf(i.Status, i.Attributes)
 }
 
-func (win) Driver(name string) string {
+func (win) Driver(name string) string { return infoText(name, infoDriver) }
+
+func portOf(name string) string { return infoText(name, infoPort) }
+
+// infoText: 1 mục chữ trong PRINTER_INFO_2.
+func infoText(name string, at int) string {
 	buf, err := printerInfo(name)
 	if err != nil || buf == nil {
 		return ""
 	}
 	base := uintptr(unsafe.Pointer(&buf[0]))
-	off := (*printerInfo2)(unsafe.Pointer(&buf[0])).ptrs[infoDriver] - base
+	off := (*printerInfo2)(unsafe.Pointer(&buf[0])).ptrs[at] - base
 	size := uintptr(len(buf) * 8)
 	if off >= size { // con trỏ phải nằm trong chính vùng nhớ này
 		return ""

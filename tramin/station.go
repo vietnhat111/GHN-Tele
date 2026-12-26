@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.11.0"
+const version = "1.12.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -72,6 +72,9 @@ type station struct {
 	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
 	badVer  string     // bản mới chạy không nổi ở máy này → không thử lại (giữ printMu)
 
+	batch batch // danh sách từ máy kho đang in (giữ printMu)
+	wants wantGate
+
 	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
 
 	pubKey  string // khoá công khai phát hành (test thay được)
@@ -123,6 +126,9 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		r.OK = r.Msg == ""
 	case inproto.OpRaw:
 		s.printRaw(&r, q)
+	case inproto.OpSay:
+		s.answer(q)
+		r.OK = true
 	case inproto.OpDriver:
 		s.probe(&r)
 	case inproto.OpRoll:
@@ -204,10 +210,12 @@ func (s *station) printRaw(r *inproto.Reply, q inproto.Request) {
 	_, _ = tem.Write(data)
 	n, sure, _ := tem.Done()
 	n = max(n, 1)
+	s.warnShort(n, sure)
 	switch err := s.m.Raw(r.Printer, rawTitle, data); {
 	case errors.Is(err, errQueued):
 		r.OK, r.Queued = true, true
 		s.used(n, !sure, true, false)
+		s.batch.add(n, sure, time.Now())
 		s.log(kGood, rawTitle, "Đã chuyển ra máy in")
 	case err != nil:
 		r.Msg, r.Queued = err.Error(), errors.Is(err, errPartial)
@@ -215,6 +223,7 @@ func (s *station) printRaw(r *inproto.Reply, q inproto.Request) {
 	default:
 		r.OK = true
 		s.used(n, !sure, true, false)
+		s.batch.add(n, sure, time.Now())
 		s.log(kGood, rawTitle, "Đã in xong")
 	}
 }

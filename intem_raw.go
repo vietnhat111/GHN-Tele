@@ -44,11 +44,12 @@ var (
 type rawFar struct{ error }
 
 type rawJob struct {
-	id   int64  // do hàng đợi cấp; giờ nhận có thể trùng nhau
-	gz   []byte // đã nén
-	size int    // trước khi nén
-	tem  int    // số tem; 0 = không đếm được
-	at   time.Time
+	id    int64  // do hàng đợi cấp; giờ nhận có thể trùng nhau
+	gz    []byte // đã nén
+	size  int    // trước khi nén
+	tem   int    // số tem; 0 = không đếm được
+	at    time.Time
+	again bool // in lại một đoạn: không nhớ thành danh sách mới
 }
 
 type rawQueue struct {
@@ -552,15 +553,17 @@ func rawStep(cfg Config, now time.Time) time.Duration {
 	case err == nil:
 		logf("[in] Đã chuyển lệnh in máy kho sang trạm in (%d KB)", j.size/1024)
 		stuck := rawQ.done(j)
+		rawKept.add(j, time.Now())
 		khoLog(khoSent(j.tem), time.Now())
 		if stuck {
 			rawTell("✅ Trạm in chạy lại, em đã in tiếp lệnh từ máy kho.", nil)
 		}
 	case sent: // có thể đã ra giấy → không tự in lại
 		rawQ.done(j)
+		rawKept.add(j, time.Now()) // để anh in lại đoạn còn thiếu
 		khoLog(khoRun{Unsure: 1}, time.Now())
 		logf("[in] Lệnh in máy kho: %v", err)
-		rawTell("⚠️ Lệnh in từ máy kho: "+esc(err.Error())+". Anh nhìn giấy, thiếu tem nào thì in lại tem đó.", nil)
+		rawTell("⚠️ Lệnh in từ máy kho: "+esc(err.Error())+". Anh nhìn giấy, thiếu đoạn nào thì in lại: /in doan", nil)
 	default:
 		gone, tell := rawQ.block(err.Error(), now)
 		if gone > 0 {

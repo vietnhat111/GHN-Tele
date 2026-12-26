@@ -2,6 +2,9 @@ package inproto
 
 import (
 	"bytes"
+	"compress/gzip"
+	"errors"
+	"io"
 	"strconv"
 	"strings"
 )
@@ -15,7 +18,15 @@ type LabelCount struct {
 	line []byte // lệnh đang đọc dở
 	page bool   // đã thấy SIZE / CLS → đúng là tem TSPL
 	bad  string // vì sao không đếm được
+
+	pos     int        // số byte đã đọc
+	start   int        // chỗ bắt đầu của lệnh đang đọc
+	first   int        // chỗ lệnh CLS đầu tiên
+	cleared bool       // đã gặp CLS
+	ends    []labelEnd // chỗ kết thúc từng lệnh PRINT
 }
+
+type labelEnd struct{ pos, n int }
 
 const (
 	tsplLine   = 8 << 10 // 1 lệnh chữ dài hơn thế này là không phải TSPL
@@ -30,11 +41,14 @@ func (c *LabelCount) Write(b []byte) (int, error) {
 	for len(b) > 0 && c.bad == "" {
 		if c.skip > 0 {
 			k := min(c.skip, len(b))
-			c.skip, b = c.skip-k, b[k:]
+			c.skip, b, c.pos = c.skip-k, b[k:], c.pos+k
 			continue
 		}
 		x := b[0]
 		b = b[1:]
+		if c.pos++; len(c.line) == 0 {
+			c.start = c.pos - 1
+		}
 		if x == '\n' || x == '\r' {
 			c.command()
 			c.line = c.line[:0]
@@ -106,7 +120,12 @@ func (c *LabelCount) binary() {
 
 func (c *LabelCount) command() {
 	switch c.word() {
-	case "SIZE", "CLS":
+	case "SIZE":
+		c.page = true
+	case "CLS":
+		if !c.cleared {
+			c.cleared, c.first = true, c.start
+		}
 		c.page = true
 	case "PRINT": // PRINT số bộ[,số bản mỗi bộ]
 		n := 1
@@ -119,6 +138,7 @@ func (c *LabelCount) command() {
 			n *= k
 		}
 		c.n += n
+		c.ends = append(c.ends, labelEnd{c.pos, n})
 	}
 }
 
@@ -136,4 +156,48 @@ func (c *LabelCount) Done() (n int, ok bool, why string) {
 		return 0, false, "không thấy lệnh in tem"
 	}
 	return c.n, true, ""
+}
+
+// CutLabels: lấy tem thứ from…to (đếm từ 1) trong 1 lệnh in, giữ nguyên phần khai khổ giấy ở đầu. Lệnh PRINT ra nhiều
+// bản thì lấy cả lệnh. n = số tem trong phần trả về.
+func CutLabels(data []byte, from, to int) (out []byte, n int, err error) {
+	var c LabelCount
+	_, _ = c.Write(data)
+	total, ok, why := c.Done()
+	if !ok {
+		return nil, 0, errors.New("không tách được từng tem (" + why + ")")
+	}
+	if from < 1 || to < from || to > total {
+		return nil, 0, errors.New("số thứ tự tem không đúng")
+	}
+	for i, e := range c.ends { // xuống dòng kiểu \r\n: lấy đủ cả hai
+		if e.pos < len(data) && data[e.pos] == '\n' && data[e.pos-1] == '\r' {
+			c.ends[i].pos++
+		}
+	}
+	begin, seen := 0, 0
+	for _, e := range c.ends {
+		if seen+e.n >= from && seen < to {
+			if len(out) == 0 && begin > 0 && c.cleared && c.first < c.ends[0].pos {
+				out = append(out, data[:c.first]...)
+			}
+			out = append(out, data[begin:e.pos]...)
+			n += e.n
+		}
+		begin, seen = e.pos, seen+e.n
+	}
+	return out, n, nil
+}
+
+// RawOpen: giải nén 1 lệnh in.
+func RawOpen(gz []byte) ([]byte, error) {
+	r, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(io.LimitReader(r, RawMax+1))
+	if err == nil && len(data) > RawMax {
+		err = ErrRawBig
+	}
+	return data, err
 }

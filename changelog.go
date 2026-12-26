@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.98.0",
+		New: []string{
+			"🔁 Quét mã ở máy có máy in là ra lại tem, khỏi mở Telegram. Tắt / bật: /in quet.",
+			"✂️ /in doan 57 80: in lại một đoạn của danh sách từ máy kho (giữ trong bộ nhớ 30 phút).",
+			"✅ In xong danh sách dài thì bot nhắn. Lệnh nhiều tem hơn số giấy còn lại thì bot báo trước khi in.",
+			"🧻 Nhận ra hết giấy qua cờ chuẩn USB của máy in, không cần driver báo.",
+		},
+		Fixed: []string{"/in driver báo nhầm khổ giấy sai và kẹt giấy trong khi máy in bình thường."},
+	},
 	{Ver: "2.97.0",
 		New: []string{"🩺 /in driver: đọc driver và máy in ở trạm in — khổ giấy đang đặt, có báo hết giấy không, bộ đếm của Windows và của máy in."},
 	},

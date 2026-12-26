@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.12.0
+- Ô quét mã: quét (hoặc gõ) mã đơn rồi Enter là bot in lại tem.
+- In xong danh sách dài thì báo chủ app; lệnh in nhiều tem hơn số giấy còn lại thì báo trước.
+- Nhận ra hết giấy qua cờ chuẩn USB, không cần driver báo.
+
 ## 1.11.0
 - Khám driver theo yêu cầu của bot: khổ giấy, tình trạng, bộ đếm của Windows và của máy in. Chỉ đọc.
 

@@ -190,7 +190,8 @@ func wakeOther() bool {
 // actions: việc của các nút. Chạy ngoài luồng cửa sổ, mỗi lúc 1 việc.
 type actions struct {
 	test, open, code, remove, quit func()
-	swapRoll                       func() // đã thay cuộn giấy
+	swapRoll                       func()       // đã thay cuộn giấy
+	want                           func(string) // xin bot in lại tem
 	printers                       func() (names []string, current string)
 	setPrinter                     func(string)
 	settings                       func() settings
@@ -209,8 +210,9 @@ type ui struct {
 	shapes                 []shape
 	hover, down, focus     action
 	scroll                 int
-	pad                    *pinPad // đang hỏi PIN
-	pending                func()  // việc làm sau khi đúng PIN
+	pad                    *pinPad  // đang hỏi PIN
+	scan                   scanLine // mã đang quét / gõ
+	pending                func()   // việc làm sau khi đúng PIN
 	gate                   pinGate
 	told                   bool   // đã nhắc «vẫn chạy ở đây»
 	tip                    string // chữ đang hiện khi rê vào biểu tượng
@@ -345,7 +347,7 @@ func (u *ui) view() view {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return view{St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
-		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad}
+		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad, Scan: u.scan.Text}
 }
 
 func (u *ui) notify(op uintptr, flags uint32, info string) bool {
@@ -511,6 +513,16 @@ func (u *ui) key(vk uintptr) {
 			return
 		}
 	}
+	if u.view().canScan() && u.pad == nil {
+		if used, submit := u.scan.key(vk, time.Now()); submit {
+			u.submitScan()
+			return
+		} else if used {
+			u.focus = actNone
+			u.refresh()
+			return
+		}
+	}
 	switch vk {
 	case vkTab:
 		dir := 1
@@ -526,6 +538,17 @@ func (u *ui) key(vk uintptr) {
 	case vkEscape:
 		u.tuck()
 	}
+}
+
+// submitScan: xin in lại tem theo mã trong ô.
+func (u *ui) submitScan() {
+	code, bad := u.scan.take()
+	u.refresh()
+	if bad != "" {
+		say(kWarn, "Chưa in lại được", bad)
+		return
+	}
+	go u.act.want(code)
 }
 
 func (u *ui) wheel(w uintptr) {
@@ -645,6 +668,8 @@ func (u *ui) press(a action) {
 		}
 	case actMore:
 		u.moreMenu()
+	case actScan:
+		u.submitScan()
 	default: // phím trên bảng PIN
 		u.padKey(a)
 	}

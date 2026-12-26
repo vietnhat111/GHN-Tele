@@ -126,6 +126,9 @@ func askUSB(d *inproto.DriverInfo) {
 		return // không trả lời: đừng gửi tiếp, máy ở chế độ khác có thể in chữ ra giấy
 	}
 	d.TSPL, d.HasTSPL = int(r[0]), true
+	if escStatus(r[0]) {
+		return // máy trả lời kiểu ESC/POS: lệnh hỏi kiểu TSPL có thể đọng lại hoặc in thành chữ
+	}
 	if r, err := u.ask(askMiles); err == nil {
 		d.Miles = cleanReply(r)
 	}
@@ -136,6 +139,9 @@ func askUSB(d *inproto.DriverInfo) {
 
 // usbDevice: tìm trong registry thiết bị in đang giữ số cổng này. Máy cắm qua nhiều lỗ thì có nhiều mục cũ → thử mở.
 func usbDevice(port uint32) string {
+	if port == 0 {
+		return ""
+	}
 	var root syscall.Handle
 	if syscall.RegOpenKeyEx(syscall.HKEY_LOCAL_MACHINE, wide(usbClasses), 0, syscall.KEY_READ, &root) != nil {
 		return ""
@@ -255,3 +261,51 @@ func (u *usbPrinter) ask(q string) ([]byte, error) {
 }
 
 func (win) Probe(name string) *inproto.DriverInfo { return probe(name) }
+
+// ---- cờ hết giấy chuẩn USB. Chỉ hỏi qua kênh điều khiển, không gửi gì vào luồng in nên không chen vào tem được.
+
+const (
+	paperEvery = 5 * time.Second
+	paperScan  = time.Minute // tìm lại thiết bị sau khi rút dây
+	lptNoPaper = 0x20
+)
+
+var usbSense struct { // chỉ luồng theo dõi hàng đợi dùng
+	name, path string
+	at, scan   time.Time
+	out        bool
+}
+
+func usbNoPaper(name string) bool {
+	u, now := &usbSense, time.Now()
+	if name != u.name {
+		*u = struct {
+			name, path string
+			at, scan   time.Time
+			out        bool
+		}{name: name}
+	}
+	if now.Sub(u.at) < paperEvery {
+		return u.out
+	}
+	u.at = now
+	if u.path == "" {
+		if now.Sub(u.scan) < paperScan {
+			return u.out
+		}
+		u.scan = now
+		if u.path = usbDevice(uint32(usbName(portOf(name)))); u.path == "" {
+			return u.out
+		}
+	}
+	d, err := openUSB(u.path)
+	if err != nil { // máy in tắt hoặc đang bận: giữ kết quả cũ
+		u.path = ""
+		return u.out
+	}
+	defer d.close()
+	if b, ok := d.lptStatus(); ok {
+		u.out = b&lptNoPaper != 0
+	}
+	return u.out
+}

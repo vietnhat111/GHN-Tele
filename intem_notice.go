@@ -51,6 +51,16 @@ func stationListenOnce(cfg Config) time.Duration {
 		if n.ID <= cfg.StationSeen { // nhận lại tin cũ
 			continue
 		}
+		if n.Kind == inproto.NoticeWant {
+			if err := updateCfg(func(c *Config) { c.StationSeen = n.ID }); err != nil {
+				logf("[in] Không lưu được số tin trạm in: %v", err)
+			}
+			cfg.StationSeen = n.ID // đánh dấu trước khi in: thà quét lại còn hơn ra tem 2 lần
+			if c, now := cfg, time.Now(); now.Sub(time.Unix(n.At, 0)) < scanFresh {
+				bgGo("in lại theo quét mã", func() { scanPrint(c, n.Code, now) })
+			}
+			continue
+		}
 		if err := sendTelegramAt(cfg, chatTarget{chat: cfg.TelegramPersonal}, noticeText(r.PC, n), false); err != nil {
 			logf("[in] Chưa báo được tin trạm in: %v", err)
 			return listenRetry // chưa đánh dấu đã nhận → lần sau gửi lại
@@ -65,6 +75,9 @@ func stationListenOnce(cfg Config) time.Duration {
 }
 
 func noticeText(pc string, n inproto.Notice) string {
+	if n.Kind == inproto.NoticeDone {
+		return "✅ Trạm in <b>" + esc(pc) + "</b> " + esc(n.Text) + ". Thiếu tem nào thì in lại đoạn đó: /in doan"
+	}
 	return fmt.Sprintf("🔧 Trạm in <b>%s</b>, lúc %s: %s.", esc(pc), time.Unix(n.At, 0).In(time.Local).Format("15:04 02/01"), esc(n.Text))
 }
 

@@ -46,6 +46,7 @@ const (
 	OpWait   = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
 	OpLock   = "khoa"    // đặt / bỏ PIN
 	OpRoll   = "cuon"    // hỏi / khai cuộn giấy
+	OpSay    = "noi"     // bot trả lời người ở máy có máy in: tem Label, câu Text
 	OpDriver = "driver"  // khám driver, máy in
 	OpRaw    = "tho"     // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
@@ -150,17 +151,26 @@ func ValidPIN(s string) bool {
 	return true
 }
 
-// Notice: 1 tin trạm in báo chủ app. ID tăng dần.
+// Loại tin (Notice.Kind); rỗng = có người đổi cài đặt, giấy sắp hết…
+const (
+	NoticeDone = "xong" // in xong cả danh sách
+	NoticeWant = "xin"  // người ở máy có máy in quét mã Code, xin in lại tem
+)
+
+// Notice: 1 tin trạm in báo bot. ID tăng dần.
 type Notice struct {
 	ID   int64  `json:"id"`
 	At   int64  `json:"at"` // giây Unix
 	Text string `json:"text"`
+	Kind string `json:"kind,omitempty"`
+	Code string `json:"code,omitempty"`
 }
 
 type Request struct {
 	Tune
 	Op    string `json:"op"`
 	Label string `json:"label,omitempty"` // mã đơn, để đặt tên lệnh in
+	Text  string `json:"text,omitempty"`  // OpSay
 	PNG   []byte `json:"png,omitempty"`
 	Ver   string `json:"ver,omitempty"` // OpNew: số bản, chữ ký, tệp nén
 	Sig   []byte `json:"sig,omitempty"`

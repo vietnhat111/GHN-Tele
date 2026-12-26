@@ -394,7 +394,7 @@ func main() {
 	hidden := inTray && st.Printer != "" && st.Paired && st.Opened // còn việc phải làm thì để cửa sổ hiện
 	if !startUI(actions{
 		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: func() { remove(s) }, quit: func() { quitByUser(s) },
-		swapRoll: s.swapRoll,
+		swapRoll: s.swapRoll, want: func(code string) { s.want(code, time.Now()) },
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
 		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
 		settings: s.get, trouble: func() string { return s.trouble(s.get().Printer) },

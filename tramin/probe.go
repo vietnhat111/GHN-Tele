@@ -81,3 +81,6 @@ func cleanReply(b []byte) string {
 	}, string(b))
 	return s[:min(len(s), 60)]
 }
+
+// escStatus: byte tình trạng kiểu ESC/POS luôn có dạng 0xx1xx10.
+func escStatus(b byte) bool { return b&0x93 == 0x12 }

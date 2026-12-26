@@ -43,10 +43,14 @@ func mm(tenth int) string {
 	return strings.TrimSuffix(strings.Replace(fmt.Sprintf("%.1f", float64(tenth)/10), ".", ",", 1), ",0")
 }
 
+// is80: vùng in được đúng cỡ tem. Khổ giấy của driver thường tính cả khe giữa hai tem nên hay dài hơn.
 func is80(a inproto.Area) bool {
 	near := func(n int) bool { return n >= labelTenthMM-labelSlack && n <= labelTenthMM+labelSlack }
-	return near(a.W) && near(a.H)
+	return near(a.InW) && near(a.InH)
 }
+
+// escReply: máy in trả lời kiểu ESC/POS (byte luôn dạng 0xx1xx10), không phải TSPL.
+func escReply(b int) bool { return b&0x93 == 0x12 }
 
 // tsplStatus: byte trả lời lệnh hỏi tình trạng TSPL.
 func tsplStatus(b int) string {
@@ -112,7 +116,13 @@ func driverText(pc, printer string, d inproto.DriverInfo) string {
 		l = append(l, "Driver chưa báo lần nào.")
 	}
 	if d.HasTSPL {
-		l = append(l, fmt.Sprintf("✅ Hỏi thẳng máy in được: %s (%02X)", tsplStatus(d.TSPL), d.TSPL))
+		said := tsplStatus(d.TSPL)
+		if escReply(d.TSPL) {
+			if said = "bình thường"; d.TSPL != 0x12 {
+				said = "có gì đó khác thường, xem giấy và nắp máy"
+			}
+		}
+		l = append(l, fmt.Sprintf("✅ Hỏi thẳng máy in được: %s (%02X)", said, d.TSPL))
 	} else if d.USBErr == "" {
 		l = append(l, "Máy in không trả lời câu hỏi tình trạng.")
 	}

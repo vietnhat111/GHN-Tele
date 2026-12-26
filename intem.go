@@ -172,7 +172,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if err != nil {
 		help := "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7TST3</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
 		if who.owner && cfg.StationKey != "" {
-			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in cuon (cuộn giấy còn mấy tem) · /in driver (khám driver máy in) · /in tram"
+			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in doan (in lại một đoạn danh sách) · /in quet (quét mã in lại ở trạm in) · /in cuon (cuộn giấy còn mấy tem) · /in driver (khám driver máy in) · /in tram"
 		}
 		return help
 	}

@@ -17,6 +17,7 @@ const (
 	noticeWait   = 50 * time.Second // bot hỏi, chưa có tin thì đợi tối đa bấy lâu
 	deliverWait  = 3 * time.Second  // trước khi tắt: đợi bot lấy tin
 	deliverFlush = 300 * time.Millisecond
+	aliveGap     = 10 * time.Second
 	pinTries     = 5
 	pinRest      = time.Minute
 )
@@ -29,6 +30,7 @@ type inbox struct {
 	last   int64 // số của tin mới nhất
 	handed int64 // đã đưa cho bot tới số này
 	wake   chan struct{}
+	heard  time.Time // lần cuối bot còn hỏi tin
 }
 
 func newInbox(list []inproto.Notice, save func([]inproto.Notice) error) *inbox {
@@ -39,16 +41,26 @@ func newInbox(list []inproto.Notice, save func([]inproto.Notice) error) *inbox {
 	return b
 }
 
-func (b *inbox) add(text string, now time.Time) error {
+func (b *inbox) add(text string, now time.Time) error { return b.put(inproto.Notice{Text: text}, now) }
+
+func (b *inbox) put(n inproto.Notice, now time.Time) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.last = max(b.last+1, now.UnixNano()) // luôn tăng, kể cả khi đồng hồ máy bị chỉnh lùi
-	b.list = append(b.list, inproto.Notice{ID: b.last, At: now.Unix(), Text: text})
+	n.ID, n.At = b.last, now.Unix()
+	b.list = append(b.list, n)
 	if n := len(b.list); n > noticeMax {
 		b.list = append([]inproto.Notice(nil), b.list[n-noticeMax:]...)
 	}
 	b.ring()
 	return b.save(b.list)
+}
+
+// alive: bot vừa hỏi tin gần đây → tin gửi bây giờ sẽ tới ngay.
+func (b *inbox) alive(now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return now.Sub(b.heard) < aliveGap
 }
 
 // ring: đánh thức bot đang đợi (giữ mu).
@@ -62,6 +74,7 @@ func (b *inbox) nudge() { b.mu.Lock(); b.ring(); b.mu.Unlock() }
 // take: bỏ các tin bot đã nhận (≤ ack), trả các tin còn lại; chưa có thì đợi.
 func (b *inbox) take(ack int64, wait time.Duration) []inproto.Notice {
 	b.mu.Lock()
+	b.heard = time.Now().Add(wait)
 	var keep []inproto.Notice
 	for _, n := range b.list {
 		if n.ID > ack {
@@ -82,7 +95,7 @@ func (b *inbox) take(ack int64, wait time.Duration) []inproto.Notice {
 		b.mu.Lock()
 	}
 	defer b.mu.Unlock()
-	b.handed = b.last
+	b.handed, b.heard = b.last, time.Now()
 	return append([]inproto.Notice(nil), b.list...)
 }
 
