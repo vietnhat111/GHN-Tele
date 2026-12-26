@@ -94,8 +94,8 @@ type printerInfo2 struct {
 	PPM                                                           uint32
 }
 
-// infoPort, infoDriver: vị trí con trỏ tên cổng, tên driver trong PRINTER_INFO_2.
-const infoPort, infoDriver = 3, 4
+// infoDriver: vị trí con trỏ tên driver trong PRINTER_INFO_2.
+const infoDriver = 4
 
 func printerInfo(name string) (buf []uint64, err error) {
 	h, err := openPrinter(name)
@@ -133,8 +133,6 @@ func paperNow(name string) paperState {
 }
 
 func (win) Driver(name string) string { return infoText(name, infoDriver) }
-
-func portOf(name string) string { return infoText(name, infoPort) }
 
 // infoText: 1 mục chữ trong PRINTER_INFO_2.
 func infoText(name string, at int) string {

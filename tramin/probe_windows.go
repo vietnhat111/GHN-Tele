@@ -1,7 +1,8 @@
 package main
 
 // Hỏi driver qua Windows và hỏi thẳng máy in qua cáp USB. Cổng USB chỉ mở vài giây lúc hàng đợi trống, không giữ
-// thường trực để khỏi vướng việc in.
+// thường trực để khỏi vướng việc in. Chỉ mở khi chủ app gõ /in driver: bản 1.12.0–1.14.0 mở mỗi 5 giây để dò hết giấy,
+// chen vào lúc phần mềm khác đang in làm tem nhảy lung tung.
 
 import (
 	"errors"
@@ -261,51 +262,3 @@ func (u *usbPrinter) ask(q string) ([]byte, error) {
 }
 
 func (win) Probe(name string) *inproto.DriverInfo { return probe(name) }
-
-// ---- cờ hết giấy chuẩn USB. Chỉ hỏi qua kênh điều khiển, không gửi gì vào luồng in nên không chen vào tem được.
-
-const (
-	paperEvery = 5 * time.Second
-	paperScan  = time.Minute // tìm lại thiết bị sau khi rút dây
-	lptNoPaper = 0x20
-)
-
-var usbSense struct { // chỉ luồng theo dõi hàng đợi dùng
-	name, path string
-	at, scan   time.Time
-	out        bool
-}
-
-func usbNoPaper(name string) bool {
-	u, now := &usbSense, time.Now()
-	if name != u.name {
-		*u = struct {
-			name, path string
-			at, scan   time.Time
-			out        bool
-		}{name: name}
-	}
-	if now.Sub(u.at) < paperEvery {
-		return u.out
-	}
-	u.at = now
-	if u.path == "" {
-		if now.Sub(u.scan) < paperScan {
-			return u.out
-		}
-		u.scan = now
-		if u.path = usbDevice(uint32(usbName(portOf(name)))); u.path == "" {
-			return u.out
-		}
-	}
-	d, err := openUSB(u.path)
-	if err != nil { // máy in tắt hoặc đang bận: giữ kết quả cũ
-		u.path = ""
-		return u.out
-	}
-	defer d.close()
-	if b, ok := d.lptStatus(); ok {
-		u.out = b&lptNoPaper != 0
-	}
-	return u.out
-}

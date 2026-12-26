@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.1",
+		Fixed: []string{"Trạm in 1.14.1: thôi mở cổng USB của máy in mỗi 5 giây, vì việc này chen vào lúc Chrome hay phần mềm khác đang in."},
+	},
 	{Ver: "2.103.0",
 		New: []string{
 			"📋 In theo danh sách: gửi mỗi dòng 1 mã đơn, bấm nút là in lần lượt ra trạm in, tối đa 300 mã. Gõ /in rồi dán danh sách thì in luôn.",

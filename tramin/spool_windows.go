@@ -128,9 +128,6 @@ func watchSpool(s *station, name string, pw *paperWatch, stop <-chan struct{}) {
 		for _, j := range jobs { // có driver chỉ báo hết giấy ở lệnh in
 			p.Out = p.Out || j.Status&jobPaperOut != 0
 		}
-		if s.get().Roll.Size > 0 {
-			p.Out = p.Out || usbNoPaper(name)
-		}
 		s.paper(pw, p, time.Now())
 		if !ok {
 			s.spoolLost()
