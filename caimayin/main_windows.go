@@ -16,6 +16,7 @@ import (
 
 	"ghn-tele/drvpack"
 	"ghn-tele/inproto"
+	"ghn-tele/temcheck"
 	"ghn-tele/winkit"
 )
 
@@ -66,6 +67,22 @@ func ask(q string, wait time.Duration, r interface{}) bool {
 		return false
 	}
 	return json.NewDecoder(c).Decode(r) == nil
+}
+
+func readLog(file string) string {
+	b, _ := os.ReadFile(file) // không có thì chỉ gửi câu lỗi
+	return string(b)
+}
+
+// report: gửi nhật ký lỗi cho bot để bot nhắn chủ app.
+func report(r inproto.RawReport) bool {
+	c, err := net.DialTimeout("tcp", "127.0.0.1:"+inproto.RawPort, 3*time.Second)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(askWait))
+	return sendReport(c, r)
 }
 
 // desktop: thư mục Desktop của người đang dùng (có thể nằm trong OneDrive).
@@ -144,6 +161,7 @@ func install(fresh bool) bool {
 	}
 	drv, setup, note := drvpack.Pick(winkit.Lines(out), info.Driver), "", ""
 	logFile := filepath.Join(desktop(), logName)
+	_ = os.Remove(logFile) // nhật ký lần trước
 	if drv == "" || fresh {
 		dir, err := os.MkdirTemp("", "driver-tem")
 		if err != nil {
@@ -171,7 +189,8 @@ func install(fresh bool) bool {
 			break
 		}
 		if !guarded(err.Error()) {
-			warn("Chưa tạo được máy in: " + explain(err.Error(), logFile))
+			sent := info.Log && report(inproto.RawReport{Ver: version, Driver: drv, Err: err.Error(), Log: trimLog(readLog(logFile))})
+			warn("Chưa tạo được máy in: " + explain(err.Error(), logFile, sent))
 			return false
 		}
 		if !winkit.Box(title, "Windows đang bật «chế độ in được bảo vệ» (Windows protected print mode) nên chặn mọi driver của hãng máy in.\n\nTắt chế độ này thì máy dùng lại được driver của hãng, đổi lại bớt một lớp bảo vệ của Windows. Mở trang cài đặt để anh tự tắt?", winkit.BoxAsk) {
@@ -193,7 +212,7 @@ func setPaper(info inproto.RawInfo) bool {
 	if len(info.Mode) > 0 {
 		_ = winkit.UseMode(printerName, info.Mode) // được hay không thì xem khổ đo được
 	}
-	return is80(winkit.PageSize(printerName))
+	return temcheck.Is80(winkit.PageSize(printerName))
 }
 
 // findDriver: lấy từ trạm in; không được thì tìm driver đã tải về máy này.

@@ -30,6 +30,8 @@ func rawTestSetup(t *testing.T) (hello *inproto.Reply, got *[]string, fail *erro
 	hello, got, fail = &inproto.Reply{OK: true, Ver: rawMinVer, PC: "MAY2", Driver: "HPRT LPQ80"}, &[]string{}, new(error)
 	oldB, oldC, oldS, oldQ := tgBase, stationCall, stationScan, rawQ
 	tgBase, rawQ = tg.URL, newRawQueue()
+	oldSleep := stationSleep
+	stationSleep = func(time.Duration) {}
 	stationScan = func() []string { return nil }
 	var j inproto.RawJoin
 	stationCall = func(_ string, _ inproto.Key, q inproto.Request, _ time.Duration) (inproto.Reply, error) {
@@ -53,6 +55,7 @@ func rawTestSetup(t *testing.T) (hello *inproto.Reply, got *[]string, fail *erro
 		rawTellWG.Wait()
 		tg.Close()
 		tgBase, stationCall, stationScan, rawQ = oldB, oldC, oldS, oldQ
+		stationSleep = oldSleep
 	})
 	return
 }

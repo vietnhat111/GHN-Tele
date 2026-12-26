@@ -1,18 +1,31 @@
-package main
+package temcheck
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"ghn-tele/inproto"
 )
 
 const sampleLook = "drv=HPRT LPQ80\r\nport=GHN_TEM_47881\r\njobs=0\r\nstate=Normal\r\nto=127.0.0.1:47881\r\nspooler=Running\r\n"
 
+func said(l []Step) string {
+	var b strings.Builder
+	for _, s := range l {
+		if s.Fix == "" {
+			b.WriteString("[Tốt]")
+		}
+		b.WriteString(s.Fix + "\n")
+	}
+	return b.String()
+}
+
 func TestWalk(t *testing.T) {
 	ok := inproto.RawInfo{OK: true, Stat: true, PC: "MAY2", Driver: "HPRT LPQ80"}
-	if s := walk(parseLook(sampleLook), 800, 800, true, ok); !good(s) || strings.Count(walkText(s), "[Tốt]") != 5 {
-		t.Error(walkText(s))
+	if s := Walk(parse(sampleLook), 800, 800, true, ok); !Good(s) || strings.Count(said(s), "[Tốt]") != 5 {
+		t.Error(said(s))
 	}
 	old, off, low := ok, ok, ok
 	old.Stat, off.OK, off.Msg, low.Msg = false, false, "Không thấy trạm in", "đang hết giấy"
@@ -34,8 +47,8 @@ func TestWalk(t *testing.T) {
 		"trạm tắt":      {sampleLook, 800, 800, true, off, "Không thấy trạm in"},
 		"máy in có vấn": {sampleLook, 800, 800, true, low, "Đang hết giấy"},
 	} {
-		if s := walk(parseLook(c.out), c.w, c.h, c.bot, c.info); good(s) || !strings.Contains(walkText(s), c.say) {
-			t.Errorf("%s: %s", name, walkText(s))
+		if s := Walk(parse(c.out), c.w, c.h, c.bot, c.info); Good(s) || !strings.Contains(said(s), c.say) {
+			t.Errorf("%s: %s", name, said(s))
 		}
 	}
 }
@@ -54,14 +67,34 @@ func TestVerdict(t *testing.T) {
 		"chưa tới": {from, false, "Windows chưa gửi"},
 	} {
 		s, done := verdict(from, c.now)
-		if done != c.done || (c.say == "") != (s.fix == "") || !strings.Contains(s.fix, c.say) {
+		if done != c.done || (c.say == "") != (s.Fix == "") || !strings.Contains(s.Fix, c.say) {
 			t.Errorf("%s: %v %v", name, s, done)
 		}
 	}
 }
 
-func TestScriptForm(t *testing.T) {
-	if scriptForm("", 800, 825) != "" || !strings.Contains(scriptForm("New Stock1", 800, 825), "$f = 'New Stock1'; $fw = 80000; $fh = 82500") {
-		t.Error(scriptForm("New Stock1", 800, 825))
+func TestFollow(t *testing.T) {
+	var n int
+	state := func() (inproto.RawState, bool) {
+		n++
+		s := inproto.RawState{Waiting: 1}
+		if n > 3 {
+			s = inproto.RawState{Done: 1, Tem: 1}
+		}
+		return s, n != 2 // hỏi hụt 1 lần thì hỏi tiếp
+	}
+	if s, tem := follow(state, func() error { return nil }, time.Second, time.Millisecond); s.Fix != "" || tem != 1 {
+		t.Error(s, tem)
+	}
+	if s, _ := follow(state, func() error { return errors.New("đứt dây") }, time.Second, time.Millisecond); s.Fix != "Đứt dây" {
+		t.Error(s)
+	}
+	idle := func() (inproto.RawState, bool) { return inproto.RawState{}, true }
+	if s, _ := follow(idle, func() error { return nil }, 5*time.Millisecond, time.Millisecond); !strings.Contains(s.Fix, "Windows chưa gửi") {
+		t.Error(s)
+	}
+	off := func() (inproto.RawState, bool) { return inproto.RawState{}, false }
+	if s, _ := follow(off, nil, 0, 0); s.Fix == "" {
+		t.Error("bot tắt")
 	}
 }

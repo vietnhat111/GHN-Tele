@@ -185,6 +185,8 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 		return keepCommand(args[1:], now), nil, true
 	case "quet": // 🔁 quét mã in lại ở trạm in
 		return scanCommand(cfg, args[1:]), nil, true
+	case "kiemtra", "kiem", "check": // 🩺 đường in từ máy kho
+		return checkCommand(cfg, args[1:], private), nil, true
 	case "driver", "kham": // 🩺 khám driver máy in
 		return driverCommand(cfg), nil, true
 	case "cuon", "giay": // 🧻 cuộn giấy

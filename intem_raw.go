@@ -454,6 +454,8 @@ func rawServe(c net.Conn, now time.Time) {
 			switch ask {
 			case inproto.RawWant:
 				rawGiveDriver(loadCfg(), c)
+			case inproto.RawLog:
+				rawTakeReport(loadCfg(), c, time.Now())
 			case inproto.RawStat:
 				_ = json.NewEncoder(c).Encode(rawQ.state())
 			default:
@@ -491,7 +493,7 @@ func rawTake(c net.Conn) (job rawJob, ask string, err error) {
 		n, err := c.Read(chunk)
 		if len(head) <= len(inproto.RawStat) { // câu dài nhất
 			head = append(head, chunk[:min(n, len(inproto.RawStat)+1)]...)
-			if s := string(head); s == inproto.RawAsk || s == inproto.RawWant || s == inproto.RawStat {
+			if s := string(head); s == inproto.RawAsk || s == inproto.RawWant || s == inproto.RawStat || s == inproto.RawLog {
 				return job, s, nil
 			}
 		}
@@ -529,7 +531,7 @@ func rawInfo(cfg Config) inproto.RawInfo {
 	if stationpkg.Newer(rawMinVer, r.Ver) || r.Ver == "" {
 		return inproto.RawInfo{Msg: "Trạm in đang là bản cũ, đợi nó lên bản " + rawMinVer + " rồi chạy lại."}
 	}
-	info := inproto.RawInfo{OK: true, Stat: true, PC: r.PC, Driver: r.Driver, Msg: r.Msg}
+	info := inproto.RawInfo{OK: true, Stat: true, Log: true, PC: r.PC, Driver: r.Driver, Msg: r.Msg}
 	if info.Drv = !stationpkg.Newer(fileMinVer, r.Ver); !info.Drv {
 		stationUpgradeSoon(cfg, addr, key, r.Ver)
 		info.DrvMsg = "Trạm in đang tự lên bản mới, khoảng 1 phút nữa mới gửi được driver."

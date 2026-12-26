@@ -1,5 +1,9 @@
 # Tiện ích cài máy in «Tem GHN»
 
+## 1.4.0
+- Mới: cài hỏng thì nhật ký lỗi tự về chat riêng của chủ app qua bot, khỏi chép tay (cần bot 2.101.0).
+- Phần kiểm tra đường in dùng chung với lệnh /in kiemtra của bot.
+
 ## 1.3.0
 - Mới: chép luôn cài đặt in (khổ giấy, độ đậm, tốc độ) từ trạm in, khỏi chọn khổ bằng tay.
 - Mới: Kiểm tra — xem từng chặng từ máy kho tới máy in, in thử 1 tem, chỉ ra chỗ hỏng. Đã có máy in thì mở tiện ích ra là chọn được.

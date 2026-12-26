@@ -52,3 +52,13 @@ func TestReceive(t *testing.T) {
 		t.Error("không phải bot")
 	}
 }
+
+func TestTrimLog(t *testing.T) {
+	if trimLog("ngắn") != "ngắn" {
+		t.Error("ngắn thì giữ nguyên")
+	}
+	s := trimLog("đầu" + strings.Repeat("ạ", logHead+logTail) + "cuối")
+	if len(s) > logHead+logTail+10 || !strings.HasPrefix(s, "đầu") || !strings.HasSuffix(s, "cuối") {
+		t.Error(len(s))
+	}
+}

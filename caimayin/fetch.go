@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"ghn-tele/drvpack"
 	"ghn-tele/inproto"
@@ -55,4 +56,31 @@ func receive(r io.Reader, dir, want string) (none drvpack.Found, err error) {
 		return found, nil
 	}
 	return none, errors.New("bộ driver nhận được không có " + want)
+}
+
+const (
+	logHead = 40 << 10 // phần đầu có các bước cài, phần cuối có lời của Windows
+	logTail = 120 << 10
+)
+
+// trimLog: nhật ký dài quá thì bỏ khúc giữa.
+func trimLog(s string) string {
+	if len(s) <= logHead+logTail {
+		return s
+	}
+	return strings.ToValidUTF8(s[:logHead]+"\n…\n"+s[len(s)-logTail:], "")
+}
+
+// sendReport: báo trước cho bot, bot sẵn sàng mới gửi nội dung. true = chủ app đã nhận.
+func sendReport(c io.ReadWriter, r inproto.RawReport) bool {
+	if _, err := io.WriteString(c, inproto.RawLog); err != nil {
+		return false
+	}
+	d := json.NewDecoder(c)
+	var a inproto.DrvHead
+	if d.Decode(&a) != nil || !a.OK || json.NewEncoder(c).Encode(r) != nil {
+		return false
+	}
+	a = inproto.DrvHead{}
+	return d.Decode(&a) == nil && a.OK
 }

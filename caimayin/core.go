@@ -6,12 +6,13 @@ import (
 	"fmt"
 
 	"ghn-tele/inproto"
+	"ghn-tele/temcheck"
 	"ghn-tele/winkit"
 )
 
 const (
-	version     = "1.3.0"
-	printerName = "Tem GHN"
+	version     = "1.4.0"
+	printerName = temcheck.PrinterName
 	portName    = "GHN_TEM_47881"
 )
 

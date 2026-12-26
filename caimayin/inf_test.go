@@ -14,10 +14,13 @@ func TestScriptDriver(t *testing.T) {
 }
 
 func TestExplain(t *testing.T) {
-	if explain("lỗi khác", "x") != "lỗi khác" || guarded("lỗi 0x800704ec") {
+	if explain("lỗi khác", "x", false) != "lỗi khác" || guarded("lỗi 0x800704ec") {
 		t.Error("lỗi khác giữ nguyên")
 	}
-	if s := explain("DRV 0x80070490", "/a/loi.txt"); !strings.Contains(s, "0x80070490") || !strings.Contains(s, "loi.txt") {
+	if s := explain("DRV 0x80070490", "/a/loi.txt", false); !strings.Contains(s, "0x80070490") || !strings.Contains(s, "loi.txt") {
+		t.Error(s)
+	}
+	if s := explain("DRV 0x80070490", "/a/loi.txt", true); strings.Contains(s, "loi.txt") || !strings.Contains(s, "chat riêng") {
 		t.Error(s)
 	}
 	if !guarded("DRV 0x80070490 0x800704ec") || guarded("DRV 0x80070490") {

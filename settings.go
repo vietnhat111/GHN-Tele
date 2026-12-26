@@ -360,6 +360,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		rawCallback(cfg, cb, answer)
 		return
 	}
+	if cb.Data == checkBtn && cb.Message != nil { // 🩺 in thử từ máy kho
+		checkCallback(cfg, cb, answer)
+		return
+	}
 	if strings.HasPrefix(cb.Data, nhanPrefix) && cb.Message != nil { // 🏷 nhãn chữ to
 		nhanCallback(cfg, cb, answer, now)
 		return

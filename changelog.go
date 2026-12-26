@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.101.0",
+		New: []string{
+			"🩺 /in kiemtra: xem đường in từ máy kho ra máy in thông tới đâu, hỏng chỗ nào thì chỉ cách sửa; bấm nút in thử 1 tem từ xa.",
+			"📎 Cài máy in trên máy kho mà hỏng thì tệp lỗi tự về chat riêng của anh.",
+		},
+	},
 	{Ver: "2.100.0",
 		New: []string{"🩺 cai-may-in-tem.exe chép luôn khổ giấy, độ đậm từ trạm in; có mục Kiểm tra in thử 1 tem và chỉ ra chỗ hỏng; bị kẹt driver thì tự dọn sạch rồi cài lại."},
 	},

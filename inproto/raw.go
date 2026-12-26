@@ -18,7 +18,9 @@ const (
 	// Chỉ gửi khi RawInfo.Drv: bot cũ không hiểu, sẽ tưởng là dữ liệu in.
 	RawWant = "GHN-TELE!DRIVER\n"
 	// RawStat: tình trạng hàng in, trả RawState. Chỉ gửi khi RawInfo.Stat.
-	RawStat   = "GHN-TELE!TINHTRANG\n"
+	RawStat = "GHN-TELE!TINHTRANG\n"
+	// RawLog: tiện ích báo lỗi cài. Bot trả DrvHead OK thì gửi tiếp RawReport. Chỉ gửi khi RawInfo.Log.
+	RawLog    = "GHN-TELE!NHATKY\n"
 	RawChunk  = 4 << 20   // 1 khúc sau khi nén
 	RawMax    = 256 << 20 // 1 lệnh in sau khi giải nén
 	rawGzMax  = 64 << 20
@@ -34,8 +36,17 @@ type RawInfo struct {
 	Drv    bool   `json:"drv,omitempty"`    // xin được bộ driver (RawWant)
 	DrvMsg string `json:"drvMsg,omitempty"` // vì sao chưa xin được
 	Stat   bool   `json:"stat,omitempty"`   // hỏi được RawStat
+	Log    bool   `json:"log,omitempty"`    // nhận RawLog
 	Mode   []byte `json:"mode,omitempty"`   // cài đặt in của trạm in
 	Paper  Area   `json:"paper"`            // khổ giấy của trạm in
+}
+
+// RawReport: lỗi cài máy in.
+type RawReport struct {
+	Ver    string `json:"ver"` // bản tiện ích
+	Driver string `json:"driver,omitempty"`
+	Err    string `json:"err"`
+	Log    string `json:"log,omitempty"`
 }
 
 // RawState: hàng in của bot; các số chỉ tăng, tính từ lúc bot mở.

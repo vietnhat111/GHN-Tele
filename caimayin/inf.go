@@ -139,11 +139,18 @@ func guarded(msg string) bool {
 }
 
 // explain: câu lỗi cho người dùng.
-func explain(msg, logFile string) string {
+func explain(msg, logFile string, sent bool) string {
 	codes, ok := strings.CutPrefix(msg, drvErr)
 	if !ok {
+		if sent {
+			msg += "\n\nEm đã nhắn lỗi này vào chat riêng của chủ app."
+		}
 		return msg
 	}
+	where := "gửi tệp " + filepath.Base(logFile) + " ở Desktop để dò tiếp."
+	if sent {
+		where = "xem tệp lỗi bot vừa gửi vào chat riêng của chủ app."
+	}
 	return "Đã dọn sạch và cài lại từ đầu nhưng Windows vẫn không nhận driver.\nMã lỗi: " + codes +
-		"\n\nKhởi động lại máy rồi chạy lại tiện ích một lần. Vẫn vậy thì gửi tệp " + filepath.Base(logFile) + " ở Desktop để dò tiếp."
+		"\n\nKhởi động lại máy rồi chạy lại tiện ích một lần. Vẫn vậy thì " + where
 }

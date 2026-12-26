@@ -11,3 +11,9 @@ func TestScript(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestScriptForm(t *testing.T) {
+	if scriptForm("", 800, 825) != "" || !strings.Contains(scriptForm("New Stock1", 800, 825), "$f = 'New Stock1'; $fw = 80000; $fh = 82500") {
+		t.Error(scriptForm("New Stock1", 800, 825))
+	}
+}
