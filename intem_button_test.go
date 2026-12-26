@@ -140,28 +140,6 @@ func TestIntemAlbumButtons(t *testing.T) {
 	if intemTestKeys != nil || !strings.Contains(log(), "In cả 2 tem") {
 		t.Error("album: nút phải ở tin riêng", log())
 	}
-	// anh em trong nhóm (đã /in nhom bat) cũng có nút in, bấm được
-	intemTestKeys = nil
-	cfg.PrintGroup = true
-	intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"GRL7CCCC"}, time.Now().Add(time.Minute))
-	<-photos
-	d := keyData(intemTestKeys)
-	if len(d) != 1 {
-		t.Fatal("nhóm phải có nút in", d)
-	}
-	cfg.TelegramChat = "-100"
-	press := func(chat string) (toast string) {
-		temCallback(cfg, &tgCallback{From: user("99"), Data: d[0], Message: &tgIncoming{MessageID: 5, Chat: tgChat{ID: json.RawMessage(chat)}}},
-			func(s string) { toast = s }, time.Now())
-		return
-	}
-	if m := press("-200"); !strings.Contains(m, "Chưa được mở quyền") {
-		t.Error("nhóm khác:", m)
-	}
-	if m := press("-100"); m != "🖨 Đang in…" {
-		t.Error("nhóm kho:", m)
-	}
-	soon(t, "in xong", func() bool { return strings.Contains(log(), "Đã in 1 tờ") })
 }
 
 func TestStationUpgradeFlow(t *testing.T) {

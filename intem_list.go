@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,7 +18,7 @@ const (
 	listPrefix    = "ds:"
 	listMin       = 2   // ít nhất ngần này dòng mã mới là danh sách
 	listMax       = 300 // mã / danh sách
-	listTeamHour  = 400 // anh em trong nhóm: tem in theo danh sách / giờ
+	listTeamHour  = 400 // anh em trong nhóm: tem in / giờ, cả in lẻ
 	listTTL       = 2 * time.Hour
 	listKeep      = 30              // số danh sách nhớ cùng lúc
 	listAhead     = 4               // lấy sẵn trước máy in ngần này tem
@@ -32,7 +33,8 @@ const (
 // listText: danh sách đọc được từ tin nhắn.
 type listText struct {
 	Codes []string // đúng thứ tự, đã bỏ trùng
-	Dup   int
+	Dup   int      // số dòng trùng đã bỏ
+	Twice []string // các mã gửi trùng
 	Bad   []string // dòng không phải mã đơn
 }
 
@@ -65,7 +67,9 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 				l.Bad = append(l.Bad, f[0])
 			}
 		case seen[c]:
-			l.Dup++
+			if l.Dup++; !slices.Contains(l.Twice, c) {
+				l.Twice = append(l.Twice, c)
+			}
 		default:
 			seen[c] = true
 			l.Codes = append(l.Codes, c)
@@ -128,6 +132,32 @@ func listPut(j *printJob, now time.Time) {
 	}
 }
 
+// listSpend: trừ n tem vào hạn mức mỗi giờ của nhóm. msg khác rỗng = hết hạn mức.
+func listSpend(owner bool, n int, now time.Time) string {
+	listMu.Lock()
+	defer listMu.Unlock()
+	return listSpendLocked(owner, n, now)
+}
+
+func listSpendLocked(owner bool, n int, now time.Time) string {
+	if owner {
+		return ""
+	}
+	used := 0
+	keep := listHits[:0]
+	for _, h := range listHits {
+		if now.Sub(h.at) < time.Hour {
+			keep = append(keep, h)
+			used += h.n
+		}
+	}
+	if listHits = keep; used+n > listTeamHour {
+		return fmt.Sprintf("⏳ Nhóm đã in %d tem trong 1 giờ qua, chờ chút rồi in tiếp nha.", used)
+	}
+	listHits = append(listHits, listHit{now, n})
+	return ""
+}
+
 // listTake: giữ máy in cho danh sách này. msg khác rỗng = chưa in được.
 func listTake(id string, owner bool, n int, now time.Time) (j *printJob, msg string) {
 	listMu.Lock()
@@ -141,19 +171,8 @@ func listTake(id string, owner bool, n int, now time.Time) (j *printJob, msg str
 	case listNow != nil:
 		return nil, "Em đang in danh sách của " + listNow.Name + ", xong rồi bấm lại nha."
 	}
-	if !owner {
-		used := 0
-		keep := listHits[:0]
-		for _, h := range listHits {
-			if now.Sub(h.at) < time.Hour {
-				keep = append(keep, h)
-				used += h.n
-			}
-		}
-		if listHits = keep; used+n > listTeamHour {
-			return nil, fmt.Sprintf("Nhóm đã in %d tem trong 1 giờ qua, chờ chút rồi bấm lại nha.", used)
-		}
-		listHits = append(listHits, listHit{now, n})
+	if msg = listSpendLocked(owner, n, now); msg != "" {
+		return nil, msg
 	}
 	j.stop, j.once = make(chan struct{}), sync.Once{}
 	listNow = j
@@ -188,15 +207,24 @@ func listNames(l []string) string {
 	return strings.Join(s, ", ")
 }
 
+// listSkipped: thuần — các dòng bị bỏ khi đọc danh sách, kể rõ mã nào.
+func listSkipped(l listText) (out []string) {
+	if l.Dup > 0 {
+		out = append(out, fmt.Sprintf("♊ Đã bỏ %d dòng trùng: %s", l.Dup, listNames(l.Twice)))
+	}
+	if len(l.Bad) > 0 {
+		out = append(out, fmt.Sprintf("⚠️ Bỏ qua %d dòng không phải mã đơn: %s", len(l.Bad), listNames(l.Bad)))
+	}
+	return out
+}
+
 func listCardText(j *printJob) string {
 	n := len(j.L.Codes)
 	l := []string{fmt.Sprintf("📋 <b>Danh sách %d tem</b> · %s → %s", n, esc(j.L.Codes[0]), esc(j.L.Codes[n-1]))}
-	if j.L.Dup > 0 {
-		l = append(l, fmt.Sprintf("Đã bỏ %d dòng trùng.", j.L.Dup))
+	if n == 1 {
+		l[0] = "🖨 In tem <b>" + esc(j.L.Codes[0]) + "</b>?"
 	}
-	if len(j.L.Bad) > 0 {
-		l = append(l, fmt.Sprintf("⚠️ %d dòng không phải mã đơn: %s", len(j.L.Bad), listNames(j.L.Bad)))
-	}
+	l = append(l, listSkipped(j.L)...)
 	if k := n - len(j.Rest); k > 0 {
 		l = append(l, fmt.Sprintf("♻️ %d mã hôm nay đã in rồi.", k))
 	}
@@ -213,6 +241,9 @@ func listCardKeys(j *printJob) map[string]interface{} {
 	switch {
 	case rest == 0:
 		first[0].Text = fmt.Sprintf("🖨 In lại cả %d tem", n)
+		if n == 1 {
+			first[0].Text = "🖨 In lại 1 tem"
+		}
 	case rest < n:
 		first = []btn{{fmt.Sprintf("🖨 In %d tem chưa in", rest), data(listRest)}, {fmt.Sprintf("In cả %d", n), data(listGo)}}
 	}
@@ -222,12 +253,29 @@ func listCardKeys(j *printJob) map[string]interface{} {
 // listResult: kết quả in 1 danh sách.
 type listResult struct {
 	Total, Done, Queued int
+	One                 string   // danh sách chỉ có 1 mã này
 	Bad                 []string // không lấy được tem
-	BadWhy              string   // lý do của mã cuối cùng
+	BadWhy              []string // lý do của từng mã đó
+	Skip                []string // dòng bỏ qua khi đọc danh sách (HTML)
 	Unsure              []string
 	Why                 string   // vì sao dừng giữa chừng (HTML)
 	Rest                []string // chưa in
 	Took                time.Duration
+}
+
+// listBadText: thuần — các mã không lấy được tem, gom theo lý do.
+func listBadText(bad, why []string) (out []string) {
+	by, order := map[string][]string{}, []string(nil)
+	for i, c := range bad {
+		if by[why[i]] == nil {
+			order = append(order, why[i])
+		}
+		by[why[i]] = append(by[why[i]], c)
+	}
+	for _, w := range order {
+		out = append(out, fmt.Sprintf("⚠️ %d mã không lấy được tem: %s (%s)", len(by[w]), listNames(by[w]), esc(w)))
+	}
+	return out
 }
 
 func listDoneText(r listResult, name string) string {
@@ -236,8 +284,13 @@ func listDoneText(r listResult, name string) string {
 		head = "⏸ <b>Dừng in danh sách"
 	} else if r.Done+r.Queued == 0 {
 		head = "⚠️ <b>Chưa in được danh sách"
+	} else if len(r.Bad)+len(r.Unsure) > 0 {
+		head = "⚠️ <b>In còn thiếu, danh sách"
 	}
 	l := []string{fmt.Sprintf("%s của %s</b>: %d/%d tem · %s", head, esc(name), r.Done+r.Queued, r.Total, durVi(max(r.Took, time.Minute)))}
+	if r.One != "" && r.Done == 1 {
+		l[0] = "✅ Đã in tem <b>" + esc(r.One) + "</b>"
+	}
 	if r.Why != "" {
 		l = append(l, r.Why)
 	}
@@ -248,8 +301,9 @@ func listDoneText(r listResult, name string) string {
 		l = append(l, "⚠️ Mất liên lạc lúc in "+listNames(r.Unsure)+", tem này có thể đã ra rồi.")
 	}
 	if len(r.Bad) > 0 {
-		l = append(l, fmt.Sprintf("⚠️ %d mã không lấy được tem: %s (%s)", len(r.Bad), listNames(r.Bad), esc(r.BadWhy)))
+		l = append(l, listBadText(r.Bad, r.BadWhy)...)
 	}
+	l = append(l, r.Skip...)
 	if len(r.Rest) > 0 {
 		l = append(l, fmt.Sprintf("Còn %d tem chưa in, từ <code>%s</code>.", len(r.Rest), esc(r.Rest[0])))
 	}
@@ -294,10 +348,12 @@ func listOpen(cfg Config, who intemWho, l listText, direct bool, now time.Time) 
 	j := &printJob{L: l, Rest: listLeft(l.Codes, loadSoIn(), now), Name: who.name, Note: listPaper(cfg, len(l.Codes))}
 	listPut(j, now)
 	if direct && len(l.Bad) == 0 && len(j.Rest) == len(l.Codes) && j.Note == "" {
-		if _, msg := listTake(j.ID, who.owner, len(l.Codes), now); msg == "" {
+		_, msg := listTake(j.ID, who.owner, len(l.Codes), now)
+		if msg == "" {
 			listStart(cfg, j, l.Codes, who.chat, 0)
 			return ""
 		}
+		j.Note = "⏳ " + esc(strings.TrimPrefix(msg, "⏳ ")) // chưa in được ngay: nói rõ vì sao còn phải bấm
 	}
 	p := tgSendParams(who.chat.chat, who.chat.thread, listCardText(j), true)
 	p["reply_markup"] = listCardKeys(j)
@@ -397,7 +453,13 @@ func listStart(cfg Config, j *printJob, codes []string, to chatTarget, msgID int
 			return fmt.Sprintf("🖨 Đang in danh sách của %s: <b>%d/%d</b> tem", esc(j.Name), n, len(codes))
 		}
 		defer func() { // kể cả khi lỗi lạ: nhả máy in, báo kết quả, cho in tiếp phần còn lại
-			res.Took = time.Since(start)
+			if len(codes) == 1 {
+				res.One = codes[0]
+			}
+			res.Took, res.Skip = time.Since(start), listSkipped(j.L)
+			if k := len(j.L.Codes) - len(codes); k > 0 {
+				res.Skip = append(res.Skip, fmt.Sprintf("♻️ %d mã hôm nay đã in rồi, em không in lại.", k))
+			}
 			listMu.Lock()
 			listNow = nil
 			listMu.Unlock()
@@ -504,11 +566,11 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 		code := it.shot.code
 		if it.err != nil {
 			logf("[in] Danh sách, tem %s: %v", code, it.err)
-			res.Bad, res.BadWhy = append(res.Bad, code), it.err.Error()
+			res.Bad, res.BadWhy = append(res.Bad, code), append(res.BadWhy, it.err.Error())
 			at = it.i + 1
 			if streak++; streak >= listGiveUp {
 				from := at - streak
-				res.Bad = res.Bad[:len(res.Bad)-streak]
+				res.Bad, res.BadWhy = res.Bad[:len(res.Bad)-streak], res.BadWhy[:len(res.BadWhy)-streak]
 				res.Rest, res.Why = codes[from:], fmt.Sprintf("⚠️ %d mã liền không lấy được tem: %s", streak, esc(it.err.Error()))
 				return res
 			}

@@ -79,7 +79,9 @@ func TestStationPairAndPrint(t *testing.T) {
 	if intemReply(cfg, team, []string{"GRL7CCCC"}, now.Add(20*time.Second)); len(*got) != 3 {
 		t.Error("nhóm phải in được")
 	}
-	<-photos
+	if len(photos) != 0 {
+		t.Error("ảnh tem không được vào nhóm")
+	}
 	// hết giấy → dừng, ảnh vẫn gửi
 	*reply = inproto.Reply{PC: "MAY2", Msg: "máy in hết giấy"}
 	r = intemReply(cfg, me, []string{"GRL7DDDD", "GRL7EEEE"}, now.Add(30*time.Second))

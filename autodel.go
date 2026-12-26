@@ -60,16 +60,6 @@ func rememberDel(c Config, kind, chat string, id int64, now time.Time) {
 	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli()}))
 }
 
-// rememberDelAfter: tin cần xoá sau đúng `hours` giờ dù «tự dọn tin cũ» đang tắt (ảnh tem có thông tin khách).
-func rememberDelAfter(chat string, id int64, hours int, now time.Time) {
-	if id <= 0 || hours <= 0 {
-		return
-	}
-	delMu.Lock()
-	defer delMu.Unlock()
-	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli(), Hours: hours}))
-}
-
 // dueDeletes: tách danh sách thành tin đến hạn xoá, tin còn giữ (tin quá 47 giờ bỏ luôn).
 func dueDeletes(l []delItem, hours int, now time.Time) (due, keep []delItem) {
 	for _, x := range l {

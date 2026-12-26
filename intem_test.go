@@ -85,7 +85,7 @@ func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *m
 	}
 	t.Cleanup(func() { intemBase, intemOpen, intemSnap, tgSendPhotos, intemMenuSync = oldB, oldO, oldS, oldP, oldM })
 	intemMu.Lock()
-	intemLast, intemAny, intemHits = map[string]time.Time{}, time.Time{}, nil
+	intemLast, intemAny = map[string]time.Time{}, time.Time{}
 	intemMu.Unlock()
 	return
 }
@@ -185,23 +185,12 @@ func TestIntemTeamMode(t *testing.T) {
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true, PrintPaper: true}
 	member := intemWho{chat: chatTarget{chat: "-100", thread: 7}, inTeam: true}
 	now := time.Now()
-	if r := intemReply(cfg, member, []string{"GRL7TST3"}, now); r != "" || len(*opened) != 0 {
-		t.Fatalf("anh em trong nhóm: chỉ ảnh, không in giấy, không nhắn thêm: %q %v", r, *opened)
-	}
-	if got := <-photos; !strings.HasPrefix(got, "-100|") {
-		t.Errorf("ảnh vào nhóm: %q", got)
+	// chưa có trạm in: nhóm không in được, và tuyệt đối không có ảnh tem trong nhóm
+	if r := intemReply(cfg, member, []string{"GRL7TST3"}, now); !strings.Contains(r, "chưa có trạm in") || len(*opened) != 0 || len(photos) != 0 {
+		t.Fatalf("%q %v", r, *opened)
 	}
 	if r := intemReply(cfg, member, []string{"may", "tat"}, now.Add(time.Minute)); !strings.Contains(r, "Chỉ chủ app") {
 		t.Errorf("anh em không đổi được cài đặt: %q", r)
-	}
-	intemMu.Lock()
-	intemHits = nil
-	for i := 0; i < intemTeamHourMax; i++ {
-		intemHits = append(intemHits, now)
-	}
-	intemMu.Unlock()
-	if r := intemReply(cfg, member, []string{"GRL7AAAA"}, now.Add(2*time.Minute)); !strings.Contains(r, "1 giờ") {
-		t.Errorf("giới hạn / giờ: %q", r)
 	}
 	if r := intemReply(Config{}, ownerAt("42"), []string{"nhom", "bat"}, now); !strings.Contains(r, "đang bật") || !loadCfg().PrintGroup {
 		t.Errorf("bật nhóm: %q", r)
@@ -234,39 +223,24 @@ func TestFirstCopy(t *testing.T) {
 	}
 }
 
-func TestIntemAlbumAndAutoDelete(t *testing.T) {
+func TestIntemAlbumPrivateOnly(t *testing.T) {
 	defer botTestDir(t)()
 	_, photos, _ := intemTestSetup(t)
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true}
-	member := intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}
 	now := time.Now()
-	_ = intemReply(cfg, member, []string{"GRL7AAAA", "GRL7BBBB", "GRL7CCCC"}, now)
-	got := <-photos
-	if !strings.HasPrefix(got, "-100|3|") || !strings.Contains(got, "GRL7BBBB") || !strings.Contains(got, "24 giờ") {
-		t.Fatalf("3 mã → 1 album 3 ảnh trong nhóm: %q", got)
+	// chủ app gõ trong nhóm, chưa có trạm in: ảnh vẫn chỉ vào chat riêng
+	who := intemWho{chat: chatTarget{chat: "-100"}, owner: true, inTeam: true}
+	_ = intemReply(cfg, who, []string{"GRL7AAAA", "GRL7BBBB", "GRL7CCCC"}, now)
+	if got := <-photos; !strings.HasPrefix(got, "42|3|") || !strings.Contains(got, "GRL7BBBB") {
+		t.Fatalf("3 mã → 1 album 3 ảnh trong chat riêng: %q", got)
 	}
-	delMu.Lock()
-	l := loadDelLocked()
-	delMu.Unlock()
-	if len(l) != 3 || l[0].Hours != temDelHours {
-		t.Fatalf("ảnh tem trong nhóm phải hẹn xoá 24 giờ: %+v", l)
-	}
-	// «tự dọn tin cũ» đang tắt mà ảnh tem vẫn đến hạn sau 24 giờ
-	due, keep := dueDeletes(l, 0, now.Add(25*time.Hour))
-	if len(due) != 3 || len(keep) != 0 {
+	// ảnh bản cũ đã gửi vào nhóm vẫn đến hạn xoá sau 24 giờ dù «tự dọn tin cũ» đang tắt
+	l := []delItem{{Chat: "-100", ID: 5, At: now.UnixMilli(), Hours: 24}}
+	if due, keep := dueDeletes(l, 0, now.Add(25*time.Hour)); len(due) != 1 || len(keep) != 0 {
 		t.Errorf("đến hạn: %d giữ: %d", len(due), len(keep))
 	}
 	if ownTTL([]delItem{{ID: 1}, {ID: 2, Hours: 24}})[0].ID != 2 {
 		t.Error("tắt tự dọn chỉ giữ tin có hạn riêng")
-	}
-	// chat riêng: không hẹn xoá
-	_ = intemReply(cfg, ownerAt("42"), []string{"GRL7DDDD"}, now.Add(time.Minute))
-	<-photos
-	delMu.Lock()
-	n := len(loadDelLocked())
-	delMu.Unlock()
-	if n != 3 {
-		t.Errorf("ảnh trong chat riêng không xoá: %d", n)
 	}
 }
 
@@ -308,7 +282,7 @@ func TestIntemCaptionOneLine(t *testing.T) {
 	defer botTestDir(t)()
 	_, photos, _ := intemTestSetup(t)
 	cfg := Config{Session: "S", LocationID: "1", TelegramPersonal: "42", TelegramChat: "-100", PrintGroup: true}
-	_ = intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"GRLTST05"}, time.Date(2026, 12, 20, 19, 30, 0, 0, time.Local))
+	_ = intemReply(cfg, ownerAt("42"), []string{"GRLTST05"}, time.Date(2026, 12, 20, 19, 30, 0, 0, time.Local))
 	got := <-photos
 	first := strings.SplitN(strings.SplitN(got, "|", 3)[2], "\n", 2)[0]
 	if plain(first) != "🖨 Tem GRLTST05 · 19:30 20/12" {

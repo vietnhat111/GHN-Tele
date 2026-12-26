@@ -20,7 +20,7 @@ import (
 //     → in ra MÁY IN MẶC ĐỊNH của Windows, cửa sổ tự đóng sau vài giây.
 //
 // Tem có tên / địa chỉ khách → ảnh tem chỉ vào chat riêng chủ app, không vào nhóm.
-// Chủ app; từ 2.103.0 cả anh em trong nhóm kho (đã /in nhom bat) xem và in giấy được, cài đặt vẫn của chủ app.
+// Chủ app; từ 2.103.0 cả anh em trong nhóm kho (đã /in nhom bat) in giấy được, cài đặt vẫn của chủ app.
 // Mỗi dòng 1 mã → in theo danh sách (intem_list.go); cùng mã trong 1 phút phải gõ «/in MÃ lai» (tránh bấm nhầm in 2 tem).
 
 var (
@@ -125,7 +125,8 @@ var (
 type intemWho struct {
 	chat   chatTarget // nơi gõ lệnh
 	owner  bool
-	inTeam bool   // gõ trong nhóm kho và chủ app đã bật /in nhom bat → xem và in như chủ app, ảnh tem gửi thẳng vào nhóm
+	inTeam bool   // gõ trong nhóm kho và chủ app đã bật /in nhom bat → in được, không có ảnh tem (intem_nhom.go)
+	ask    bool   // câu nói thường, không phải lệnh → hỏi bằng nút rồi mới in
 	text   string // nguyên tin nhắn (để đọc danh sách mỗi dòng 1 mã)
 	name   string
 }
@@ -133,19 +134,15 @@ type intemWho struct {
 // print: được in giấy không.
 func (w intemWho) print() bool { return w.owner || w.inTeam }
 
-// photoTo: nơi gửi ảnh tem — nhóm (đã cho phép) hoặc chat riêng chủ app.
-func (w intemWho) photoTo(cfg Config) chatTarget {
-	if w.inTeam {
-		return w.chat
-	}
-	return chatTarget{chat: cfg.TelegramPersonal}
-}
-
 // intemReply: lấy tem từng mã → gửi ẢNH tem (nhiều mã = 1 album); chủ app bật «in máy kho» thì CHỈ lệnh
-// của chủ app in giấy thêm. Ảnh tem trong nhóm tự xoá sau 24 giờ. Trả "" khi không cần nhắn thêm.
+// của chủ app in giấy thêm. Trong nhóm kho: chỉ ra giấy, không có ảnh (teamPrint). Trả "" khi không cần nhắn thêm.
 func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if l, ok := listParse(who.text, true); ok && who.print() && strings.Contains(strings.TrimSpace(who.text), "\n") {
 		return listOpen(cfg, who, l, true, now)
+	}
+	if len(args) == 0 && who.print() && cfg.StationKey != "" {
+		menuOpen(cfg, who)
+		return ""
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -181,13 +178,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if err != nil {
 		help := "🖨 " + esc(upFirst(err.Error())) + "\nXem tem: <code>/in GRL7TST3</code> hoặc <code>/in MÃ1 MÃ2 MÃ3</code>"
 		if who.print() && cfg.StationKey != "" {
-			help += "\nIn theo danh sách: gửi mỗi dòng 1 mã, tối đa " + fmt.Sprint(listMax) + " mã."
-		}
-		if !who.owner && who.print() && cfg.StationKey != "" {
-			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho) · /in doan (in lại một đoạn danh sách máy kho) · /in cuon (cuộn giấy)"
-		}
-		if who.owner && cfg.StationKey != "" {
-			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho có thông không) · /in doan (in lại một đoạn danh sách) · /in cuon (cuộn giấy còn mấy tem) · /in driver (khám driver máy in) · /in tram"
+			help += "\nIn theo danh sách: gửi mỗi dòng 1 mã, tối đa " + fmt.Sprint(listMax) + " mã.\nXem mọi mục in: gõ /in"
 		}
 		return help
 	}
@@ -197,16 +188,16 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 		}
 		return listOpen(cfg, who, listText{Codes: codes}, true, now)
 	}
+	if who.inTeam && (cfg.StationKey != "" || !who.owner) {
+		return teamPrint(cfg, who, codes, again, now)
+	}
 	station := cfg.StationKey != "" && who.print() // có trạm in: xem ảnh rồi bấm nút, hoặc in thẳng nếu /in may bat
 	paper := cfg.PrintPaper && who.owner && !station
-	to := who.photoTo(cfg)
+	to := chatTarget{chat: cfg.TelegramPersonal} // tem có thông tin khách: ảnh chỉ vào chat riêng chủ app
 	intemMu.Lock()
 	defer intemMu.Unlock()
 	if now.Sub(intemAny) < intemMinGap {
 		return "⏳ Em đang lấy tem trước, anh chờ vài giây rồi gõ lại."
-	}
-	if !who.owner && intemHourCount(now)+len(codes) > intemTeamHourMax {
-		return "⏳ Cả nhóm đã lấy nhiều tem trong 1 giờ qua, anh em chờ chút rồi gõ lại nha."
 	}
 	intemAny = now
 	if len(codes) > 2 {
@@ -215,7 +206,6 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	var lines []string
 	var shots []temShot
 	for _, code := range codes {
-		intemHits = append(intemHits, now)
 		link, err := intemFetch(cfg, code)
 		if err != nil {
 			logf("[in] Tem %s: %v", code, err)
@@ -289,21 +279,6 @@ func intemOwnerOnly(args []string) bool {
 	return false
 }
 
-var intemHits []time.Time // các lần lấy tem trong 1 giờ qua (giữ intemMu)
-
-const intemTeamHourMax = 40 // anh em trong nhóm: tối đa bấy nhiêu tem / giờ (đỡ gọi GHN dồn dập)
-
-func intemHourCount(now time.Time) int {
-	keep := intemHits[:0]
-	for _, t := range intemHits {
-		if now.Sub(t) < time.Hour {
-			keep = append(keep, t)
-		}
-	}
-	intemHits = keep
-	return len(keep)
-}
-
 // handleIntem: chạy nền, không chặn vòng nhận tin.
 func handleIntem(cfg Config, who intemWho, args []string) {
 	safeGo("in", func() {
@@ -313,7 +288,7 @@ func handleIntem(cfg Config, who intemWho, args []string) {
 	})
 }
 
-// intemTeamSetting: /in nhom · /in nhom bat · /in nhom tat — cho anh em trong nhóm kho dùng /in (ảnh tem gửi vào nhóm).
+// intemTeamSetting: /in nhom · /in nhom bat · /in nhom tat — cho anh em trong nhóm kho in tem.
 func intemTeamSetting(cfg Config, args []string) string {
 	if len(args) > 0 {
 		var on bool
@@ -332,7 +307,7 @@ func intemTeamSetting(cfg Config, args []string) string {
 		safeGo("menu-nhom", func() { menu(c) }) // thêm / bỏ /in trong menu "/" của nhóm
 	}
 	if cfg.PrintGroup {
-		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ thì ảnh tem gửi vào nhóm, bấm nút là ra giấy ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
+		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ là ra giấy ngay ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Ảnh tem có thông tin khách nên em không gửi vào nhóm. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
 	}
 	return "👥 /in cho nhóm: <b>đang tắt</b> — chỉ chủ app dùng được. Bật: /in nhom bat"
 }
@@ -362,9 +337,9 @@ func intemPaperSetting(cfg Config, args []string) string {
 	}
 	if cfg.StationKey != "" {
 		if cfg.StationAuto {
-			return "🖨 Trạm in: <b>in thẳng</b> — gõ /in là ra giấy ngay. Muốn xem ảnh rồi mới bấm in: /in may tat"
+			return "🖨 Trạm in: <b>in thẳng</b> — gõ /in là ra giấy ngay. Muốn xem ảnh rồi mới bấm in: /in may tat\nTrong nhóm thì luôn in thẳng, không có ảnh."
 		}
-		return "🖨 Trạm in: <b>xem trước</b> — /in gửi ảnh, anh bấm nút 🖨 dưới ảnh mới ra giấy. Muốn in thẳng: /in may bat"
+		return "🖨 Trạm in: <b>xem trước</b> — /in gửi ảnh, anh bấm nút 🖨 dưới ảnh mới ra giấy. Muốn in thẳng: /in may bat\nTrong nhóm thì luôn in thẳng, không có ảnh."
 	}
 	if cfg.PrintPaper {
 		return "🖨 In giấy ra máy kho: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra máy in mặc định của máy kho. Tắt: /in may tat"

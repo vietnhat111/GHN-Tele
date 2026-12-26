@@ -17,7 +17,7 @@ import (
 )
 
 // Ảnh tem (2.65.0, 2.65.1 thành mặc định): chụp trang tem (Chrome ẩn, chỉ chụp không in), cắt lề trắng,
-// gửi vào chat riêng của chủ app; vào nhóm chỉ khi chủ app bật /in nhom bat (2.66.0).
+// gửi vào chat riêng của chủ app. Từ 2.104.0 không gửi vào nhóm nữa.
 
 const (
 	snapW, snapH  = 700, 2400 // cao đủ cho tem 2–3 tờ (trang tem căn giữa → cửa sổ thấp bị mất phần đầu)
@@ -137,8 +137,6 @@ type temShot struct {
 	png  []byte
 }
 
-const temDelHours = 24 // ảnh tem trong nhóm tự xoá sau bấy nhiêu giờ
-
 // intemShot: chụp trang tem → ảnh PNG 1 tờ.
 func intemShot(link string) ([]byte, error) {
 	raw, err := intemSnap(link)
@@ -148,7 +146,7 @@ func intemShot(link string) ([]byte, error) {
 	return cropPNG(raw)
 }
 
-// intemSendShots: gửi ảnh tem (≥2 → 1 album) vào `to`; trong nhóm thì hẹn xoá sau 24 giờ.
+// intemSendShots: gửi ảnh tem (≥2 → 1 album) vào `to` (chat riêng chủ app).
 // buttons: kèm nút «In giấy». Telegram không cho gắn nút vào album → nút nằm ở tin ngay dưới.
 func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time, buttons bool) error {
 	if to.chat == "" {
@@ -159,9 +157,6 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time, bu
 		codes = append(codes, "<b>"+s.code+"</b>")
 	}
 	cap := "🖨 Tem " + strings.Join(codes, ", ") + " · " + at.Format("15:04 02/01")
-	if strings.HasPrefix(to.chat, "-") {
-		cap += "\n🧹 Ảnh tự xoá sau 24 giờ"
-	}
 	var keys map[string]interface{}
 	if buttons {
 		id := temPut(shots, at)
@@ -173,24 +168,16 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time, bu
 	if len(shots) > 1 {
 		onPhoto = nil
 	}
-	ids, err := tgSendPhotos(cfg.TelegramToken, to, shots, cap, onPhoto)
-	if err != nil {
+	if _, err := tgSendPhotos(cfg.TelegramToken, to, shots, cap, onPhoto); err != nil {
 		logf("[in] Gửi ảnh tem lỗi: %v", err)
 		return err
 	}
 	if keys != nil && onPhoto == nil {
 		p := tgSendParams(to.chat, to.thread, "👆 Xem ảnh rồi bấm in:", true)
 		p["reply_markup"] = keys
-		res, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
-		if err != nil {
+		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
 			logf("[in] Gửi nút in tem lỗi: %v", err)
 			return errors.New("ảnh đã gửi nhưng nút in chưa gửi được, anh gõ /in lại từng mã")
-		}
-		ids = append(ids, msgIDs(res)...)
-	}
-	if strings.HasPrefix(to.chat, "-") {
-		for _, id := range ids {
-			rememberDelAfter(to.chat, id, temDelHours, at)
 		}
 	}
 	return nil

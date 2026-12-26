@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.104.0",
+		New: []string{
+			"🖨 Gõ /in là hiện bảng nút: in tiếp, in lại, hàng chờ, sổ in, nhãn chữ to. Chat riêng của chủ app thêm Cài đặt và Sửa lỗi. Lệnh cũ vẫn gõ được.",
+			"🔒 Trong nhóm gửi /in kèm mã là ra giấy luôn, không còn ảnh tem có tên, số điện thoại, địa chỉ khách. Tem hôm nay in rồi thì em hỏi lại bằng nút.",
+			"💬 Câu nói thường trong nhóm như «GRL… in mã này» thì em hiện nút, bấm mới in.",
+			"📋 In xong danh sách, em kể rõ mã nào trùng, mã nào bỏ qua, mã nào không lấy được tem và vì sao.",
+		},
+		Fixed: []string{"🔫 Gửi nhiều lệnh in liền nhau trong nhóm: em in lần lượt, không còn bắt chờ vài giây rồi gõ lại."},
+	},
 	{Ver: "2.103.6",
 		Fixed: []string{
 			"🔤 Mã đơn toàn chữ, không có số nào, trước đây bị báo «không phải mã đơn» khi in danh sách. Giờ in được bình thường.",

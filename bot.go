@@ -150,7 +150,7 @@ var botCommands = []struct{ cmd, desc string }{
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
 	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
-	{"in", "Ảnh tem nhiệt 80×80 · /in MÃĐƠN (in giấy: /in tram)"},
+	{"in", "In tem · bảng nút, hoặc /in MÃ"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
 	{"tat", "Tạm dừng báo — /tat PIN"},
@@ -351,7 +351,7 @@ func registerCommands(cfg Config) {
 
 // groupCommand: lệnh thêm vào menu "/" của nhóm kho khi chủ app đã mở /in cho nhóm.
 var (
-	groupInCommand  = struct{ cmd, desc string }{"in", "Ảnh tem nhiệt · /in MÃ hoặc mỗi dòng 1 mã để in danh sách"}
+	groupInCommand  = struct{ cmd, desc string }{"in", "In tem · /in MÃ, hoặc mỗi dòng 1 mã"}
 	groupDonCommand = struct{ cmd, desc string }{"don", "Tra đơn: trạng thái, kho · /don MÃ"}
 )
 
@@ -586,7 +586,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		handleDon(cfg, t, owner, args)
 		return
 	}
-	if cmd == "in" { // 🧾 ảnh tem nhiệt 80×80 — chủ app; anh em trong nhóm kho khi đã bật /in nhom bat
+	if cmd == "in" { // 🧾 in tem nhiệt 80×80 — chủ app; anh em trong nhóm kho khi đã bật /in nhom bat
 		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 		if stationArgHasCode(args) { // tin có mã ghép nối trạm in → xoá ngay
 			_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
