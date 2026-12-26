@@ -65,6 +65,18 @@ func rollCommand(cfg Config, args []string) string {
 	return rollText(*r.Roll, act)
 }
 
+// rollAsk: cuộn giấy đang khai còn mấy tem.
+func rollAsk(addr string, key inproto.Key, ver string) (inproto.RollInfo, bool) {
+	if ver == "" || stationpkg.Newer(rollMinVer, ver) {
+		return inproto.RollInfo{}, false
+	}
+	r, err := stationCall(addr, key, inproto.Request{Op: inproto.OpRoll, Roll: inproto.RollAsk}, stationHello)
+	if err != nil || !r.OK || r.Roll == nil {
+		return inproto.RollInfo{}, false
+	}
+	return *r.Roll, true
+}
+
 func rollText(i inproto.RollInfo, act string) string {
 	var l []string
 	switch {

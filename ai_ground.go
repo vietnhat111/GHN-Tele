@@ -38,7 +38,7 @@ func aiFactsBlock(cfg Config) string {
 		b.WriteString("/" + c.cmd + ": " + c.desc + "\n")
 	}
 	if cfg.PrintGroup {
-		b.WriteString("/in MÃĐƠN: ảnh tem nhiệt của đơn (cả nhóm dùng được; hoặc nói «MÃ in tem»)\n")
+		b.WriteString("/in MÃĐƠN: ảnh tem nhiệt của đơn (cả nhóm dùng được; hoặc nói «MÃ in tem»; gửi mỗi dòng 1 mã thì in theo danh sách)\n")
 	} else {
 		b.WriteString("/in MÃĐƠN: ảnh tem nhiệt của đơn (chỉ chủ app)\n")
 	}

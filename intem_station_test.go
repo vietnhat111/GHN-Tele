@@ -74,16 +74,16 @@ func TestStationPairAndPrint(t *testing.T) {
 		t.Error("in trùng:", r)
 	}
 	<-photos
-	// anh em trong nhóm không in giấy
+	// anh em trong nhóm (đã /in nhom bat) in giấy như chủ app
 	team := intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}
-	if intemReply(cfg, team, []string{"GRL7CCCC"}, now.Add(20*time.Second)); len(*got) != 2 {
-		t.Error("nhóm không được in giấy")
+	if intemReply(cfg, team, []string{"GRL7CCCC"}, now.Add(20*time.Second)); len(*got) != 3 {
+		t.Error("nhóm phải in được")
 	}
 	<-photos
 	// hết giấy → dừng, ảnh vẫn gửi
 	*reply = inproto.Reply{PC: "MAY2", Msg: "máy in hết giấy"}
 	r = intemReply(cfg, me, []string{"GRL7DDDD", "GRL7EEEE"}, now.Add(30*time.Second))
-	if len(*got) != 3 || !strings.Contains(r, "hết giấy") || !strings.Contains(r, "còn 1 tem") {
+	if len(*got) != 4 || !strings.Contains(r, "hết giấy") || !strings.Contains(r, "còn 1 tem") {
 		t.Errorf("%q %d", r, len(*got))
 	}
 	<-photos

@@ -20,7 +20,8 @@ import (
 //     → in ra MÁY IN MẶC ĐỊNH của Windows, cửa sổ tự đóng sau vài giây.
 //
 // Tem có tên / địa chỉ khách → ảnh tem chỉ vào chat riêng chủ app, không vào nhóm.
-// Chỉ chủ app; mỗi lần 1 mã; cùng mã trong 1 phút phải gõ «/in MÃ lai» (tránh bấm nhầm in 2 tem).
+// Chủ app; từ 2.103.0 cả anh em trong nhóm kho (đã /in nhom bat) xem và in giấy được, cài đặt vẫn của chủ app.
+// Mỗi dòng 1 mã → in theo danh sách (intem_list.go); cùng mã trong 1 phút phải gõ «/in MÃ lai» (tránh bấm nhầm in 2 tem).
 
 var (
 	intemBase     = "https://nhanh-api.ghn.vn" // biến để test thay được
@@ -38,7 +39,7 @@ const (
 
 var intemCodeRe = regexp.MustCompile(`^[A-Z0-9]{6,16}$`)
 
-const intemMaxCodes = 10 // tối đa mã / lần (1 album Telegram tối đa 10 ảnh)
+const intemMaxCodes = 10 // nhiều hơn thì in theo danh sách (1 album Telegram tối đa 10 ảnh)
 
 // intemArgs: thuần — "/in grl7tst3", "/in M1 M2 M3", "/in M1 lai" → các mã (viết hoa, bỏ trùng), có xác nhận in lại không.
 // Mã cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng.
@@ -66,9 +67,6 @@ func intemArgs(args []string) (codes []string, again bool, err error) {
 			seen[c] = true
 			codes = append(codes, c)
 		}
-	}
-	if len(codes) > intemMaxCodes {
-		return nil, false, fmt.Errorf("mỗi lần tối đa %d mã (anh gửi %d)", intemMaxCodes, len(codes))
 	}
 	return codes, again, nil
 }
@@ -127,8 +125,13 @@ var (
 type intemWho struct {
 	chat   chatTarget // nơi gõ lệnh
 	owner  bool
-	inTeam bool // gõ trong nhóm kho và chủ app đã bật /in nhom bat → ảnh tem gửi thẳng vào nhóm
+	inTeam bool   // gõ trong nhóm kho và chủ app đã bật /in nhom bat → xem và in như chủ app, ảnh tem gửi thẳng vào nhóm
+	text   string // nguyên tin nhắn (để đọc danh sách mỗi dòng 1 mã)
+	name   string
 }
+
+// print: được in giấy không.
+func (w intemWho) print() bool { return w.owner || w.inTeam }
 
 // photoTo: nơi gửi ảnh tem — nhóm (đã cho phép) hoặc chat riêng chủ app.
 func (w intemWho) photoTo(cfg Config) chatTarget {
@@ -141,6 +144,9 @@ func (w intemWho) photoTo(cfg Config) chatTarget {
 // intemReply: lấy tem từng mã → gửi ẢNH tem (nhiều mã = 1 album); chủ app bật «in máy kho» thì CHỈ lệnh
 // của chủ app in giấy thêm. Ảnh tem trong nhóm tự xoá sau 24 giờ. Trả "" khi không cần nhắn thêm.
 func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
+	if l, ok := listParse(who.text, true); ok && who.print() && strings.Contains(strings.TrimSpace(who.text), "\n") {
+		return listOpen(cfg, who, l, true, now)
+	}
 	if len(args) > 0 {
 		switch args[0] {
 		case "may", "máy", "nhom", "nhóm", "tram", "trạm":
@@ -156,7 +162,10 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			return intemTeamSetting(cfg, args[1:])
 		}
 	}
-	if who.owner && len(args) > 0 {
+	if who.print() && len(args) > 0 {
+		if !who.owner && intemOwnerOnly(args) {
+			return "🔒 Mục này chỉ chủ app dùng được."
+		}
 		if k := foldVi(args[0]); k == "chu" || k == "nhan" { // 🏷 nhãn chữ to
 			return nhanCommand(cfg, who.chat, args[1:], now)
 		}
@@ -170,13 +179,25 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	}
 	codes, again, err := intemArgs(args)
 	if err != nil {
-		help := "🖨 " + esc(err.Error()) + "\nCách dùng: <code>/in GRL7TST3</code> · nhiều mã: <code>/in MÃ1 MÃ2 MÃ3</code> (tối đa 10)."
+		help := "🖨 " + esc(upFirst(err.Error())) + "\nXem tem: <code>/in GRL7TST3</code> hoặc <code>/in MÃ1 MÃ2 MÃ3</code>"
+		if who.print() && cfg.StationKey != "" {
+			help += "\nIn theo danh sách: gửi mỗi dòng 1 mã, tối đa " + fmt.Sprint(listMax) + " mã."
+		}
+		if !who.owner && who.print() && cfg.StationKey != "" {
+			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho) · /in doan (in lại một đoạn danh sách máy kho) · /in cuon (cuộn giấy)"
+		}
 		if who.owner && cfg.StationKey != "" {
 			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho có thông không) · /in doan (in lại một đoạn danh sách) · /in quet (quét mã in lại ở trạm in) · /in cuon (cuộn giấy còn mấy tem) · /in driver (khám driver máy in) · /in tram"
 		}
 		return help
 	}
-	station := cfg.StationKey != "" && who.owner // có trạm in: xem ảnh rồi bấm nút, hoặc in thẳng nếu /in may bat
+	if len(codes) > intemMaxCodes {
+		if !who.print() || cfg.StationKey == "" {
+			return fmt.Sprintf("🖨 Mỗi lần xem tối đa %d tem (vừa gửi %d mã).", intemMaxCodes, len(codes))
+		}
+		return listOpen(cfg, who, listText{Codes: codes}, true, now)
+	}
+	station := cfg.StationKey != "" && who.print() // có trạm in: xem ảnh rồi bấm nút, hoặc in thẳng nếu /in may bat
 	paper := cfg.PrintPaper && who.owner && !station
 	to := who.photoTo(cfg)
 	intemMu.Lock()
@@ -249,6 +270,25 @@ func intemPaper(code, link string, again bool, now time.Time) []string {
 	return []string{"🖨 Đã gửi tem <b>" + code + "</b> ra máy in kho."}
 }
 
+// intemOwnerOnly: thuần — mục cài đặt, dò máy, huỷ lệnh của người khác: anh em trong nhóm không dùng.
+func intemOwnerOnly(args []string) bool {
+	sub := ""
+	if len(args) > 1 {
+		sub = foldVi(args[1])
+	}
+	switch foldVi(args[0]) {
+	case "chinh", "khoa", "pin", "nhac", "driver", "kham":
+		return true
+	case "quet", "cho": // xem thì được
+		return sub != ""
+	case "kiemtra", "kiem", "check":
+		return sub != "" && sub != "tra" || len(args) > 2
+	case "cuon", "giay":
+		return sub == "tat"
+	}
+	return false
+}
+
 var intemHits []time.Time // các lần lấy tem trong 1 giờ qua (giữ intemMu)
 
 const intemTeamHourMax = 40 // anh em trong nhóm: tối đa bấy nhiêu tem / giờ (đỡ gọi GHN dồn dập)
@@ -292,7 +332,7 @@ func intemTeamSetting(cfg Config, args []string) string {
 		safeGo("menu-nhom", func() { menu(c) }) // thêm / bỏ /in trong menu "/" của nhóm
 	}
 	if cfg.PrintGroup {
-		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ thì ảnh tem gửi thẳng vào nhóm (chỉ ảnh, không in giấy; tối đa 40 tem/giờ). Tắt: /in nhom tat"
+		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ thì ảnh tem gửi vào nhóm, bấm nút là ra giấy ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
 	}
 	return "👥 /in cho nhóm: <b>đang tắt</b> — chỉ chủ app dùng được. Bật: /in nhom bat"
 }

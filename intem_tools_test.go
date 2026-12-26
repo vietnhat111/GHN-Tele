@@ -210,8 +210,17 @@ func TestPrintMissingAndAgain(t *testing.T) {
 	if len(*got) != 3 || (*got)[2].Label != "GRL7BBBB" {
 		t.Errorf("%d", len(*got))
 	}
-	// người trong nhóm không xem được sổ in
-	if r := intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}, []string{"so"}, now); strings.Contains(r, "Sổ in") {
+	// nhóm đã mở quyền: xem được sổ in (chỉ có mã đơn), cài đặt vẫn khoá; chưa mở quyền thì không xem được gì
+	team := intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}
+	if r := intemReply(cfg, team, []string{"so"}, now); !strings.Contains(r, "Sổ in") {
+		t.Error(r)
+	}
+	for _, c := range []string{"tram", "may bat", "nhom tat", "chinh", "khoa 1234", "nhac tat", "quet tat", "cho bo"} {
+		if r := intemReply(cfg, team, strings.Fields(c), now); !strings.Contains(r, "hỉ chủ app") {
+			t.Errorf("%s: %q", c, r)
+		}
+	}
+	if r := intemReply(cfg, intemWho{chat: chatTarget{chat: "-100"}}, []string{"so"}, now); strings.Contains(r, "Sổ in") {
 		t.Error(r)
 	}
 }

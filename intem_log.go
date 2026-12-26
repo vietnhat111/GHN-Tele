@@ -205,7 +205,7 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 		return tuneSend(cfg), nil, true
 	case "tiep":
 		if miss := soInMissing(loadSoIn(), now); len(miss) > 0 {
-			return "", miss[:min(len(miss), intemMaxCodes)], true
+			return "", miss, true
 		}
 		return "👌 Hôm nay không còn tem nào in hỏng.", nil, true
 	case "lai":

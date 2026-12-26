@@ -150,8 +150,8 @@ func nhanDraw(l nhanLabel, style int, at time.Time) ([]byte, error) {
 
 // nhanCallback: bấm nút trên bảng mẫu hoặc trên thẻ nhãn.
 func nhanCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time) {
-	if !isOwner(cfg, cb.From) {
-		answer("🔒 Chỉ chủ app in nhãn được.")
+	if cb.Message == nil || !canPrint(cfg, cb.From, rawIDString(cb.Message.Chat.ID)) {
+		answer("🔒 Chưa được mở quyền in.")
 		return
 	}
 	to := chatTarget{chat: rawIDString(cb.Message.Chat.ID), thread: cb.Message.MessageThreadID}

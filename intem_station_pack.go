@@ -92,6 +92,9 @@ func stationUpgrade(cfg Config, addr string, key inproto.Key, have string, now t
 
 // stationUpgradeSoon: nâng cấp ở nền, không giữ chân lệnh in.
 func stationUpgradeSoon(cfg Config, addr string, key inproto.Key, have string) {
+	if !listIdle() { // đang in dở danh sách: đợi xong đã
+		return
+	}
 	stationWG.Add(1)
 	safeGo("nâng cấp trạm in", func() {
 		defer stationWG.Done()

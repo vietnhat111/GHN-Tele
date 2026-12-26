@@ -1,6 +1,6 @@
 package main
 
-// 🖨 Nút «In giấy» dưới ảnh tem (2.82.0): xem ảnh trước, bấm mới ra giấy ở trạm in. Chỉ chủ app bấm được.
+// 🖨 Nút «In giấy» dưới ảnh tem (2.82.0): xem ảnh trước, bấm mới ra giấy ở trạm in. Ai được in: canPrint.
 // Ảnh giữ trong bộ nhớ, không ghi ra đĩa (tem có thông tin khách); bot khởi động lại thì gõ /in lại.
 // Lõi thuần: temCard.keyboard, temCard.pick.
 
@@ -160,10 +160,10 @@ func temTake(data string, now time.Time) (id string, c *temCard, todo []int, msg
 	return f[0], c, todo, ""
 }
 
-// temCallback: chủ app bấm nút dưới ảnh tem.
+// temCallback: bấm nút dưới ảnh tem.
 func temCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time) {
-	if !isOwner(cfg, cb.From) {
-		answer("🔒 Chỉ chủ app in giấy được.")
+	if !canPrint(cfg, cb.From, rawIDString(cb.Message.Chat.ID)) {
+		answer("🔒 Chưa được mở quyền in.")
 		return
 	}
 	id, c, todo, msg := temTake(cb.Data, now)

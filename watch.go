@@ -116,7 +116,7 @@ func watch() {
 		if fileExists(forceFlagPath()) { // --update gõ trên máy kho
 			upd.requestNow(true)
 		}
-		if upd.isDue(cfg, now) && rawReadyToUpdate() { // tem từ máy kho đang chờ thì in xong đã
+		if upd.isDue(cfg, now) && listIdle() && rawReadyToUpdate() { // tem từ máy kho đang chờ thì in xong đã
 			if p, v, ok := upd.takePrepared(cfg, now); ok {
 				latest, _, _, _, _ := upd.snapshot()
 				if err := installUpdate(p, v, latest.Notes); err != nil {

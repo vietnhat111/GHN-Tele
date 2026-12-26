@@ -351,7 +351,7 @@ func registerCommands(cfg Config) {
 
 // groupCommand: lệnh thêm vào menu "/" của nhóm kho khi chủ app đã mở /in cho nhóm.
 var (
-	groupInCommand  = struct{ cmd, desc string }{"in", "Ảnh tem nhiệt · /in MÃ hoặc /in MÃ1 MÃ2 (tối đa 10)"}
+	groupInCommand  = struct{ cmd, desc string }{"in", "Ảnh tem nhiệt · /in MÃ hoặc mỗi dòng 1 mã để in danh sách"}
 	groupDonCommand = struct{ cmd, desc string }{"don", "Tra đơn: trạng thái, kho · /don MÃ"}
 )
 
@@ -469,6 +469,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			if _, _, called := aiTrigger(cfg, m); !called {
 				maybeChatReact(cfg, m, now) // 😁 thỉnh thoảng thả cảm xúc vào tin anh em cho vui
 			}
+		}
+		if cmd == "" && listPlain(cfg, m, now) { // 📋 toàn mã đơn, mỗi dòng 1 mã
+			return
 		}
 		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
 			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
@@ -593,7 +596,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở /in cho nhóm.", true)
 			return
 		}
-		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team}, args)
+		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team, text: m.Text, name: friendlyName(m.From.display())}, args)
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

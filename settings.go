@@ -368,6 +368,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		nhanCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, listPrefix) && cb.Message != nil { // 📋 in theo danh sách
+		listCallback(cfg, cb, answer, now)
+		return
+	}
 	if strings.HasPrefix(cb.Data, temPrefix) && cb.Message != nil { // 🖨 in giấy tem đang xem
 		temCallback(cfg, cb, answer, now)
 		return

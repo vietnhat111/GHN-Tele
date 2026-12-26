@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.0",
+		New: []string{
+			"📋 In theo danh sách: gửi mỗi dòng 1 mã đơn, bấm nút là in lần lượt ra trạm in, tối đa 300 mã. Gõ /in rồi dán danh sách thì in luôn.",
+			"👥 Bật /in nhom bat thì cả nhóm kho xem và in tem được; cài đặt máy in vẫn chỉ chủ app đổi.",
+		},
+	},
 	{Ver: "2.102.0",
 		New: []string{"📡 GHN không trả danh sách xe sắp đến quá 5 phút thì em báo anh, xe vào kho vẫn báo bình thường."},
 		Fixed: []string{

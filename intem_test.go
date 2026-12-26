@@ -29,7 +29,10 @@ func TestIntemArgs(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		eleven = append(eleven, fmt.Sprintf("GRL7AA%02d", i))
 	}
-	for _, bad := range [][]string{nil, {"lai"}, {"abc"}, {"GRL7TST3;rm -rf"}, eleven} {
+	if c, _, err := intemArgs(eleven); err != nil || len(c) != 11 {
+		t.Error("hơn 10 mã: để in theo danh sách", err)
+	}
+	for _, bad := range [][]string{nil, {"lai"}, {"abc"}, {"GRL7TST3;rm -rf"}} {
 		if _, _, err := intemArgs(bad); err == nil {
 			t.Errorf("phải từ chối %q", bad)
 		}

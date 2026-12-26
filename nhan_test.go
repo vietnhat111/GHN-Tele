@@ -117,7 +117,7 @@ func TestNhanFlow(t *testing.T) {
 		t.Error(c)
 	}
 	k4, in0, plus := find("k4"), find("in0"), find("cong")
-	if m := press(in0, "99"); !strings.Contains(m, "Chỉ chủ app") || len(*got) != 0 {
+	if m := press(in0, "99"); !strings.Contains(m, "Chưa được mở quyền") || len(*got) != 0 {
 		t.Error(m)
 	}
 	press(k4, "42")
