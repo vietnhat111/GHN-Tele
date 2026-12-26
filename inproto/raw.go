@@ -16,7 +16,9 @@ const (
 	RawAsk = "GHN-TELE?\n"
 	// RawWant: xin bộ driver của trạm in. Trả 1 dòng JSON DrvHead rồi tới tệp zip.
 	// Chỉ gửi khi RawInfo.Drv: bot cũ không hiểu, sẽ tưởng là dữ liệu in.
-	RawWant   = "GHN-TELE!DRIVER\n"
+	RawWant = "GHN-TELE!DRIVER\n"
+	// RawStat: tình trạng hàng in, trả RawState. Chỉ gửi khi RawInfo.Stat.
+	RawStat   = "GHN-TELE!TINHTRANG\n"
 	RawChunk  = 4 << 20   // 1 khúc sau khi nén
 	RawMax    = 256 << 20 // 1 lệnh in sau khi giải nén
 	rawGzMax  = 64 << 20
@@ -31,6 +33,18 @@ type RawInfo struct {
 	Driver string `json:"driver,omitempty"` // driver đang dùng trên máy có máy in
 	Drv    bool   `json:"drv,omitempty"`    // xin được bộ driver (RawWant)
 	DrvMsg string `json:"drvMsg,omitempty"` // vì sao chưa xin được
+	Stat   bool   `json:"stat,omitempty"`   // hỏi được RawStat
+	Mode   []byte `json:"mode,omitempty"`   // cài đặt in của trạm in
+	Paper  Area   `json:"paper"`            // khổ giấy của trạm in
+}
+
+// RawState: hàng in của bot; các số chỉ tăng, tính từ lúc bot mở.
+type RawState struct {
+	Done    int    `json:"done"`   // đã chuyển ra máy in
+	Unsure  int    `json:"unsure"` // mất liên lạc giữa chừng
+	Tem     int    `json:"tem"`    // số tem của lệnh vừa xong; 0 = không đếm được
+	Waiting int    `json:"waiting"`
+	Why     string `json:"why,omitempty"` // vì sao đang phải đợi
 }
 
 // DrvHead: dòng đầu trả lời RawWant.

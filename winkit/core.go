@@ -7,7 +7,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"strings"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Printer: 1 máy in trên máy đang chạy.
@@ -101,6 +103,15 @@ func ParsePrinters(out string) []Printer {
 			Shared: f[4] == "1", Default: f[5] == "1", Offline: f[6] == "1"})
 	}
 	return ps
+}
+
+// UpFirst: viết hoa chữ đầu câu.
+func UpFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 // Lines: các dòng không trống.

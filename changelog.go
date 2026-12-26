@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.100.0",
+		New: []string{"🩺 cai-may-in-tem.exe chép luôn khổ giấy, độ đậm từ trạm in; có mục Kiểm tra in thử 1 tem và chỉ ra chỗ hỏng; bị kẹt driver thì tự dọn sạch rồi cài lại."},
+	},
 	{Ver: "2.99.0",
 		New: []string{"🔄 Máy kho tự lấy driver máy in từ trạm in: chạy cai-may-in-tem.exe là nó chép bộ driver đang chạy tốt bên đó sang rồi cài, khỏi tải trên mạng."},
 	},

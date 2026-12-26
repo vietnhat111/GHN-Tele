@@ -49,6 +49,7 @@ const (
 	OpSay    = "noi"       // bot trả lời người ở máy có máy in: tem Label, câu Text
 	OpDriver = "driver"    // khám driver, máy in
 	OpFile   = "goidriver" // xin bộ driver của máy in tem, từng khúc (Job/Part)
+	OpMode   = "caidatin"  // cài đặt in (DEVMODE) và khổ giấy của máy in tem
 	OpRaw    = "tho"       // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
 
@@ -197,6 +198,7 @@ type Reply struct {
 	Notices []Notice    `json:"notices,omitempty"`
 	Probe   *DriverInfo `json:"probe,omitempty"` // OpDriver
 	Roll    *RollInfo   `json:"roll,omitempty"`  // OpRoll
+	Mode    []byte      `json:"mode,omitempty"`  // OpMode, kèm Probe.Set
 	Gz      []byte      `json:"gz,omitempty"`    // OpFile: 1 khúc; Total, Sum: cả tệp
 	Total   int64       `json:"total,omitempty"`
 	Sum     string      `json:"sum,omitempty"` // sha256

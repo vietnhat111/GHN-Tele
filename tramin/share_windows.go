@@ -4,8 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"ghn-tele/drvpack"
+	"ghn-tele/inproto"
 	"ghn-tele/winkit"
 )
 
@@ -38,4 +40,22 @@ func (w win) PackDriver(printer string) (string, error) {
 		return "", err
 	}
 	return f.Name(), nil
+}
+
+// Mode: cài đặt in đang dùng và khổ giấy tương ứng.
+func (win) Mode(printer string) ([]byte, inproto.Area, error) {
+	b, err := winkit.ReadMode(printer)
+	if err != nil {
+		return nil, inproto.Area{}, err
+	}
+	h, err := openPrinter(printer)
+	if err != nil {
+		return nil, inproto.Area{}, err
+	}
+	defer pClosePrinter.Call(h)
+	var d inproto.DriverInfo
+	if n, err := syscall.UTF16PtrFromString(printer); err == nil {
+		readPaper(h, n, &d)
+	}
+	return b, d.Set, nil
 }

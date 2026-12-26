@@ -17,6 +17,7 @@ import (
 
 const (
 	fileMinVer   = "1.13.0"
+	modeMinVer   = "1.14.0"
 	filePackWait = 3 * time.Minute // khúc đầu: trạm in phải nén cả bộ
 	fileGiveWait = time.Minute     // tiện ích nhận 1 khúc
 )

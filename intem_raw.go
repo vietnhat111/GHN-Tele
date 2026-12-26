@@ -15,11 +15,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"ghn-tele/inproto"
 	"ghn-tele/stationpkg"
+	"ghn-tele/winkit"
 )
 
 const (
@@ -62,6 +61,8 @@ type rawQueue struct {
 	stuck time.Time // kẹt từ lúc nào; zero = đang chạy tốt (và chưa báo chủ app)
 	wake  chan struct{}
 
+	stat inproto.RawState // Done, Unsure, Tem
+
 	taking int  // số kết nối đang nhận dở
 	closed bool // sắp cập nhật bot: không nhận thêm, Windows giữ lệnh
 	update bool // có bản cập nhật đang đợi in xong
@@ -95,6 +96,25 @@ func (q *rawQueue) first() (rawJob, bool) {
 		return rawJob{}, false
 	}
 	return q.jobs[0], true
+}
+
+// state: cho tiện ích máy in xem lệnh thử đi tới đâu.
+func (q *rawQueue) state() inproto.RawState {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := q.stat
+	s.Waiting, s.Why = len(q.jobs)+q.taking, q.why
+	return s
+}
+
+func (q *rawQueue) tally(tem int, sure bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.stat.Tem = tem; sure {
+		q.stat.Done++
+	} else {
+		q.stat.Unsure++
+	}
 }
 
 func (q *rawQueue) empty() bool {
@@ -431,11 +451,14 @@ func rawServe(c net.Conn, now time.Time) {
 	if ask != "" {
 		safeGo("trả lời tiện ích máy in", func() {
 			defer c.Close()
-			if ask == inproto.RawWant {
+			switch ask {
+			case inproto.RawWant:
 				rawGiveDriver(loadCfg(), c)
-				return
+			case inproto.RawStat:
+				_ = json.NewEncoder(c).Encode(rawQ.state())
+			default:
+				_ = json.NewEncoder(c).Encode(rawInfo(loadCfg()))
 			}
-			_ = json.NewEncoder(c).Encode(rawInfo(loadCfg()))
 		})
 		return
 	}
@@ -466,9 +489,9 @@ func rawTake(c net.Conn) (job rawJob, ask string, err error) {
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(rawIdle))
 		n, err := c.Read(chunk)
-		if len(head) <= len(inproto.RawWant) {
-			head = append(head, chunk[:min(n, len(inproto.RawWant)+1)]...)
-			if s := string(head); s == inproto.RawAsk || s == inproto.RawWant {
+		if len(head) <= len(inproto.RawStat) { // câu dài nhất
+			head = append(head, chunk[:min(n, len(inproto.RawStat)+1)]...)
+			if s := string(head); s == inproto.RawAsk || s == inproto.RawWant || s == inproto.RawStat {
 				return job, s, nil
 			}
 		}
@@ -506,18 +529,20 @@ func rawInfo(cfg Config) inproto.RawInfo {
 	if stationpkg.Newer(rawMinVer, r.Ver) || r.Ver == "" {
 		return inproto.RawInfo{Msg: "Trạm in đang là bản cũ, đợi nó lên bản " + rawMinVer + " rồi chạy lại."}
 	}
-	info := inproto.RawInfo{OK: true, PC: r.PC, Driver: r.Driver, Msg: r.Msg}
+	info := inproto.RawInfo{OK: true, Stat: true, PC: r.PC, Driver: r.Driver, Msg: r.Msg}
 	if info.Drv = !stationpkg.Newer(fileMinVer, r.Ver); !info.Drv {
 		stationUpgradeSoon(cfg, addr, key, r.Ver)
 		info.DrvMsg = "Trạm in đang tự lên bản mới, khoảng 1 phút nữa mới gửi được driver."
 	}
+	if !stationpkg.Newer(modeMinVer, r.Ver) {
+		if m, err := stationCall(addr, key, inproto.Request{Op: inproto.OpMode}, stationPrintWait); err == nil && m.OK && m.Probe != nil {
+			info.Mode, info.Paper = m.Mode, m.Probe.Set
+		}
+	}
 	return info
 }
 
-func upFirst(s string) string {
-	r, n := utf8.DecodeRuneInString(s)
-	return string(unicode.ToUpper(r)) + s[n:]
-}
+func upFirst(s string) string { return winkit.UpFirst(s) }
 
 // rawWork: in lần lượt đúng thứ tự gửi, luồng riêng.
 func rawWork(stop <-chan struct{}) {
@@ -562,6 +587,7 @@ func rawStep(cfg Config, now time.Time) time.Duration {
 	case err == nil:
 		logf("[in] Đã chuyển lệnh in máy kho sang trạm in (%d KB)", j.size/1024)
 		stuck := rawQ.done(j)
+		rawQ.tally(j.tem, true)
 		rawKept.add(j, time.Now())
 		khoLog(khoSent(j.tem), time.Now())
 		if stuck {
@@ -569,6 +595,7 @@ func rawStep(cfg Config, now time.Time) time.Duration {
 		}
 	case sent: // có thể đã ra giấy → không tự in lại
 		rawQ.done(j)
+		rawQ.tally(j.tem, false)
 		rawKept.add(j, time.Now()) // để anh in lại đoạn còn thiếu
 		khoLog(khoRun{Unsure: 1}, time.Now())
 		logf("[in] Lệnh in máy kho: %v", err)

@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.13.0"
+const version = "1.14.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -36,6 +36,7 @@ type machine interface {
 	Raw(printer, title string, data []byte) error // dữ liệu driver làm sẵn
 	Driver(printer string) string
 	Probe(printer string) *inproto.DriverInfo
+	Mode(printer string) ([]byte, inproto.Area, error)  // cài đặt in, khổ giấy
 	PackDriver(printer string) (file string, err error) // nén bộ driver ra tệp tạm
 	Save(settings) error
 	SaveNotices([]inproto.Notice) error
@@ -131,6 +132,17 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 	case inproto.OpSay:
 		s.answer(q)
 		r.OK = true
+	case inproto.OpMode:
+		if st.Printer == "" {
+			r.Msg = msgNoPrinter
+			break
+		}
+		mode, paper, err := s.m.Mode(st.Printer)
+		if err != nil {
+			r.Msg = err.Error()
+			break
+		}
+		r.OK, r.Mode, r.Probe = true, mode, &inproto.DriverInfo{Set: paper}
 	case inproto.OpFile:
 		s.sendDriver(&r, q)
 	case inproto.OpDriver:

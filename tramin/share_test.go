@@ -45,6 +45,12 @@ func TestSendDriver(t *testing.T) {
 	if !ask("b", 0).OK || ask("c", 1).OK || ask("b", 9).OK {
 		t.Error("sai phiên / sai khúc")
 	}
+	if r := s.handle(inproto.Request{Op: inproto.OpMode}); !r.OK || string(r.Mode) != "cài đặt" || r.Probe.Set.H != 825 {
+		t.Error("cài đặt in", r)
+	}
+	if m.pack = ""; s.handle(inproto.Request{Op: inproto.OpMode}).OK {
+		t.Error("không đọc được thì báo")
+	}
 	if ask("b", 1).OK {
 		t.Error("sai khúc thì bỏ phiên")
 	}

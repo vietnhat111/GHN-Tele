@@ -27,6 +27,9 @@ func TestGiveDriver(t *testing.T) {
 	mode := ""
 	old := stationCall
 	stationCall = func(a string, k inproto.Key, q inproto.Request, d time.Duration) (inproto.Reply, error) {
+		if q.Op == inproto.OpMode {
+			return inproto.Reply{OK: true, Mode: []byte("cài"), Probe: &inproto.DriverInfo{Set: inproto.Area{W: 800, H: 825}}}, nil
+		}
 		if q.Op != inproto.OpFile {
 			return old(a, k, q, d)
 		}
@@ -75,6 +78,29 @@ func TestGiveDriver(t *testing.T) {
 	}
 	if len(rawQ.jobs) != 0 {
 		t.Error("câu xin driver không được thành lệnh in")
+	}
+	hello.Ver = modeMinVer
+	line, _ = ask(inproto.RawAsk)
+	if _ = json.Unmarshal([]byte(line), &info); string(info.Mode) != "cài" || info.Paper.H != 825 || !info.Stat {
+		t.Error("cài đặt in:", line)
+	}
+	stat := func() (s inproto.RawState) {
+		line, _ := ask(inproto.RawStat)
+		_ = json.Unmarshal([]byte(line), &s)
+		return
+	}
+	if s := stat(); s != (inproto.RawState{}) {
+		t.Error(s)
+	}
+	j := rawTestJob("tem", time.Now())
+	j.tem = 2
+	rawQ.push(j)
+	if s := stat(); s.Waiting != 1 {
+		t.Error(s)
+	}
+	rawStep(loadCfg(), time.Now())
+	if s := stat(); s.Done != 1 || s.Tem != 2 || s.Waiting != 0 {
+		t.Error(s)
 	}
 	hello.Ver = "1.12.1"
 	line, _ = ask(inproto.RawAsk)

@@ -13,10 +13,15 @@ import (
 const logName = "loi-cai-may-in.txt" // nhật ký ở Desktop khi hỏng
 
 // scriptDriver: (cần quyền quản trị) đưa driver vào Windows, không qua bộ cài của hãng.
-// Các bước, được thì dừng: đúng bản vừa thêm → cài thường → khởi động lại dịch vụ in (nhả tệp driver đang bị giữ) → thử các bản khác có
-// trong kho của Windows → PrintUI. Hỏng hết thì ghi nhật ký ra logFile.
-func scriptDriver(f drvpack.Found, logFile string) string {
-	return "$inf = " + winkit.Quote(f.Path) + "; $drv = " + winkit.Quote(f.Driver) + "; $logFile = " + winkit.Quote(logFile) + driverSteps
+// Các bước, được thì dừng: đúng bản vừa thêm → khởi động lại dịch vụ in (nhả tệp driver đang bị giữ) → dọn sạch bản cũ rồi
+// cài lại từ đầu → PrintUI. Hỏng hết thì ghi nhật ký ra logFile. fresh = dọn sạch ngay từ đầu.
+func scriptDriver(f drvpack.Found, logFile string, fresh bool) string {
+	first := "$false"
+	if fresh {
+		first = "$true"
+	}
+	return "$inf = " + winkit.Quote(f.Path) + "; $drv = " + winkit.Quote(f.Driver) + "; $logFile = " + winkit.Quote(logFile) +
+		"; $tem = " + winkit.Quote(printerName) + "; $fresh = " + first + driverSteps
 }
 
 const driverSteps = `
@@ -37,30 +42,66 @@ function Try-Add($step, $path) {
     Note "$step => $code | $id | $($_.Exception.Message)"
   }
 }
-if (-not (Have)) {
-  Note "driver: $drv | inf: $inf"
+$base = Split-Path $inf -Leaf
+$sum = (Get-FileHash $inf).Hash
+$repo = Join-Path $env:SystemRoot 'System32\DriverStore\FileRepository'
+$regDrv = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\Version-3'
+function Store { @(Get-ChildItem $repo -Directory -Filter ($base + '_amd64_*') -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName $base } | Where-Object { Test-Path $_ }) }
+function Stop-Print {
+  try {
+    Stop-Service Spooler -Force
+    Get-Process PrintIsolationHost, splwow64, printfilterpipelinesvc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep 2
+  } catch { Note "dung dich vu in: $($_.Exception.Message)" }
+}
+function Start-Print {
+  try { Start-Service Spooler } catch { Note "bat dich vu in: $($_.Exception.Message)" }
+  Start-Sleep 3
+}
+function Add-All($step) {
+  if (Have) { return }
   Note ((& pnputil.exe /add-driver $inf | Out-String).Trim())
-  $base = Split-Path $inf -Leaf
-  $sum = (Get-FileHash $inf).Hash
-  $repo = Join-Path $env:SystemRoot 'System32\DriverStore\FileRepository'
-  $all = @(Get-ChildItem $repo -Directory -Filter ($base + '_amd64_*') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName $base })
-  $same = @($all | Where-Object { (Get-FileHash $_ -ErrorAction SilentlyContinue).Hash -eq $sum })
-  foreach ($p in $same) { Try-Add "dung ban $p" $p }
-  Try-Add 'cai thuong' $null
-  if (-not (Have)) {
-    try {
-      Stop-Service Spooler -Force
-      Get-Process PrintIsolationHost, splwow64, printfilterpipelinesvc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-      Start-Sleep 2
-    } catch { Note "dung dich vu in: $($_.Exception.Message)" }
-    try { Start-Service Spooler } catch { Note "bat dich vu in: $($_.Exception.Message)" }
-    Start-Sleep 3
-    foreach ($p in $same) { Try-Add "bat lai dich vu in, $p" $p }
-    Try-Add 'bat lai dich vu in' $null
+  foreach ($p in Store) { if ((Get-FileHash $p).Hash -eq $sum) { Try-Add "$step, dung ban $p" $p } }
+  Try-Add $step $null
+}
+# Don sach: chi dung toi may in Tem GHN va dung driver nay. May in khac con dung chung thi khong don.
+function Clean {
+  Note 'don sach'
+  Get-Printer -Name $tem -ErrorAction SilentlyContinue | Remove-Printer -ErrorAction SilentlyContinue
+  $other = @(Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.DriverName -eq $drv })
+  if ($other.Count -gt 0) { Note "khong don: may in $($other[0].Name) dang dung driver nay"; return }
+  Stop-Print; Start-Print
+  if (Have) { try { Remove-PrinterDriver -Name $drv } catch { Note "go driver: $($_.Exception.Message)" } }
+  Stop-Print
+  $keep = @{}; $shared = $false
+  foreach ($k in @(Get-ChildItem $regDrv -ErrorAction SilentlyContinue)) {
+    if ($k.PSChildName -eq $drv) { continue }
+    foreach ($v in 'Driver', 'Data File', 'Configuration File', 'Help File', 'Dependent Files') { foreach ($n in @($k.GetValue($v))) { if ($n) { $keep[(Split-Path $n -Leaf)] = 1 } } }
+    $i = [string]$k.GetValue('InfPath')
+    if ($i -and (Split-Path $i -Leaf) -eq $base) { $shared = $true }
   }
-  if (-not (Have)) {
-    foreach ($p in $all) { if ($same -notcontains $p) { Try-Add "ban khac $p" $p } }
+  $old = Join-Path $env:ProgramData ('ghn-driver-cu\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+  $spool = Join-Path $env:SystemRoot 'System32\spool\drivers\x64\3'
+  foreach ($n in @(Get-ChildItem (Split-Path $inf) -Recurse -File | ForEach-Object { $_.Name } | Select-Object -Unique)) {
+    $p = Join-Path $spool $n
+    if ($keep.ContainsKey($n) -or -not (Test-Path $p)) { continue }
+    try { [void](New-Item $old -ItemType Directory -Force); Move-Item $p $old -Force } catch { Note "cat tep cu $n : $($_.Exception.Message)" }
   }
+  $key = Join-Path $regDrv $drv
+  if (Test-Path $key) { try { Remove-Item $key -Recurse -Force; Note 'xoa muc driver hong' } catch { Note "xoa muc driver: $($_.Exception.Message)" } }
+  Start-Print
+  if ($shared) { Note 'giu goi driver: con driver khac dung chung'; return }
+  $sums = @(Store | ForEach-Object { (Get-FileHash $_).Hash })
+  foreach ($o in @(Get-ChildItem (Join-Path $env:SystemRoot 'INF') -Filter 'oem*.inf' -File -ErrorAction SilentlyContinue)) {
+    if ($sums -contains (Get-FileHash $o.FullName).Hash) { Note ((& pnputil.exe /delete-driver $o.Name | Out-String).Trim()) }
+  }
+}
+Note "driver: $drv | inf: $inf"
+if ($fresh) { Clean }
+if (-not (Have)) {
+  Add-All 'cai thuong'
+  if (-not (Have)) { Stop-Print; Start-Print; Add-All 'bat lai dich vu in' }
+  if (-not (Have) -and -not $fresh) { Clean; Add-All 'cai sach' }
   if (-not (Have)) {
     Start-Process rundll32.exe -Wait -ArgumentList ('printui.dll,PrintUIEntry /ia /q /m "' + $drv + '" /f "' + $inf + '"')
     Note "PrintUI => $(Have)"
@@ -92,13 +133,9 @@ if (-not (Have)) {
 // drvErr: đầu câu lỗi khi mọi cách đưa driver vào đều hỏng; theo sau là các mã lỗi.
 const drvErr = "DRV "
 
-// errHint: mã lỗi Windows → việc cần làm.
-var errHint = []struct{ code, text string }{
-	{"0x800704EC", "Windows đang bật «chế độ in được bảo vệ» nên chặn driver ngoài. Vào Cài đặt → Bluetooth và thiết bị → Máy in và máy quét, tắt chế độ đó rồi chạy lại."},
-	{"0x80070020", "Tệp driver đang bị chương trình khác giữ. Tắt phần mềm diệt virus rồi chạy lại."},
-	{"0x80070005", "Windows không cho ghi. Tắt phần mềm diệt virus rồi chạy lại."},
-	{"0x80070002", "Bộ driver thiếu tệp. Tải lại bộ cài rồi chạy lại."},
-	{"0x80070003", "Bộ driver thiếu tệp. Tải lại bộ cài rồi chạy lại."},
+// guarded: Windows bật «chế độ in được bảo vệ» nên chặn mọi driver ngoài. Đây là lớp bảo vệ của máy → chỉ người dùng tự tắt.
+func guarded(msg string) bool {
+	return strings.HasPrefix(msg, drvErr) && strings.Contains(strings.ToUpper(msg), "0X800704EC")
 }
 
 // explain: câu lỗi cho người dùng.
@@ -107,12 +144,6 @@ func explain(msg, logFile string) string {
 	if !ok {
 		return msg
 	}
-	out := "Windows không nhận driver. Mã lỗi: " + codes
-	for _, h := range errHint {
-		if strings.Contains(strings.ToUpper(codes), strings.ToUpper(h.code)) {
-			out += "\n\n" + h.text
-			break
-		}
-	}
-	return out + "\n\nChi tiết đã ghi ở Desktop, tệp " + filepath.Base(logFile) + ". Gửi tệp đó để dò tiếp."
+	return "Đã dọn sạch và cài lại từ đầu nhưng Windows vẫn không nhận driver.\nMã lỗi: " + codes +
+		"\n\nKhởi động lại máy rồi chạy lại tiện ích một lần. Vẫn vậy thì gửi tệp " + filepath.Base(logFile) + " ở Desktop để dò tiếp."
 }

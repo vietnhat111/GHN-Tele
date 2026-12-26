@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.14.0
+- Cho máy kho chép cài đặt in (khổ giấy, độ đậm, tốc độ) của máy in tem. Chỉ đọc.
+
 ## 1.13.0
 - Máy kho cần cài máy in thì lấy bộ driver đang chạy ở máy này qua bot, khỏi tải trên mạng. Chỉ gửi đúng thư mục driver của máy in tem.
 

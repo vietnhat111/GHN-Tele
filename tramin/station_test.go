@@ -40,6 +40,12 @@ func (f *fakeMachine) Probe(string) *inproto.DriverInfo {
 	return &inproto.DriverInfo{Name: "HPRT LPQ80"}
 }
 func (f *fakeMachine) Driver(string) string { return "HPRT LPQ80" }
+func (f *fakeMachine) Mode(string) ([]byte, inproto.Area, error) {
+	if f.pack == "" {
+		return nil, inproto.Area{}, errors.New("không đọc được")
+	}
+	return []byte("cài đặt"), inproto.Area{W: 800, H: 825}, nil
+}
 func (f *fakeMachine) PackDriver(string) (string, error) {
 	if f.pack == "" {
 		return "", errors.New("không thấy")
