@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -11,63 +10,28 @@ import (
 	"ghn-tele/inproto"
 )
 
-func TestScanPrint(t *testing.T) {
+// Trạm in cũ còn xin in lại theo mã quét: không in, không nhắn, chỉ đánh dấu đã nhận.
+func TestOldWantIgnored(t *testing.T) {
 	defer botTestDir(t)()
 	hello, _, _, tele := rawTestSetup(t)
-	cfg := rawTestCfg()
-	_ = saveCfg(cfg)
-	oldShot := scanShot
-	defer func() { scanShot, scanHits = oldShot, nil }()
-	var printed, said []string
-	var notices []inproto.Notice
-	stationCall = func(a string, k inproto.Key, q inproto.Request, d time.Duration) (inproto.Reply, error) {
+	_ = saveCfg(rawTestCfg())
+	now, printed := time.Now(), 0
+	stationCall = func(_ string, _ inproto.Key, q inproto.Request, _ time.Duration) (inproto.Reply, error) {
 		switch q.Op {
 		case inproto.OpWait:
-			return inproto.Reply{OK: true, PC: "MAY2", Notices: notices}, nil
+			return inproto.Reply{OK: true, PC: "MAY2", Notices: []inproto.Notice{
+				{ID: 2, At: now.Unix(), Kind: inproto.NoticeWant, Code: "GRLTST01"},
+				{ID: 4, At: now.Unix(), Kind: inproto.NoticeDone, Text: "đã in xong 120 tem từ máy kho"}}}, nil
 		case inproto.OpPrint:
-			printed = append(printed, q.Label)
-			return inproto.Reply{OK: true}, nil
-		case inproto.OpSay:
-			said = append(said, q.Label+"|"+q.Text)
-			return inproto.Reply{OK: true}, nil
+			printed++
 		}
 		return *hello, nil
 	}
-	scanShot = func(_ Config, code string) ([]byte, error) {
-		if code == "GRLTST09" {
-			return nil, errors.New("GHN không tạo được tem")
-		}
-		return []byte("png"), nil
-	}
-	now := time.Now()
-	notices = []inproto.Notice{
-		{ID: 1, At: now.Add(-time.Hour).Unix(), Kind: inproto.NoticeWant, Code: "GRLOLD01"}, // bot vừa bật lại: bỏ yêu cầu cũ
-		{ID: 2, At: now.Unix(), Kind: inproto.NoticeWant, Code: "GRLTST01"},
-		{ID: 3, At: now.Unix(), Kind: inproto.NoticeWant, Code: "GRLTST09"},
-		{ID: 4, At: now.Unix(), Kind: inproto.NoticeDone, Text: "đã in xong 120 tem từ máy kho"},
-	}
+	stationListenOnce(loadCfg())
 	stationListenOnce(loadCfg())
 	botWG.Wait()
-	stationListenOnce(loadCfg()) // trạm in đưa lại tin cũ: không in lần nữa
-	botWG.Wait()
-	if strings.Join(printed, ",") != "GRLTST01" || len(said) != 1 || !strings.Contains(said[0], "GRLTST09|GHN không tạo được tem") {
-		t.Errorf("%v %v", printed, said)
-	}
-	if s := <-tele; !strings.Contains(s, "120 tem") || len(tele) != 0 {
-		t.Error("chỉ nhắn tin in xong:", s)
-	}
-	if l := loadSoIn(); len(l) != 1 || l[0].Code != "GRLTST01" || l[0].Fail {
-		t.Errorf("sổ in: %+v", l)
-	}
-	if s := scanCommand(loadCfg(), []string{"tắt"}); !strings.Contains(s, "đang tắt") || scanTry(loadCfg(), "GRLTST01", now) == "" {
-		t.Error(s)
-	}
-	scanHits = make([]time.Time, scanHourMax)
-	for i := range scanHits {
-		scanHits[i] = now
-	}
-	if why := scanTry(cfg, "GRLTST01", now); !strings.Contains(why, "nhiều quá") {
-		t.Error(why)
+	if s := <-tele; printed != 0 || !strings.Contains(s, "120 tem") || len(tele) != 0 || loadCfg().StationSeen != 4 {
+		t.Error(printed, s, len(tele), loadCfg().StationSeen)
 	}
 }
 

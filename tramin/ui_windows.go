@@ -30,6 +30,7 @@ const (
 	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll = 1, 2, 3, 4, 5, 6
 	pickBase                                                     = 1000 // mục chọn máy in trong menu
 
+	wmMouseActivate, mouseNoActivate            = 0x21, 3
 	wmNull, wmSize, wmPaint, wmClose, wmErase   = 0x0, 0x5, 0xF, 0x10, 0x14
 	wmSetCursor, wmKeyDown, wmTimer             = 0x20, 0x100, 0x113
 	wmMouseMove, wmLButtonDown, wmLButtonUp     = 0x200, 0x201, 0x202
@@ -48,9 +49,12 @@ const (
 	idYes                                       = 6
 	wsWindow                                    = 0xC00000 | 0x80000 | 0x20000 // tiêu đề, menu hệ thống, nút thu nhỏ
 	cwDefault                                   = 0x80000000
-	defaultCharset, clearType                   = 1, 5
-	cfUnicode, gmemMoveable, spiWorkArea        = 13, 2, 0x30
-	wheelNotch                                  = 120
+	// Phần mềm khác đóng cửa sổ thì Windows không tự chọn trạm in, bấm nút ở đây cũng không giành bàn phím: súng quét mã
+	// vẫn gõ vào đúng chỗ đang dùng. Vẫn hiện ở thanh tác vụ.
+	exQuiet                              = 0x08000000 | 0x40000 // WS_EX_NOACTIVATE | WS_EX_APPWINDOW
+	defaultCharset, clearType            = 1, 5
+	cfUnicode, gmemMoveable, spiWorkArea = 13, 2, 0x30
+	wheelNotch                           = 120
 )
 
 var (
@@ -190,8 +194,7 @@ func wakeOther() bool {
 // actions: việc của các nút. Chạy ngoài luồng cửa sổ, mỗi lúc 1 việc.
 type actions struct {
 	test, open, code, remove, quit func()
-	swapRoll                       func()       // đã thay cuộn giấy
-	want                           func(string) // xin bot in lại tem
+	swapRoll                       func() // đã thay cuộn giấy
 	printers                       func() (names []string, current string)
 	setPrinter                     func(string)
 	settings                       func() settings
@@ -210,9 +213,8 @@ type ui struct {
 	shapes                 []shape
 	hover, down, focus     action
 	scroll                 int
-	pad                    *pinPad  // đang hỏi PIN
-	scan                   scanLine // mã đang quét / gõ
-	pending                func()   // việc làm sau khi đúng PIN
+	pad                    *pinPad // đang hỏi PIN
+	pending                func()  // việc làm sau khi đúng PIN
 	gate                   pinGate
 	told                   bool   // đã nhắc «vẫn chạy ở đây»
 	tip                    string // chữ đang hiện khi rê vào biểu tượng
@@ -306,7 +308,7 @@ func (u *ui) loop() {
 	r := rect{R: int32(u.paint.px(viewW)), B: int32(u.paint.px(viewH))}
 	pAdjustRect.Call(uintptr(unsafe.Pointer(&r)), wsWindow, 0)
 	u.shapes = u.view().compose()
-	u.wnd, _, _ = pCreateWindow.Call(0, uintptr(unsafe.Pointer(cls.Class)), uintptr(unsafe.Pointer(wide(uiTitle+" "+version))),
+	u.wnd, _, _ = pCreateWindow.Call(exQuiet, uintptr(unsafe.Pointer(cls.Class)), uintptr(unsafe.Pointer(wide(uiTitle+" "+version))),
 		wsWindow, cwDefault, cwDefault, uintptr(r.R-r.L), uintptr(r.B-r.T), 0, 0, inst, 0)
 	if u.wnd == 0 {
 		u.ready <- false
@@ -347,7 +349,7 @@ func (u *ui) view() view {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return view{St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
-		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad, Scan: u.scan.Text}
+		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad}
 }
 
 func (u *ui) notify(op uintptr, flags uint32, info string) bool {
@@ -513,16 +515,6 @@ func (u *ui) key(vk uintptr) {
 			return
 		}
 	}
-	if u.view().canScan() && u.pad == nil {
-		if used, submit := u.scan.key(vk, time.Now()); submit {
-			u.submitScan()
-			return
-		} else if used {
-			u.focus = actNone
-			u.refresh()
-			return
-		}
-	}
 	switch vk {
 	case vkTab:
 		dir := 1
@@ -538,17 +530,6 @@ func (u *ui) key(vk uintptr) {
 	case vkEscape:
 		u.tuck()
 	}
-}
-
-// submitScan: xin in lại tem theo mã trong ô.
-func (u *ui) submitScan() {
-	code, bad := u.scan.take()
-	u.refresh()
-	if bad != "" {
-		say(kWarn, "Chưa in lại được", bad)
-		return
-	}
-	go u.act.want(code)
 }
 
 func (u *ui) wheel(w uintptr) {
@@ -668,8 +649,6 @@ func (u *ui) press(a action) {
 		}
 	case actMore:
 		u.moreMenu()
-	case actScan:
-		u.submitScan()
 	default: // phím trên bảng PIN
 		u.padKey(a)
 	}
@@ -756,6 +735,8 @@ func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 	case m == wmTimer:
 		u.tick()
 		return 0
+	case m == wmMouseActivate: // bấm nút vẫn được, nhưng bàn phím ở lại phần mềm đang dùng
+		return mouseNoActivate
 	case m == wmMouseMove:
 		u.mouseMove(l)
 		return 0

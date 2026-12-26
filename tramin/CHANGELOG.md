@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.14.3
+- Bỏ phần quét mã in lại tem: cửa sổ trạm in nhận nhầm mã người dùng đang quét vào Chrome. In lại hoặc in danh sách thì làm ở Telegram.
+- Cửa sổ trạm in không tự được chọn khi phần mềm khác đóng cửa sổ, bấm nút cũng không giành bàn phím.
+
 ## 1.14.2
 - Bỏ hẳn việc dò hết giấy ở nền: không mở cổng USB, không tự đoán lúc thay cuộn. Vẫn đếm tem và báo sắp hết giấy theo số đếm; thay cuộn thì bấm «Đã thay cuộn giấy».
 

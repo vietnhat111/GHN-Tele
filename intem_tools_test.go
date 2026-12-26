@@ -215,7 +215,7 @@ func TestPrintMissingAndAgain(t *testing.T) {
 	if r := intemReply(cfg, team, []string{"so"}, now); !strings.Contains(r, "Sổ in") {
 		t.Error(r)
 	}
-	for _, c := range []string{"tram", "may bat", "nhom tat", "chinh", "khoa 1234", "nhac tat", "quet tat", "cho bo"} {
+	for _, c := range []string{"tram", "may bat", "nhom tat", "chinh", "khoa 1234", "nhac tat", "cho bo"} {
 		if r := intemReply(cfg, team, strings.Fields(c), now); !strings.Contains(r, "hỉ chủ app") {
 			t.Errorf("%s: %q", c, r)
 		}

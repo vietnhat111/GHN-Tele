@@ -186,7 +186,6 @@ func TestBubbles(t *testing.T) {
 	}
 	m.trouble = "máy in hết giấy"
 	s.handleLocalTest()
-	s.want("GRLTST01", time.Now())
 	if n != 2 {
 		t.Errorf("in hỏng không hiện bong bóng: %d", n)
 	}

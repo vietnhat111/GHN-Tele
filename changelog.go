@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.3",
+		Fixed: []string{"Trạm in 1.14.3: bỏ phần quét mã in lại, vì nó nhận nhầm mã đang quét vào Chrome rồi in ra tem. In lại hoặc in danh sách thì gửi mã ở Telegram."},
+	},
 	{Ver: "2.103.2",
 		Fixed: []string{"Trạm in 1.14.2: bỏ hẳn việc dò hết giấy, chỉ còn đếm tem. Thay cuộn thì bấm «Đã thay cuộn giấy» ở trạm in hoặc nhắn /in cuon moi."},
 	},

@@ -53,7 +53,6 @@ const (
 	actErase
 	actEnter
 	actCancel
-	actScan               // in lại tem theo mã vừa quét
 	actDigit action = 100 // 100…109: phím số
 )
 
@@ -112,7 +111,6 @@ type view struct {
 	Scroll  int     // số dòng đã cuộn
 	Today   string  // ngày hôm nay (dayOf)
 	Pad     *pinPad // khác nil: đang hỏi PIN
-	Scan    string  // mã đang quét / gõ
 }
 
 func dayOf(t time.Time) string { return t.Format("2006-01-02") }
@@ -170,7 +168,6 @@ const (
 	midY         = headY + headH + 12
 	pairH, statH = 104, 68
 	footH        = 44
-	scanH        = 52
 )
 
 // rows: vùng danh sách và số dòng hiện vừa.
@@ -180,25 +177,8 @@ func (v view) rows() (area box4, n int) {
 		mid = pairH
 	}
 	y := midY + mid + 12 + btnH + 12
-	if v.canScan() {
-		y += scanH + 12
-	}
 	area = box4{pad, y, viewW - 2*pad, viewH - footH - y}
 	return area, (area.H - 44) / rowH
-}
-
-// canScan: có ô quét mã khi đã ghép nối và chọn máy in.
-func (v view) canScan() bool { return v.St.Paired && v.St.Printer != "" }
-
-func (v view) scanBox(y, in int) []shape {
-	const btn = 84
-	text, st := "Quét hoặc gõ mã đơn, bấm Enter", stMuted
-	if v.Scan != "" {
-		text, st = v.Scan, stCode
-	}
-	return []shape{{Type: shCard, R: box4{pad, y, in, scanH}},
-		{Type: shText, R: box4{pad + 16, y + 9, in - 32 - btn, 34}, Text: text, Style: st},
-		{Type: shButton, R: box4{pad + in - 9 - btn, y + 9, btn, 34}, Text: "In lại", Style: stPlain, Act: actScan}}
 }
 
 // clampScroll: không cuộn quá dòng cuối.
@@ -243,13 +223,7 @@ func (v view) compose() []shape {
 			shape{Type: shText, R: box4{pad + 16, midY + 46, in - 32 - 96, 34}, Text: pairText(v.St.Code), Style: stCode},
 			shape{Type: shButton, R: box4{pad + in - 16 - 84, midY + 46, 84, 34}, Text: copyText, Style: stPlain, Act: actCopy})
 	}
-	below := midY + mid + 12
-	if v.canScan() {
-		out = append(out, v.buttons(below+scanH+12, in)...) // phím Tab vẫn tới «In thử» trước
-		out = append(out, v.scanBox(below, in)...)
-	} else {
-		out = append(out, v.buttons(below, in)...)
-	}
+	out = append(out, v.buttons(midY+mid+12, in)...)
 	out = append(out, v.list()...)
 	fy := viewH - footH
 	return append(out,

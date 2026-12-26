@@ -187,7 +187,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho) · /in doan (in lại một đoạn danh sách máy kho) · /in cuon (cuộn giấy)"
 		}
 		if who.owner && cfg.StationKey != "" {
-			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho có thông không) · /in doan (in lại một đoạn danh sách) · /in quet (quét mã in lại ở trạm in) · /in cuon (cuộn giấy còn mấy tem) · /in driver (khám driver máy in) · /in tram"
+			help += "\nTiện ích: /in so (sổ in) · /in tiep (in các tem còn thiếu) · /in lai (in lại tem cuối) · /in chinh (chỉnh tem) · /in chu (nhãn chữ to) · /in cho (lệnh in máy kho đang chờ) · /in kiemtra (đường in từ máy kho có thông không) · /in doan (in lại một đoạn danh sách) · /in cuon (cuộn giấy còn mấy tem) · /in driver (khám driver máy in) · /in tram"
 		}
 		return help
 	}
@@ -279,7 +279,7 @@ func intemOwnerOnly(args []string) bool {
 	switch foldVi(args[0]) {
 	case "chinh", "khoa", "pin", "nhac", "driver", "kham":
 		return true
-	case "quet", "cho": // xem thì được
+	case "cho": // xem thì được
 		return sub != ""
 	case "kiemtra", "kiem", "check":
 		return sub != "" && sub != "tra" || len(args) > 2

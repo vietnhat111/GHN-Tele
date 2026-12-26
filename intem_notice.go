@@ -51,14 +51,11 @@ func stationListenOnce(cfg Config) time.Duration {
 		if n.ID <= cfg.StationSeen { // nhận lại tin cũ
 			continue
 		}
-		if n.Kind == inproto.NoticeWant {
+		if n.Kind == inproto.NoticeWant { // trạm in cũ nhận nhầm mã đang quét vào phần mềm khác → không in
 			if err := updateCfg(func(c *Config) { c.StationSeen = n.ID }); err != nil {
 				logf("[in] Không lưu được số tin trạm in: %v", err)
 			}
-			cfg.StationSeen = n.ID // đánh dấu trước khi in: thà quét lại còn hơn ra tem 2 lần
-			if c, now := cfg, time.Now(); now.Sub(time.Unix(n.At, 0)) < scanFresh {
-				bgGo("in lại theo quét mã", func() { scanPrint(c, n.Code, now) })
-			}
+			cfg.StationSeen = n.ID
 			continue
 		}
 		if err := sendTelegramAt(cfg, chatTarget{chat: cfg.TelegramPersonal}, noticeText(r.PC, n), false); err != nil {

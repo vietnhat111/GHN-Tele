@@ -40,7 +40,7 @@ func TestListParse(t *testing.T) {
 }
 
 func TestOwnerOnly(t *testing.T) {
-	for in, want := range map[string]bool{"chinh": true, "khoa 1234": true, "driver": true, "quet tat": true, "quet": false, "cho": false, "cho bo": true,
+	for in, want := range map[string]bool{"chinh": true, "khoa 1234": true, "driver": true, "cho": false, "cho bo": true,
 		"kiemtra": false, "kiem tra": false, "kiemtra thu": true, "kiem tra thu": true, "cuon 500": false, "cuon tat": true, "so": false, "tiep": false, "GRLTST01": false} {
 		if got := intemOwnerOnly(strings.Fields(in)); got != want {
 			t.Errorf("%q = %v", in, got)
