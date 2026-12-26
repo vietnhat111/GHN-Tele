@@ -39,14 +39,15 @@ const (
 
 // Lệnh.
 const (
-	OpHello = "chao"
-	OpPrint = "in"
-	OpTest  = "thu"
-	OpNew   = "nangcap" // gói bản mới của trạm in
-	OpWait  = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
-	OpLock  = "khoa"    // đặt / bỏ PIN
-	OpRoll  = "cuon"    // hỏi / khai cuộn giấy
-	OpRaw   = "tho"     // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
+	OpHello  = "chao"
+	OpPrint  = "in"
+	OpTest   = "thu"
+	OpNew    = "nangcap" // gói bản mới của trạm in
+	OpWait   = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
+	OpLock   = "khoa"    // đặt / bỏ PIN
+	OpRoll   = "cuon"    // hỏi / khai cuộn giấy
+	OpDriver = "driver"  // khám driver, máy in
+	OpRaw    = "tho"     // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
 
 // Cuộn giấy (OpRoll): việc cần làm.
@@ -68,6 +69,41 @@ type RollInfo struct {
 	Sensed bool  `json:"sensed,omitempty"` // máy in từng báo hết giấy / mở nắp → tự nhận thay cuộn được
 	Blind  bool  `json:"blind,omitempty"`  // không đọc được hàng đợi in → không đếm được tem in thẳng
 	Direct int   `json:"direct,omitempty"` // trong đó in thẳng từ máy có máy in
+}
+
+// Area: khổ giấy driver đang dùng, đơn vị 0,1 mm.
+type Area struct {
+	W   int `json:"w"`
+	H   int `json:"h"`
+	InW int `json:"inW"` // phần in được
+	InH int `json:"inH"`
+	DPI int `json:"dpi"`
+}
+
+// DriverInfo: kết quả khám driver và máy in (OpDriver).
+type DriverInfo struct {
+	Name    string `json:"name"`
+	Ver     string `json:"ver,omitempty"`
+	Maker   string `json:"maker,omitempty"`
+	Port    string `json:"port,omitempty"`
+	Bidi    bool   `json:"bidi,omitempty"`   // Windows bật giao tiếp hai chiều
+	Status  uint32 `json:"status,omitempty"` // PRINTER_STATUS_… lúc hỏi
+	Form    string `json:"form,omitempty"`
+	Set     Area   `json:"set"` // khổ đang đặt trong driver
+	Got     Area   `json:"got"` // khổ driver nhận khi xin 80 × 80
+	Counted bool   `json:"counted,omitempty"`
+	Pages   int    `json:"pages,omitempty"` // Windows đếm từ lúc dịch vụ in khởi động
+	Jobs    int    `json:"jobs,omitempty"`
+	Waiting int    `json:"waiting,omitempty"`
+	Blind   bool   `json:"blind,omitempty"` // không đọc được hàng đợi
+	Sensed  bool   `json:"sensed,omitempty"`
+	USBErr  string `json:"usbErr,omitempty"`
+	HasLPT  bool   `json:"hasLpt,omitempty"`
+	LPT     int    `json:"lpt,omitempty"` // byte tình trạng chuẩn USB
+	HasTSPL bool   `json:"hasTspl,omitempty"`
+	TSPL    int    `json:"tspl,omitempty"`  // trả lời của lệnh hỏi tình trạng TSPL
+	Miles   string `json:"miles,omitempty"` // quãng giấy máy in tự đếm
+	Model   string `json:"model,omitempty"`
 }
 
 // Tune: chỉnh tem trên giấy. Giá trị 0 = như gốc.
@@ -139,16 +175,17 @@ type Request struct {
 }
 
 type Reply struct {
-	OK      bool      `json:"ok"`
-	Queued  bool      `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
-	Msg     string    `json:"msg,omitempty"`
-	PC      string    `json:"pc,omitempty"`
-	Printer string    `json:"printer,omitempty"`
-	Ver     string    `json:"ver,omitempty"`    // bản trạm in; trống = 1.0.0
-	Locked  bool      `json:"locked,omitempty"` // có đặt PIN
-	Driver  string    `json:"driver,omitempty"` // OpHello: driver của máy in tem
-	Notices []Notice  `json:"notices,omitempty"`
-	Roll    *RollInfo `json:"roll,omitempty"` // OpRoll
+	OK      bool        `json:"ok"`
+	Queued  bool        `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
+	Msg     string      `json:"msg,omitempty"`
+	PC      string      `json:"pc,omitempty"`
+	Printer string      `json:"printer,omitempty"`
+	Ver     string      `json:"ver,omitempty"`    // bản trạm in; trống = 1.0.0
+	Locked  bool        `json:"locked,omitempty"` // có đặt PIN
+	Driver  string      `json:"driver,omitempty"` // OpHello: driver của máy in tem
+	Notices []Notice    `json:"notices,omitempty"`
+	Probe   *DriverInfo `json:"probe,omitempty"` // OpDriver
+	Roll    *RollInfo   `json:"roll,omitempty"`  // OpRoll
 }
 
 var (

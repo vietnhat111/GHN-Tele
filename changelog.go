@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.97.0",
+		New: []string{"🩺 /in driver: đọc driver và máy in ở trạm in — khổ giấy đang đặt, có báo hết giấy không, bộ đếm của Windows và của máy in."},
+	},
 	{Ver: "2.96.0",
 		New: []string{"🧻 Tự nhận ra lúc thay cuộn giấy nếu driver máy in báo hết giấy. Không chắc thì bot hỏi, không tự đếm lại bừa."},
 	},

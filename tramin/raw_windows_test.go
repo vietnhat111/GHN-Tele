@@ -75,3 +75,13 @@ func TestSpoolReal(t *testing.T) {
 	close(stop)
 	t.Logf("in thẳng %d, cuộn đã dùng %d, đoán %d", s.get().Direct, s.get().Roll.Used, s.get().Roll.Guess)
 }
+
+// Chạy tay: khám máy in TRAM_RAW.
+func TestProbeReal(t *testing.T) {
+	name := os.Getenv("TRAM_RAW")
+	if name == "" {
+		t.Skip("không có TRAM_RAW")
+	}
+	t.Logf("%+v", *probe(name))
+	t.Log(usbDevice(1))
+}

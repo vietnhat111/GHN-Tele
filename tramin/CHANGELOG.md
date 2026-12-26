@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.11.0
+- Khám driver theo yêu cầu của bot: khổ giấy, tình trạng, bộ đếm của Windows và của máy in. Chỉ đọc.
+
 ## 1.10.0
 - Tự nhận ra lúc thay cuộn giấy khi driver báo hết giấy cho Windows; không chắc thì hỏi chủ app.
 

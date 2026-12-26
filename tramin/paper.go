@@ -29,6 +29,7 @@ func paperOf(status, attrs uint32) paperState {
 type paperWatch struct {
 	out, door bool
 	since     time.Time // hết giấy từ lúc nào
+	fine      bool      // từng thấy bình thường: cờ «hết giấy» bật suốt đời thì không tin
 }
 
 type paperEvent int
@@ -95,7 +96,10 @@ func (r roll) reload(e paperEvent, now time.Time) (next roll, tell string, auto 
 
 // paper: 1 lần xem tình trạng giấy.
 func (s *station) paper(w *paperWatch, p paperState, now time.Time) {
-	if p.Known && (p.Out || p.Door) && !s.get().Sensed {
+	if p.Known && !p.Out && !p.Door {
+		w.fine = true
+	}
+	if w.fine && p.Known && (p.Out || p.Door) && !s.get().Sensed {
 		if err := s.edit(func(c *settings) { c.Sensed = true }); err != nil {
 			s.log(kBad, "Không lưu được cài đặt", err.Error())
 		}

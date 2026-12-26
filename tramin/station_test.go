@@ -35,7 +35,10 @@ func (f *fakeMachine) PC() string                           { return "MAY2" }
 func (f *fakeMachine) Printers() ([]winkit.Printer, error)  { return nil, nil }
 func (f *fakeMachine) Trouble(string) string                { return f.trouble }
 func (f *fakeMachine) SaveNotices(l []inproto.Notice) error { f.notices = l; return nil }
-func (f *fakeMachine) Driver(string) string                 { return "HPRT LPQ80" }
+func (f *fakeMachine) Probe(string) *inproto.DriverInfo {
+	return &inproto.DriverInfo{Name: "HPRT LPQ80"}
+}
+func (f *fakeMachine) Driver(string) string { return "HPRT LPQ80" }
 func (f *fakeMachine) Raw(_, title string, data []byte) error {
 	f.titles, f.raw = append(f.titles, title), string(data)
 	return f.err
