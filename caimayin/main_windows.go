@@ -38,6 +38,17 @@ func askBot() (r inproto.RawInfo, ok bool) {
 	return r, json.NewDecoder(c).Decode(&r) == nil
 }
 
+// desktop: thư mục Desktop của người đang dùng (có thể nằm trong OneDrive).
+func desktop() string {
+	for _, v := range []string{"USERPROFILE", "OneDrive"} {
+		d := filepath.Join(os.Getenv(v), "Desktop")
+		if st, err := os.Stat(d); err == nil && st.IsDir() {
+			return d
+		}
+	}
+	return os.TempDir()
+}
+
 // driverDirs: nơi driver tải về thường nằm.
 func driverDirs() []string {
 	disk, home := os.Getenv("SystemDrive")+`\`, os.Getenv("USERPROFILE")
@@ -74,10 +85,10 @@ func main() {
 		return
 	}
 	drv := pickDriver(winkit.Lines(out), info.Driver)
-	setup := ""
+	setup, logFile := "", filepath.Join(desktop(), logName)
 	if drv == "" {
 		if f := findInf(driverDirs(), info.Driver); f.path != "" {
-			drv, setup = f.driver, scriptDriver(f)
+			drv, setup = f.driver, scriptDriver(f, logFile)
 		}
 	}
 	if drv == "" {
@@ -98,13 +109,13 @@ func main() {
 	}
 	note := ""
 	if setup != "" {
-		note = " (cài từ driver đã tải về, mất khoảng 1 phút)"
+		note = " (cài từ driver đã tải về, mất khoảng 1 phút; dịch vụ in của máy có thể khởi động lại)"
 	}
 	if !winkit.Box(title, "Sẽ tạo máy in «"+printerName+"» trên máy này.\n\nDriver: "+drv+note+"\nIn ra: trạm in "+info.PC+"\n\nWindows sẽ hỏi quyền, bấm Yes. Làm luôn?", winkit.BoxAsk) {
 		return
 	}
 	if err := winkit.Admin(setup + scriptInstall(drv)); err != nil {
-		warn("Chưa tạo được máy in: " + err.Error())
+		warn("Chưa tạo được máy in: " + explain(err.Error(), logFile))
 		return
 	}
 	if winkit.Box(title, "Đã tạo máy in «"+printerName+"».\n\nTiếp theo chọn khổ giấy 80 x 80 mm trong cửa sổ sắp mở, bấm OK. Mở luôn?", winkit.BoxAsk) {
