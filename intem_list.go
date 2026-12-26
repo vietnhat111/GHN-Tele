@@ -37,8 +37,8 @@ type listText struct {
 }
 
 // listParse: thuần. Tin là danh sách khi có từ listMin dòng mã, mỗi dòng đúng 1 mã.
-// cmd = tin bắt đầu bằng /in: nhận cả dòng sai (để báo lại). Tin trơn thì phải chắc hơn: mã có cả chữ lẫn số
-// và ít nhất 4/5 số dòng là mã.
+// cmd = tin bắt đầu bằng /in: nhận cả dòng sai (để báo lại). Tin trơn thì phải chắc hơn: mã theo luật chặt
+// của orderCode và ít nhất 4/5 số dòng là mã.
 func listParse(text string, cmd bool) (l listText, ok bool) {
 	seen := map[string]bool{}
 	lines := 0
@@ -46,7 +46,7 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 		f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == '\r' || r == ',' || r == ';' })
 		if cmd && i == 0 && len(f) > 0 {
 			f = f[1:] // «/in»
-			if len(f) == 1 && !listCode(strings.ToUpper(f[0])) {
+			if len(f) == 1 && orderCode(f[0], cmd) == "" {
 				return l, false // «/in chu», «/in so»…
 			}
 		}
@@ -57,10 +57,13 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 			return l, false
 		}
 		lines++
-		c := strings.ToUpper(f[0])
+		c := orderCode(f[0], cmd)
 		switch {
-		case !listCode(c):
-			l.Bad = append(l.Bad, f[0])
+		case c == "":
+			if !seen[f[0]] {
+				seen[f[0]] = true
+				l.Bad = append(l.Bad, f[0])
+			}
 		case seen[c]:
 			l.Dup++
 		default:
@@ -70,11 +73,6 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 	}
 	good := len(l.Codes) + l.Dup
 	return l, good >= listMin && len(l.Codes) > 0 && (cmd || good*5 >= lines*4)
-}
-
-// listCode: mã đơn GHN có cả chữ lẫn số → số điện thoại, chữ thường không lọt vào.
-func listCode(c string) bool {
-	return intemCodeRe.MatchString(c) && strings.ContainsAny(c, "0123456789") && strings.ContainsAny(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 }
 
 // printJob: 1 danh sách đang chờ bấm nút hoặc đang in.

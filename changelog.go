@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.6",
+		Fixed: []string{
+			"🔤 Mã đơn toàn chữ, không có số nào, trước đây bị báo «không phải mã đơn» khi in danh sách. Giờ in được bình thường.",
+			"💬 Câu nói thường như «in giúp em đơn …», «… tới đâu rồi» cũng nhận mã toàn chữ.",
+		},
+	},
 	{Ver: "2.103.5",
 		New: []string{"🫥 Trạm in 1.16.0: cửa sổ để yên 1 phút thì tự ẩn xuống cạnh đồng hồ, vẫn in bình thường."},
 	},

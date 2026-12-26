@@ -396,8 +396,8 @@ func intemIntent(text string) []string {
 	var codes []string
 	seen := map[string]bool{}
 	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
-		c := strings.ToUpper(w)
-		if !intemCodeRe.MatchString(c) || !strings.ContainsAny(c, "0123456789") || !strings.ContainsAny(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") || seen[c] {
+		c := orderCode(w, false)
+		if c == "" || seen[c] {
 			continue
 		}
 		seen[c] = true

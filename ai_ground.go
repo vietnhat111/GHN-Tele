@@ -60,13 +60,13 @@ var (
 	timeTokRe   = regexp.MustCompile(`^\d+[HP]\d*$`)
 )
 
-// orderCodesIn: thuần — các chuỗi giống mã đơn GHN (có cả chữ lẫn số) trong câu.
+// orderCodesIn: thuần — các chuỗi giống mã đơn GHN trong câu.
 func orderCodesIn(q string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, w := range orderCodeRe.FindAllString(q, -1) {
-		c := strings.ToUpper(w)
-		if !strings.ContainsAny(c, "0123456789") || !strings.ContainsAny(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") || seen[c] {
+		c := orderCode(w, false)
+		if c == "" || seen[c] {
 			continue
 		}
 		if timeTokRe.MatchString(c) { // "19H30", "45P" là giờ / phút, không phải mã
