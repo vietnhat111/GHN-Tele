@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -36,6 +38,19 @@ func askBot() (r inproto.RawInfo, ok bool) {
 	return r, json.NewDecoder(c).Decode(&r) == nil
 }
 
+// driverDirs: nơi driver tải về thường nằm.
+func driverDirs() []string {
+	disk, home := os.Getenv("SystemDrive")+`\`, os.Getenv("USERPROFILE")
+	l := []string{disk + "Seagull", disk + "HPRT"}
+	if home != "" {
+		l = append(l, filepath.Join(home, "Desktop"), filepath.Join(home, "Downloads"))
+	}
+	if exe, err := os.Executable(); err == nil {
+		l = append(l, filepath.Dir(exe))
+	}
+	return l
+}
+
 // printUI: rundll32 tự đọc dòng lệnh → phải tự ghép.
 func printUI(flag string) {
 	c := exec.Command("rundll32.exe")
@@ -59,13 +74,19 @@ func main() {
 		return
 	}
 	drv := pickDriver(winkit.Lines(out), info.Driver)
+	setup := ""
+	if drv == "" {
+		if f := findInf(driverDirs(), info.Driver); f.path != "" {
+			drv, setup = f.driver, scriptDriver(f)
+		}
+	}
 	if drv == "" {
 		want := info.Driver
 		if want == "" {
 			want = "HPRT " + defModel
 		}
 		text := "Máy này chưa có driver của máy in tem.\n\nMáy có máy in đang dùng driver: " + want +
-			"\nMáy này cần cài đúng loại đó, rồi mở lại tiện ích.\n\n"
+			"\nTải driver về, mở ra cho nó bung vào C:\\Seagull (bộ cài báo Restart thì cứ đóng lại), rồi chạy lại tiện ích.\n\n"
 		if model(want) == defModel && !escMode(want) {
 			if winkit.Box(title, text+"Mở trang tải driver HPRT LPQ80 bây giờ?", winkit.BoxAsk) {
 				_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", driverURL).Start()
@@ -75,10 +96,14 @@ func main() {
 		warn(text + "Lấy bộ cài driver ở máy đó chép sang là chắc nhất.")
 		return
 	}
-	if !winkit.Box(title, "Sẽ tạo máy in «"+printerName+"» trên máy này.\n\nDriver: "+drv+"\nIn ra: trạm in "+info.PC+"\n\nWindows sẽ hỏi quyền, bấm Yes. Làm luôn?", winkit.BoxAsk) {
+	note := ""
+	if setup != "" {
+		note = " (cài từ driver đã tải về, mất khoảng 1 phút)"
+	}
+	if !winkit.Box(title, "Sẽ tạo máy in «"+printerName+"» trên máy này.\n\nDriver: "+drv+note+"\nIn ra: trạm in "+info.PC+"\n\nWindows sẽ hỏi quyền, bấm Yes. Làm luôn?", winkit.BoxAsk) {
 		return
 	}
-	if err := winkit.Admin(scriptInstall(drv)); err != nil {
+	if err := winkit.Admin(setup + scriptInstall(drv)); err != nil {
 		warn("Chưa tạo được máy in: " + err.Error())
 		return
 	}

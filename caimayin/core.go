@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	version     = "1.0.0"
+	version     = "1.1.0"
 	printerName = "Tem GHN"
 	portName    = "GHN_TEM_47881"
 	defModel    = "LPQ80"
