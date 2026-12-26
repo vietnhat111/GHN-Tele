@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ghn-tele/inproto"
@@ -12,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.8.0"
+const version = "1.9.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -48,6 +49,8 @@ type settings struct {
 	Opened  bool   `json:"opened"`        // đã mở tường lửa
 	Day     string `json:"day,omitempty"` // đếm tem trong ngày
 	Count   int    `json:"count,omitempty"`
+	Direct  int    `json:"direct,omitempty"` // trong đó in thẳng từ máy này
+	Roll    roll   `json:"roll,omitempty"`
 }
 
 // station: nhận lệnh từ bot, in lần lượt từng tem.
@@ -66,6 +69,8 @@ type station struct {
 	printMu sync.Mutex // máy in làm từng việc
 	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
 	badVer  string     // bản mới chạy không nổi ở máy này → không thử lại (giữ printMu)
+
+	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
 
 	pubKey  string // khoá công khai phát hành (test thay được)
 	restart func() // mở bản mới, đóng bản này (main_windows.go)
@@ -116,6 +121,8 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		r.OK = r.Msg == ""
 	case inproto.OpRaw:
 		s.printRaw(&r, q)
+	case inproto.OpRoll:
+		s.setRoll(&r, q)
 	case inproto.OpTest:
 		s.print(&r, testTitle, testLabel(), q.Tune)
 	case inproto.OpPrint:
@@ -177,34 +184,27 @@ func (s *station) printRaw(r *inproto.Reply, q inproto.Request) {
 	if r.Msg = s.trouble(r.Printer); r.Msg != "" {
 		return
 	}
+	var tem inproto.LabelCount
+	_, _ = tem.Write(data)
+	n, sure, _ := tem.Done()
+	n = max(n, 1)
 	switch err := s.m.Raw(r.Printer, rawTitle, data); {
 	case errors.Is(err, errQueued):
 		r.OK, r.Queued = true, true
+		s.used(n, !sure, true, false)
 		s.log(kGood, rawTitle, "Đã chuyển ra máy in")
 	case err != nil:
 		r.Msg, r.Queued = err.Error(), errors.Is(err, errPartial)
 		s.log(kBad, rawTitle, upperFirst(err.Error()))
 	default:
 		r.OK = true
+		s.used(n, !sure, true, false)
 		s.log(kGood, rawTitle, "Đã in xong")
 	}
 }
 
-// count: đếm tem in trong ngày (không tính trang thử).
-func (s *station) count(title string) {
-	if title == testTitle {
-		return
-	}
-	today := dayOf(time.Now())
-	if err := s.edit(func(c *settings) {
-		if c.Day != today {
-			c.Day, c.Count = today, 0
-		}
-		c.Count++
-	}); err != nil {
-		s.log(kBad, "Không lưu được số đếm", err.Error())
-	}
-}
+// count: 1 tem của bot vừa ra (trang thử tốn giấy nhưng không tính vào số tem hôm nay).
+func (s *station) count(title string) { s.used(1, false, title != testTitle, false) }
 
 // upgrade: đợi in xong tem đang dở, kiểm chữ ký, thế bản mới.
 func (s *station) upgrade(p stationpkg.Pack) error {

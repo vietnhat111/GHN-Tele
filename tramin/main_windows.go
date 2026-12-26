@@ -394,6 +394,7 @@ func main() {
 	hidden := inTray && st.Printer != "" && st.Paired && st.Opened // còn việc phải làm thì để cửa sổ hiện
 	if !startUI(actions{
 		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: func() { remove(s) }, quit: func() { quitByUser(s) },
+		swapRoll: s.swapRoll,
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
 		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
 		settings: s.get, trouble: func() string { return s.trouble(s.get().Printer) },
@@ -417,5 +418,6 @@ func main() {
 	if err := l.start(); err != nil {
 		fail(busy, inproto.Port)
 	}
+	go countDirect(s, nil)
 	select {} // cửa sổ, cổng nhận lệnh đều chạy ở luồng riêng; thoát bằng quit
 }

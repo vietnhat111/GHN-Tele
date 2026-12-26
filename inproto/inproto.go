@@ -45,8 +45,29 @@ const (
 	OpNew   = "nangcap" // gói bản mới của trạm in
 	OpWait  = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
 	OpLock  = "khoa"    // đặt / bỏ PIN
+	OpRoll  = "cuon"    // hỏi / khai cuộn giấy
 	OpRaw   = "tho"     // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
+
+// Cuộn giấy (OpRoll): việc cần làm.
+const (
+	RollAsk  = ""    // chỉ hỏi
+	RollNew  = "moi" // vừa lắp cuộn Size tem (0 = như cuộn trước)
+	RollLeft = "con" // chỉnh lại: còn Size tem
+	RollOff  = "tat"
+	RollMax  = 20000
+)
+
+// RollInfo: cuộn giấy và số tem hôm nay.
+type RollInfo struct {
+	Size   int   `json:"size"` // 0 = chưa khai
+	Left   int   `json:"left"`
+	At     int64 `json:"at,omitempty"`    // giây Unix, lúc lắp
+	Guess  int   `json:"guess,omitempty"` // số lệnh không rõ mấy tem, tính tạm 1
+	Today  int   `json:"today,omitempty"`
+	Blind  bool  `json:"blind,omitempty"`  // không đọc được hàng đợi in → không đếm được tem in thẳng
+	Direct int   `json:"direct,omitempty"` // trong đó in thẳng từ máy có máy in
+}
 
 // Tune: chỉnh tem trên giấy. Giá trị 0 = như gốc.
 type Tune struct {
@@ -112,18 +133,21 @@ type Request struct {
 	Job   string `json:"job,omitempty"`
 	Part  int    `json:"part,omitempty"`
 	Last  bool   `json:"last,omitempty"`
+	Roll  string `json:"roll,omitempty"` // OpRoll
+	Size  int    `json:"size,omitempty"`
 }
 
 type Reply struct {
-	OK      bool     `json:"ok"`
-	Queued  bool     `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
-	Msg     string   `json:"msg,omitempty"`
-	PC      string   `json:"pc,omitempty"`
-	Printer string   `json:"printer,omitempty"`
-	Ver     string   `json:"ver,omitempty"`    // bản trạm in; trống = 1.0.0
-	Locked  bool     `json:"locked,omitempty"` // có đặt PIN
-	Driver  string   `json:"driver,omitempty"` // OpHello: driver của máy in tem
-	Notices []Notice `json:"notices,omitempty"`
+	OK      bool      `json:"ok"`
+	Queued  bool      `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
+	Msg     string    `json:"msg,omitempty"`
+	PC      string    `json:"pc,omitempty"`
+	Printer string    `json:"printer,omitempty"`
+	Ver     string    `json:"ver,omitempty"`    // bản trạm in; trống = 1.0.0
+	Locked  bool      `json:"locked,omitempty"` // có đặt PIN
+	Driver  string    `json:"driver,omitempty"` // OpHello: driver của máy in tem
+	Notices []Notice  `json:"notices,omitempty"`
+	Roll    *RollInfo `json:"roll,omitempty"` // OpRoll
 }
 
 var (

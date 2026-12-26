@@ -181,6 +181,8 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 		return text + "\n\n" + kho, nil, true
 	case "cho": // 🖥 lệnh in từ máy kho đang chờ
 		return rawCommand(args[1:], private, now), nil, true
+	case "cuon", "giay": // 🧻 cuộn giấy
+		return rollCommand(cfg, args[1:]), nil, true
 	case "khoa", "pin":
 		return lockCommand(cfg, args[1:], private), nil, true
 	case "nhac":

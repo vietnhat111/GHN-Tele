@@ -156,6 +156,13 @@ func (v view) lastLabel() string {
 	return "Chưa có"
 }
 
+func (v view) rollText() string {
+	if n := v.St.Roll.left(); n > 0 {
+		return fmt.Sprintf("Còn khoảng %d tem", n)
+	}
+	return "Hết, thay cuộn mới"
+}
+
 const (
 	headY, headH = pad, 84
 	midY         = headY + headH + 12
@@ -195,7 +202,11 @@ func (v view) compose() []shape {
 	mid := statH
 	if v.St.Paired {
 		half := (in - 12) / 2
-		for i, c := range [][2]string{{"Hôm nay", fmt.Sprintf("%d tem", v.today())}, {"Tem gần nhất", v.lastLabel()}} {
+		second := [2]string{"Tem gần nhất", v.lastLabel()}
+		if v.St.Roll.Size > 0 {
+			second = [2]string{"Cuộn giấy", v.rollText()}
+		}
+		for i, c := range [][2]string{{"Hôm nay", fmt.Sprintf("%d tem", v.today())}, second} {
 			x := pad + i*(half+12)
 			out = append(out, shape{Type: shCard, R: box4{x, midY, half, statH}},
 				shape{Type: shText, R: box4{x + 14, midY + 11, half - 28, 18}, Text: c[0], Style: stMuted},

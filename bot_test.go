@@ -17,7 +17,11 @@ func botTestDir(t *testing.T) func() {
 	dir := t.TempDir()
 	oe, oc, ol := exeDir, cfgPath, logPath
 	exeDir, cfgPath, logPath = dir, dir+"/config.json", dir+"/log"
-	return func() { exeDir, cfgPath, logPath = oe, oc, ol }
+	return func() {
+		stationWG.Wait() // việc nền còn đọc cấu hình → xong hết mới trả thư mục cũ
+		rawTellWG.Wait()
+		exeDir, cfgPath, logPath = oe, oc, ol
+	}
 }
 
 func user(id string) *tgUser { return &tgUser{ID: json.RawMessage(id), FirstName: "Lê"} }

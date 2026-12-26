@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,8 +27,8 @@ const (
 	fontFace   = "Segoe UI"
 	iconIDs    = 8 // số hiệu biểu tượng nhúng trong exe nằm trong khoảng 1…iconIDs
 
-	menuShow, menuTest, menuQuit, menuCode, menuRemove = 1, 2, 3, 4, 5
-	pickBase                                           = 1000 // mục chọn máy in trong menu
+	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll = 1, 2, 3, 4, 5, 6
+	pickBase                                                     = 1000 // mục chọn máy in trong menu
 
 	wmNull, wmSize, wmPaint, wmClose, wmErase   = 0x0, 0x5, 0xF, 0x10, 0x14
 	wmSetCursor, wmKeyDown, wmTimer             = 0x20, 0x100, 0x113
@@ -189,6 +190,7 @@ func wakeOther() bool {
 // actions: việc của các nút. Chạy ngoài luồng cửa sổ, mỗi lúc 1 việc.
 type actions struct {
 	test, open, code, remove, quit func()
+	swapRoll                       func() // đã thay cuộn giấy
 	printers                       func() (names []string, current string)
 	setPrinter                     func(string)
 	settings                       func() settings
@@ -252,7 +254,7 @@ func say(k kind, title, note string) {
 	}
 	u.mu.Lock()
 	u.events = addEvent(u.events, event{time.Now(), k, title, note})
-	if k == kBad {
+	if k == kBad || title == rollLowTitle {
 		u.alert = title
 		if note != "" {
 			u.alert += ": " + note
@@ -588,8 +590,20 @@ func (u *ui) popup(items []menuItem) uintptr {
 	return id
 }
 
+// rollItem: mục thay cuộn giấy, chỉ có khi chủ app đã khai cuộn mấy tem.
+func (u *ui) rollItem() []menuItem {
+	n := u.act.settings().Roll.Size
+	if n <= 0 {
+		return nil
+	}
+	return []menuItem{{menuRoll, "Đã thay cuộn giấy (" + strconv.Itoa(n) + " tem)", false}}
+}
+
 func (u *ui) trayMenu() {
-	switch u.popup([]menuItem{{menuShow, "Mở cửa sổ", false}, {menuTest, "In thử", false}, {}, {menuQuit, "Thoát", false}}) {
+	items := append([]menuItem{{menuShow, "Mở cửa sổ", false}, {menuTest, "In thử", false}}, u.rollItem()...)
+	switch u.popup(append(items, menuItem{}, menuItem{menuQuit, "Thoát", false})) {
+	case menuRoll:
+		u.do(u.act.swapRoll)
 	case menuShow:
 		u.show()
 	case menuTest:
@@ -693,7 +707,9 @@ func (u *ui) askPrinters() {
 }
 
 func (u *ui) moreMenu() {
-	switch u.popup([]menuItem{{menuCode, "Mã ghép nối mới…", false}, {menuRemove, "Gỡ trạm in khỏi máy này…", false}}) {
+	switch u.popup(append(u.rollItem(), []menuItem{{menuCode, "Mã ghép nối mới…", false}, {menuRemove, "Gỡ trạm in khỏi máy này…", false}}...)) {
+	case menuRoll:
+		u.do(u.act.swapRoll)
 	case menuCode:
 		if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion) == idYes {
 			u.guard("tạo mã ghép nối mới", func() { u.do(u.act.code) })

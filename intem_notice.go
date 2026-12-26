@@ -36,11 +36,11 @@ func stationListenOnce(cfg Config) time.Duration {
 	if cfg.StationKey == "" || cfg.StationAddr == "" || cfg.TelegramPersonal == "" {
 		return listenRetry
 	}
-	code, err := openSecret(cfg.StationKey)
+	key, err := stationKeys.open(cfg.StationKey)
 	if err != nil {
 		return listenRetry
 	}
-	r, err := stationCall(cfg.StationAddr, inproto.NewKey(code), inproto.Request{Op: inproto.OpWait, Ack: cfg.StationSeen}, listenWait)
+	r, err := stationCall(cfg.StationAddr, key, inproto.Request{Op: inproto.OpWait, Ack: cfg.StationSeen}, listenWait)
 	if err != nil {
 		return listenRetry
 	}

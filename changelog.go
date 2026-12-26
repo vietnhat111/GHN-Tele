@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.95.0",
+		New: []string{"🧻 /in cuon 500: khai cuộn giấy, bot nhắn khi còn khoảng 30 tem. Đếm cả tem in qua bot, in từ máy kho và in thẳng ở máy có máy in."},
+	},
 	{Ver: "2.94.2",
 		Fixed: []string{
 			"Máy tắt đột ngột không còn làm mất tin báo xe: tin được ghi xuống đĩa cùng lúc với việc ghi nhớ xe, mở máy lại là gửi tiếp.",

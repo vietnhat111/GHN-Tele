@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.9.0
+- Đếm cả tem in thẳng từ máy này (đọc số trang trong hàng đợi in của Windows, không đọc nội dung).
+- Theo dõi cuộn giấy: còn khoảng 30 tem thì hiện ở cạnh đồng hồ và báo chủ app. Lắp cuộn mới: Thêm… → Đã thay cuộn giấy.
+
 ## 1.8.0
 - Nhận lệnh in từ mọi phần mềm trên máy kho (máy in «Tem GHN»), qua bot, mã hoá như tem thường.
 

@@ -157,6 +157,7 @@ func (win) Raw(printer, title string, data []byte) error {
 	if job == 0 {
 		return fmt.Errorf("Windows không nhận lệnh in (%v)", e)
 	}
+	markOwn(uint32(job))
 	if ok, _, e := pStartPageP.Call(h); ok == 0 {
 		pAbortP.Call(h)
 		return fmt.Errorf("không mở được trang in (%v)", e)
@@ -265,6 +266,7 @@ func draw(h uintptr, printer, title string, img image.Image, t inproto.Tune) (ui
 		return 0, fmt.Errorf("Windows không nhận lệnh in (%v)", e)
 	}
 	job := uint32(r)
+	markOwn(job)
 	stop := func(what string, e error) (uint32, error) {
 		pAbortDoc.Call(dc)
 		return 0, fmt.Errorf("%s (%v)", what, e)

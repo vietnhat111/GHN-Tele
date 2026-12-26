@@ -42,3 +42,36 @@ func TestRawStationServe(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Chạy tay: in thẳng (giả làm phần mềm khác) ra TRAM_RAW, xem bộ đếm có thấy đủ không.
+func TestSpoolReal(t *testing.T) {
+	name := os.Getenv("TRAM_RAW")
+	if name == "" {
+		t.Skip("không có TRAM_RAW")
+	}
+	h, err := openPrinter(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pClosePrinter.Call(h)
+	s := newStation(win{}, settings{Printer: name, Paired: true, Roll: newRoll(100, time.Now())}, func(k kind, title, note string) { t.Log(title, note) })
+	stop := make(chan struct{})
+	go countDirect(s, stop)
+	time.Sleep(time.Second)
+	for i := 0; i < 5; i++ {
+		id, err := draw(h, name, "Phần mềm khác", testLabel(), inproto.Tune{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ownJobs.Lock()
+		delete(ownJobs.at, id)
+		ownJobs.Unlock()
+		l, ok := listJobs(h)
+		t.Logf("lệnh %d: %+v %v", id, l, ok)
+		time.Sleep(700 * time.Millisecond)
+	}
+	s.handleLocalTest() // của trạm in: chỉ đếm 1 lần
+	time.Sleep(3 * time.Second)
+	close(stop)
+	t.Logf("in thẳng %d, cuộn đã dùng %d, đoán %d", s.get().Direct, s.get().Roll.Used, s.get().Roll.Guess)
+}
