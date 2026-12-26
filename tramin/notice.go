@@ -17,7 +17,7 @@ const (
 	noticeWait   = 50 * time.Second // bot hỏi, chưa có tin thì đợi tối đa bấy lâu
 	deliverWait  = 3 * time.Second  // trước khi tắt: đợi bot lấy tin
 	deliverFlush = 300 * time.Millisecond
-	aliveGap     = 10 * time.Second
+	botLost      = 30 * time.Minute
 	pinTries     = 5
 	pinRest      = time.Minute
 )
@@ -34,7 +34,7 @@ type inbox struct {
 }
 
 func newInbox(list []inproto.Notice, save func([]inproto.Notice) error) *inbox {
-	b := &inbox{save: save, list: list, wake: make(chan struct{})}
+	b := &inbox{save: save, list: list, wake: make(chan struct{}), heard: time.Now()}
 	for _, n := range list {
 		b.last = max(b.last, n.ID)
 	}
@@ -56,11 +56,11 @@ func (b *inbox) put(n inproto.Notice, now time.Time) error {
 	return b.save(b.list)
 }
 
-// alive: bot vừa hỏi tin gần đây → tin gửi bây giờ sẽ tới ngay.
-func (b *inbox) alive(now time.Time) bool {
+// lost: lâu rồi không thấy bot nào hỏi tin.
+func (b *inbox) lost(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return now.Sub(b.heard) < aliveGap
+	return now.Sub(b.heard) > botLost
 }
 
 // ring: đánh thức bot đang đợi (giữ mu).
@@ -124,6 +124,13 @@ func (s *station) report(text string) {
 }
 
 // ---- PIN
+
+// canReset: được hiện mục gỡ trạm in, đổi mã ghép nối. Máy dùng chung mà chưa đặt PIN thì ẩn đi, trừ khi chưa ghép nối
+// hoặc bot đã bỏ máy này (không còn ai đặt PIN được nữa).
+func (s *station) canReset(now time.Time) bool {
+	st := s.get()
+	return st.PIN != "" || !st.Paired || s.box.lost(now)
+}
 
 // setPIN: bot đặt / bỏ PIN ("" = bỏ).
 func (s *station) setPIN(pin string) string {

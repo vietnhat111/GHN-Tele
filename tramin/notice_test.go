@@ -128,3 +128,27 @@ func TestLockAndReportOverHTTP(t *testing.T) {
 		t.Errorf("bỏ PIN: %+v", r)
 	}
 }
+
+func TestCanReset(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		st   settings
+		at   time.Time
+		want bool
+	}{
+		{settings{Paired: true}, now, false},
+		{settings{Paired: true, PIN: "4821"}, now, true},
+		{settings{}, now, true},
+		{settings{Paired: true}, now.Add(botLost + time.Minute), true}, // bot đã bỏ máy này
+	} {
+		s := newStation(&fakeMachine{}, c.st, func(kind, string, string) {})
+		if got := s.canReset(c.at); got != c.want {
+			t.Errorf("%+v: %v", c.st, got)
+		}
+	}
+	s := newStation(&fakeMachine{}, settings{Paired: true}, func(kind, string, string) {})
+	s.box.take(0, 0)
+	if s.canReset(time.Now().Add(botLost / 2)) {
+		t.Error("bot vừa hỏi tin thì vẫn ẩn")
+	}
+}

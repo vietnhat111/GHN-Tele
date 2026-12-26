@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.103.4",
+		New: []string{"🔒 Trạm in 1.15.0: hỏi PIN trước rồi mới cho gỡ hay đổi mã ghép nối; chưa đặt PIN thì ẩn hai mục đó. Đặt PIN: /in khoa 4821 trong chat riêng."},
+	},
 	{Ver: "2.103.3",
 		Fixed: []string{"Trạm in 1.14.3: bỏ phần quét mã in lại, vì nó nhận nhầm mã đang quét vào Chrome rồi in ra tem. In lại hoặc in danh sách thì gửi mã ở Telegram."},
 	},

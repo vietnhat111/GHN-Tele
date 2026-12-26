@@ -44,8 +44,9 @@ const (
 	nifMessage, nifIcon, nifTip, nifInfo        = 0x1, 0x2, 0x4, 0x10
 	idiApp, idcArrow, idcHand                   = 32512, 32512, 32649
 	tpmFlags                                    = 0x100 | 0x80 | 0x2 // trả mã mục, không gửi thông báo, nhận chuột phải
-	mfChecked, mfSeparator                      = 0x8, 0x800
+	mfGrayed, mfChecked, mfSeparator            = 0x1, 0x8, 0x800
 	mbYesNo, mbQuestion, mbError, mbTop         = 0x4, 0x20, 0x10, 0x40000
+	mbNo                                        = 0x100 // chọn sẵn «Không»
 	idYes                                       = 6
 	wsWindow                                    = 0xC00000 | 0x80000 | 0x20000 // tiêu đề, menu hệ thống, nút thu nhỏ
 	cwDefault                                   = 0x80000000
@@ -198,6 +199,7 @@ type actions struct {
 	printers                       func() (names []string, current string)
 	setPrinter                     func(string)
 	settings                       func() settings
+	canReset                       func() bool // được hiện mục gỡ, đổi mã
 	trouble                        func() string
 	pinAlarm                       func() // sai PIN nhiều lần
 }
@@ -568,6 +570,7 @@ type menuItem struct {
 	id    uintptr
 	text  string // "" = vạch ngăn
 	check bool
+	off   bool // chỉ để đọc, không bấm được
 }
 
 func (u *ui) popup(items []menuItem) uintptr {
@@ -583,6 +586,9 @@ func (u *ui) popup(items []menuItem) uintptr {
 		}
 		if it.check {
 			flags |= mfChecked
+		}
+		if it.off {
+			flags |= mfGrayed
 		}
 		pAppendMenu.Call(m, flags, it.id, uintptr(unsafe.Pointer(wide(strings.ReplaceAll(it.text, "&", "&&")))))
 	}
@@ -600,12 +606,12 @@ func (u *ui) rollItem() []menuItem {
 	if n <= 0 {
 		return nil
 	}
-	return []menuItem{{menuRoll, "Đã thay cuộn giấy (" + strconv.Itoa(n) + " tem)", false}}
+	return []menuItem{{id: menuRoll, text: "Đã thay cuộn giấy (" + strconv.Itoa(n) + " tem)"}}
 }
 
 func (u *ui) trayMenu() {
-	items := append([]menuItem{{menuShow, "Mở cửa sổ", false}, {menuTest, "In thử", false}}, u.rollItem()...)
-	switch u.popup(append(items, menuItem{}, menuItem{menuQuit, "Thoát", false})) {
+	items := append([]menuItem{{id: menuShow, text: "Mở cửa sổ"}, {id: menuTest, text: "In thử"}}, u.rollItem()...)
+	switch u.popup(append(items, menuItem{}, menuItem{id: menuQuit, text: "Thoát"})) {
 	case menuRoll:
 		u.do(u.act.swapRoll)
 	case menuShow:
@@ -623,7 +629,7 @@ func (u *ui) pickPrinter() {
 	u.mu.Unlock()
 	var items []menuItem
 	for i, n := range names {
-		items = append(items, menuItem{pickBase + uintptr(i), n, n == cur})
+		items = append(items, menuItem{id: pickBase + uintptr(i), text: n, check: n == cur})
 	}
 	if id := int(u.popup(items)) - pickBase; id >= 0 && id < len(names) {
 		u.do(func() { u.act.setPrinter(names[id]) })
@@ -711,17 +717,26 @@ func (u *ui) askPrinters() {
 }
 
 func (u *ui) moreMenu() {
-	switch u.popup(append(u.rollItem(), []menuItem{{menuCode, "Mã ghép nối mới…", false}, {menuRemove, "Gỡ trạm in khỏi máy này…", false}}...)) {
+	items := append(u.rollItem(), menuItem{id: menuCode, text: "Mã ghép nối mới…"}, menuItem{id: menuRemove, text: "Gỡ trạm in khỏi máy này…"})
+	if !u.act.canReset() {
+		items = append(u.rollItem(), menuItem{text: "Gỡ, đổi mã ghép nối: chủ app đặt PIN trước", off: true})
+	}
+	// PIN đúng rồi mới hỏi lại cho chắc: người lạ không tới được câu hỏi
+	switch u.popup(items) {
 	case menuRoll:
 		u.do(u.act.swapRoll)
 	case menuCode:
-		if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion) == idYes {
-			u.guard("tạo mã ghép nối mới", func() { u.do(u.act.code) })
-		}
+		u.guard("tạo mã ghép nối mới", func() {
+			if box(u.wnd, "Tạo mã ghép nối mới? Bot phải ghép nối lại mới in được. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion|mbNo) == idYes {
+				u.do(u.act.code)
+			}
+		})
 	case menuRemove:
-		if box(u.wnd, "Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion) == idYes {
-			u.guard("gỡ trạm in", func() { u.do(u.act.remove) })
-		}
+		u.guard("gỡ trạm in", func() {
+			if box(u.wnd, "Gỡ trạm in khỏi máy này? Bot sẽ không in được nữa. Chủ app sẽ nhận được thông báo.", mbYesNo|mbQuestion|mbNo) == idYes {
+				u.do(u.act.remove)
+			}
+		})
 	}
 }
 

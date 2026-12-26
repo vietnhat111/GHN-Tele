@@ -11,7 +11,7 @@ import (
 )
 
 // version: biến (không phải hằng) để build thử 2 bản khác nhau bằng -ldflags "-X main.version=…".
-var version = "2.103.3"
+var version = "2.103.4"
 
 const (
 	appTitle  = "GHN Đã đến kho → Telegram"

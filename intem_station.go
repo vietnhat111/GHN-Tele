@@ -210,7 +210,7 @@ func stationCommand(cfg Config, args []string, private bool) string {
 		if err := updateCfg(func(c *Config) { c.StationKey, c.StationAddr, c.StationAuto, c.PrintPaper = "", "", false, false }); err != nil {
 			return "⚠️ Không lưu được: " + esc(err.Error())
 		}
-		return "🗑 Đã bỏ trạm in, /in chỉ gửi ảnh. Trên máy có máy in, mở cửa sổ trạm in, bấm «Gỡ trạm in»."
+		return "🗑 Đã bỏ trạm in, /in chỉ gửi ảnh. Trên máy có máy in, mở cửa sổ trạm in, bấm Thêm… → «Gỡ trạm in». Máy chưa đặt PIN thì khoảng 30 phút nữa mục này mới hiện."
 	}
 	addr, key, r, err := stationOpen(cfg)
 	if err != nil {

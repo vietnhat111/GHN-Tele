@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.15.0
+- Gỡ trạm in, tạo mã ghép nối mới: nhập đúng PIN rồi mới hiện câu hỏi, và chọn sẵn «Không».
+- Chưa đặt PIN thì ẩn hai mục này. Chưa ghép nối, hoặc bot vắng mặt quá 30 phút thì vẫn hiện để còn gỡ được.
+
 ## 1.14.3
 - Bỏ phần quét mã in lại tem: cửa sổ trạm in nhận nhầm mã người dùng đang quét vào Chrome. In lại hoặc in danh sách thì làm ở Telegram.
 - Cửa sổ trạm in không tự được chọn khi phần mềm khác đóng cửa sổ, bấm nút cũng không giành bàn phím.
