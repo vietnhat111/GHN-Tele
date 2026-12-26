@@ -165,7 +165,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			owner := isOwner(cfg, m.From)
 			team := cfg.PrintGroup && chatID == cfg.TelegramChat
 			if team || (owner && ok) {
-				handleIntem(cfg, intemWho{chat: chatTarget{chat: chatID, thread: m.MessageThreadID}, owner: owner, inTeam: team, ask: team, name: friendlyName(m.From.display())}, args)
+				handleIntem(cfg, intemWho{chat: chatTarget{chat: chatID, thread: m.MessageThreadID}, owner: owner, inTeam: team, ask: team, name: friendlyName(m.From.display()), from: rawIDString(m.From.ID)}, args)
 				return true
 			}
 		}

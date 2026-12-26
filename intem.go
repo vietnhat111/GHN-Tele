@@ -125,10 +125,11 @@ var (
 type intemWho struct {
 	chat   chatTarget // nơi gõ lệnh
 	owner  bool
-	inTeam bool   // gõ trong nhóm kho và chủ app đã bật /in nhom bat → in được, không có ảnh tem (intem_nhom.go)
+	inTeam bool   // gõ trong nhóm kho và chủ app đã bật /in nhom bat → vào hàng đợi in (intem_nhom.go)
 	ask    bool   // câu nói thường, không phải lệnh → hỏi bằng nút rồi mới in
 	text   string // nguyên tin nhắn (để đọc danh sách mỗi dòng 1 mã)
 	name   string
+	from   string // id Telegram người gõ
 }
 
 // print: được in giấy không.
@@ -138,7 +139,7 @@ func (w intemWho) print() bool { return w.owner || w.inTeam }
 // của chủ app in giấy thêm. Trong nhóm kho: chỉ ra giấy, không có ảnh (teamPrint). Trả "" khi không cần nhắn thêm.
 func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if l, ok := listParse(who.text, true); ok && who.print() && strings.Contains(strings.TrimSpace(who.text), "\n") {
-		return listOpen(cfg, who, l, true, now)
+		return listOpen(cfg, who, l, true, false, now)
 	}
 	if len(args) == 0 && who.print() && cfg.StationKey != "" {
 		menuOpen(cfg, who)
@@ -186,7 +187,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 		if !who.print() || cfg.StationKey == "" {
 			return fmt.Sprintf("🖨 Mỗi lần xem tối đa %d tem (vừa gửi %d mã).", intemMaxCodes, len(codes))
 		}
-		return listOpen(cfg, who, listText{Codes: codes}, true, now)
+		return listOpen(cfg, who, listText{Codes: codes}, true, again, now)
 	}
 	if who.inTeam && (cfg.StationKey != "" || !who.owner) {
 		return teamPrint(cfg, who, codes, again, now)
@@ -307,7 +308,7 @@ func intemTeamSetting(cfg Config, args []string) string {
 		safeGo("menu-nhom", func() { menu(c) }) // thêm / bỏ /in trong menu "/" của nhóm
 	}
 	if cfg.PrintGroup {
-		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ là ra giấy ngay ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Ảnh tem có thông tin khách nên em không gửi vào nhóm. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
+		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ là ra giấy ngay ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Gửi trơn mã thì hiện nút In giấy và Xem ảnh; ảnh chỉ gửi khi có người bấm, không chuyển tiếp được, tự xoá sau 10 phút. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
 	}
 	return "👥 /in cho nhóm: <b>đang tắt</b> — chỉ chủ app dùng được. Bật: /in nhom bat"
 }
@@ -337,9 +338,9 @@ func intemPaperSetting(cfg Config, args []string) string {
 	}
 	if cfg.StationKey != "" {
 		if cfg.StationAuto {
-			return "🖨 Trạm in: <b>in thẳng</b> — gõ /in là ra giấy ngay. Muốn xem ảnh rồi mới bấm in: /in may tat\nTrong nhóm thì luôn in thẳng, không có ảnh."
+			return "🖨 Trạm in: <b>in thẳng</b> — gõ /in là ra giấy ngay. Muốn xem ảnh rồi mới bấm in: /in may tat\nTrong nhóm thì /in MÃ luôn in thẳng."
 		}
-		return "🖨 Trạm in: <b>xem trước</b> — /in gửi ảnh, anh bấm nút 🖨 dưới ảnh mới ra giấy. Muốn in thẳng: /in may bat\nTrong nhóm thì luôn in thẳng, không có ảnh."
+		return "🖨 Trạm in: <b>xem trước</b> — /in gửi ảnh, anh bấm nút 🖨 dưới ảnh mới ra giấy. Muốn in thẳng: /in may bat\nTrong nhóm thì /in MÃ luôn in thẳng."
 	}
 	if cfg.PrintPaper {
 		return "🖨 In giấy ra máy kho: <b>đang bật</b> — /in vừa gửi ảnh vừa in ra máy in mặc định của máy kho. Tắt: /in may tat"

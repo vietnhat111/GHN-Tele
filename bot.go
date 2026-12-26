@@ -596,7 +596,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở /in cho nhóm.", true)
 			return
 		}
-		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team, text: m.Text, name: friendlyName(m.From.display())}, args)
+		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team, text: m.Text, name: friendlyName(m.From.display()), from: rawIDString(m.From.ID)}, args)
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

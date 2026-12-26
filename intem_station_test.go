@@ -42,7 +42,8 @@ func TestStationPairAndPrint(t *testing.T) {
 	opened, photos, _ := intemTestSetup(t)
 	got, reply := stationTestSetup(t)
 	me := ownerAt("42")
-	base := Config{TelegramPersonal: "42", Session: "S", LocationID: "1"}
+	tgTap(t)
+	base := Config{TelegramToken: "T", TelegramPersonal: "42", Session: "S", LocationID: "1"}
 
 	if r := intemReply(base, me, []string{"tram"}, time.Now()); !strings.Contains(r, "Chưa có trạm in") {
 		t.Error(r)
@@ -76,7 +77,8 @@ func TestStationPairAndPrint(t *testing.T) {
 	<-photos
 	// anh em trong nhóm (đã /in nhom bat) in giấy như chủ app
 	team := intemWho{chat: chatTarget{chat: "-100"}, inTeam: true}
-	if intemReply(cfg, team, []string{"GRL7CCCC"}, now.Add(20*time.Second)); len(*got) != 3 {
+	intemReply(cfg, team, []string{"GRL7CCCC"}, now.Add(20*time.Second))
+	if listWG.Wait(); len(*got) != 3 {
 		t.Error("nhóm phải in được")
 	}
 	if len(photos) != 0 {

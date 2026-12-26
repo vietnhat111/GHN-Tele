@@ -308,7 +308,7 @@ func (o *outbox) step(c Config, now time.Time) (did bool, wait time.Duration) {
 			m.Short = head + m.Short
 		}
 	}
-	to.Part, err = sendOne(c, chatTarget{to.Chat, to.Thread}, m, to.Part)
+	to.Part, err = sendOne(c, chatTarget{chat: to.Chat, thread: to.Thread}, m, to.Part)
 	return true, 0
 }
 

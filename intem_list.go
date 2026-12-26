@@ -20,14 +20,16 @@ const (
 	listMax       = 300 // mã / danh sách
 	listTeamHour  = 400 // anh em trong nhóm: tem in / giờ, cả in lẻ
 	listTTL       = 2 * time.Hour
-	listKeep      = 30              // số danh sách nhớ cùng lúc
+	listKeep      = 300             // số thẻ nhớ cùng lúc
 	listAhead     = 4               // lấy sẵn trước máy in ngần này tem
 	listEditEvery = 6 * time.Second // Telegram hạn chế sửa tin dồn dập
 	listGiveUp    = 5               // ngần này mã liền không lấy được tem → lỗi chung, dừng
 	listLong      = time.Minute     // in lâu hơn thế thì nhắn tin mới lúc xong
 	listNameMax   = 12              // số mã kể tên trong tin
 
-	listGo, listRest, listStop, listDrop = "in", "con", "dung", "bo"
+	listGo, listRest, listStop, listDrop, listRush, listResume = "in", "con", "dung", "bo", "gap", "chay"
+
+	listOld = "Nút này cũ rồi, gửi lại mã giúp em nha."
 )
 
 // listText: danh sách đọc được từ tin nhắn.
@@ -79,24 +81,38 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 	return l, good >= listMin && len(l.Codes) > 0 && (cmd || good*5 >= lines*4)
 }
 
-// printJob: 1 danh sách đang chờ bấm nút hoặc đang in.
+// printJob: 1 lượt in (1 hay nhiều mã): đang hiện nút, đang chờ hoặc đang in.
 type printJob struct {
 	ID   string
 	L    listText
 	Rest []string // các mã hôm nay chưa in
-	Name string   // ai gửi
+	Name string   // ai gửi / ai bấm in
+	From string   // id Telegram của người đó
 	At   time.Time
 	Note string // cuộn giấy không đủ…
 
-	stop chan struct{} // khác nil = đang in
-	once sync.Once
+	// hàng đợi (intem_hang.go), giữ bằng listMu
+	state  jobState
+	codes  []string // các mã sẽ in
+	again  bool     // đã đồng ý in lại mã in rồi
+	rush   bool     // được chen lên trước
+	queued time.Time
+	done   int
+	last   string   // tem vừa ra
+	mixed  []string // tem người khác chen vào giữa
+	cfg    Config
+	to     chatTarget
+	stop   chan struct{}
+	once   sync.Once
+
+	msg   sync.Mutex // giữ msgID và thứ tự sửa tin
+	msgID int64
 }
 
 var (
 	listMu   sync.Mutex
 	listSeq  int
 	listJobs = map[string]*printJob{}
-	listNow  *printJob // đang in; mỗi lúc 1 danh sách
 	listHits []listHit
 	listWG   sync.WaitGroup // test chờ
 )
@@ -104,12 +120,6 @@ var (
 type listHit struct {
 	at time.Time
 	n  int
-}
-
-func listIdle() bool {
-	listMu.Lock()
-	defer listMu.Unlock()
-	return listNow == nil
 }
 
 func listPut(j *printJob, now time.Time) {
@@ -121,7 +131,7 @@ func listPut(j *printJob, now time.Time) {
 	for len(listJobs) > listKeep {
 		old := ""
 		for k, x := range listJobs {
-			if x != listNow && x != j && (old == "" || x.At.Before(listJobs[old].At)) {
+			if x.state == jobCard && x != j && (old == "" || x.At.Before(listJobs[old].At)) {
 				old = k
 			}
 		}
@@ -156,27 +166,6 @@ func listSpendLocked(owner bool, n int, now time.Time) string {
 	}
 	listHits = append(listHits, listHit{now, n})
 	return ""
-}
-
-// listTake: giữ máy in cho danh sách này. msg khác rỗng = chưa in được.
-func listTake(id string, owner bool, n int, now time.Time) (j *printJob, msg string) {
-	listMu.Lock()
-	defer listMu.Unlock()
-	j = listJobs[id]
-	switch {
-	case j == nil || now.Sub(j.At) > listTTL:
-		return nil, "Danh sách này cũ rồi, gửi lại giúp em nha."
-	case listNow == j:
-		return nil, "Em đang in danh sách này rồi."
-	case listNow != nil:
-		return nil, "Em đang in danh sách của " + listNow.Name + ", xong rồi bấm lại nha."
-	}
-	if msg = listSpendLocked(owner, n, now); msg != "" {
-		return nil, msg
-	}
-	j.stop, j.once = make(chan struct{}), sync.Once{}
-	listNow = j
-	return j, ""
 }
 
 // listLeft: thuần — bỏ các mã đã ra giấy trong ngày.
@@ -222,11 +211,15 @@ func listCardText(j *printJob) string {
 	n := len(j.L.Codes)
 	l := []string{fmt.Sprintf("📋 <b>Danh sách %d tem</b> · %s → %s", n, esc(j.L.Codes[0]), esc(j.L.Codes[n-1]))}
 	if n == 1 {
-		l[0] = "🖨 In tem <b>" + esc(j.L.Codes[0]) + "</b>?"
+		l[0] = "📦 <b>" + esc(j.L.Codes[0]) + "</b>"
 	}
 	l = append(l, listSkipped(j.L)...)
 	if k := n - len(j.Rest); k > 0 {
-		l = append(l, fmt.Sprintf("♻️ %d mã hôm nay đã in rồi.", k))
+		s := fmt.Sprintf("♻️ %d mã hôm nay đã in rồi.", k)
+		if n == 1 {
+			s = "♻️ Hôm nay in rồi."
+		}
+		l = append(l, s)
 	}
 	if j.Note != "" {
 		l = append(l, j.Note)
@@ -237,13 +230,17 @@ func listCardText(j *printJob) string {
 func listCardKeys(j *printJob) map[string]interface{} {
 	n, rest := len(j.L.Codes), len(j.Rest)
 	data := func(act string) string { return listPrefix + j.ID + ":" + act }
+	if n == 1 {
+		text := "🖨 In giấy"
+		if rest == 0 {
+			text = "🖨 In lại"
+		}
+		return kb([]btn{{text, data(listGo)}, photoBtn(j.L.Codes[0])})
+	}
 	first := []btn{{fmt.Sprintf("🖨 In %d tem", n), data(listGo)}}
 	switch {
 	case rest == 0:
 		first[0].Text = fmt.Sprintf("🖨 In lại cả %d tem", n)
-		if n == 1 {
-			first[0].Text = "🖨 In lại 1 tem"
-		}
 	case rest < n:
 		first = []btn{{fmt.Sprintf("🖨 In %d tem chưa in", rest), data(listRest)}, {fmt.Sprintf("In cả %d", n), data(listGo)}}
 	}
@@ -253,7 +250,10 @@ func listCardKeys(j *printJob) map[string]interface{} {
 // listResult: kết quả in 1 danh sách.
 type listResult struct {
 	Total, Done, Queued int
-	One                 string   // danh sách chỉ có 1 mã này
+	One                 string   // lượt chỉ có 1 mã này
+	Halt                bool     // máy in có chuyện → cả hàng dừng
+	Skipped             int      // mã người khác vừa in, không in nữa
+	Old                 bool     // chờ quá lâu, bỏ
 	Bad                 []string // không lấy được tem
 	BadWhy              []string // lý do của từng mã đó
 	Skip                []string // dòng bỏ qua khi đọc danh sách (HTML)
@@ -279,6 +279,12 @@ func listBadText(bad, why []string) (out []string) {
 }
 
 func listDoneText(r listResult, name string) string {
+	switch {
+	case r.Old:
+		return fmt.Sprintf("⌛ %d tem của %s chờ quá 2 giờ nên em không in nữa. Còn cần thì gửi lại nha.", r.Total, esc(name))
+	case r.Total == 0:
+		return strings.Join(append([]string{"👌 <b>Không có tem nào phải in</b> cho " + esc(name)}, r.Skip...), "\n")
+	}
 	head := "✅ <b>In xong danh sách"
 	if r.Why != "" || len(r.Rest) > 0 {
 		head = "⏸ <b>Dừng in danh sách"
@@ -289,7 +295,7 @@ func listDoneText(r listResult, name string) string {
 	}
 	l := []string{fmt.Sprintf("%s của %s</b>: %d/%d tem · %s", head, esc(name), r.Done+r.Queued, r.Total, durVi(max(r.Took, time.Minute)))}
 	if r.One != "" && r.Done == 1 {
-		l[0] = "✅ Đã in tem <b>" + esc(r.One) + "</b>"
+		l[0] = "✅ Đã in <b>" + esc(r.One) + "</b> cho " + esc(name)
 	}
 	if r.Why != "" {
 		l = append(l, r.Why)
@@ -315,51 +321,55 @@ func canPrint(cfg Config, from *tgUser, chatID string) bool {
 	return isOwner(cfg, from) || cfg.PrintGroup && cfg.TelegramChat != "" && chatID == cfg.TelegramChat && from != nil && !from.IsBot
 }
 
-// listPlain: tin trơn toàn mã đơn, mỗi dòng 1 mã → hiện nút in. false = không phải danh sách.
+// listPlain: tin trơn chỉ có mã đơn, 1 mã hay mỗi dòng 1 mã → hiện nút in. false = tin khác.
 func listPlain(cfg Config, m *tgIncoming, now time.Time) bool {
 	chat := rawIDString(m.Chat.ID)
 	if cfg.StationKey == "" || !canPrint(cfg, m.From, chat) {
 		return false
 	}
 	l, ok := listParse(m.Text, false)
+	if c := oneCode(m.Text); c != "" {
+		l, ok = listText{Codes: []string{c}}, true
+	}
 	if !ok {
 		return false
 	}
-	who := intemWho{chat: chatTarget{chat: chat, thread: m.MessageThreadID}, owner: isOwner(cfg, m.From), inTeam: chat == cfg.TelegramChat, name: friendlyName(m.From.display())}
+	who := intemWho{chat: chatTarget{chat: chat, thread: m.MessageThreadID}, owner: isOwner(cfg, m.From), inTeam: chat == cfg.TelegramChat, name: friendlyName(m.From.display()), from: rawIDString(m.From.ID)}
 	safeGo("danh sách in", func() {
-		if r := listOpen(freshCfg(cfg), who, l, false, now); r != "" {
+		if r := listOpen(freshCfg(cfg), who, l, false, false, now); r != "" {
 			_ = sendTelegramAt(cfg, who.chat, r, true)
 		}
 	})
 	return true
 }
 
-// listOpen: nhận danh sách. direct = in luôn nếu không có gì phải hỏi. Trả câu nhắn, "" = đã tự gửi tin.
-func listOpen(cfg Config, who intemWho, l listText, direct bool, now time.Time) string {
+// listOpen: nhận 1 lượt in. direct = xếp hàng in luôn nếu không có gì phải hỏi. again = mã in rồi vẫn in.
+// Trả câu nhắn, "" = đã tự gửi tin.
+func listOpen(cfg Config, who intemWho, l listText, direct, again bool, now time.Time) string {
 	if cfg.StationKey == "" {
 		return "🖨 In theo danh sách cần có trạm in. " + stationHelp
 	}
-	if n := len(l.Codes); n > listMax {
+	n := len(l.Codes)
+	if n > listMax {
 		return fmt.Sprintf("📋 Danh sách %d mã dài quá, mỗi lần tối đa %d mã. Chia ra gửi giúp em nha.", n, listMax)
 	}
 	if who.name == "" {
 		who.name = "chủ app"
 	}
-	j := &printJob{L: l, Rest: listLeft(l.Codes, loadSoIn(), now), Name: who.name, Note: listPaper(cfg, len(l.Codes))}
+	j := &printJob{L: l, Rest: listLeft(l.Codes, loadSoIn(), now), Name: who.name, From: who.from, cfg: cfg, to: who.chat}
+	if n > 1 { // 1 tem thì khỏi hỏi cuộn giấy, đỡ phải chờ
+		j.Note = listPaper(cfg, n)
+	}
 	listPut(j, now)
-	if direct && len(l.Bad) == 0 && len(j.Rest) == len(l.Codes) && j.Note == "" {
-		_, msg := listTake(j.ID, who.owner, len(l.Codes), now)
+	if direct && len(l.Bad) == 0 && (again || len(j.Rest) == n) && j.Note == "" {
+		j.codes, j.again = l.Codes, again
+		msg := qSubmit(j, who.owner, now)
 		if msg == "" {
-			listStart(cfg, j, l.Codes, who.chat, 0)
 			return ""
 		}
-		j.Note = "⏳ " + esc(strings.TrimPrefix(msg, "⏳ ")) // chưa in được ngay: nói rõ vì sao còn phải bấm
+		j.Note = "⏳ " + esc(strings.TrimPrefix(msg, "⏳ ")) // chưa nhận được: nói rõ vì sao còn phải bấm
 	}
-	p := tgSendParams(who.chat.chat, who.chat.thread, listCardText(j), true)
-	p["reply_markup"] = listCardKeys(j)
-	if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-		logf("[in] Gửi nút in danh sách: %v", err)
-	}
+	j.say(cfg, listCardText(j), listCardKeys(j))
 	return ""
 }
 
@@ -386,11 +396,10 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		return
 	}
 	id, act, _ := strings.Cut(strings.TrimPrefix(cb.Data, listPrefix), ":")
+	owner, from, msgID := isOwner(cfg, cb.From), rawIDString(cb.From.ID), int64(cb.Message.MessageID)
 	listMu.Lock()
-	j, running := listJobs[id], false
-	if j != nil {
-		running = listNow == j
-	}
+	j := listJobs[id]
+	running := j != nil && j.state == jobRun
 	listMu.Unlock()
 	switch act {
 	case listStop:
@@ -400,35 +409,50 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		}
 		j.once.Do(func() { close(j.stop) })
 		answer("⏹ Em dừng sau tem đang in.")
-		return
+	case listResume:
+		if !qResume(cfg) {
+			answer("Không còn lượt nào đang chờ.")
+			return
+		}
+		answer("🖨 Em in tiếp…")
+	case listRush:
+		if msg := qRush(j); msg != "" {
+			answer(msg)
+			return
+		}
+		answer("⚡ Em in ngay sau tem đang in.")
 	case listDrop:
-		if running {
-			answer("Em đang in danh sách này rồi.")
+		if msg := qDrop(id, from, owner); msg != "" {
+			answer(msg)
+			return
+		}
+		answer("Đã bỏ.")
+		listEdit(cfg, chat, msgID, "✖️ Đã bỏ, không in.", nil)
+	case listGo, listRest:
+		if j == nil {
+			answer(listOld)
 			return
 		}
 		listMu.Lock()
-		delete(listJobs, id)
+		if j.state == jobCard {
+			j.codes, j.again = j.L.Codes, j.again || len(j.Rest) < len(j.L.Codes)
+			if act == listRest {
+				j.codes, j.again = j.Rest, false
+			}
+			j.cfg, j.to, j.From = cfg, chat, from
+			if s := friendlyName(cb.From.display()); s != "" {
+				j.Name = s
+			}
+		}
 		listMu.Unlock()
-		answer("Đã bỏ.")
-		listEdit(cfg, chat, int64(cb.Message.MessageID), "✖️ Đã bỏ danh sách này, không in.", nil)
-		return
-	case listGo, listRest:
+		if msg := qSubmit(j, owner, now); msg != "" {
+			answer(msg)
+			return
+		}
+		answer("🖨 Em nhận rồi…")
 	default:
 		answer("")
-		return
 	}
-	var codes []string
-	if j != nil {
-		if codes = j.L.Codes; act == listRest {
-			codes = j.Rest
-		}
-	}
-	if _, msg := listTake(id, isOwner(cfg, cb.From), len(codes), now); msg != "" {
-		answer(msg)
-		return
-	}
-	answer("🖨 Đang in…")
-	listStart(cfg, j, codes, chat, int64(cb.Message.MessageID))
 }
 
 func listEdit(cfg Config, to chatTarget, id int64, text string, keys map[string]interface{}) {
@@ -439,69 +463,6 @@ func listEdit(cfg Config, to chatTarget, id int64, text string, keys map[string]
 	if err := tgCall(cfg.TelegramToken, "editMessageText", p); err != nil {
 		logf("[in] Sửa tin danh sách: %v", err)
 	}
-}
-
-// listStart: in ở nền (đã giữ máy bằng listTake). msgID = tin đang có nút; 0 = gửi tin mới.
-func listStart(cfg Config, j *printJob, codes []string, to chatTarget, msgID int64) {
-	listWG.Add(1)
-	safeGo("in danh sách", func() {
-		defer listWG.Done()
-		res := listResult{Total: len(codes), Rest: codes, Why: "⚠️ Em gặp lỗi lạ giữa chừng."}
-		start := time.Now()
-		keys := kb([]btn{{"⏹ Dừng", listPrefix + j.ID + ":" + listStop}})
-		show := func(n int) string {
-			return fmt.Sprintf("🖨 Đang in danh sách của %s: <b>%d/%d</b> tem", esc(j.Name), n, len(codes))
-		}
-		defer func() { // kể cả khi lỗi lạ: nhả máy in, báo kết quả, cho in tiếp phần còn lại
-			if len(codes) == 1 {
-				res.One = codes[0]
-			}
-			res.Took, res.Skip = time.Since(start), listSkipped(j.L)
-			if k := len(j.L.Codes) - len(codes); k > 0 {
-				res.Skip = append(res.Skip, fmt.Sprintf("♻️ %d mã hôm nay đã in rồi, em không in lại.", k))
-			}
-			listMu.Lock()
-			listNow = nil
-			listMu.Unlock()
-			text, more := listDoneText(res, j.Name), map[string]interface{}(nil)
-			if len(res.Rest) > 0 {
-				next := &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name}
-				listPut(next, time.Now())
-				more = kb([]btn{{fmt.Sprintf("🖨 In tiếp %d tem", len(res.Rest)), listPrefix + next.ID + ":" + listGo}})
-			}
-			logf("[in] Danh sách %d tem: in %d, lỗi %d, còn %d", res.Total, res.Done+res.Queued, len(res.Bad), len(res.Rest))
-			if msgID != 0 && res.Took < listLong && more == nil && len(res.Bad) == 0 {
-				listEdit(cfg, to, msgID, text, nil)
-				return
-			}
-			if msgID != 0 {
-				listEdit(cfg, to, msgID, "🖨 Danh sách của "+esc(j.Name)+": kết quả ở tin dưới 👇", nil)
-			}
-			p := tgSendParams(to.chat, to.thread, text)
-			if more != nil {
-				p["reply_markup"] = more
-			}
-			if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
-				logf("[in] Báo kết quả danh sách: %v", err)
-			}
-		}()
-		if msgID != 0 {
-			listEdit(cfg, to, msgID, show(0), keys)
-		} else {
-			p := tgSendParams(to.chat, to.thread, show(0), true)
-			p["reply_markup"] = keys
-			if r, err := tgCallResult(cfg.TelegramToken, "sendMessage", p); err == nil {
-				msgID = firstID(r)
-			}
-		}
-		last := time.Now()
-		res = listRun(cfg, codes, j.stop, func(n int) {
-			if msgID != 0 && time.Since(last) >= listEditEvery {
-				last = time.Now()
-				listEdit(cfg, to, msgID, show(n), keys)
-			}
-		})
-	})
 }
 
 func firstID(r json.RawMessage) int64 {
@@ -517,8 +478,9 @@ type fetchedTem struct {
 	err  error
 }
 
+// between: gọi trước mỗi tem (cho lượt gấp chen vào), trả lý do nếu phải dừng.
 // listRun: lấy tem và in xen kẽ: trong lúc máy in chạy thì tem sau đã được lấy sẵn. Giữ đúng thứ tự.
-func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done int)) (res listResult) {
+func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done int, code string), between func() string) (res listResult) {
 	res.Total = len(codes)
 	ready, quit := make(chan fetchedTem, listAhead), make(chan struct{})
 	var fetching sync.WaitGroup
@@ -528,10 +490,7 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 		defer close(ready)
 		for i, c := range codes {
 			it := fetchedTem{i: i, shot: temShot{code: c}}
-			var link string
-			if link, it.err = intemFetch(freshCfg(cfg), c); it.err == nil {
-				it.shot.png, it.err = intemShot(link)
-			}
+			it.shot.png, it.err = temGet(freshCfg(cfg), c)
 			select {
 			case ready <- it:
 			case <-quit:
@@ -577,6 +536,10 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 			continue
 		}
 		streak = 0
+		if why := between(); why != "" {
+			res.Rest, res.Why, res.Halt = codes[it.i:], why, true
+			return res
+		}
 		intemMu.Lock()
 		r := stationPrint(freshCfg(cfg), []temShot{it.shot}, true, time.Now())
 		intemMu.Unlock()
@@ -588,10 +551,10 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 			if len(r.Unsure) > 0 {
 				at++ // có thể đã ra giấy: không tự in lại
 			}
-			res.Rest, res.Why = codes[at:], strings.Join(r.Warn, "\n")
+			res.Rest, res.Why, res.Halt = codes[at:], strings.Join(r.Warn, "\n"), true
 			return res
 		}
 		at = it.i + 1
-		step(res.Done + res.Queued)
+		step(res.Done+res.Queued, code)
 	}
 }

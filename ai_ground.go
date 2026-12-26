@@ -38,7 +38,7 @@ func aiFactsBlock(cfg Config) string {
 		b.WriteString("/" + c.cmd + ": " + c.desc + "\n")
 	}
 	if cfg.PrintGroup {
-		b.WriteString("/in MÃĐƠN: in tem ra giấy ở trạm in (cả nhóm dùng được; hoặc nói «MÃ in tem» rồi bấm nút; gửi mỗi dòng 1 mã thì in theo danh sách; không gửi ảnh tem vào nhóm). Gõ /in để mở bảng nút\n")
+		b.WriteString("/in MÃĐƠN: in tem ra giấy ở trạm in (cả nhóm dùng được; gửi trơn mã đơn thì hiện nút In giấy và Xem ảnh, mỗi dòng 1 mã thì in theo danh sách; nhiều người gửi thì in lần lượt). Gõ /in để mở bảng nút\n")
 	} else {
 		b.WriteString("/in MÃĐƠN: xem và in tem của đơn (chỉ chủ app)\n")
 	}

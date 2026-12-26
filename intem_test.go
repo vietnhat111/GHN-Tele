@@ -84,6 +84,12 @@ func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *m
 		return ids, nil
 	}
 	t.Cleanup(func() { intemBase, intemOpen, intemSnap, tgSendPhotos, intemMenuSync = oldB, oldO, oldS, oldP, oldM })
+	temKeepMu.Lock()
+	temKeeps = map[string]temKept{}
+	temKeepMu.Unlock()
+	photoMu.Lock()
+	photoLive = map[string]time.Time{}
+	photoMu.Unlock()
 	intemMu.Lock()
 	intemLast, intemAny = map[string]time.Time{}, time.Time{}
 	intemMu.Unlock()

@@ -17,7 +17,7 @@ import (
 )
 
 // Ảnh tem (2.65.0, 2.65.1 thành mặc định): chụp trang tem (Chrome ẩn, chỉ chụp không in), cắt lề trắng,
-// gửi vào chat riêng của chủ app. Từ 2.104.0 không gửi vào nhóm nữa.
+// gửi vào chat riêng của chủ app. Vào nhóm chỉ khi có người bấm Xem ảnh (intem_nhom.go).
 
 const (
 	snapW, snapH  = 700, 2400 // cao đủ cho tem 2–3 tờ (trang tem căn giữa → cửa sổ thấp bị mất phần đầu)
@@ -192,6 +192,9 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 		_ = w.WriteField("message_thread_id", fmt.Sprint(to.thread))
 	}
 	_ = w.WriteField("disable_notification", "true")
+	if to.secret {
+		_ = w.WriteField("protect_content", "true")
+	}
 	method := "sendPhoto"
 	if len(shots) == 1 {
 		_ = w.WriteField("caption", caption)

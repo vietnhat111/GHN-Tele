@@ -22,6 +22,20 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.105.0",
+		New: []string{
+			"📦 Gửi trơn mã đơn vào nhóm là có 2 nút: 🖨 In giấy và 🖼 Xem ảnh. Mã hôm nay in rồi thì nút đổi thành In lại.",
+			"⏳ Hàng đợi in chung: nhiều người gửi cùng lúc thì em in lần lượt, xong phần ai em nhắn tên người đó. Cần gấp thì bấm ⚡ In trước.",
+			"🖼 Ảnh tem trong nhóm chỉ gửi khi có người bấm, không chuyển tiếp được, tự xoá sau 10 phút.",
+			"📋 /in cho xem được cả hàng đợi của nhóm.",
+		},
+		Fixed: []string{
+			"🔁 Hai người cùng gửi một mã thì chỉ ra 1 tem.",
+			"📚 Tem in lẻ trong nhóm không còn chen vào giữa danh sách của người khác.",
+			"🧻 Máy in hết giấy hay mất kết nối thì cả hàng dừng, giữ nguyên thứ tự, bấm In tiếp là chạy lại.",
+			"⚡ Xem ảnh rồi in, hoặc in thêm trong 10 phút thì khỏi lấy lại tem từ GHN, ra giấy nhanh hơn.",
+		},
+	},
 	{Ver: "2.104.0",
 		New: []string{
 			"🖨 Gõ /in là hiện bảng nút: in tiếp, in lại, hàng chờ, sổ in, nhãn chữ to. Chat riêng của chủ app thêm Cài đặt và Sửa lỗi. Lệnh cũ vẫn gõ được.",

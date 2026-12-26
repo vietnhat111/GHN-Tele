@@ -149,6 +149,7 @@ func (c Config) notifyMode() string {
 type chatTarget struct {
 	chat   string
 	thread int
+	secret bool // ảnh có thông tin khách: chặn chuyển tiếp và lưu
 }
 
 // targets: nơi nhận tin theo chế độ đã chọn (bỏ qua nơi chưa có ID).
@@ -156,13 +157,13 @@ func (c Config) targets() []chatTarget {
 	var out []chatTarget
 	mode := c.notifyMode()
 	if (mode == "group" || mode == "both") && c.TelegramChat != "" {
-		out = append(out, chatTarget{c.TelegramChat, c.TelegramThread})
+		out = append(out, chatTarget{chat: c.TelegramChat, thread: c.TelegramThread})
 	}
 	if (mode == "personal" || mode == "both") && c.TelegramPersonal != "" {
-		out = append(out, chatTarget{c.TelegramPersonal, 0})
+		out = append(out, chatTarget{chat: c.TelegramPersonal, thread: 0})
 	}
 	if len(out) == 0 && c.TelegramChat != "" {
-		out = append(out, chatTarget{c.TelegramChat, c.TelegramThread})
+		out = append(out, chatTarget{chat: c.TelegramChat, thread: c.TelegramThread})
 	}
 	return out
 }

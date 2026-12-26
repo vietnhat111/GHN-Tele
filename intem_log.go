@@ -180,7 +180,7 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 		}
 		return text + "\n\n" + kho, nil, true
 	case "cho": // 🖥 lệnh in từ máy kho đang chờ
-		return rawCommand(args[1:], private, now), nil, true
+		return queueCommand(args[1:], private, now), nil, true
 	case "doan": // ✂️ in lại một đoạn danh sách máy kho
 		return keepCommand(args[1:], now), nil, true
 	case "kiemtra", "kiem", "check": // 🩺 đường in từ máy kho

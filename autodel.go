@@ -17,7 +17,7 @@ import (
 const (
 	delMaxAge   = 47 * time.Hour // quá 48 giờ Telegram không cho xoá
 	delBatch    = 100            // deleteMessages nhận tối đa 100 tin / lần
-	delInterval = 10 * time.Minute
+	delInterval = time.Minute    // ảnh tem phải xoá đúng hẹn
 )
 
 // delKinds: loại tin được dọn ("ai" = câu trả lời của trợ lý AI).
@@ -30,7 +30,8 @@ type delItem struct {
 	Chat  string `json:"chat"`
 	ID    int64  `json:"id"`
 	At    int64  `json:"at"`
-	Hours int    `json:"h,omitempty"` // >0: hạn riêng của tin này (ảnh tem: 24 giờ), không theo cài đặt chung
+	Hours int    `json:"h,omitempty"` // >0: hạn riêng của tin này (giờ), không theo cài đặt chung
+	Mins  int    `json:"m,omitempty"` // >0: như trên nhưng tính bằng phút (ảnh tem trong nhóm)
 }
 
 var delMu sync.Mutex
@@ -60,18 +61,31 @@ func rememberDel(c Config, kind, chat string, id int64, now time.Time) {
 	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli()}))
 }
 
+// rememberDelAfter: tin phải xoá sau đúng `life` dù «tự dọn tin cũ» đang tắt (ảnh tem có thông tin khách).
+func rememberDelAfter(chat string, id int64, life time.Duration, now time.Time) {
+	if id <= 0 {
+		return
+	}
+	delMu.Lock()
+	defer delMu.Unlock()
+	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli(), Mins: int(life / time.Minute)}))
+}
+
 // dueDeletes: tách danh sách thành tin đến hạn xoá, tin còn giữ (tin quá 47 giờ bỏ luôn).
 func dueDeletes(l []delItem, hours int, now time.Time) (due, keep []delItem) {
 	for _, x := range l {
 		age := now.Sub(time.UnixMilli(x.At))
-		h := hours
+		life := time.Duration(hours) * time.Hour
 		if x.Hours > 0 {
-			h = x.Hours
+			life = time.Duration(x.Hours) * time.Hour
+		}
+		if x.Mins > 0 {
+			life = time.Duration(x.Mins) * time.Minute
 		}
 		switch {
 		case age >= delMaxAge:
 			// quá hạn Telegram cho xoá → bỏ
-		case h > 0 && age >= time.Duration(h)*time.Hour:
+		case life > 0 && age >= life:
 			due = append(due, x)
 		default:
 			keep = append(keep, x)
@@ -89,7 +103,7 @@ func sweepOld(c Config, now time.Time) {
 	if c.AutoDelHours <= 0 { // đã tắt → quên tin dọn theo cài đặt chung, chỉ giữ tin có hạn riêng (ảnh tem)
 		due, keep = ownTTL(due), ownTTL(keep)
 	}
-	if len(l) > 0 {
+	if len(keep) != len(l) { // không đổi thì khỏi ghi đĩa mỗi phút
 		saveDelLocked(keep)
 	}
 	delMu.Unlock()
@@ -134,7 +148,7 @@ func sweepOld(c Config, now time.Time) {
 	}
 }
 
-// sweeper: chạy nền, 10 phút dọn 1 lần.
+// sweeper: chạy nền, 1 phút xem 1 lần.
 func sweeper(stop <-chan struct{}) {
 	t := time.NewTicker(delInterval)
 	defer t.Stop()
@@ -143,7 +157,7 @@ func sweeper(stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-t.C:
-			safeRun("dọn tin cũ", func() { sweepOld(loadCfg(), time.Now()) })
+			safeRun("dọn tin cũ", func() { sweepOld(loadCfg(), time.Now()); temSweep(time.Now()) })
 		}
 	}
 }
@@ -159,7 +173,7 @@ func autoDelLabel(c Config) string {
 func ownTTL(l []delItem) []delItem {
 	var out []delItem
 	for _, x := range l {
-		if x.Hours > 0 {
+		if x.Hours > 0 || x.Mins > 0 {
 			out = append(out, x)
 		}
 	}

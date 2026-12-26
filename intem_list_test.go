@@ -69,12 +69,13 @@ func TestListTexts(t *testing.T) {
 
 // listRig: GHN giả (mã có chữ BAD thì lỗi), trạm in giả ghi lại thứ tự tem.
 type listRig struct {
-	mu      sync.Mutex
-	printed []string
-	hook    func(code string) (inproto.Reply, error)
-	left    int
-	log     func() string
-	cfg     Config
+	mu       sync.Mutex
+	printed  []string
+	hook     func(code string) (inproto.Reply, error)
+	hookNext func(code string) (inproto.Reply, error) // ưu tiên hơn hook, đổi được giữa chừng (giữ mu)
+	left     int
+	log      func() string
+	cfg      Config
 }
 
 func (r *listRig) got() string { r.mu.Lock(); defer r.mu.Unlock(); return strings.Join(r.printed, " ") }
@@ -100,7 +101,14 @@ func newListRig(t *testing.T) *listRig {
 		case inproto.OpRoll:
 			return inproto.Reply{OK: true, Roll: &inproto.RollInfo{Size: 500, Left: r.left}}, nil
 		case inproto.OpPrint:
-			if r.hook != nil {
+			r.mu.Lock()
+			next := r.hookNext
+			r.mu.Unlock()
+			if next != nil {
+				if a, err := next(q.Label); err != nil || !a.OK {
+					return a, err
+				}
+			} else if r.hook != nil {
 				if a, err := r.hook(q.Label); err != nil || !a.OK {
 					return a, err
 				}
@@ -116,7 +124,7 @@ func newListRig(t *testing.T) *listRig {
 		stationWG.Wait()
 		stationCall, stationPack = oldC, oldP
 		listMu.Lock()
-		listJobs, listNow, listHits = map[string]*printJob{}, nil, nil
+		listJobs, listHits, qWait, qRun, qPause = map[string]*printJob{}, nil, nil, nil, ""
 		listMu.Unlock()
 	})
 	sealed, _ := sealSecret("ABCDEFGHJKLM")
@@ -191,7 +199,7 @@ func TestListPlainCard(t *testing.T) {
 	if m := r.press(key, "99", "-200"); !strings.Contains(m, "Chưa được mở quyền") {
 		t.Error(m)
 	}
-	if m := r.press(key, "99", "-100"); m != "🖨 Đang in…" {
+	if m := r.press(key, "99", "-100"); m != "🖨 Em nhận rồi…" {
 		t.Fatal(m)
 	}
 	listWG.Wait()
@@ -221,7 +229,7 @@ func TestListPrinterTrouble(t *testing.T) {
 		t.Fatal(r.got(), s)
 	}
 	r.hook = nil // thay giấy, bấm in tiếp
-	if m := r.press(r.lastKey(listGo), "42", "42"); m != "🖨 Đang in…" {
+	if m := r.press(r.lastKey(listResume), "42", "42"); m != "🖨 Em in tiếp…" {
 		t.Fatal(m)
 	}
 	listWG.Wait()
@@ -237,7 +245,7 @@ func TestListPrinterTrouble(t *testing.T) {
 		return inproto.Reply{OK: true}, nil
 	}
 	l := []string{"GRLX0001", "GRLX0002", "GRLX0003"}
-	if res := listRun(r.cfg, l, make(chan struct{}), func(int) {}); res.Done != 1 || len(res.Unsure) != 1 || strings.Join(res.Rest, "") != "GRLX0003" {
+	if res := listRun(r.cfg, l, make(chan struct{}), func(int, string) {}, func() string { return "" }); res.Done != 1 || len(res.Unsure) != 1 || strings.Join(res.Rest, "") != "GRLX0003" {
 		t.Errorf("%+v", res)
 	}
 }
@@ -255,54 +263,47 @@ func TestListStopAndLimits(t *testing.T) {
 		return inproto.Reply{OK: true}, nil
 	}
 	who := ownerAt("42")
-	if s := listOpen(r.cfg, who, listText{Codes: codes}, true, time.Now()); s != "" {
+	if s := listOpen(r.cfg, who, listText{Codes: codes}, true, false, time.Now()); s != "" {
 		t.Fatal(s)
 	}
 	<-in
 	if listIdle() {
 		t.Error("đang in thì chưa được cập nhật bot")
 	}
-	listOpen(r.cfg, who, listText{Codes: []string{"GRLY0001", "GRLY0002"}}, true, time.Now()) // danh sách thứ hai: hiện nút, chưa in
-	second := r.lastKey(listGo)
-	if m := r.press(second, "42", "42"); !strings.Contains(m, "Em đang in danh sách của") {
-		t.Error(m)
+	// danh sách thứ hai: tự xếp hàng, không phải bấm lại
+	listOpen(r.cfg, who, listText{Codes: []string{"GRLY0001", "GRLY0002"}}, true, false, time.Now())
+	if !strings.Contains(r.log(), "đứng thứ 2") {
+		t.Error("phải báo chỗ đứng:", r.log())
 	}
 	if m := r.press(r.lastKey(listStop), "42", "42"); !strings.Contains(m, "dừng sau tem") {
 		t.Error(m)
 	}
 	close(hold)
 	listWG.Wait()
-	if s := r.log(); r.got() != strings.Join(codes[:3], " ") || !strings.Contains(s, "In tiếp 27 tem") {
+	if s := r.log(); r.got() != strings.Join(codes[:3], " ")+" GRLY0001 GRLY0002" || !strings.Contains(s, "In tiếp 27 tem") {
 		t.Fatal(r.got(), s)
 	}
-	if m := r.press(second, "42", "42"); m != "🖨 Đang in…" {
-		t.Error("xong danh sách trước thì bấm lại được:", m)
-	}
-	listWG.Wait()
 
-	if res := listRun(r.cfg, []string{"BAD0001", "BAD0002", "BAD0003", "BAD0004", "BAD0005", "GRLZ0001"}, make(chan struct{}), func(int) {}); len(res.Rest) != 6 || len(res.Bad) != 0 || res.Why == "" {
+	if res := listRun(r.cfg, []string{"BAD0001", "BAD0002", "BAD0003", "BAD0004", "BAD0005", "GRLZ0001"}, make(chan struct{}), func(int, string) {}, func() string { return "" }); len(res.Rest) != 6 || len(res.Bad) != 0 || res.Why == "" {
 		t.Errorf("hỏng liền 5 mã thì dừng: %+v", res)
 	}
 	r.left = 10
-	if s := listOpen(r.cfg, who, listText{Codes: codesN(50)}, true, time.Now()); s != "" || !strings.Contains(r.log(), "không đủ cho 50 tem") {
+	if s := listOpen(r.cfg, who, listText{Codes: codesN(50)}, true, false, time.Now()); s != "" || !strings.Contains(r.log(), "không đủ cho 50 tem") {
 		t.Error("thiếu giấy phải hỏi trước")
 	}
-	if s := listOpen(r.cfg, who, listText{Codes: codesN(listMax + 1)}, true, time.Now()); !strings.Contains(s, "tối đa") {
+	if s := listOpen(r.cfg, who, listText{Codes: codesN(listMax + 1)}, true, false, time.Now()); !strings.Contains(s, "tối đa") {
 		t.Error(s)
 	}
 	now := time.Now()
-	j := &printJob{L: listText{Codes: codesN(300)}}
-	listPut(j, now)
-	if _, m := listTake(j.ID, false, 300, now); m != "" {
+	if m := listSpend(false, 300, now); m != "" {
 		t.Error(m)
 	}
-	listMu.Lock()
-	listNow = nil
-	listMu.Unlock()
-	if _, m := listTake(j.ID, false, 300, now); !strings.Contains(m, "1 giờ qua") {
+	if m := listSpend(false, 300, now); !strings.Contains(m, "1 giờ qua") {
 		t.Error("giới hạn nhóm:", m)
 	}
-	if _, m := listTake(j.ID, true, 300, now.Add(3*time.Hour)); !strings.Contains(m, "cũ rồi") {
+	old := &printJob{codes: []string{"GRLTST01"}}
+	listPut(old, now)
+	if _, _, m := qAdd(old, true, now.Add(3*time.Hour)); m != listOld {
 		t.Error(m)
 	}
 }

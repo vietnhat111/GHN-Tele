@@ -1,0 +1,413 @@
+package main
+
+// ⏳ Hàng đợi in chung (2.105.0): ai gửi trước in trước, in trọn phần người này rồi mới tới người kia.
+// «In trước» chen ngay sau tem đang in. Máy in có chuyện thì cả hàng dừng, giữ nguyên thứ tự, bấm In tiếp là chạy lại.
+// 1 luồng thợ duy nhất (qWork) đụng tới máy in; mọi trạng thái giữ bằng listMu, tin nhắn của từng lượt giữ bằng printJob.msg.
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+type jobState int
+
+const (
+	jobCard jobState = iota // đang hiện nút, chưa ai bấm in
+	jobWait
+	jobRun
+	jobDone
+)
+
+var (
+	qWait   []*printJob // đang chờ, đúng thứ tự
+	qRun    []*printJob // đang in; có 2 khi 1 lượt gấp chen vào giữa
+	qWorker bool
+	qPause  string // khác rỗng = hàng đang dừng vì máy in (HTML)
+)
+
+// listIdle: không có gì đang in hay sắp in → được cập nhật bot, nâng cấp trạm in.
+func listIdle() bool {
+	listMu.Lock()
+	defer listMu.Unlock()
+	return len(qRun) == 0 && (len(qWait) == 0 || qPause != "")
+}
+
+// qAdd: xếp 1 lượt vào hàng (giữ j.msg). ahead = số lượt đứng trước. msg khác rỗng = chưa nhận được.
+func qAdd(j *printJob, owner bool, now time.Time) (ahead int, pause, msg string) {
+	listMu.Lock()
+	defer listMu.Unlock()
+	switch {
+	case j.state == jobWait:
+		return 0, "", "Lượt này đang chờ in rồi."
+	case j.state == jobRun:
+		return 0, "", "Em đang in lượt này rồi."
+	case j.state == jobDone || now.Sub(j.At) > listTTL:
+		return 0, "", listOld
+	}
+	if msg = listSpendLocked(owner, len(j.codes), now); msg != "" {
+		return 0, "", msg
+	}
+	j.state, j.queued = jobWait, now
+	j.stop = make(chan struct{})
+	ahead = len(qRun) + len(qWait)
+	qWait = append(qWait, j)
+	qKickLocked(j.cfg)
+	return ahead, qPause, ""
+}
+
+// qKickLocked: đánh thức thợ in nếu đang ngủ (giữ listMu).
+func qKickLocked(cfg Config) {
+	if qWorker || len(qWait) == 0 {
+		return
+	}
+	qWorker = true
+	listWG.Add(1)
+	safeGo("hàng đợi in", func() {
+		defer listWG.Done()
+		qWork(cfg)
+	})
+}
+
+// qResume: người dùng bấm In tiếp sau khi xử lý máy in.
+func qResume(cfg Config) bool {
+	listMu.Lock()
+	defer listMu.Unlock()
+	if len(qWait) == 0 {
+		return false
+	}
+	qPause = ""
+	qKickLocked(cfg)
+	return true
+}
+
+func qWork(cfg Config) {
+	listMu.Lock()
+	paused := qPause
+	listMu.Unlock()
+	if paused != "" { // có người gửi thêm lúc hàng đang dừng: máy in sẵn sàng lại rồi thì chạy luôn
+		_, _, r, err := stationOpen(freshCfg(cfg))
+		listMu.Lock()
+		if err != nil || !r.OK {
+			if qPause != "" {
+				qWorker = false
+				listMu.Unlock()
+				return
+			}
+		}
+		qPause = ""
+		listMu.Unlock()
+	}
+	for {
+		j := qTake(false)
+		if j == nil {
+			return
+		}
+		safeRun("in tem", func() { qPrint(j, nil) })
+	}
+}
+
+// qTake: lấy lượt kế tiếp ra in; lượt gấp đi trước. Hết việc hoặc hàng đang dừng: nil, thợ nghỉ.
+func qTake(onlyRush bool) *printJob {
+	listMu.Lock()
+	defer listMu.Unlock()
+	i := slices.IndexFunc(qWait, func(j *printJob) bool { return j.rush })
+	if i < 0 && !onlyRush && len(qWait) > 0 {
+		i = 0
+	}
+	if i < 0 || qPause != "" {
+		if !onlyRush {
+			qWorker = false
+		}
+		return nil
+	}
+	j := qWait[i]
+	qWait = slices.Delete(qWait, i, i+1)
+	j.state = jobRun
+	qRun = append(qRun, j)
+	return j
+}
+
+// qBetween: gọi trước mỗi tem của host: in các lượt gấp. Trả lý do nếu hàng phải dừng.
+func qBetween(host *printJob) string {
+	for {
+		j := qTake(true)
+		if j == nil {
+			break
+		}
+		safeRun("in tem gấp", func() { qPrint(j, host) })
+	}
+	listMu.Lock()
+	defer listMu.Unlock()
+	return qPause
+}
+
+// qPrint: in 1 lượt rồi báo kết quả. host = lượt đang in dở bị chen vào.
+func qPrint(j, host *printJob) {
+	cfg, codes := freshCfg(j.cfg), j.codes
+	res := listResult{Total: len(codes), Rest: codes, Why: "⚠️ Em gặp lỗi lạ giữa chừng."}
+	start := time.Now()
+	defer func() { // kể cả khi lỗi lạ: trả máy in cho lượt sau, báo kết quả
+		res.Took = time.Since(start)
+		qFinish(cfg, j, host, res)
+	}()
+	if start.Sub(j.queued) > listTTL { // hàng dừng từ lâu, giờ mới chạy lại: tem cũ không tự ra nữa
+		res = listResult{Total: len(codes), Old: true}
+		return
+	}
+	if !j.again { // trong lúc chờ có thể người khác đã in mã này
+		if codes = listLeft(codes, loadSoIn(), start); len(codes) == 0 {
+			res = listResult{Skipped: len(j.codes)}
+			return
+		}
+	}
+	res.Total, res.Rest = len(codes), codes
+	show := func(n int) string {
+		if len(codes) == 1 {
+			return "🖨 Đang in tem <b>" + esc(codes[0]) + "</b> của " + esc(j.Name) + "…"
+		}
+		return fmt.Sprintf("🖨 Đang in danh sách của %s: <b>%d/%d</b> tem", esc(j.Name), n, len(codes))
+	}
+	var keys map[string]interface{}
+	if len(codes) > 1 {
+		keys = kb([]btn{j.btn("⏹ Dừng", listStop)})
+	}
+	j.say(cfg, show(0), keys)
+	last := time.Now()
+	res = listRun(cfg, codes, j.stop, func(n int, code string) {
+		listMu.Lock()
+		j.done, j.last = n, code
+		listMu.Unlock()
+		if n < len(codes) && time.Since(last) >= listEditEvery {
+			last = time.Now()
+			j.say(cfg, show(n), keys)
+		}
+	}, func() string {
+		if host != nil { // lượt gấp không bị chen tiếp
+			return ""
+		}
+		return qBetween(j)
+	})
+	res.Skipped = len(j.codes) - len(codes)
+	if len(codes) == 1 {
+		res.One = codes[0]
+	}
+}
+
+func qFinish(cfg Config, j, host *printJob, res listResult) {
+	res.Skip = append(listSkipped(j.L), j.mixed...)
+	if res.Skipped > 0 || j.L.Codes != nil && len(j.codes) < len(j.L.Codes) {
+		res.Skip = append(res.Skip, fmt.Sprintf("♻️ %d mã hôm nay đã in rồi, em không in lại.", res.Skipped+max(len(j.L.Codes)-len(j.codes), 0)))
+	}
+	n := res.Done + res.Queued + len(res.Unsure)
+	var next *printJob
+	if len(res.Rest) > 0 {
+		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to}
+		listPut(next, time.Now())
+		next.msg.Lock() // chưa có tin thì chưa ai được sửa
+		defer next.msg.Unlock()
+	}
+
+	listMu.Lock()
+	j.state = jobDone
+	delete(listJobs, j.ID)
+	qRun = slices.DeleteFunc(qRun, func(x *printJob) bool { return x == j })
+	if host != nil && n > 0 && host.last != "" {
+		res.Skip = append(res.Skip, fmt.Sprintf("⚡ Tem nằm giữa xấp của %s, ngay sau <code>%s</code>.", esc(host.Name), esc(host.last)))
+		host.mixed = append(host.mixed, fmt.Sprintf("⚡ Có %d tem của %s nằm giữa xấp này, ngay sau <code>%s</code>.", n, esc(j.Name), esc(host.last)))
+	}
+	if res.Halt && (next != nil || len(qWait) > 0) {
+		qPause = res.Why
+		if next != nil { // phần còn lại giữ chỗ đầu hàng
+			next.state, next.queued, next.stop = jobWait, time.Now(), make(chan struct{})
+			qWait = slices.Insert(qWait, 0, next)
+		}
+	}
+	waiting := len(qWait)
+	if next != nil && next.state == jobWait {
+		waiting--
+	}
+	listMu.Unlock()
+
+	logf("[in] Lượt %d tem: in %d, lỗi %d, còn %d", res.Total, res.Done+res.Queued, len(res.Bad), len(res.Rest))
+	text := listDoneText(res, j.Name)
+	var rows [][]btn
+	switch {
+	case res.Halt && waiting > 0 && next == nil:
+		text += fmt.Sprintf("\n⏳ Còn %d lượt đang chờ. Xem lại máy in rồi bấm In tiếp.", waiting)
+		rows = [][]btn{{{"▶️ In tiếp", listPrefix + "0:" + listResume}}}
+	case next != nil && res.Halt:
+		if waiting > 0 {
+			text += fmt.Sprintf("\n⏳ Sau đó còn %d lượt đang chờ.", waiting)
+		}
+		rows = [][]btn{{next.btn(fmt.Sprintf("▶️ In tiếp %d tem", len(res.Rest)), listResume), next.btn("✖️ Bỏ", listDrop)}}
+	case next != nil:
+		rows = [][]btn{{next.btn(fmt.Sprintf("🖨 In tiếp %d tem", len(res.Rest)), listGo)}}
+	case len(j.codes) == 1 && !res.Old && len(res.Bad) == 0:
+		rows = [][]btn{{{"🖨 In thêm 1 tem", menuPrefix + menuMore + ":" + j.codes[0]}, photoBtn(j.codes[0])}}
+	}
+	var keys map[string]interface{}
+	if rows != nil {
+		keys = kb(rows...)
+	}
+	if next == nil && len(res.Bad) == 0 && time.Since(j.queued) < listLong { // nhanh thì sửa ngay tin cũ, đỡ trôi nhóm
+		j.say(cfg, text, keys)
+		return
+	}
+	j.msg.Lock()
+	old := j.msgID
+	j.msg.Unlock()
+	if old != 0 {
+		listEdit(cfg, j.to, old, "🖨 Tem của "+esc(j.Name)+": kết quả ở tin dưới 👇", nil)
+	}
+	p := tgSendParams(j.to.chat, j.to.thread, text)
+	if keys != nil {
+		p["reply_markup"] = keys
+	}
+	r, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
+	if err != nil {
+		logf("[in] Báo kết quả in: %v", err)
+	} else if next != nil {
+		next.msgID = firstID(r)
+	}
+}
+
+func (j *printJob) btn(text, act string) btn { return btn{text, listPrefix + j.ID + ":" + act} }
+
+// say: sửa tin của lượt này, chưa có thì gửi tin mới.
+func (j *printJob) say(cfg Config, text string, keys map[string]interface{}) {
+	j.msg.Lock()
+	defer j.msg.Unlock()
+	j.sayLocked(cfg, text, keys)
+}
+
+func (j *printJob) sayLocked(cfg Config, text string, keys map[string]interface{}) {
+	if j.msgID != 0 {
+		listEdit(cfg, j.to, j.msgID, text, keys)
+		return
+	}
+	p := tgSendParams(j.to.chat, j.to.thread, text, true)
+	if keys != nil {
+		p["reply_markup"] = keys
+	}
+	r, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
+	if err != nil {
+		logf("[in] Gửi tin in tem: %v", err)
+		return
+	}
+	j.msgID = firstID(r)
+}
+
+// qSubmit: nhận lượt in và báo chỗ đứng. Tới lượt ngay thì thợ in tự nhắn «Đang in». msg khác rỗng = chưa nhận.
+func qSubmit(j *printJob, owner bool, now time.Time) string {
+	j.msg.Lock() // thợ chỉ được sửa tin sau khi tin «đứng thứ» đã gửi xong
+	defer j.msg.Unlock()
+	ahead, pause, msg := qAdd(j, owner, now)
+	switch {
+	case msg != "":
+		return msg
+	case pause != "":
+		j.sayLocked(j.cfg, fmt.Sprintf("⏸ Đã nhận %d tem của %s, nhưng hàng in đang dừng.\n%s", len(j.codes), esc(j.Name), pause),
+			kb([]btn{j.btn("▶️ In tiếp", listResume), j.btn("✖️ Bỏ", listDrop)}))
+	case ahead > 0:
+		j.sayLocked(j.cfg, fmt.Sprintf("⏳ Đã nhận %d tem của <b>%s</b>, đứng thứ %d.", len(j.codes), esc(j.Name), ahead+1),
+			kb([]btn{j.btn("⚡ In trước", listRush), j.btn("✖️ Bỏ", listDrop)}))
+	}
+	return ""
+}
+
+// qRush: cho 1 lượt đang chờ chen lên.
+func qRush(j *printJob) string {
+	listMu.Lock()
+	defer listMu.Unlock()
+	switch {
+	case j == nil || j.state != jobWait:
+		return "Lượt này không còn chờ nữa."
+	case qPause != "":
+		return "Hàng in đang dừng, xem lại máy in rồi bấm In tiếp nha."
+	}
+	j.rush = true
+	return ""
+}
+
+// qDrop: bỏ 1 lượt đang chờ hoặc 1 thẻ chưa bấm in. Lượt đang chờ thì chỉ người gửi hoặc chủ app.
+func qDrop(id, from string, owner bool) (msg string) {
+	listMu.Lock()
+	defer listMu.Unlock()
+	j := listJobs[id]
+	switch {
+	case j == nil:
+		return ""
+	case j.state == jobRun:
+		return "Em đang in lượt này rồi."
+	case j.state == jobWait && !owner && j.From != from:
+		return "Lượt này của " + j.Name + ", để " + j.Name + " bỏ nha."
+	}
+	j.state = jobDone
+	delete(listJobs, id)
+	qWait = slices.DeleteFunc(qWait, func(x *printJob) bool { return x == j })
+	if len(qWait) == 0 {
+		qPause = ""
+	}
+	return ""
+}
+
+// qClear: chủ app huỷ mọi lượt đang chờ. Trả số lượt đã huỷ.
+func qClear() int {
+	listMu.Lock()
+	l := qWait
+	qWait, qPause = nil, ""
+	for _, j := range l {
+		j.state = jobDone
+		delete(listJobs, j.ID)
+	}
+	listMu.Unlock()
+	for _, j := range l {
+		j.say(freshCfg(j.cfg), "✖️ Chủ app đã huỷ lượt in này của "+esc(j.Name)+".", nil)
+	}
+	return len(l)
+}
+
+// qText: hàng đợi của nhóm, cho /in cho. "" = trống.
+func qText() string {
+	listMu.Lock()
+	defer listMu.Unlock()
+	var l []string
+	for _, j := range qRun {
+		l = append(l, fmt.Sprintf("🖨 Đang in cho <b>%s</b>: %d/%d tem", esc(j.Name), j.done, len(j.codes)))
+	}
+	if qPause != "" {
+		l = append(l, "⏸ Hàng in đang dừng.", qPause)
+	}
+	for i, j := range qWait {
+		if i == listNameMax {
+			l = append(l, fmt.Sprintf("… và %d lượt nữa", len(qWait)-i))
+			break
+		}
+		l = append(l, fmt.Sprintf("%d. %s · %d tem", i+1, esc(j.Name), len(j.codes)))
+	}
+	if len(l) == 0 {
+		return ""
+	}
+	return "⏳ <b>Hàng đợi in</b>\n" + strings.Join(l, "\n")
+}
+
+// queueCommand: /in cho [bo] — hàng đợi của nhóm và lệnh in từ máy kho.
+func queueCommand(args []string, private bool, now time.Time) string {
+	list := qText()
+	if len(args) > 0 {
+		s := rawCommand(args, private, now)
+		if w := foldVi(args[0]); w == rawAll || w == "huy" {
+			if n := qClear(); n > 0 {
+				s += fmt.Sprintf("\nĐã huỷ %d lượt đang chờ trong nhóm. Lượt đang in thì bấm ⏹ Dừng.", n)
+			}
+		}
+		return s
+	}
+	s := rawCommand(nil, private, now)
+	if list == "" {
+		return s
+	}
+	return strings.TrimSpace(list + "\n\n" + s)
+}

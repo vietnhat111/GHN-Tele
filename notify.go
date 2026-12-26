@@ -67,10 +67,10 @@ func (c Config) groupAllows(key string) bool {
 // techTarget: nơi nhận tin kỹ thuật.
 func (c Config) techTarget() (chatTarget, bool) {
 	if c.TechChat != "" {
-		return chatTarget{c.TechChat, c.TechThread}, true
+		return chatTarget{chat: c.TechChat, thread: c.TechThread}, true
 	}
 	if c.TelegramPersonal != "" {
-		return chatTarget{c.TelegramPersonal, 0}, true
+		return chatTarget{chat: c.TelegramPersonal, thread: 0}, true
 	}
 	return chatTarget{}, false
 }
@@ -85,7 +85,7 @@ func (c Config) targetsFor(kind string) []chatTarget {
 	groupOK := c.groupAllows(kind)
 	if k.GroupOnly {
 		if groupOK && c.TelegramChat != "" && c.notifyMode() != "personal" {
-			return []chatTarget{{c.TelegramChat, c.TelegramThread}}
+			return []chatTarget{{chat: c.TelegramChat, thread: c.TelegramThread}}
 		}
 		return nil
 	}
@@ -111,7 +111,7 @@ func (c Config) targetsFor(kind string) []chatTarget {
 		if t, ok := c.techTarget(); ok {
 			add(t)
 		} else if c.TelegramChat != "" {
-			add(chatTarget{c.TelegramChat, c.TelegramThread}) // không có nơi nào khác → vẫn vào nhóm, không mất tin
+			add(chatTarget{chat: c.TelegramChat, thread: c.TelegramThread}) // không có nơi nào khác → vẫn vào nhóm, không mất tin
 		}
 	}
 	return out

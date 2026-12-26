@@ -69,7 +69,7 @@ func menuScreen(scr string) (text string, rows [][]btn, ok bool) {
 	const how = "Gửi <code>/in MÃ</code>. Nhiều mã thì mỗi dòng 1 mã."
 	switch scr {
 	case scrTeam:
-		return "🖨 <b>In tem</b>\n" + how + " Tem ra ở trạm in.", print, true
+		return "🖨 <b>In tem</b>\nGửi mã đơn lên đây là có nút in, nhiều mã thì mỗi dòng 1 mã. Muốn in ngay: <code>/in MÃ</code>.\nNhiều người gửi thì em in lần lượt.", print, true
 	case scrOwner:
 		return "🖨 <b>In tem</b>\n" + how, [][]btn{{{"🖨 In và sổ in", menuPrefix + scrPrint}},
 			{{"⚙️ Cài đặt", menuPrefix + scrSet}, {"🩺 Sửa lỗi", menuPrefix + scrFix}}}, true
@@ -177,8 +177,8 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 	}
 	act, ok := menuActs[id]
 	args := strings.Fields(act.Args)
-	if id == menuMore {
-		args, ok = []string{code, "lai"}, intemCodeRe.MatchString(code)
+	if id == menuMore || id == photoAct {
+		args, ok = []string{code}, intemCodeRe.MatchString(code)
 	}
 	switch {
 	case !ok:
@@ -193,13 +193,30 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		answer("Em đang làm rồi, chờ chút nha.")
 		return
 	}
+	team := chat.chat != cfg.TelegramPersonal
+	if id == photoAct && team {
+		if msg := photoTake(key, now); msg != "" {
+			menuDone(key)
+			answer(msg)
+			return
+		}
+	}
 	answer("⏳ Đợi em chút…")
-	who := intemWho{chat: chat, owner: owner, inTeam: cfg.PrintGroup && chat.chat == cfg.TelegramChat, name: friendlyName(cb.From.display())}
+	who := intemWho{chat: chat, owner: owner, inTeam: cfg.PrintGroup && chat.chat == cfg.TelegramChat, name: friendlyName(cb.From.display()), from: rawIDString(cb.From.ID)}
 	menuWG.Add(1)
 	safeGo("nút /in", func() {
 		defer menuWG.Done()
 		defer menuDone(key)
-		if text := intemReply(freshCfg(cfg), who, args, time.Now()); text != "" {
+		text, cfg := "", freshCfg(cfg)
+		switch {
+		case id == photoAct && team:
+			teamPhoto(cfg, chat, code, key)
+		case id == menuMore:
+			text = teamPrint(cfg, who, args, true, time.Now())
+		default:
+			text = intemReply(cfg, who, args, time.Now())
+		}
+		if text != "" {
 			menuSend(cfg, chat, text, menuFollow(freshCfg(cfg), id))
 		}
 	})

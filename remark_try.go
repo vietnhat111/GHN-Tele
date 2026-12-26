@@ -221,7 +221,7 @@ func remarkCallback(cfg Config, cb *tgCallback, answer func(string), now time.Ti
 			return
 		}
 		msg := remarkGroupMsg(d, now)
-		if err := sendTelegramAt(cfg, chatTarget{cfg.TelegramChat, cfg.TelegramThread}, msg, true); err != nil {
+		if err := sendTelegramAt(cfg, chatTarget{chat: cfg.TelegramChat, thread: cfg.TelegramThread}, msg, true); err != nil {
 			logf("[ai] Gửi lời bình vào nhóm lỗi: %v", err)
 			answer("Gửi chưa được, thử lại nha anh.")
 			again(d, "⚠️ Gửi vào nhóm chưa được, anh bấm lại giúp em.")
