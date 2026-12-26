@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"ghn-tele/drvpack"
 	"ghn-tele/inproto"
 	"ghn-tele/winkit"
 )
@@ -21,9 +23,31 @@ const (
 	title     = "Cài máy in Tem GHN"
 	driverURL = "https://www.bartendersoftware.com/resources/printer-drivers/hprt/hprt-lpq80"
 	askWait   = 40 * time.Second // bot có thể phải dò trạm in cả mạng
+	copyWait  = 10 * time.Minute
 )
 
 func warn(s string) { winkit.Box(title, s, winkit.BoxWarn) }
+
+// fromStation: chép driver từ trạm in về dir.
+func fromStation(info inproto.RawInfo, dir string) (drvpack.Found, error) {
+	switch {
+	case info.DrvMsg != "":
+		return drvpack.Found{}, errors.New(info.DrvMsg)
+	case !info.Drv:
+		return drvpack.Found{}, errors.New("bot trên máy này là bản cũ, cần 2.99.0 trở lên.")
+	}
+	winkit.Box(title, "Máy này chưa có driver của máy in tem.\n\nBấm OK để chép driver từ máy "+info.PC+" sang. Mất 1–3 phút, xong sẽ hiện bảng tiếp theo.", winkit.BoxInfo)
+	c, err := net.DialTimeout("tcp", "127.0.0.1:"+inproto.RawPort, 3*time.Second)
+	if err != nil {
+		return drvpack.Found{}, errors.New("mất liên lạc với bot")
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(copyWait))
+	if _, err := io.WriteString(c, inproto.RawWant); err != nil {
+		return drvpack.Found{}, errors.New("mất liên lạc với bot")
+	}
+	return receive(c, dir, info.Driver)
+}
 
 func askBot() (r inproto.RawInfo, ok bool) {
 	c, err := net.DialTimeout("tcp", "127.0.0.1:"+inproto.RawPort, 3*time.Second)
@@ -84,21 +108,34 @@ func main() {
 		warn("Không đọc được danh sách driver: " + err.Error())
 		return
 	}
-	drv := pickDriver(winkit.Lines(out), info.Driver)
+	drv := drvpack.Pick(winkit.Lines(out), info.Driver)
 	setup, logFile := "", filepath.Join(desktop(), logName)
+	from, why := "", ""
 	if drv == "" {
-		if f := findInf(driverDirs(), info.Driver); f.path != "" {
-			drv, setup = f.driver, scriptDriver(f, logFile)
+		dir, err := os.MkdirTemp("", "driver-tem")
+		if err != nil {
+			warn("Không tạo được thư mục tạm: " + err.Error())
+			return
+		}
+		defer os.RemoveAll(dir)
+		f, err := fromStation(info, dir)
+		if from = "chép từ máy " + info.PC; err != nil {
+			why = "Chưa lấy được driver từ trạm in: " + err.Error()
+			from = "driver đã tải về máy này"
+			f = drvpack.Find(driverDirs(), info.Driver)
+		}
+		if f.Path != "" {
+			drv, setup = f.Driver, scriptDriver(f, logFile)
 		}
 	}
 	if drv == "" {
 		want := info.Driver
 		if want == "" {
-			want = "HPRT " + defModel
+			want = "HPRT " + drvpack.DefModel
 		}
-		text := "Máy này chưa có driver của máy in tem.\n\nMáy có máy in đang dùng driver: " + want +
+		text := why + "\n\nMáy có máy in đang dùng driver: " + want +
 			"\nTải driver về, mở ra cho nó bung vào C:\\Seagull (bộ cài báo Restart thì cứ đóng lại), rồi chạy lại tiện ích.\n\n"
-		if model(want) == defModel && !escMode(want) {
+		if drvpack.Model(want) == drvpack.DefModel && !drvpack.Esc(want) {
 			if winkit.Box(title, text+"Mở trang tải driver HPRT LPQ80 bây giờ?", winkit.BoxAsk) {
 				_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", driverURL).Start()
 			}
@@ -109,7 +146,10 @@ func main() {
 	}
 	note := ""
 	if setup != "" {
-		note = " (cài từ driver đã tải về, mất khoảng 1 phút; dịch vụ in của máy có thể khởi động lại)"
+		note = " (" + from + ")\nCài mất khoảng 1 phút, dịch vụ in của máy có thể khởi động lại."
+	}
+	if why != "" {
+		note += "\n" + why
 	}
 	if !winkit.Box(title, "Sẽ tạo máy in «"+printerName+"» trên máy này.\n\nDriver: "+drv+note+"\nIn ra: trạm in "+info.PC+"\n\nWindows sẽ hỏi quyền, bấm Yes. Làm luôn?", winkit.BoxAsk) {
 		return

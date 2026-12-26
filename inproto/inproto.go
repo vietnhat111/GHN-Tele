@@ -42,13 +42,14 @@ const (
 	OpHello  = "chao"
 	OpPrint  = "in"
 	OpTest   = "thu"
-	OpNew    = "nangcap" // gói bản mới của trạm in
-	OpWait   = "doi"     // lấy tin báo; chưa có thì trạm giữ lại một lúc
-	OpLock   = "khoa"    // đặt / bỏ PIN
-	OpRoll   = "cuon"    // hỏi / khai cuộn giấy
-	OpSay    = "noi"     // bot trả lời người ở máy có máy in: tem Label, câu Text
-	OpDriver = "driver"  // khám driver, máy in
-	OpRaw    = "tho"     // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
+	OpNew    = "nangcap"   // gói bản mới của trạm in
+	OpWait   = "doi"       // lấy tin báo; chưa có thì trạm giữ lại một lúc
+	OpLock   = "khoa"      // đặt / bỏ PIN
+	OpRoll   = "cuon"      // hỏi / khai cuộn giấy
+	OpSay    = "noi"       // bot trả lời người ở máy có máy in: tem Label, câu Text
+	OpDriver = "driver"    // khám driver, máy in
+	OpFile   = "goidriver" // xin bộ driver của máy in tem, từng khúc (Job/Part)
+	OpRaw    = "tho"       // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
 
 // Cuộn giấy (OpRoll): việc cần làm.
@@ -196,6 +197,9 @@ type Reply struct {
 	Notices []Notice    `json:"notices,omitempty"`
 	Probe   *DriverInfo `json:"probe,omitempty"` // OpDriver
 	Roll    *RollInfo   `json:"roll,omitempty"`  // OpRoll
+	Gz      []byte      `json:"gz,omitempty"`    // OpFile: 1 khúc; Total, Sum: cả tệp
+	Total   int64       `json:"total,omitempty"`
+	Sum     string      `json:"sum,omitempty"` // sha256
 }
 
 var (

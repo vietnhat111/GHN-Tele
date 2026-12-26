@@ -60,7 +60,11 @@ func Admin(script string) error {
 	}
 	defer os.RemoveAll(dir)
 	res := filepath.Join(dir, "ketqua.txt")
-	inner := Encode(WrapAdmin(script, res))
+	file, body := filepath.Join(dir, "viec.txt"), []byte(WrapAdmin(script, res))
+	if err := os.WriteFile(file, body, 0o600); err != nil {
+		return err
+	}
+	inner := Encode(LoadChecked(file, body))
 	// không đặt giới hạn thời gian: đang chờ người bấm hộp hỏi quyền
 	c := exec.Command("powershell.exe", "-NoProfile", "-EncodedCommand", Encode(
 		"$ErrorActionPreference='Stop'\nStart-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -EncodedCommand "+inner+"'"))

@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.13.0
+- Máy kho cần cài máy in thì lấy bộ driver đang chạy ở máy này qua bot, khỏi tải trên mạng. Chỉ gửi đúng thư mục driver của máy in tem.
+
 ## 1.12.1
 - Bong bóng cạnh đồng hồ chỉ còn báo sắp hết giấy và lệnh in nhiều hơn giấy còn lại. Việc khác xem trong cửa sổ.
 

@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.99.0",
+		New: []string{"🔄 Máy kho tự lấy driver máy in từ trạm in: chạy cai-may-in-tem.exe là nó chép bộ driver đang chạy tốt bên đó sang rồi cài, khỏi tải trên mạng."},
+	},
 	{Ver: "2.98.1",
 		Fixed: []string{"Trạm in bớt thông báo: bong bóng trên máy đó chỉ còn báo sắp hết giấy và lệnh in nhiều hơn giấy còn lại, mỗi cuộn 1 lần."},
 	},

@@ -428,9 +428,13 @@ func rawAccept() error {
 // rawServe: 1 kết nối = 1 lệnh in của Windows; hoặc câu hỏi của tiện ích cài máy in (trả lời ở nền).
 func rawServe(c net.Conn, now time.Time) {
 	job, ask, err := rawTake(c)
-	if ask {
+	if ask != "" {
 		safeGo("trả lời tiện ích máy in", func() {
 			defer c.Close()
+			if ask == inproto.RawWant {
+				rawGiveDriver(loadCfg(), c)
+				return
+			}
 			_ = json.NewEncoder(c).Encode(rawInfo(loadCfg()))
 		})
 		return
@@ -452,8 +456,8 @@ func rawServe(c net.Conn, now time.Time) {
 	}
 }
 
-// rawTake: đọc hết 1 lệnh in, nén luôn trong lúc đọc.
-func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
+// rawTake: đọc hết 1 lệnh in, nén luôn trong lúc đọc. ask = câu hỏi của tiện ích, không phải lệnh in.
+func rawTake(c net.Conn) (job rawJob, ask string, err error) {
 	var pack inproto.RawPack
 	var count inproto.LabelCount
 	var head []byte
@@ -462,10 +466,10 @@ func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
 	for {
 		_ = c.SetReadDeadline(time.Now().Add(rawIdle))
 		n, err := c.Read(chunk)
-		if len(head) <= len(inproto.RawAsk) {
-			head = append(head, chunk[:min(n, len(inproto.RawAsk)+1)]...)
-			if string(head) == inproto.RawAsk {
-				return job, true, nil
+		if len(head) <= len(inproto.RawWant) {
+			head = append(head, chunk[:min(n, len(inproto.RawWant)+1)]...)
+			if s := string(head); s == inproto.RawAsk || s == inproto.RawWant {
+				return job, s, nil
 			}
 		}
 		if n > 0 && bad == nil { // lớn quá vẫn đọc cho hết: đóng ngang thì Windows gửi lại mãi
@@ -476,11 +480,11 @@ func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
 			break
 		}
 		if err != nil {
-			return job, false, err
+			return job, "", err
 		}
 	}
 	if bad != nil || pack.Size == 0 {
-		return job, false, bad
+		return job, "", bad
 	}
 	job.size = pack.Size
 	job.gz, err = pack.Done()
@@ -488,21 +492,26 @@ func rawTake(c net.Conn) (job rawJob, ask bool, err error) {
 	if job.tem = tem; !ok {
 		logf("[in] Lệnh in máy kho %d KB: không đếm được tem (%s)", pack.Size/1024, why)
 	}
-	return job, false, err
+	return job, "", err
 }
 
 func rawInfo(cfg Config) inproto.RawInfo {
 	if cfg.StationKey == "" {
 		return inproto.RawInfo{Msg: "Bot chưa ghép nối với trạm in. Nhắn bot: /in tram MÃ"}
 	}
-	_, _, r, err := stationOpen(cfg)
+	addr, key, r, err := stationOpen(cfg)
 	if err != nil {
 		return inproto.RawInfo{Msg: upFirst(err.Error())}
 	}
 	if stationpkg.Newer(rawMinVer, r.Ver) || r.Ver == "" {
 		return inproto.RawInfo{Msg: "Trạm in đang là bản cũ, đợi nó lên bản " + rawMinVer + " rồi chạy lại."}
 	}
-	return inproto.RawInfo{OK: true, PC: r.PC, Driver: r.Driver, Msg: r.Msg}
+	info := inproto.RawInfo{OK: true, PC: r.PC, Driver: r.Driver, Msg: r.Msg}
+	if info.Drv = !stationpkg.Newer(fileMinVer, r.Ver); !info.Drv {
+		stationUpgradeSoon(cfg, addr, key, r.Ver)
+		info.DrvMsg = "Trạm in đang tự lên bản mới, khoảng 1 phút nữa mới gửi được driver."
+	}
+	return info
 }
 
 func upFirst(s string) string {

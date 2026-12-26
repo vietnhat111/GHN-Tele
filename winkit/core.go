@@ -2,8 +2,10 @@
 package winkit
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"strings"
 	"unicode/utf16"
 )
@@ -72,6 +74,15 @@ func Encode(script string) string {
 func WrapAdmin(script, outFile string) string {
 	return "$ErrorActionPreference='Stop'\ntry {\n" + script + "\n$r='OK' } catch { $r=[string]$_.Exception.Message }\n" +
 		"[IO.File]::WriteAllText(" + Quote(outFile) + ",$r)\n"
+}
+
+// LoadChecked: lệnh ngắn chạy đoạn script nằm trong tệp. Mã sha256 đi theo lệnh nên tệp bị sửa giữa chừng thì không chạy;
+// nhờ vậy script dài bao nhiêu cũng không vướng giới hạn một dòng lệnh của Windows.
+func LoadChecked(file string, script []byte) string {
+	sum := sha256.Sum256(script)
+	return "$b=[IO.File]::ReadAllBytes(" + Quote(file) + ")\n" +
+		"$h=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)).Replace('-','')\n" +
+		"if($h -eq '" + strings.ToUpper(hex.EncodeToString(sum[:])) + "'){. ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString($b)))}\n"
 }
 
 // ScriptPrinters: danh sách máy in, ngăn bằng tab.

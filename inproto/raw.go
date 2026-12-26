@@ -13,7 +13,10 @@ const (
 	// RawPort: bot nghe ở 127.0.0.1 máy kho; máy in ảo «Tem GHN» gửi dữ liệu vào đây.
 	RawPort = "47881"
 	// RawAsk: thay cho dữ liệu in — hỏi bot tình trạng (tiện ích cài máy in dùng). Trả RawInfo dạng JSON.
-	RawAsk    = "GHN-TELE?\n"
+	RawAsk = "GHN-TELE?\n"
+	// RawWant: xin bộ driver của trạm in. Trả 1 dòng JSON DrvHead rồi tới tệp zip.
+	// Chỉ gửi khi RawInfo.Drv: bot cũ không hiểu, sẽ tưởng là dữ liệu in.
+	RawWant   = "GHN-TELE!DRIVER\n"
 	RawChunk  = 4 << 20   // 1 khúc sau khi nén
 	RawMax    = 256 << 20 // 1 lệnh in sau khi giải nén
 	rawGzMax  = 64 << 20
@@ -26,6 +29,16 @@ type RawInfo struct {
 	Msg    string `json:"msg,omitempty"`
 	PC     string `json:"pc,omitempty"`
 	Driver string `json:"driver,omitempty"` // driver đang dùng trên máy có máy in
+	Drv    bool   `json:"drv,omitempty"`    // xin được bộ driver (RawWant)
+	DrvMsg string `json:"drvMsg,omitempty"` // vì sao chưa xin được
+}
+
+// DrvHead: dòng đầu trả lời RawWant.
+type DrvHead struct {
+	OK   bool   `json:"ok"`
+	Msg  string `json:"msg,omitempty"`
+	Size int64  `json:"size,omitempty"`
+	Sum  string `json:"sum,omitempty"` // sha256 của tệp zip
 }
 
 var ErrRawBig = errors.New("lệnh in lớn quá, chia danh sách ra in từng phần")

@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.12.1"
+const version = "1.13.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -36,6 +36,7 @@ type machine interface {
 	Raw(printer, title string, data []byte) error // dữ liệu driver làm sẵn
 	Driver(printer string) string
 	Probe(printer string) *inproto.DriverInfo
+	PackDriver(printer string) (file string, err error) // nén bộ driver ra tệp tạm
 	Save(settings) error
 	SaveNotices([]inproto.Notice) error
 	Who() string                          // tài khoản Windows đang dùng
@@ -74,6 +75,7 @@ type station struct {
 
 	batch batch // danh sách từ máy kho đang in (giữ printMu)
 	wants wantGate
+	share share // bộ driver đang gửi cho máy kho
 
 	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
 
@@ -129,6 +131,8 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 	case inproto.OpSay:
 		s.answer(q)
 		r.OK = true
+	case inproto.OpFile:
+		s.sendDriver(&r, q)
 	case inproto.OpDriver:
 		s.probe(&r)
 	case inproto.OpRoll:

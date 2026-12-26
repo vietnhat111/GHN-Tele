@@ -1,5 +1,9 @@
 # Tiện ích cài máy in «Tem GHN»
 
+## 1.2.0
+- Mới: lấy bộ driver đang chạy tốt ở trạm in (qua bot) rồi cài, không cần tải driver trên mạng. Cần bot 2.99.0 và trạm in 1.13.0.
+- Trạm in không gửi được thì vẫn dùng driver đã tải về như trước.
+
 ## 1.1.1
 - Sửa: Windows đã nhận gói driver nhưng không cài được ("An error occurred…"): tự khởi động lại dịch vụ in để nhả tệp bị giữ, rồi thử từng bản driver có trong kho của Windows.
 - Hỏng thì hiện mã lỗi thật và ghi chi tiết ra Desktop\\loi-cai-may-in.txt.

@@ -29,6 +29,7 @@ type fakeMachine struct {
 	raw     string
 	notices []inproto.Notice
 	instErr error
+	pack    string
 }
 
 func (f *fakeMachine) PC() string                           { return "MAY2" }
@@ -39,6 +40,12 @@ func (f *fakeMachine) Probe(string) *inproto.DriverInfo {
 	return &inproto.DriverInfo{Name: "HPRT LPQ80"}
 }
 func (f *fakeMachine) Driver(string) string { return "HPRT LPQ80" }
+func (f *fakeMachine) PackDriver(string) (string, error) {
+	if f.pack == "" {
+		return "", errors.New("không thấy")
+	}
+	return f.pack, nil
+}
 func (f *fakeMachine) Raw(_, title string, data []byte) error {
 	f.titles, f.raw = append(f.titles, title), string(data)
 	return f.err
