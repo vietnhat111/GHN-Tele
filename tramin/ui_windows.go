@@ -254,7 +254,7 @@ func say(k kind, title, note string) {
 	}
 	u.mu.Lock()
 	u.events = addEvent(u.events, event{time.Now(), k, title, note})
-	if k == kBad || title == rollLowTitle {
+	if k == kBad || title == rollLowTitle || title == rollAskLog {
 		u.alert = title
 		if note != "" {
 			u.alert += ": " + note

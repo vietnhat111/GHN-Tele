@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.10.0
+- Tự nhận ra lúc thay cuộn giấy khi driver báo hết giấy cho Windows; không chắc thì hỏi chủ app.
+
 ## 1.9.0
 - Đếm cả tem in thẳng từ máy này (đọc số trang trong hàng đợi in của Windows, không đọc nội dung).
 - Theo dõi cuộn giấy: còn khoảng 30 tem thì hiện ở cạnh đồng hồ và báo chủ app. Lắp cuộn mới: Thêm… → Đã thay cuộn giấy.

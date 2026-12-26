@@ -109,7 +109,7 @@ func parseJobs(buf []uint64, count uint32) ([]spoolJob, bool) {
 }
 
 // watchSpool: theo dõi hàng đợi của máy in đang chọn, tới khi đổi máy in hoặc mất máy in.
-func watchSpool(s *station, name string, stop <-chan struct{}) {
+func watchSpool(s *station, name string, pw *paperWatch, stop <-chan struct{}) {
 	h, err := openPrinter(name)
 	if err != nil {
 		return
@@ -124,6 +124,11 @@ func watchSpool(s *station, name string, stop <-chan struct{}) {
 	var w spoolWatch
 	for s.get().Printer == name {
 		jobs, ok := listJobs(h)
+		p := paperNow(name)
+		for _, j := range jobs { // có driver chỉ báo hết giấy ở lệnh in
+			p.Out = p.Out || j.Status&jobPaperOut != 0
+		}
+		s.paper(pw, p, time.Now())
 		if !ok {
 			s.spoolLost()
 			return // dịch vụ in khởi động lại → mở lại từ đầu
@@ -155,10 +160,14 @@ func watchSpool(s *station, name string, stop <-chan struct{}) {
 
 // countDirect: chạy suốt đời trạm in.
 func countDirect(s *station, stop <-chan struct{}) {
+	pw, last := &paperWatch{}, ""
 	for {
 		name := s.get().Printer
+		if name != last {
+			pw, last = &paperWatch{}, name
+		}
 		if name != "" {
-			watchSpool(s, name, stop)
+			watchSpool(s, name, pw, stop)
 		}
 		wait := spoolRetry
 		if s.get().Printer != name {

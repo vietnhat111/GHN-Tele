@@ -25,6 +25,7 @@ type roll struct {
 	Guess int   `json:"guess,omitempty"` // số lệnh không biết có mấy tem, tính tạm là 1
 	Low   bool  `json:"low,omitempty"`   // đã báo sắp hết
 	Out   bool  `json:"out,omitempty"`   // đã báo hết
+	Asked bool  `json:"asked,omitempty"` // đã hỏi có thay cuộn không
 }
 
 func (r roll) left() int { return r.Size - r.Used }
@@ -74,10 +75,18 @@ func (s *station) used(n int, guess, day, direct bool) {
 	}); err != nil {
 		s.log(kBad, "Không lưu được số đếm", err.Error())
 	}
-	if tell == "" {
-		return
+	if tell != "" {
+		s.tellRoll(rollLowTitle, tell)
 	}
-	s.log(kWarn, rollLowTitle, upperFirst(strings.SplitN(tell, ". ", 2)[0]))
+}
+
+// tellRoll: tin về cuộn giấy — hiện ở máy này (câu đầu) và báo chủ app.
+func (s *station) tellRoll(title, tell string) {
+	k := kWarn
+	if title == rollNewLog {
+		k = kInfo
+	}
+	s.log(k, title, upperFirst(strings.SplitN(tell, ". ", 2)[0]))
 	if err := s.box.add(tell, time.Now()); err != nil {
 		s.log(kBad, "Không lưu được tin báo", err.Error())
 	}
@@ -142,7 +151,7 @@ func (s *station) setRoll(r *inproto.Reply, q inproto.Request) {
 	}
 	st := s.get()
 	r.OK = true
-	r.Roll = &inproto.RollInfo{Size: st.Roll.Size, Left: st.Roll.left(), At: st.Roll.At, Guess: st.Roll.Guess, Blind: s.spoolFails.Load() >= spoolGiveUp}
+	r.Roll = &inproto.RollInfo{Size: st.Roll.Size, Left: st.Roll.left(), At: st.Roll.At, Guess: st.Roll.Guess, Sensed: st.Sensed, Blind: s.spoolFails.Load() >= spoolGiveUp}
 	if st.Day == dayOf(time.Now()) {
 		r.Roll.Today, r.Roll.Direct = st.Count, st.Direct
 	}

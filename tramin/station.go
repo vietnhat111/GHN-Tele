@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.9.0"
+const version = "1.10.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -51,6 +51,7 @@ type settings struct {
 	Count   int    `json:"count,omitempty"`
 	Direct  int    `json:"direct,omitempty"` // trong đó in thẳng từ máy này
 	Roll    roll   `json:"roll,omitempty"`
+	Sensed  bool   `json:"sensed,omitempty"` // máy in này từng báo hết giấy / mở nắp → tự nhận thay cuộn được
 }
 
 // station: nhận lệnh từ bot, in lần lượt từng tem.

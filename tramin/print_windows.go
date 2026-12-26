@@ -122,6 +122,16 @@ func (win) Trouble(name string) string {
 	return printerTrouble(i.Status, i.Attributes)
 }
 
+// paperNow: giấy và nắp máy in theo lời driver.
+func paperNow(name string) paperState {
+	buf, err := printerInfo(name)
+	if err != nil || buf == nil {
+		return paperState{}
+	}
+	i := (*printerInfo2)(unsafe.Pointer(&buf[0]))
+	return paperOf(i.Status, i.Attributes)
+}
+
 func (win) Driver(name string) string {
 	buf, err := printerInfo(name)
 	if err != nil || buf == nil {

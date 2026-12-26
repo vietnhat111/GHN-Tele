@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.96.0",
+		New: []string{"🧻 Tự nhận ra lúc thay cuộn giấy nếu driver máy in báo hết giấy. Không chắc thì bot hỏi, không tự đếm lại bừa."},
+	},
 	{Ver: "2.95.0",
 		New: []string{"🧻 /in cuon 500: khai cuộn giấy, bot nhắn khi còn khoảng 30 tem. Đếm cả tem in qua bot, in từ máy kho và in thẳng ở máy có máy in."},
 	},
