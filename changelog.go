@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.109.2",
+		Fixed: []string{"📱 Danh sách nhận từ app GHN trên điện thoại chỉ gửi vào chat riêng của chủ app, không gửi vào nhóm."},
+	},
 	{Ver: "2.109.1",
 		Fixed: []string{
 			"📱 In từ app GHN: danh sách dài dần trên cùng một tin theo từng tem app gửi, không còn chốt sớm khi app chưa gửi xong.",

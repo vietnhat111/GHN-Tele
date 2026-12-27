@@ -22,7 +22,7 @@ func TestPhoneListGrows(t *testing.T) {
 	r := newListRig(t)
 	now := time.Now()
 	phoneListOpen(r.cfg, phoneNote(1, true, 0, "GRLTST01", "GRLTST02"), now)
-	if s := lastText(r.log()); !strings.HasPrefix(s, "sendMessage|") || !strings.Contains(s, `"chat_id":"-100"`) || !strings.Contains(s, "Danh sách 2 tem") || !strings.Contains(s, "Đang nhận thêm") {
+	if s := lastText(r.log()); !strings.HasPrefix(s, "sendMessage|") || !strings.Contains(s, `"chat_id":"42"`) || !strings.Contains(s, "Danh sách 2 tem") || !strings.Contains(s, "Đang nhận thêm") {
 		t.Error(s)
 	}
 	phoneListOpen(r.cfg, phoneNote(1, true, 1, "GRLTST03"), now.Add(time.Second)) // vừa sửa xong: gộp, chưa sửa tin
@@ -41,7 +41,7 @@ func TestPhoneListGrows(t *testing.T) {
 	if n := strings.Count(r.log(), "sendMessage|"); n != 1 {
 		t.Errorf("phải chỉ có 1 tin, đang %d", n)
 	}
-	r.press(r.lastKey(listGo), "99", "-100")
+	r.press(r.lastKey(listGo), "42", "42")
 	listWG.Wait()
 	if r.got() != "GRLTST01 GRLTST02 GRLTST03 GRLTST04" {
 		t.Error(r.got())
@@ -53,11 +53,11 @@ func TestPhonePressEarly(t *testing.T) {
 	r := newListRig(t)
 	now := time.Now()
 	phoneListOpen(r.cfg, phoneNote(2, true, 0, "GRLTST01", "GRLTST02"), now)
-	r.press(r.lastKey(listGo), "99", "-100")
+	r.press(r.lastKey(listGo), "42", "42")
 	listWG.Wait()
 	phoneListOpen(r.cfg, phoneNote(2, true, 0, "GRLTST03"), now.Add(time.Minute))
 	phoneListOpen(r.cfg, phoneNote(2, false, 0), now.Add(2*time.Minute))
-	r.press(r.lastKey(listGo), "99", "-100")
+	r.press(r.lastKey(listGo), "42", "42")
 	listWG.Wait()
 	if r.got() != "GRLTST01 GRLTST02 GRLTST03" {
 		t.Error(r.got())
@@ -76,11 +76,8 @@ func TestPhoneOverflowAndNothing(t *testing.T) {
 	if s := lastText(r.log()); !strings.Contains(s, "không đọc được mã nào") {
 		t.Error(s)
 	}
-	cfg := r.cfg
-	cfg.PrintGroup = false
-	phoneListOpen(cfg, phoneNote(5, false, 0, "GRLTST05"), now)
-	if s := lastText(r.log()); !strings.Contains(s, `"chat_id":"42"`) {
-		t.Error("nhóm chưa được mở quyền thì gửi chat riêng", s)
+	if strings.Contains(r.log(), `"chat_id":"-100"`) {
+		t.Error("không được gửi vào nhóm")
 	}
 }
 

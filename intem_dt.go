@@ -40,12 +40,8 @@ var (
 	phoneCards  = map[string]*phoneCard{} // theo tên điện thoại
 )
 
-func phoneTarget(cfg Config) chatTarget {
-	if cfg.PrintGroup && cfg.TelegramChat != "" { // anh em trong nhóm bấm được luôn
-		return chatTarget{chat: cfg.TelegramChat, thread: cfg.TelegramThread}
-	}
-	return chatTarget{chat: cfg.TelegramPersonal}
-}
+// phoneTarget: chỉ vào chat riêng của chủ app, không làm phiền nhóm.
+func phoneTarget(cfg Config) chatTarget { return chatTarget{chat: cfg.TelegramPersonal} }
 
 func phoneListOpen(cfg Config, n inproto.Notice, now time.Time) {
 	phoneCardMu.Lock()
