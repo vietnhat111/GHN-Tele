@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.106.0",
+		New: []string{
+			"📱 Trạm in 1.17.0: bấm «Bluetooth…» ở góc dưới là máy phát Bluetooth như một máy in. Ghép đôi điện thoại rồi chọn tên máy trong app GHN để in. Mặc định tắt, đang thử nghiệm.",
+			"🔎 App gửi kiểu lệnh nào trạm in chưa đọc được thì em nhắn chủ app tên kiểu lệnh, không kèm nội dung tem.",
+		},
+	},
 	{Ver: "2.105.0",
 		New: []string{
 			"📦 Gửi trơn mã đơn vào nhóm là có 2 nút: 🖨 In giấy và 🖼 Xem ảnh. Mã hôm nay in rồi thì nút đổi thành In lại.",

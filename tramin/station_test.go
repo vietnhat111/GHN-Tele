@@ -30,6 +30,7 @@ type fakeMachine struct {
 	notices []inproto.Notice
 	instErr error
 	pack    string
+	imgs    []image.Image
 }
 
 func (f *fakeMachine) PC() string                           { return "MAY2" }
@@ -58,7 +59,8 @@ func (f *fakeMachine) Raw(_, title string, data []byte) error {
 }
 func (f *fakeMachine) Who() string           { return "kho" }
 func (f *fakeMachine) Save(s settings) error { f.saved = s; return nil }
-func (f *fakeMachine) Print(_, title string, _ image.Image, t inproto.Tune) error {
+func (f *fakeMachine) Print(_, title string, img image.Image, t inproto.Tune) error {
+	f.imgs = append(f.imgs, img)
 	f.tune = t
 	f.titles = append(f.titles, title)
 	return f.err

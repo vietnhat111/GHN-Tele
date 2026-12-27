@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.16.0"
+const version = "1.17.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -54,6 +54,7 @@ type settings struct {
 	Count   int    `json:"count,omitempty"`
 	Direct  int    `json:"direct,omitempty"` // trong đó in thẳng từ máy này
 	Roll    roll   `json:"roll,omitempty"`
+	Phone   bool   `json:"phone,omitempty"` // nhận in từ điện thoại qua Bluetooth
 }
 
 // station: nhận lệnh từ bot, in lần lượt từng tem.
@@ -75,6 +76,9 @@ type station struct {
 
 	batch batch // danh sách từ máy kho đang in (giữ printMu)
 	share share // bộ driver đang gửi cho máy kho
+
+	phoneMu   sync.Mutex // giữ phoneSaid
+	phoneSaid map[string]time.Time
 
 	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
 
@@ -208,6 +212,11 @@ func (s *station) printRaw(r *inproto.Reply, q inproto.Request) {
 		r.OK = true
 		return
 	}
+	s.rawOut(r, data, rawTitle, true)
+}
+
+// rawOut: đẩy dữ liệu tem làm sẵn ra máy in. list = tính vào danh sách máy kho đang in.
+func (s *station) rawOut(r *inproto.Reply, data []byte, title string, list bool) {
 	s.printMu.Lock()
 	defer s.printMu.Unlock()
 	if s.leaving {
@@ -222,20 +231,25 @@ func (s *station) printRaw(r *inproto.Reply, q inproto.Request) {
 	n, sure, _ := tem.Done()
 	n = max(n, 1)
 	s.warnShort(n, sure)
-	switch err := s.m.Raw(r.Printer, rawTitle, data); {
+	done := func() {
+		if list {
+			s.batch.add(n, sure, time.Now())
+		}
+	}
+	switch err := s.m.Raw(r.Printer, title, data); {
 	case errors.Is(err, errQueued):
 		r.OK, r.Queued = true, true
 		s.used(n, !sure, true, false)
-		s.batch.add(n, sure, time.Now())
-		s.log(kGood, rawTitle, "Đã chuyển ra máy in")
+		done()
+		s.log(kGood, title, "Đã chuyển ra máy in")
 	case err != nil:
 		r.Msg, r.Queued = err.Error(), errors.Is(err, errPartial)
-		s.log(kBad, rawTitle, upperFirst(err.Error()))
+		s.log(kBad, title, upperFirst(err.Error()))
 	default:
 		r.OK = true
 		s.used(n, !sure, true, false)
-		s.batch.add(n, sure, time.Now())
-		s.log(kGood, rawTitle, "Đã in xong")
+		done()
+		s.log(kGood, title, "Đã in xong")
 	}
 }
 

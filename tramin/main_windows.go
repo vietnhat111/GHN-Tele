@@ -390,11 +390,23 @@ func main() {
 	s := newStation(win{}, st, say)
 	s.box = newInbox(loadNotices(), win{}.SaveNotices)
 	l := &listener{h: &s.srv}
+	radio, kick := &beamer{}, make(chan struct{}, 1)
 	s.restart = func() { swap(s, l) }
 	hidden := inTray && st.Printer != "" && st.Paired && st.Opened // còn việc phải làm thì để cửa sổ hiện
 	if !startUI(actions{
 		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: func() { remove(s) }, quit: func() { quitByUser(s) },
 		swapRoll: s.swapRoll,
+		phone: func(on bool) {
+			s.setPhone(on)
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
+			if !on {
+				radio.stop()
+			}
+		},
+		beam: func() { radio.beam(s) }, beaming: radio.beaming,
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
 		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
 		settings: s.get, canReset: func() bool { return s.canReset(time.Now()) }, trouble: func() string { return s.trouble(s.get().Printer) },
@@ -419,5 +431,6 @@ func main() {
 		fail(busy, inproto.Port)
 	}
 	go countDirect(s, nil)
+	go s.phoneRun(btOpen, kick)
 	select {} // cửa sổ, cổng nhận lệnh đều chạy ở luồng riêng; thoát bằng quit
 }

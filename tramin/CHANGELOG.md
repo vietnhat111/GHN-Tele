@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.17.0
+- Nhận in từ điện thoại: bấm «Bluetooth…» là máy phát Bluetooth 3 phút, ghép đôi rồi chọn tên máy trong app là in được. Mặc định tắt.
+- Đọc được lệnh TSPL (đẩy thẳng ra máy in), ảnh ESC/POS và CPCL (in lại đúng khổ giấy). Kiểu lạ thì không in, báo chủ app tên kiểu lệnh, không kèm nội dung tem.
+- Chỉ điện thoại đã ghép đôi mới gửi được.
+
 ## 1.16.0
 - Cửa sổ để yên 1 phút thì tự ẩn xuống cạnh đồng hồ. Chưa ghép nối, chưa chọn máy in hoặc chưa cho bot vào thì vẫn để hiện.
 

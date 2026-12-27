@@ -1,0 +1,322 @@
+package main
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"image"
+	"io"
+	"net"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeLabel: «tem» giả 384×400, viền kín và vài vạch lệch → sai 1 điểm là biết.
+func fakeLabel() (wide, high int, bits []byte) {
+	wide, high = 48, 400
+	bits = make([]byte, wide*high)
+	set := func(x, y int) { bits[y*wide+x/8] |= 0x80 >> (x % 8) }
+	for x := 16; x < 368; x++ {
+		set(x, 10)
+		set(x, 389)
+	}
+	for y := 10; y < 390; y++ {
+		set(16, y)
+		set(367, y)
+		if y > 50 && y < 120 {
+			for x := 40; x < 300; x += 7 {
+				set(x, y)
+			}
+		}
+	}
+	set(100, 300) // chấm lẻ, để biết không bị lật
+	return
+}
+
+func gsBands(step int) []byte {
+	wide, high, bits := fakeLabel()
+	var b bytes.Buffer
+	b.WriteString("\x1b@\x1ba\x00")
+	for y := 0; y < high; y += step {
+		n := min(step, high-y)
+		b.Write([]byte{0x1d, 'v', '0', 0, byte(wide), 0, byte(n), byte(n >> 8)})
+		b.Write(bits[y*wide : (y+n)*wide])
+	}
+	b.WriteString("\x1bd\x03")
+	return b.Bytes()
+}
+
+func escStar() []byte {
+	wide, high, bits := fakeLabel()
+	var b bytes.Buffer
+	b.WriteString("\x1b@\x1b3\x18")
+	for y := 0; y < high; y += 24 {
+		b.Write([]byte{0x1b, '*', 33, 0x80, 0x01})
+		for x := 0; x < 384; x++ {
+			for k := 0; k < 3; k++ {
+				v := byte(0)
+				for i := 0; i < 8; i++ {
+					if yy := y + k*8 + i; yy < high && bits[yy*wide+x/8]&(0x80>>(x%8)) != 0 {
+						v |= 0x80 >> i
+					}
+				}
+				b.WriteByte(v)
+			}
+		}
+		b.WriteByte('\n')
+	}
+	return b.Bytes()
+}
+
+func cpcl(asHex bool, copies int) []byte {
+	wide, high, bits := fakeLabel()
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "! 0 200 200 420 %d\r\nPAGE-WIDTH 576\r\n", copies)
+	if asHex {
+		fmt.Fprintf(&b, "EG %d %d 0 0 %s\r\n", wide, high, strings.ToUpper(hex.EncodeToString(bits)))
+	} else {
+		fmt.Fprintf(&b, "CG %d %d 0 0 ", wide, high)
+		b.Write(bits)
+		b.WriteString("\r\n")
+	}
+	b.WriteString("FORM\r\nPRINT\r\n")
+	return b.Bytes()
+}
+
+func tspl(n int) []byte {
+	wide, high, bits := fakeLabel()
+	var b bytes.Buffer
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "SIZE 80 mm,80 mm\r\nCLS\r\nBITMAP 0,0,%d,%d,0,", wide, high)
+		b.Write(bits)
+		b.WriteString("\r\nPRINT 1,1\r\n")
+	}
+	return b.Bytes()
+}
+
+func checkLabel(t *testing.T, name string, img image.Image) {
+	t.Helper()
+	wide, _, bits := fakeLabel()
+	if b := img.Bounds(); b.Dx() != 352+2*phonePad || b.Dy() != 380+2*phonePad {
+		t.Fatalf("%s: cỡ %v", name, b)
+	}
+	for y := 0; y < 380; y++ {
+		for x := 0; x < 352; x++ {
+			r, _, _, _ := img.At(x+phonePad, y+phonePad).RGBA()
+			want := bits[(y+10)*wide+(x+16)/8]&(0x80>>((x+16)%8)) != 0
+			if (r == 0) != want {
+				t.Fatalf("%s: sai điểm %d,%d", name, x, y)
+			}
+		}
+	}
+}
+
+func TestPhoneRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		data []byte
+		lang phoneLang
+		n    int
+	}{
+		"từng hàng 1":  {gsBands(1), langESC, 1},
+		"dải 24":       {gsBands(24), langESC, 1},
+		"1 ảnh":        {gsBands(400), langESC, 1},
+		"theo cột":     {escStar(), langESC, 1},
+		"3 tem":        {bytes.Repeat(gsBands(100), 3), langESC, 3},
+		"cắt giấy":     {bytes.Replace(gsBands(400), []byte("\x1bd\x03"), []byte("\x1dVB\x00"), 1), langESC, 1},
+		"CPCL":         {cpcl(false, 1), langCPCL, 1},
+		"CPCL hex":     {cpcl(true, 1), langCPCL, 1},
+		"CPCL 2 bản":   {cpcl(false, 2), langCPCL, 2},
+		"chỉ cài đặt":  {[]byte("\x1b@\x1ba\x01\r\n"), langESC, 0},
+		"khoảng trống": {[]byte("\r\n"), langESC, 0},
+	} {
+		j, err := phoneRead(c.data)
+		if err != nil || j.Lang != c.lang || len(j.Imgs) != c.n || j.Raw != nil {
+			t.Errorf("%s: %v %d %v", name, j.Lang, len(j.Imgs), err)
+			continue
+		}
+		for _, img := range j.Imgs {
+			checkLabel(t, name, img)
+		}
+	}
+	if j, err := phoneRead(tspl(3)); err != nil || j.Lang != langTSPL || len(j.Raw) != len(tspl(3)) {
+		t.Error("TSPL", err)
+	}
+}
+
+// Cắt ở bất kỳ chỗ nào cũng không được hoảng loạn; ảnh cụt giữa chừng thì phải biết là chưa đủ.
+func TestPhoneReadBroken(t *testing.T) {
+	for name, d := range map[string][]byte{"gs": gsBands(400), "cpcl": cpcl(false, 1), "cpcl hex": cpcl(true, 1), "tspl": tspl(1)} {
+		if _, err := phoneRead(d[:len(d)/2]); !errors.Is(err, errShort) {
+			t.Errorf("%s cụt nửa chừng: %v", name, err)
+		}
+		for i := 0; i < len(d); i += 37 {
+			_, _ = phoneRead(d[:i])
+			x := append([]byte(nil), d...)
+			x[i] ^= 0xff
+			_, _ = phoneRead(x)
+		}
+	}
+	secret := "Nguyen Van A 0900000001"
+	for name, d := range map[string]string{"chữ": "\x1b@" + secret + "\n", "lệnh lạ": "\x1b@\x1bq" + secret, "GS lạ": "\x1d(L" + secret, "không đầu đuôi": secret,
+		"CPCL chữ": "! 0 200 200 400 1\r\nTEXT 4 0 0 0 " + secret + "\r\nPRINT\r\n"} {
+		if j, err := phoneRead([]byte(d)); err == nil || errors.Is(err, errShort) || len(j.Imgs) > 0 || strings.Contains(err.Error()+phoneOutline([]byte(d)), "Nguyen") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	long := &dots{}
+	long.add(10, 1000, bytes.Repeat([]byte{0xff}, 10000))
+	if _, err := long.label(); err == nil {
+		t.Error("nhiều tem dính nhau phải từ chối")
+	}
+}
+
+func TestPhoneAnswer(t *testing.T) {
+	for in, want := range map[string]string{"\x10\x04\x01": "\x12", "\x1dr\x01": "\x00", "\x1b!?": "\x00", "\x1b@": "", "SIZE 80 mm,80 mm\r\n": ""} {
+		if got := string(phoneAnswer([]byte(in), false)); got != want {
+			t.Errorf("%q → %q", in, got)
+		}
+	}
+	if string(phoneAnswer([]byte("\x10\x04\x01"), true)) != "\x1a" {
+		t.Error("máy in hỏng thì trả lời ngoại tuyến")
+	}
+}
+
+type phoneRig struct {
+	m *fakeMachine
+	s *station
+}
+
+func newPhoneRig(t *testing.T) *phoneRig {
+	g, f, w := phoneGap, phoneFast, phoneWait
+	phoneGap, phoneFast, phoneWait = 120*time.Millisecond, 40*time.Millisecond, 400*time.Millisecond
+	t.Cleanup(func() { phoneGap, phoneFast, phoneWait = g, f, w })
+	m := &fakeMachine{}
+	return &phoneRig{m, newStation(m, settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true, Phone: true}, func(kind, string, string) {})}
+}
+
+// send: gửi từng khúc cách nhau pause rồi ngắt; trả về khi trạm in xử lý xong.
+func (r *phoneRig) send(data []byte, chunk int, pause, hold time.Duration) {
+	a, b := net.Pipe()
+	done := make(chan struct{})
+	go func() { r.s.phoneServe(b, "May A"); close(done) }()
+	for len(data) > 0 {
+		n := min(chunk, len(data))
+		_, _ = a.Write(data[:n])
+		data = data[n:]
+		time.Sleep(pause)
+	}
+	time.Sleep(hold)
+	a.Close()
+	<-done
+}
+
+func (r *phoneRig) notices() string {
+	var l []string
+	for _, n := range r.m.notices {
+		l = append(l, n.Text)
+	}
+	return strings.Join(l, "\n")
+}
+
+func TestPhoneServe(t *testing.T) {
+	r := newPhoneRig(t)
+	r.send(gsBands(24), 990, time.Millisecond, 300*time.Millisecond) // nhỏ giọt như Bluetooth
+	if len(r.m.imgs) != 1 || r.s.get().Count != 1 {
+		t.Fatal(len(r.m.imgs), r.s.get().Count)
+	}
+	checkLabel(t, "Bluetooth", r.m.imgs[0])
+	r.send(gsBands(100), 4000, 0, 0) // gửi xong ngắt luôn
+	if len(r.m.imgs) != 2 {
+		t.Error("ngắt ngay sau khi gửi vẫn phải in")
+	}
+	if n := r.notices(); strings.Count(n, "in được từ điện thoại May A, kiểu lệnh ESC/POS") != 1 {
+		t.Error("in được: báo đúng 1 lần", n)
+	}
+	r.send(tspl(2), 3000, time.Millisecond, 200*time.Millisecond)
+	if r.m.raw != string(tspl(2)) || r.s.get().Count != 4 {
+		t.Error("TSPL phải đẩy nguyên vẹn", len(r.m.raw), r.s.get().Count)
+	}
+	half := gsBands(400)[:9000]
+	r.send(half, 3000, 0, 700*time.Millisecond)
+	if len(r.m.imgs) != 2 || !strings.Contains(r.notices(), "chưa tới đủ") {
+		t.Error("tem cụt thì không in, phải báo", r.notices())
+	}
+	r.m.trouble = "máy in hết giấy"
+	r.send(gsBands(100), 4000, 0, 200*time.Millisecond)
+	if len(r.m.imgs) != 2 || !strings.Contains(r.notices(), "chưa in được: máy in hết giấy") {
+		t.Error(r.notices())
+	}
+	r.m.trouble = ""
+	r.s.setPhone(false)
+	r.send(gsBands(100), 4000, 0, 200*time.Millisecond)
+	if len(r.m.imgs) != 2 {
+		t.Error("đã tắt thì điện thoại đang nối cũng không in được nữa")
+	}
+}
+
+type fakeLink struct {
+	conns chan io.ReadWriteCloser
+	shut  chan struct{}
+	once  sync.Once
+}
+
+func (l *fakeLink) Accept() (io.ReadWriteCloser, string, error) {
+	select {
+	case c := <-l.conns:
+		return c, "May A", nil
+	case <-l.shut:
+		return nil, "", io.EOF
+	}
+}
+func (l *fakeLink) Close() { l.once.Do(func() { close(l.shut) }) }
+
+func TestPhoneRunOnOff(t *testing.T) {
+	r := newPhoneRig(t)
+	r.s.setPhone(false)
+	kick, opened := make(chan struct{}, 1), make(chan *fakeLink, 4)
+	go r.s.phoneRun(func() (phoneLink, error) {
+		l := &fakeLink{conns: make(chan io.ReadWriteCloser), shut: make(chan struct{})}
+		opened <- l
+		return l, nil
+	}, kick)
+	select {
+	case <-opened:
+		t.Fatal("đang tắt thì không mở Bluetooth")
+	case <-time.After(50 * time.Millisecond):
+	}
+	r.s.setPhone(true)
+	kick <- struct{}{}
+	l := <-opened
+	a, b := net.Pipe()
+	l.conns <- b
+	_, _ = a.Write([]byte("\x10\x04\x01"))
+	x := make([]byte, 1)
+	if _, err := a.Read(x); err != nil || x[0] != 0x12 {
+		t.Error("hỏi tình trạng phải có trả lời")
+	}
+	a.Close()
+	r.s.setPhone(false)
+	kick <- struct{}{}
+	select {
+	case <-l.shut:
+	case <-time.After(time.Second):
+		t.Error("tắt thì phải đóng Bluetooth")
+	}
+}
+
+func TestPhoneView(t *testing.T) {
+	v := view{St: settings{Printer: "XP", Opened: true, Paired: true}, Beam: "MAY2"}
+	if _, h, sub := v.headline(); h != "Đang phát Bluetooth" || !strings.Contains(sub, "MAY2") {
+		t.Error(h, sub)
+	}
+	found := false
+	for _, s := range v.compose() {
+		found = found || s.Act == actPhone
+	}
+	if !found {
+		t.Error("thiếu nút Bluetooth")
+	}
+}

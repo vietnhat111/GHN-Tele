@@ -27,8 +27,8 @@ const (
 	fontFace   = "Segoe UI"
 	iconIDs    = 8 // số hiệu biểu tượng nhúng trong exe nằm trong khoảng 1…iconIDs
 
-	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll = 1, 2, 3, 4, 5, 6
-	pickBase                                                     = 1000 // mục chọn máy in trong menu
+	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll, menuBeam, menuPhone = 1, 2, 3, 4, 5, 6, 7, 8
+	pickBase                                                                          = 1000 // mục chọn máy in trong menu
 
 	wmMouseActivate, mouseNoActivate            = 0x21, 3
 	wmMove                                      = 0x3
@@ -203,6 +203,9 @@ type actions struct {
 	canReset                       func() bool // được hiện mục gỡ, đổi mã
 	trouble                        func() string
 	pinAlarm                       func() // sai PIN nhiều lần
+	phone                          func(on bool)
+	beam                           func()        // phát Bluetooth cho điện thoại tìm
+	beaming                        func() string // đang phát với tên gì, "" = không
 }
 
 type ui struct {
@@ -355,7 +358,7 @@ func (u *ui) view() view {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return view{St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
-		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad}
+		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad, Beam: u.act.beaming()}
 }
 
 func (u *ui) notify(op uintptr, flags uint32, info string) bool {
@@ -373,7 +376,7 @@ func (u *ui) notify(op uintptr, flags uint32, info string) bool {
 func (u *ui) tick() {
 	u.askPrinter()
 	// phải có biểu tượng rồi mới tự ẩn: người dùng máy luôn thấy trạm in đang chạy
-	if u.added.Load() && u.visible() && tuckNow(u.act.settings(), u.held || u.busy.Load(), time.Since(u.touched)) {
+	if u.added.Load() && u.visible() && tuckNow(u.act.settings(), u.held || u.busy.Load() || u.act.beaming() != "", time.Since(u.touched)) {
 		u.told = true // tự ẩn thì im, khỏi hiện bong bóng
 		u.tuck()
 	}
@@ -669,6 +672,8 @@ func (u *ui) press(a action) {
 		}
 	case actMore:
 		u.moreMenu()
+	case actPhone:
+		u.phoneMenu()
 	default: // phím trên bảng PIN
 		u.padKey(a)
 	}
@@ -736,6 +741,22 @@ func (u *ui) ask(text string) bool {
 	r := box(u.wnd, text, mbYesNo|mbQuestion|mbNo)
 	u.held, u.touched = false, time.Now()
 	return r == idYes
+}
+
+// phoneMenu: đang tắt thì bấm 1 phát là bật và phát luôn.
+func (u *ui) phoneMenu() {
+	if !u.act.settings().Phone {
+		u.guard("bật nhận in từ điện thoại", func() {
+			u.do(func() { u.act.phone(true); u.act.beam() })
+		})
+		return
+	}
+	switch u.popup([]menuItem{{id: menuBeam, text: "Phát Bluetooth để ghép thêm điện thoại"}, {}, {id: menuPhone, text: "Tắt nhận in từ điện thoại"}}) {
+	case menuBeam:
+		u.do(u.act.beam)
+	case menuPhone:
+		u.guard("tắt nhận in từ điện thoại", func() { u.do(func() { u.act.phone(false) }) })
+	}
 }
 
 func (u *ui) moreMenu() {

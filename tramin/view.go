@@ -53,6 +53,7 @@ const (
 	actErase
 	actEnter
 	actCancel
+	actPhone              // nhận in từ điện thoại
 	actDigit action = 100 // 100…109: phím số
 )
 
@@ -111,6 +112,7 @@ type view struct {
 	Scroll  int     // số dòng đã cuộn
 	Today   string  // ngày hôm nay (dayOf)
 	Pad     *pinPad // khác nil: đang hỏi PIN
+	Beam    string  // khác rỗng: đang phát Bluetooth với tên này
 }
 
 func dayOf(t time.Time) string { return t.Format("2006-01-02") }
@@ -135,6 +137,8 @@ func (v view) headline() (k kind, head, sub string) {
 		return kBad, upperFirst(v.Trouble), name
 	case !v.St.Paired:
 		return kWarn, "Chờ ghép nối với bot", name
+	case v.Beam != "":
+		return kInfo, "Đang phát Bluetooth", "Trên điện thoại, tìm tên " + v.Beam
 	}
 	return kGood, "Sẵn sàng in", name
 }
@@ -236,12 +240,17 @@ func (v view) compose() []shape {
 	out = append(out, v.buttons(midY+mid+12, in)...)
 	out = append(out, v.list()...)
 	fy := viewH - footH
-	foot := "Bấm X để ẩn, trạm in vẫn chạy"
+	foot := "Bấm X để ẩn"
 	if v.St.ready() {
-		foot = "Tự ẩn sau 1 phút, trạm in vẫn chạy"
+		foot = "Tự ẩn sau 1 phút"
+	}
+	phone := "Bluetooth…"
+	if v.St.Phone {
+		phone = "Bluetooth: bật"
 	}
 	return append(out,
-		shape{Type: shText, R: box4{pad, fy + 10, in - 100, 24}, Text: foot, Style: stMuted},
+		shape{Type: shText, R: box4{pad, fy + 10, in - 230, 24}, Text: foot, Style: stMuted},
+		shape{Type: shButton, R: box4{pad + in - 84 - 136, fy + 7, 128, 30}, Text: phone, Style: stLink, Act: actPhone},
 		shape{Type: shButton, R: box4{pad + in - 84, fy + 7, 84, 30}, Text: "Thêm…", Style: stLink, Act: actMore})
 }
 
