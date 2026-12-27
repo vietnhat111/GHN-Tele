@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"ghn-tele/inproto"
 )
 
 // fakeLabel: «tem» giả 384×400, viền kín và vài vạch lệch → sai 1 điểm là biết.
@@ -271,7 +273,8 @@ func (l *fakeLink) Accept() (io.ReadWriteCloser, string, error) {
 		return nil, "", io.EOF
 	}
 }
-func (l *fakeLink) Close() { l.once.Do(func() { close(l.shut) }) }
+func (l *fakeLink) Info() string { return "kênh 1" }
+func (l *fakeLink) Close()       { l.once.Do(func() { close(l.shut) }) }
 
 func TestPhoneRunOnOff(t *testing.T) {
 	r := newPhoneRig(t)
@@ -318,5 +321,35 @@ func TestPhoneView(t *testing.T) {
 	}
 	if !found {
 		t.Error("thiếu nút Bluetooth")
+	}
+}
+
+func TestPhoneTellsEveryStep(t *testing.T) {
+	r := newPhoneRig(t)
+	last := func() string { return strings.Join(r.s.handle(inproto.Request{Op: inproto.OpHello}).Phone, "\n") }
+	r.send(nil, 1, 0, 0)
+	if !strings.Contains(last(), "chưa gửi gì sang") {
+		t.Error(last())
+	}
+	r.send([]byte("\x10\x04\x01"), 3, 0, 50*time.Millisecond)
+	if !strings.Contains(last(), "chỉ hỏi tình trạng") {
+		t.Error(last())
+	}
+	r.send([]byte("\x1b@\x1ba\x01"), 5, 0, 200*time.Millisecond) // chỉ cài đặt: không làm phiền chủ app
+	if r.notices() != "" || !strings.Contains(last(), "Nhận 5 byte") {
+		t.Error(r.notices(), last())
+	}
+	white := append([]byte("\x1b@\x1dv0\x00\x30\x00\x40\x00"), make([]byte, 48*64)...)
+	r.send(white, 4000, 0, 200*time.Millisecond)
+	if !strings.Contains(r.notices(), "không thấy hình tem") || !strings.Contains(r.notices(), "1D76") {
+		t.Error("ảnh trắng phải báo:", r.notices())
+	}
+	r.send(gsBands(100), 4000, 0, 200*time.Millisecond)
+	if s := last(); !strings.Contains(s, "kiểu ESC/POS, thấy 1 tem") || strings.Count(s, "\n") >= phoneKeep {
+		t.Error(s)
+	}
+	r.s.setPhone(false)
+	if last() != "" {
+		t.Error("tắt thì không kể nữa")
 	}
 }

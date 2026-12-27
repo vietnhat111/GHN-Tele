@@ -19,6 +19,8 @@ const (
 	beamFor     = 3 * time.Minute // phát cho điện thoại tìm thấy
 	phoneRetry  = 30 * time.Second
 	phoneNag    = 10 * time.Minute // cùng 1 kiểu trục trặc: báo chủ app tối đa 1 lần / khoảng này
+	phoneSetup  = 64               // ngắn hơn chừng này byte mà không có tem: chỉ là lệnh cài đặt
+	phoneKeep   = 8                // số dòng nhật ký gửi về bot
 	phoneAskMax = 16               // gói ngắn hơn mới có thể là câu hỏi tình trạng
 )
 
@@ -33,6 +35,7 @@ var (
 type phoneLink interface {
 	Accept() (conn io.ReadWriteCloser, name string, err error)
 	Close()
+	Info() string // kênh đang nhận, để dò lỗi
 }
 
 // phoneAnswer: thuần — app hỏi tình trạng máy in (DLE EOT n, GS r n, ESC !?): trả lời «sẵn sàng» hoặc «có chuyện».
@@ -56,6 +59,49 @@ func phoneAnswer(b []byte, bad bool) []byte {
 		return []byte{0}
 	}
 	return nil
+}
+
+// phoneBye: thuần — điện thoại ngắt mà không gửi được tem thì nói rõ. Rỗng = bình thường.
+func phoneBye(got, asks int) string {
+	switch {
+	case got == 0:
+		return "chưa gửi gì sang"
+	case asks > 0 && got <= asks*phoneAskMax:
+		return "chỉ hỏi tình trạng máy in rồi thôi"
+	}
+	return ""
+}
+
+func sizeText(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d byte", n)
+	}
+	return fmt.Sprintf("%d KB", n/1024)
+}
+
+// phoneNote: ghi vào «Gần đây» và giữ vài dòng cuối cho bot xem từ xa (/in tram). Không có nội dung tem.
+func (s *station) phoneNote(k kind, title, note string) {
+	s.log(k, title, note)
+	line := time.Now().Format("15:04:05 ") + title
+	if note != "" {
+		line += " · " + note
+	}
+	s.phoneMu.Lock()
+	defer s.phoneMu.Unlock()
+	s.phoneLast = append(s.phoneLast, line)
+	if n := len(s.phoneLast); n > phoneKeep {
+		s.phoneLast = append([]string(nil), s.phoneLast[n-phoneKeep:]...)
+	}
+}
+
+// phoneNews: nil = mục này đang tắt.
+func (s *station) phoneNews() []string {
+	if !s.get().Phone {
+		return nil
+	}
+	s.phoneMu.Lock()
+	defer s.phoneMu.Unlock()
+	return append([]string{}, s.phoneLast...)
 }
 
 // phoneServe: 1 điện thoại đang nối. Gom dữ liệu tới khi ngừng gửi rồi in.
@@ -83,6 +129,14 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 	var data []byte
 	var last time.Time
 	gap := phoneGap
+	got, asks := 0, 0 // tổng số byte, số lần app hỏi tình trạng
+	defer func() {
+		if note := phoneBye(got, asks); note != "" {
+			s.phoneNote(kWarn, "Điện thoại ngắt, "+note, name)
+		} else {
+			s.phoneNote(kInfo, "Điện thoại đã ngắt", name)
+		}
+	}()
 	over := false // gửi quá lớn: bỏ hết tới khi ngừng
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
@@ -95,8 +149,10 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 				}
 				return
 			}
+			got += len(b)
 			if len(data) == 0 && !over {
 				if a := phoneAnswer(b, s.trouble(s.get().Printer) != ""); a != nil {
+					asks++
 					_, _ = conn.Write(a)
 					continue
 				}
@@ -148,6 +204,9 @@ func (s *station) phonePrint(data []byte, name string, final bool) bool {
 	n := len(j.Imgs)
 	if j.Raw != nil {
 		n = 1
+	}
+	s.phoneNote(kInfo, fmt.Sprintf("Nhận %s từ điện thoại", sizeText(len(data))), fmt.Sprintf("kiểu %s, thấy %d tem", j.Lang, n))
+	if j.Raw != nil {
 		s.rawOut(&r, j.Raw, phoneTitle, false)
 	}
 	for _, img := range j.Imgs {
@@ -157,7 +216,9 @@ func (s *station) phonePrint(data []byte, name string, final bool) bool {
 		}
 	}
 	switch {
-	case n == 0: // chỉ là lệnh cài đặt, không có tem
+	case n == 0 && len(data) < phoneSetup: // chỉ là lệnh cài đặt, tem gửi sau
+	case n == 0:
+		s.phoneBad(name, fmt.Sprintf("kiểu %s, không thấy hình tem trong dữ liệu", j.Lang), fmt.Sprintf(" [%d byte: %s]", len(data), phoneOutline(data)))
 	case !r.OK:
 		s.phoneTell("máy in", fmt.Sprintf("điện thoại %s gửi tem nhưng chưa in được: %s. App GHN có thể vẫn ghi là đã in, nhớ in lại", name, r.Msg))
 	default:
@@ -168,7 +229,7 @@ func (s *station) phonePrint(data []byte, name string, final bool) bool {
 
 // phoneBad: nhận được nhưng không in được.
 func (s *station) phoneBad(name, why, detail string) {
-	s.log(kBad, phoneTitle, upperFirst(why))
+	s.phoneNote(kBad, phoneTitle, upperFirst(why))
 	s.phoneTell(why, "điện thoại "+name+" gửi tem sang nhưng trạm in chưa đọc được: "+why+detail)
 }
 
@@ -199,7 +260,7 @@ func (s *station) phoneRun(open func() (phoneLink, error), kick <-chan struct{})
 	warn := func(why string) { // cùng 1 lý do thì chỉ ghi 1 lần
 		if live = false; why != said {
 			said = why
-			s.log(kWarn, "Chưa nhận được từ điện thoại", upperFirst(why))
+			s.phoneNote(kWarn, "Chưa nhận được từ điện thoại", upperFirst(why))
 		}
 		select {
 		case <-kick:
@@ -219,7 +280,7 @@ func (s *station) phoneRun(open func() (phoneLink, error), kick <-chan struct{})
 		}
 		if !live {
 			live = true
-			s.log(kGood, "Sẵn sàng nhận in từ điện thoại", "")
+			s.phoneNote(kGood, "Sẵn sàng nhận in từ điện thoại", l.Info())
 		}
 		done := make(chan struct{})
 		go func() {
@@ -229,7 +290,7 @@ func (s *station) phoneRun(open func() (phoneLink, error), kick <-chan struct{})
 				if err != nil {
 					return
 				}
-				s.log(kInfo, "Điện thoại đã nối", name)
+				s.phoneNote(kInfo, "Điện thoại đã nối", name)
 				go s.phoneServe(conn, name)
 			}
 		}()

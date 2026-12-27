@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.108.3",
+		New:   []string{"📱 /in tram kể luôn phần nhận in từ điện thoại: điện thoại nào vừa nối, nhận bao nhiêu, kiểu lệnh gì, vì sao chưa in."},
+		Fixed: []string{"📱 Trạm in 1.17.1: điện thoại gửi sang mà không thấy hình tem thì em báo, không im lặng nữa. Nhận ở kênh nhiều app hay gọi."},
+	},
 	{Ver: "2.108.2",
 		New: []string{"🏷 Đang in thì có thanh tiến độ với con tem chạy dần, mã vừa in và còn khoảng bao lâu. Gọn trong 3 dòng chữ, không kèm hình."},
 	},

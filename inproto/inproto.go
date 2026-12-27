@@ -197,7 +197,8 @@ type Reply struct {
 	Mode    []byte      `json:"mode,omitempty"`  // OpMode, kèm Probe.Set
 	Gz      []byte      `json:"gz,omitempty"`    // OpFile: 1 khúc; Total, Sum: cả tệp
 	Total   int64       `json:"total,omitempty"`
-	Sum     string      `json:"sum,omitempty"` // sha256
+	Sum     string      `json:"sum,omitempty"`   // sha256
+	Phone   []string    `json:"phone,omitempty"` // OpHello: mấy việc gần nhất của phần nhận in từ điện thoại
 }
 
 var (

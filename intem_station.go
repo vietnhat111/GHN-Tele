@@ -275,6 +275,9 @@ func stationStatus(cfg Config, r inproto.Reply) string {
 	if cfg.StationAuto {
 		s += "\nĐang in thẳng, không qua nút · đổi: /in may tat"
 	}
+	if len(r.Phone) > 0 {
+		s += "\n📱 <b>Nhận in từ điện thoại</b>\n<code>" + esc(strings.Join(r.Phone, "\n")) + "</code>"
+	}
 	return s + "\nIn thử: /in tram thu · chỉnh tem: /in chinh · sổ in: /in so\nNhắc khi mất kết nối: /in nhac · khoá PIN: /in khoa · bỏ trạm in: /in tram xoa"
 }
 

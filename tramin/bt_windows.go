@@ -25,6 +25,7 @@ const (
 	btAddrLen                      = 30 // SOCKADDR_BTH, xếp khít từng byte
 	btBacklog                      = 4
 	btAnyPort                      = 0xffffffff
+	btFirstPort                    = 1 // app không tìm thấy dịch vụ thì hay gọi thẳng kênh 1
 	invalidSock                    = ^uintptr(0)
 	btNameMax                      = 40
 )
@@ -45,6 +46,8 @@ var (
 	pSockName   = ws2.NewProc("getsockname")
 	pSetSockOpt = ws2.NewProc("setsockopt")
 	pSetService = ws2.NewProc("WSASetServiceW")
+
+	pRegEnumVal = syscall.NewLazyDLL("advapi32.dll").NewProc("RegEnumValueW")
 
 	bth         = syscall.NewLazyDLL("bthprops.cpl")
 	pFindRadio  = bth.NewProc("BluetoothFindFirstRadio")
@@ -205,6 +208,36 @@ func (l *btListener) Close() {
 	_ = l.btConn.Close()
 }
 
+// Info: kênh đang nhận, và các cổng COM Bluetooth sẵn có của Windows (app có thể nối nhầm vào đó).
+func (l *btListener) Info() string {
+	t := fmt.Sprintf("kênh %d", binary.LittleEndian.Uint32(l.addr[26:]))
+	if c := btComPorts(); len(c) > 0 {
+		t += ", Windows còn có " + strings.Join(c, " ")
+	}
+	return t
+}
+
+// btComPorts: các cổng COM Bluetooth của Windows.
+func btComPorts() (out []string) {
+	var k syscall.Handle
+	if syscall.RegOpenKeyEx(syscall.HKEY_LOCAL_MACHINE, wide(`HARDWARE\DEVICEMAP\SERIALCOMM`), 0, syscall.KEY_READ, &k) != nil {
+		return nil
+	}
+	defer syscall.RegCloseKey(k)
+	for i := uintptr(0); i < 64; i++ {
+		var name, val [128]uint16
+		n, size, kind := uint32(len(name)), uint32(len(val)*2), uint32(0)
+		if r, _, _ := pRegEnumVal.Call(uintptr(k), i, uintptr(unsafe.Pointer(&name[0])), uintptr(unsafe.Pointer(&n)), 0,
+			uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&val[0])), uintptr(unsafe.Pointer(&size))); r != 0 {
+			break
+		}
+		if strings.Contains(strings.ToLower(syscall.UTF16ToString(name[:])), "bthmodem") {
+			out = append(out, syscall.UTF16ToString(val[:]))
+		}
+	}
+	return out
+}
+
 func (l *btListener) Accept() (io.ReadWriteCloser, string, error) {
 	var from [btAddrLen]byte
 	n := int32(btAddrLen)
@@ -240,9 +273,15 @@ func btOpen() (phoneLink, error) {
 		return fail("khoá ghép đôi", err)
 	}
 	binary.LittleEndian.PutUint16(l.addr[0:], afBTH)
-	binary.LittleEndian.PutUint32(l.addr[26:], btAnyPort)
-	if r, _, err := pBind.Call(s, uintptr(unsafe.Pointer(&l.addr[0])), btAddrLen); int32(r) != 0 {
-		return fail("bind", err)
+	for _, port := range []uint32{btFirstPort, btAnyPort} {
+		binary.LittleEndian.PutUint32(l.addr[26:], port)
+		r, _, e := pBind.Call(s, uintptr(unsafe.Pointer(&l.addr[0])), btAddrLen)
+		if int32(r) == 0 {
+			break
+		}
+		if port == btAnyPort {
+			return fail("bind", e)
+		}
 	}
 	n := int32(btAddrLen)
 	if r, _, err := pSockName.Call(s, uintptr(unsafe.Pointer(&l.addr[0])), uintptr(unsafe.Pointer(&n))); int32(r) != 0 {

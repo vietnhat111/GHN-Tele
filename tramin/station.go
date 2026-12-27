@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.17.0"
+const version = "1.17.1"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -77,7 +77,8 @@ type station struct {
 	batch batch // danh sách từ máy kho đang in (giữ printMu)
 	share share // bộ driver đang gửi cho máy kho
 
-	phoneMu   sync.Mutex // giữ phoneSaid
+	phoneMu   sync.Mutex // giữ phoneSaid, phoneLast
+	phoneLast []string
 	phoneSaid map[string]time.Time
 
 	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
@@ -128,7 +129,7 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 	switch q.Op {
 	case inproto.OpHello:
 		r.Msg, r.Driver = s.trouble(st.Printer), s.m.Driver(st.Printer)
-		r.OK = r.Msg == ""
+		r.OK, r.Phone = r.Msg == "", s.phoneNews()
 	case inproto.OpRaw:
 		s.printRaw(&r, q)
 	case inproto.OpMode:

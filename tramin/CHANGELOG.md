@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.17.1
+- Nhận in từ điện thoại: ghi rõ từng bước (đã nối, nhận bao nhiêu, kiểu lệnh gì, thấy mấy tem, vì sao không in). Trước đây không thấy hình tem thì im lặng.
+- Ưu tiên kênh 1, vì nhiều app gọi thẳng kênh này khi không tìm thấy dịch vụ.
+- Bot xem được các dòng này từ xa bằng /in tram.
+
 ## 1.17.0
 - Nhận in từ điện thoại: bấm «Bluetooth…» là máy phát Bluetooth 3 phút, ghép đôi rồi chọn tên máy trong app là in được. Mặc định tắt.
 - Đọc được lệnh TSPL (đẩy thẳng ra máy in), ảnh ESC/POS và CPCL (in lại đúng khổ giấy). Kiểu lạ thì không in, báo chủ app tên kiểu lệnh, không kèm nội dung tem.
