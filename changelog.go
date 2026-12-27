@@ -22,14 +22,8 @@ type relNote struct {
 }
 
 var changelog = []relNote{
-	{Ver: "2.108.1",
-		Fixed: []string{"🎞 Hình động đang in thu lại thành dải ngang thấp, đỡ chiếm chỗ trong nhóm."},
-	},
-	{Ver: "2.108.0",
-		New: []string{
-			"🎞 In danh sách từ 10 đơn: có hình động máy in đang nhả tem, dưới hình là thanh tiến độ, mã vừa in và còn khoảng bao lâu. In xong em xoá hình, nhắn kết quả.",
-			"🟧 Danh sách ngắn hơn cũng có thanh tiến độ.",
-		},
+	{Ver: "2.108.2",
+		New: []string{"🏷 Đang in thì có thanh tiến độ với con tem chạy dần, mã vừa in và còn khoảng bao lâu. Gọn trong 3 dòng chữ, không kèm hình."},
 	},
 	{Ver: "2.107.2",
 		Fixed: []string{"🔢 Mã kiện có đuôi _1, _2 (GHN không nhận): em tự bỏ đuôi, in đủ tem các kiện như trên web. Gửi nhiều kiện của cùng một đơn thì chỉ in một bộ."},
