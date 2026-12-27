@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/subtle"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -46,6 +47,12 @@ func (b *inbox) add(text string, now time.Time) error { return b.put(inproto.Not
 func (b *inbox) put(n inproto.Notice, now time.Time) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if k := len(b.list) - 1; k >= 0 && n.Kind == inproto.NoticeList { // cùng 1 danh sách mà bot chưa lấy: gộp, khỏi tràn noticeMax
+		if p := b.list[k]; p.Kind == n.Kind && p.Batch == n.Batch && p.ID > b.handed {
+			n.Code, n.Miss = strings.TrimSpace(p.Code+" "+n.Code), n.Miss+p.Miss
+			b.list = b.list[:k]
+		}
+	}
 	b.last = max(b.last+1, now.UnixNano()) // luôn tăng, kể cả khi đồng hồ máy bị chỉnh lùi
 	n.ID, n.At = b.last, now.Unix()
 	b.list = append(b.list, n)

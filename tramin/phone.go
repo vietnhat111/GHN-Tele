@@ -22,16 +22,17 @@ const (
 	phoneRetry  = 30 * time.Second
 	phoneNag    = 10 * time.Minute // cùng 1 kiểu trục trặc: báo chủ app tối đa 1 lần / khoảng này
 	phoneSetup  = 64               // ngắn hơn chừng này byte mà không có tem: chỉ là lệnh cài đặt
-	phoneKeep   = 8                // số dòng nhật ký gửi về bot
+	phoneKeep   = 14               // số dòng nhật ký gửi về bot
 	phoneAskMax = 16               // gói ngắn hơn mới có thể là câu hỏi tình trạng
 )
 
 // Im lặng bao lâu thì coi như gửi xong (test thay được).
 var (
 	phoneGap  = 1500 * time.Millisecond
-	phoneFast = 400 * time.Millisecond // TSPL, CPCL có lệnh PRINT ở cuối nên biết chắc đã đủ
-	phoneWait = 10 * time.Second       // dữ liệu cụt: đợi thêm tối đa
-	phoneJoin = 6 * time.Second        // app gửi nhiều đợt liền nhau: gom thành 1 danh sách
+	phoneFast = 400 * time.Millisecond  // TSPL, CPCL có lệnh PRINT ở cuối nên biết chắc đã đủ
+	phoneWait = 10 * time.Second        // dữ liệu cụt: đợi thêm tối đa
+	phoneJoin = 12 * time.Second        // im bấy lâu thì coi như app gửi hết danh sách
+	phoneBeat = 1500 * time.Millisecond // đang nhận: báo số mã mới cho bot dày tới mức này
 )
 
 // phoneLink: Bluetooth của máy (bt_windows.go), thay được khi test.
@@ -107,6 +108,22 @@ func (s *station) phoneNews() []string {
 	return append([]string{}, s.phoneLast...)
 }
 
+// phoneTail: thuần — dữ liệu vừa tới có kết thúc bằng câu hỏi tình trạng không. Nhiều app hỏi sau mỗi tem rồi đứng chờ,
+// không trả lời là app đợi hết giờ mới gửi tem kế. Trong ảnh cũng có thể tình cờ có mấy byte đó, nên phải đọc trọn cả gói.
+func phoneTail(data []byte, bad bool) []byte {
+	for _, n := range []int{3, 4} { // ESC / GS hỏi có 3 byte, có app thêm xuống dòng
+		if len(data) <= n {
+			return nil
+		}
+		if a := phoneAnswer(data[len(data)-n:], bad); a != nil {
+			if _, err := phoneRead(data[:len(data)-n]); err == nil {
+				return a
+			}
+		}
+	}
+	return nil
+}
+
 // phoneServe: 1 điện thoại đang nối. Gom dữ liệu tới khi ngừng gửi rồi in.
 func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 	defer conn.Close()
@@ -130,7 +147,7 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 		}
 	}()
 	var data []byte
-	var last time.Time
+	var first, last time.Time
 	gap := phoneGap
 	got, asks := 0, 0 // tổng số byte, số lần app hỏi tình trạng
 	defer func() {
@@ -148,7 +165,7 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 		case b, ok := <-in:
 			if !ok {
 				if len(data) > 0 {
-					s.phonePrint(data, name, true)
+					s.phonePrint(data, name, last.Sub(first), true)
 				}
 				return
 			}
@@ -160,8 +177,15 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 					continue
 				}
 			}
-			if last = time.Now(); !over {
+			if last = time.Now(); len(data) == 0 {
+				first = last
+			}
+			if !over {
 				data = append(data, b...)
+				if a := phoneTail(data, s.trouble(s.get().Printer) != ""); a != nil {
+					asks++
+					_, _ = conn.Write(a)
+				}
 			}
 			if len(data) > phoneMax {
 				data, over = nil, true
@@ -184,7 +208,7 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 			if len(data) == 0 {
 				continue
 			}
-			if !s.phonePrint(data, name, time.Since(last) >= phoneWait) { // còn thiếu: đợi thêm
+			if !s.phonePrint(data, name, last.Sub(first), time.Since(last) >= phoneWait) { // còn thiếu: đợi thêm
 				timer.Reset(phoneFast)
 				continue
 			}
@@ -194,7 +218,7 @@ func (s *station) phoneServe(conn io.ReadWriteCloser, name string) {
 }
 
 // phonePrint: in 1 lần gửi. false = dữ liệu chưa đủ (final thì thôi đợi, báo lỗi).
-func (s *station) phonePrint(data []byte, name string, final bool) bool {
+func (s *station) phonePrint(data []byte, name string, took time.Duration, final bool) bool {
 	j, err := phoneRead(data)
 	if errors.Is(err, errShort) && !final {
 		return false
@@ -214,7 +238,7 @@ func (s *station) phonePrint(data []byte, name string, final bool) bool {
 		return true
 	}
 	codes, miss := phoneCodes(j.Pic)
-	s.phoneNote(kInfo, "Nhận "+sizeText(len(data))+" từ điện thoại", fmt.Sprintf("kiểu %s, ảnh %d×%d, đọc được %d mã", j.Lang, j.Pic.w, j.Pic.h, len(codes)))
+	s.phoneNote(kInfo, "Nhận "+sizeText(len(data))+" từ điện thoại", fmt.Sprintf("trong %.1f giây, kiểu %s, ảnh %d×%d, đọc được %d mã", took.Seconds(), j.Lang, j.Pic.w, j.Pic.h, len(codes)))
 	switch {
 	case len(codes) > 0:
 		s.phoneJoin(name, codes, miss)
@@ -239,46 +263,58 @@ func phoneCodes(p *dots) (codes []string, miss int) {
 	return codes, miss
 }
 
-// phoneBatch: danh sách đang gom của 1 điện thoại.
+// phoneBatch: danh sách 1 điện thoại đang gửi. Có mã mới là báo bot ngay (dày nhất mỗi phoneBeat), im phoneJoin thì chốt.
 type phoneBatch struct {
-	codes []string
+	id    int64
+	seen  []string // mọi mã đã nhận
+	fresh []string // chưa báo bot
 	miss  int
-	timer *time.Timer
+	beat  *time.Timer
+	end   *time.Timer
 }
 
-// phoneJoin: gom các đợt gửi liền nhau, im phoneJoin thì đưa cho bot 1 danh sách.
 func (s *station) phoneJoin(name string, codes []string, miss int) {
 	s.phoneMu.Lock()
 	defer s.phoneMu.Unlock()
 	b := s.phoneBatch[name]
 	if b == nil {
-		b = &phoneBatch{}
+		b = &phoneBatch{id: time.Now().UnixNano()}
 		if s.phoneBatch == nil {
 			s.phoneBatch = map[string]*phoneBatch{}
 		}
 		s.phoneBatch[name] = b
-		b.timer = time.AfterFunc(phoneJoin, func() { s.phoneHand(name) })
+		b.end = time.AfterFunc(phoneJoin, func() { s.phoneHand(name, b, true) })
 	} else {
-		b.timer.Reset(phoneJoin)
+		b.end.Reset(phoneJoin)
 	}
 	b.miss += miss
 	for _, c := range codes {
-		if !slices.Contains(b.codes, c) {
-			b.codes = append(b.codes, c)
+		if !slices.Contains(b.seen, c) {
+			b.seen, b.fresh = append(b.seen, c), append(b.fresh, c)
 		}
+	}
+	if b.beat == nil {
+		b.beat = time.AfterFunc(phoneBeat, func() { s.phoneHand(name, b, false) })
 	}
 }
 
-func (s *station) phoneHand(name string) {
+// phoneHand: báo bot các mã mới. end = chốt danh sách.
+func (s *station) phoneHand(name string, b *phoneBatch, end bool) {
 	s.phoneMu.Lock()
-	b := s.phoneBatch[name]
-	delete(s.phoneBatch, name)
+	n := inproto.Notice{Kind: inproto.NoticeList, Text: name, Code: strings.Join(b.fresh, " "), Miss: b.miss, Batch: b.id, More: !end}
+	b.fresh, b.miss, b.beat = nil, 0, nil
+	all := len(b.seen)
+	if end && s.phoneBatch[name] == b {
+		delete(s.phoneBatch, name)
+	}
 	s.phoneMu.Unlock()
-	if b == nil {
+	if !end && n.Code == "" && n.Miss == 0 {
 		return
 	}
-	s.phoneNote(kGood, fmt.Sprintf("Đã gửi %d mã cho bot", len(b.codes)), "Bấm nút in ở Telegram")
-	if err := s.box.put(inproto.Notice{Kind: inproto.NoticeList, Text: name, Code: strings.Join(b.codes, " "), Miss: b.miss}, time.Now()); err != nil {
+	if end {
+		s.phoneNote(kGood, fmt.Sprintf("Đã gửi đủ %d mã cho bot", all), "Bấm nút in ở Telegram")
+	}
+	if err := s.box.put(n, time.Now()); err != nil {
 		s.log(kBad, "Không lưu được tin báo", err.Error())
 	}
 }
@@ -347,6 +383,7 @@ func (s *station) phoneRun(open func() (phoneLink, error), kick <-chan struct{})
 					return
 				}
 				s.phoneNote(kInfo, "Điện thoại đã nối", name)
+				s.linked()
 				go s.phoneServe(conn, name)
 			}
 		}()

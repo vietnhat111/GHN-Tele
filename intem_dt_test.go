@@ -8,42 +8,98 @@ import (
 	"ghn-tele/inproto"
 )
 
-func TestPhoneText(t *testing.T) {
-	l := phoneText(inproto.Notice{Text: "May A", Code: strings.Join(codesN(listMax+2), " ") + " 123", Miss: 2})
-	if len(l) != 2 || len(l[0].Codes) != listMax || len(l[1].Codes) != 2 || l[0].Miss != 0 || l[1].Miss != 2 || len(l[1].Bad) != 1 || l[1].Via != "May A" {
-		t.Errorf("%d %+v", len(l), l[len(l)-1])
+func phoneNote(id int64, more bool, miss int, codes ...string) inproto.Notice {
+	return inproto.Notice{Kind: inproto.NoticeList, Text: "May A", Batch: id, More: more, Miss: miss, Code: strings.Join(codes, " ")}
+}
+
+func lastText(s string) string {
+	l := strings.Split(strings.TrimSpace(s), "\n")
+	return l[len(l)-1]
+}
+
+// Danh sách dài dần trên 1 tin; chưa bấm thì chưa in; chốt rồi bấm mới in đủ.
+func TestPhoneListGrows(t *testing.T) {
+	r := newListRig(t)
+	now := time.Now()
+	phoneListOpen(r.cfg, phoneNote(1, true, 0, "GRLTST01", "GRLTST02"), now)
+	if s := lastText(r.log()); !strings.HasPrefix(s, "sendMessage|") || !strings.Contains(s, `"chat_id":"-100"`) || !strings.Contains(s, "Danh sách 2 tem") || !strings.Contains(s, "Đang nhận thêm") {
+		t.Error(s)
+	}
+	phoneListOpen(r.cfg, phoneNote(1, true, 1, "GRLTST03"), now.Add(time.Second)) // vừa sửa xong: gộp, chưa sửa tin
+	if s := lastText(r.log()); strings.Contains(s, "Danh sách 3 tem") {
+		t.Error("sửa tin dồn dập quá")
+	}
+	phoneListOpen(r.cfg, phoneNote(1, true, 0, "GRLTST04"), now.Add(phoneCardEdit))
+	if s := lastText(r.log()); !strings.HasPrefix(s, "editMessageText|") || !strings.Contains(s, "Danh sách 4 tem") {
+		t.Error(s)
+	}
+	phoneListOpen(r.cfg, phoneNote(1, false, 0), now.Add(phoneCardEdit+time.Second))
+	s := lastText(r.log())
+	if strings.Contains(s, "Đang nhận thêm") || !strings.Contains(s, "1 tem\\u003c/b\\u003e trong app") || r.got() != "" {
+		t.Error("chốt:", s, r.got())
+	}
+	if n := strings.Count(r.log(), "sendMessage|"); n != 1 {
+		t.Errorf("phải chỉ có 1 tin, đang %d", n)
+	}
+	r.press(r.lastKey(listGo), "99", "-100")
+	listWG.Wait()
+	if r.got() != "GRLTST01 GRLTST02 GRLTST03 GRLTST04" {
+		t.Error(r.got())
 	}
 }
 
-// Điện thoại gửi danh sách: hiện nút trong nhóm, chưa in; bấm mới in; nhận lại tin cũ không hiện lần 2.
-func TestPhoneListToQueue(t *testing.T) {
+// Bấm in sớm khi app còn gửi: in phần đã có, phần sau sang tin mới, không mất mã nào.
+func TestPhonePressEarly(t *testing.T) {
+	r := newListRig(t)
+	now := time.Now()
+	phoneListOpen(r.cfg, phoneNote(2, true, 0, "GRLTST01", "GRLTST02"), now)
+	r.press(r.lastKey(listGo), "99", "-100")
+	listWG.Wait()
+	phoneListOpen(r.cfg, phoneNote(2, true, 0, "GRLTST03"), now.Add(time.Minute))
+	phoneListOpen(r.cfg, phoneNote(2, false, 0), now.Add(2*time.Minute))
+	r.press(r.lastKey(listGo), "99", "-100")
+	listWG.Wait()
+	if r.got() != "GRLTST01 GRLTST02 GRLTST03" {
+		t.Error(r.got())
+	}
+}
+
+func TestPhoneOverflowAndNothing(t *testing.T) {
+	r := newListRig(t)
+	now := time.Now()
+	phoneListOpen(r.cfg, phoneNote(3, false, 0, codesN(listMax+5)...), now)
+	if s := r.log(); strings.Count(s, "sendMessage|") != 2 || !strings.Contains(s, "Danh sách 300 tem") || !strings.Contains(s, "Danh sách 5 tem") {
+		t.Error("quá 300 phải chia 2 tin")
+	}
+	phoneListOpen(r.cfg, phoneNote(4, true, 2), now)
+	phoneListOpen(r.cfg, phoneNote(4, false, 0), now)
+	if s := lastText(r.log()); !strings.Contains(s, "không đọc được mã nào") {
+		t.Error(s)
+	}
+	cfg := r.cfg
+	cfg.PrintGroup = false
+	phoneListOpen(cfg, phoneNote(5, false, 0, "GRLTST05"), now)
+	if s := lastText(r.log()); !strings.Contains(s, `"chat_id":"42"`) {
+		t.Error("nhóm chưa được mở quyền thì gửi chat riêng", s)
+	}
+}
+
+// Nhận lại tin cũ không hiện lần 2.
+func TestPhoneNoticeOnce(t *testing.T) {
 	r := newListRig(t)
 	old := stationCall
 	defer func() { stationCall = old }()
 	stationCall = func(a string, k inproto.Key, q inproto.Request, w time.Duration) (inproto.Reply, error) {
 		if q.Op == inproto.OpWait {
-			return inproto.Reply{OK: true, PC: "MAY2", Notices: []inproto.Notice{{ID: 9, Kind: inproto.NoticeList, Text: "May A", Code: "GRLTST01 GRLTST02", Miss: 1}}}, nil
+			n := phoneNote(6, false, 0, "GRLTST01", "GRLTST02")
+			n.ID = 9
+			return inproto.Reply{OK: true, PC: "MAY2", Notices: []inproto.Notice{n}}, nil
 		}
 		return old(a, k, q, w)
 	}
 	stationListenOnce(loadCfg())
 	stationListenOnce(loadCfg())
-	s := r.log()
-	if strings.Count(s, "Nhận từ điện thoại") != 1 || !strings.Contains(s, `"chat_id":"-100"`) || !strings.Contains(s, "1 tem\\u003c/b\\u003e trong app") {
+	if s := r.log(); strings.Count(s, "Nhận từ điện thoại") != 1 {
 		t.Error(s)
-	}
-	if r.got() != "" {
-		t.Error("chưa bấm thì chưa in")
-	}
-	r.press(r.lastKey(listGo), "99", "-100")
-	listWG.Wait()
-	if r.got() != "GRLTST01 GRLTST02" {
-		t.Error(r.got())
-	}
-	cfg := loadCfg()
-	cfg.PrintGroup = false
-	phoneListOpen(cfg, inproto.Notice{Text: "May A", Code: "GRLTST05"}, time.Now())
-	if s := r.log(); !strings.Contains(s[strings.LastIndex(s, "sendMessage|"):], `"chat_id":"42"`) {
-		t.Error("nhóm chưa được mở quyền thì gửi chat riêng")
 	}
 }

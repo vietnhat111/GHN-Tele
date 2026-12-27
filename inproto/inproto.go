@@ -159,12 +159,14 @@ const (
 
 // Notice: 1 tin trạm in báo bot. ID tăng dần.
 type Notice struct {
-	ID   int64  `json:"id"`
-	At   int64  `json:"at"` // giây Unix
-	Text string `json:"text"`
-	Kind string `json:"kind,omitempty"`
-	Code string `json:"code,omitempty"`
-	Miss int    `json:"miss,omitempty"` // NoticeList: số tem không đọc được mã
+	ID    int64  `json:"id"`
+	At    int64  `json:"at"` // giây Unix
+	Text  string `json:"text"`
+	Kind  string `json:"kind,omitempty"`
+	Code  string `json:"code,omitempty"`
+	Miss  int    `json:"miss,omitempty"`  // NoticeList: số tem không đọc được mã
+	Batch int64  `json:"batch,omitempty"` // NoticeList: các tin cùng số là cùng 1 lần gửi
+	More  bool   `json:"more,omitempty"`  // NoticeList: điện thoại còn đang gửi
 }
 
 type Request struct {

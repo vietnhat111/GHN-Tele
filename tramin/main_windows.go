@@ -431,6 +431,7 @@ func main() {
 		fail(busy, inproto.Port)
 	}
 	go countDirect(s, nil)
+	s.linked = radio.stop // nối được rồi thì thôi phát, để dành sóng cho dữ liệu
 	go s.phoneRun(btOpen, kick)
 	select {} // cửa sổ, cổng nhận lệnh đều chạy ở luồng riêng; thoát bằng quit
 }

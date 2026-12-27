@@ -178,9 +178,12 @@ type phoneRig struct {
 }
 
 func newPhoneRig(t *testing.T) *phoneRig {
-	g, f, w, j := phoneGap, phoneFast, phoneWait, phoneJoin
-	phoneGap, phoneFast, phoneWait, phoneJoin = 120*time.Millisecond, 40*time.Millisecond, 400*time.Millisecond, 300*time.Millisecond
-	t.Cleanup(func() { time.Sleep(2 * phoneJoin); phoneGap, phoneFast, phoneWait, phoneJoin = g, f, w, j })
+	g, f, w, j, bt := phoneGap, phoneFast, phoneWait, phoneJoin, phoneBeat
+	phoneGap, phoneFast, phoneWait, phoneJoin, phoneBeat = 120*time.Millisecond, 40*time.Millisecond, 400*time.Millisecond, 400*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() {
+		time.Sleep(2 * phoneJoin)
+		phoneGap, phoneFast, phoneWait, phoneJoin, phoneBeat = g, f, w, j, bt
+	})
 	m := &fakeMachine{}
 	return &phoneRig{m, newStation(m, settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true, Phone: true}, func(kind, string, string) {})}
 }
@@ -213,22 +216,55 @@ func (r *phoneRig) notices() string {
 	return strings.Join(l, "\n")
 }
 
+// lists: mỗi lần gửi 1 dòng, gộp các tin cùng số; «đủ» = đã chốt.
 func (r *phoneRig) lists() string {
 	time.Sleep(2 * phoneJoin)
-	var l []string
+	var ids []int64
+	code, miss, end := map[int64][]string{}, map[int64]int{}, map[int64]bool{}
 	for _, n := range r.all() {
-		if n.Kind == inproto.NoticeList {
-			l = append(l, fmt.Sprintf("%s:%s:%d", n.Text, n.Code, n.Miss))
+		if n.Kind != inproto.NoticeList {
+			continue
 		}
+		if _, ok := code[n.Batch]; !ok {
+			ids = append(ids, n.Batch)
+		}
+		code[n.Batch] = append(code[n.Batch], strings.Fields(n.Code)...)
+		miss[n.Batch] += n.Miss
+		end[n.Batch] = end[n.Batch] || !n.More
+	}
+	var l []string
+	for _, id := range ids {
+		l = append(l, fmt.Sprintf("%s:%d:%v", strings.Join(code[id], " "), miss[id], end[id]))
 	}
 	return strings.Join(l, "\n")
+}
+
+// App hỏi tình trạng ngay sau mỗi tem rồi đứng chờ: phải trả lời, kể cả khi câu hỏi dính cuối gói ảnh.
+func TestPhoneAnswersAfterLabel(t *testing.T) {
+	r := newPhoneRig(t)
+	a, b := net.Pipe()
+	done := make(chan struct{})
+	go func() { r.s.phoneServe(b, "May A"); close(done) }()
+	defer func() { a.Close(); <-done }()
+	for _, ask := range []string{"\x10\x04\x01", "\x1dr\x01"} {
+		_, _ = a.Write(append(gsLabel("GRLTST01", 24), ask...))
+		_ = a.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if n, err := a.Read(make([]byte, 4)); n != 1 || err != nil {
+			t.Errorf("%q: %d %v", ask, n, err)
+		}
+	}
+	d := gsLabel("GRLTST01", 400) // mấy byte giống câu hỏi nằm giữa ảnh thì không được trả lời
+	cut := append(append([]byte(nil), d[:5000]...), 0x10, 0x04, 0x01)
+	if phoneTail(cut, false) != nil {
+		t.Error("trả lời nhầm giữa ảnh")
+	}
 }
 
 func TestPhoneServe(t *testing.T) {
 	r := newPhoneRig(t)
 	r.send(gsBands(24), 990, time.Millisecond, 200*time.Millisecond) // nhỏ giọt như Bluetooth
 	r.send(gsLabel("GRLTST02", 100), 4000, 0, 0)                     // đợt sau, gửi xong ngắt luôn: gom chung
-	if l := r.lists(); l != "May A:GRLTST01 GRLTST02:0" {
+	if l := r.lists(); l != "GRLTST01 GRLTST02:0:true" {
 		t.Error(l)
 	}
 	if len(r.m.imgs) != 0 || r.m.raw != "" {
@@ -249,7 +285,7 @@ func TestPhoneServe(t *testing.T) {
 		torn[at+20], torn[at+21] = 0, 0
 	}
 	r.send(append(torn, gsLabel("GRLTST07", 400)...), 4000, 0, 200*time.Millisecond)
-	if l := r.lists(); !strings.HasSuffix(l, "May A:GRLTST07:1") {
+	if l := r.lists(); !strings.HasSuffix(l, "GRLTST07:1:true") {
 		t.Error("phải báo có 1 tem không đọc được:", l)
 	}
 	r.s.setPhone(false)
@@ -352,5 +388,28 @@ func TestPhoneTellsEveryStep(t *testing.T) {
 	r.s.setPhone(false)
 	if last() != "" {
 		t.Error("tắt thì không kể nữa")
+	}
+}
+
+// Bot tắt trong lúc điện thoại gửi 200 tem: không được mất mã nào.
+func TestPhoneListSurvivesBotOffline(t *testing.T) {
+	b := newInbox(nil, func([]inproto.Notice) error { return nil })
+	want := ""
+	for i := 0; i < 200; i++ {
+		c := fmt.Sprintf("GRLT%04d", i)
+		want += " " + c
+		_ = b.put(inproto.Notice{Kind: inproto.NoticeList, Batch: 5, Code: c, More: true}, time.Now())
+		if i == 100 {
+			b.take(0, time.Millisecond) // bot lấy 1 lần rồi tắt, chưa báo đã nhận
+		}
+	}
+	_ = b.put(inproto.Notice{Kind: inproto.NoticeList, Batch: 5, Miss: 1}, time.Now())
+	l := b.take(0, time.Millisecond)
+	got := ""
+	for _, n := range l {
+		got += " " + n.Code
+	}
+	if got != want || len(l) != 2 || l[1].More || l[1].Miss != 1 {
+		t.Errorf("%d tin, %d mã", len(l), len(strings.Fields(got)))
 	}
 }

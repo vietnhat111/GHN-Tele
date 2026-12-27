@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.18.0"
+const version = "1.18.1"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -85,11 +85,12 @@ type station struct {
 	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
 
 	pubKey  string // khoá công khai phát hành (test thay được)
+	linked  func() // vừa có điện thoại nối vào
 	restart func() // mở bản mới, đóng bản này (main_windows.go)
 }
 
 func newStation(m machine, st settings, log func(k kind, title, note string)) *station {
-	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}}
+	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}, linked: func() {}}
 	s.box = newInbox(nil, m.SaveNotices)
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))

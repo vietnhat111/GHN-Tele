@@ -40,6 +40,7 @@ type listText struct {
 	Bad   []string // dòng không phải mã đơn
 	Parts []string // đơn gửi bằng mã kiện (_1, _2…): in 1 lần đủ cả đơn
 	Via   string   // tên điện thoại gửi danh sách qua Bluetooth
+	More  bool     // điện thoại còn đang gửi thêm
 	Miss  int      // số tem điện thoại gửi mà không đọc được mã
 }
 
@@ -121,6 +122,7 @@ type printJob struct {
 	to     chatTarget
 	stop   chan struct{}
 	once   sync.Once
+	taken  bool // đã có người bấm in: không thêm mã vào lượt này nữa
 
 	msg   sync.Mutex // giữ msgID và thứ tự sửa tin
 	msgID int64
@@ -266,6 +268,9 @@ func listCardText(j *printJob) string {
 	}
 	if j.Note != "" {
 		l = append(l, j.Note)
+	}
+	if j.L.More {
+		l = append(l, "📥 Đang nhận thêm, đợi đủ số rồi hãy bấm in.")
 	}
 	return strings.Join(l, "\n")
 }
@@ -507,13 +512,16 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			if act == listRest {
 				j.codes, j.again = j.Rest, false
 			}
-			j.cfg, j.to, j.From = cfg, chat, from
+			j.cfg, j.to, j.From, j.taken = cfg, chat, from, true
 			if s := friendlyName(cb.From.display()); s != "" {
 				j.Name = s
 			}
 		}
 		listMu.Unlock()
 		if msg := qSubmit(j, owner, now); msg != "" {
+			listMu.Lock()
+			j.taken = j.state != jobCard
+			listMu.Unlock()
 			answer(msg)
 			return
 		}

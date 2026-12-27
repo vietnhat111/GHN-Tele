@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.18.1
+- Trả lời câu hỏi tình trạng dính ngay sau ảnh tem: app khỏi đứng chờ giữa các tem.
+- Báo mã cho bot ngay khi đọc được, im 12 giây mới chốt danh sách. Bot tắt giữa chừng cũng không mất mã.
+- Điện thoại nối rồi thì thôi phát Bluetooth. Nhật ký ghi mỗi tem nhận mất mấy giây.
+
 ## 1.18.0
 - Nhận in từ điện thoại: đọc mã vạch trong ảnh tem app gửi, chuyển danh sách mã cho bot; bot hiện nút và in tem gốc theo hàng đợi. Không in ảnh của app nữa.
 - Nhiều tem dính liền, xoay ngang, gửi nhiều đợt đều đọc được. Mã vạch thấy mà không đọc ra thì báo số lượng.

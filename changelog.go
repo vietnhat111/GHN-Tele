@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.109.1",
+		Fixed: []string{
+			"📱 In từ app GHN: danh sách dài dần trên cùng một tin theo từng tem app gửi, không còn chốt sớm khi app chưa gửi xong.",
+			"⚡ Trạm in 1.18.1: trả lời app ngay sau mỗi tem, và thôi phát Bluetooth khi điện thoại đã nối, để dành sóng cho dữ liệu.",
+			"🔌 Bot tắt giữa lúc điện thoại đang gửi thì lúc mở lại vẫn nhận đủ mã.",
+		},
+	},
 	{Ver: "2.109.0",
 		New: []string{
 			"📱 In từ app GHN trên điện thoại: chọn shop, bấm in sang máy trạm in. Em đọc mã vạch rồi hiện danh sách trong nhóm kèm nút 🖨, bấm là in tem gốc từ GHN theo hàng đợi.",
