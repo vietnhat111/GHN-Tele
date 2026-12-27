@@ -122,6 +122,7 @@ type printJob struct {
 
 	msg   sync.Mutex // giữ msgID và thứ tự sửa tin
 	msgID int64
+	anim  bool // tin đang là hình động, chữ nằm dưới hình
 }
 
 var (

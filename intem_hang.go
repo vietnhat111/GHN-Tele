@@ -163,17 +163,19 @@ func qPrint(j, host *printJob) {
 		}
 	}
 	res.Total, res.Rest = len(codes), codes
-	show := func(n int) string {
+	show := func(n int, code string) string {
 		if len(codes) == 1 {
 			return "🖨 Đang in tem <b>" + esc(codes[0]) + "</b> của " + esc(j.Name) + "…"
 		}
-		return fmt.Sprintf("🖨 Đang in danh sách của %s: <b>%d/%d</b> tem", esc(j.Name), n, len(codes))
+		return printProgress(j.Name, n, len(codes), code, time.Since(start))
 	}
 	var keys map[string]interface{}
 	if len(codes) > 1 {
 		keys = kb([]btn{j.btn("⏹ Dừng", listStop)})
 	}
-	j.say(cfg, show(0), keys)
+	if len(codes) < animMin || !j.animStart(cfg, show(0, ""), keys) {
+		j.say(cfg, show(0, ""), keys)
+	}
 	last := time.Now()
 	res = listRun(cfg, codes, j.stop, func(n int, code string) {
 		listMu.Lock()
@@ -181,7 +183,7 @@ func qPrint(j, host *printJob) {
 		listMu.Unlock()
 		if n < len(codes) && time.Since(last) >= listEditEvery {
 			last = time.Now()
-			j.say(cfg, show(n), keys)
+			j.say(cfg, show(n, code), keys)
 		}
 	}, func() string {
 		if host != nil { // lượt gấp không bị chen tiếp
@@ -251,7 +253,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	if rows != nil {
 		keys = kb(rows...)
 	}
-	if next == nil && len(res.Bad) == 0 && time.Since(j.queued) < listLong { // nhanh thì sửa ngay tin cũ, đỡ trôi nhóm
+	if hadAnim := j.animStop(cfg); !hadAnim && next == nil && len(res.Bad) == 0 && time.Since(j.queued) < listLong { // nhanh thì sửa ngay tin cũ, đỡ trôi nhóm
 		j.say(cfg, text, keys)
 		return
 	}
@@ -283,6 +285,16 @@ func (j *printJob) say(cfg Config, text string, keys map[string]interface{}) {
 }
 
 func (j *printJob) sayLocked(cfg Config, text string, keys map[string]interface{}) {
+	if j.anim {
+		p := map[string]interface{}{"chat_id": j.to.chat, "message_id": j.msgID, "caption": text, "parse_mode": "HTML"}
+		if keys != nil {
+			p["reply_markup"] = keys
+		}
+		if err := tgCall(cfg.TelegramToken, "editMessageCaption", p); err != nil {
+			logf("[in] Sửa chữ dưới hình: %v", err)
+		}
+		return
+	}
 	if j.msgID != 0 {
 		listEdit(cfg, j.to, j.msgID, text, keys)
 		return
