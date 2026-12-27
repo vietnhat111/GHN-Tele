@@ -1,7 +1,6 @@
 package main
 
-// 📦 GHN trả về mấy tờ thì in đúng mấy tờ (2.107.1). Cồng kềnh, nhiều kiện, mã có đuôi _1 _2: GHN tự lo, bot gửi nguyên mã
-// và không tự thêm bớt. Phần ở đây chỉ cắt trang tem thành từng tờ để máy in in lần lượt.
+// 📦 GHN trả về mấy tờ thì in đúng mấy tờ (2.107.1). Cồng kềnh, nhiều kiện: GHN tự lo, bot không tự thêm bớt. Phần ở đây chỉ cắt trang tem thành từng tờ để máy in in lần lượt.
 // Lõi thuần: sheetStep, sheetSplit.
 
 import (
@@ -180,13 +179,10 @@ func temPage(link string) (image.Image, error) {
 	return img, nil
 }
 
-// temLoad: lấy tem 1 mã từ GHN, nguyên mã người dùng gửi, đủ mọi tờ GHN trả về.
+// temLoad: lấy tem 1 mã từ GHN, đủ mọi tờ GHN trả về.
 func temLoad(cfg Config, code string) (s temShot, err error) {
 	link, err := intemFetch(cfg, code)
 	if err != nil {
-		if base, part := codeSplit(code); part > 0 {
-			err = fmt.Errorf("%w. Mã có số kiện GHN không nhận thì gửi %s để in cả đơn", err, base)
-		}
 		return s, err
 	}
 	img, err := temPage(link)

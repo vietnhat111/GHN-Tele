@@ -38,6 +38,7 @@ type listText struct {
 	Dup   int      // số dòng trùng đã bỏ
 	Twice []string // các mã gửi trùng
 	Bad   []string // dòng không phải mã đơn
+	Parts []string // đơn gửi bằng mã kiện (_1, _2…): in 1 lần đủ cả đơn
 }
 
 // listParse: thuần. Tin là danh sách khi có từ listMin dòng mã, mỗi dòng đúng 1 mã.
@@ -45,7 +46,7 @@ type listText struct {
 // của orderCode và ít nhất 4/5 số dòng là mã.
 func listParse(text string, cmd bool) (l listText, ok bool) {
 	seen := map[string]bool{}
-	lines := 0
+	lines, merged := 0, 0
 	for i, s := range strings.Split(text, "\n") {
 		f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == '\r' || r == ',' || r == ';' })
 		if cmd && i == 0 && len(f) > 0 {
@@ -65,6 +66,17 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 		if codeFault(f[0]) != "" { // nhìn đã biết sai: không hỏi GHN cho mất công
 			c = ""
 		}
+		raw := strings.ToUpper(f[0])
+		if _, part := codeSplit(raw); part > 0 && c != "" && !seen[raw] { // kiện khác của đơn đã có: không phải gửi trùng
+			seen[raw] = true
+			if !slices.Contains(l.Parts, c) {
+				l.Parts = append(l.Parts, c)
+			}
+			if seen[c] {
+				merged++
+				continue
+			}
+		}
 		switch {
 		case c == "":
 			if !seen[f[0]] {
@@ -80,7 +92,7 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 			l.Codes = append(l.Codes, c)
 		}
 	}
-	good := len(l.Codes) + l.Dup
+	good := len(l.Codes) + l.Dup + merged
 	return l, good >= listMin && len(l.Codes) > 0 && (cmd || good*5 >= lines*4)
 }
 
@@ -220,6 +232,9 @@ func listBadLines(bad []string) string {
 func listSkipped(l listText) (out []string) {
 	if l.Dup > 0 {
 		out = append(out, fmt.Sprintf("♊ Đã bỏ %d dòng trùng: %s", l.Dup, listNames(l.Twice)))
+	}
+	if len(l.Parts) > 0 {
+		out = append(out, "🔢 Mã có số kiện, em in 1 lần đủ các kiện của đơn: "+listNames(l.Parts))
 	}
 	if len(l.Bad) > 0 {
 		out = append(out, listBadLines(l.Bad))

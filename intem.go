@@ -63,6 +63,7 @@ func intemArgs(args []string) (codes []string, again bool, err error) {
 		if !intemCodeRe.MatchString(c) {
 			return nil, false, fmt.Errorf("mã «%s» không giống mã đơn GHN", clip(t, 20))
 		}
+		c, _ = codeSplit(c) // GHN không nhận đuôi số kiện
 		if !seen[c] {
 			seen[c] = true
 			codes = append(codes, c)

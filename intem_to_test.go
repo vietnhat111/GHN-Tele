@@ -66,8 +66,8 @@ func TestSheetSplit(t *testing.T) {
 
 func TestCodeForms(t *testing.T) {
 	for in, want := range map[string]string{ // tin danh sách
-		"GRLTST01": "GRLTST01", "GRLTSTAB_1": "GRLTSTAB_1", "grltst01_12": "GRLTST01_12", "VNGH80000000001": "VNGH80000000001",
-		"ICT26TEST01": "ICT26TEST01", "ICT26TEST01_2": "ICT26TEST01_2", "kiemtra_1": "", "0900000001": "", "GRLTST01_123": "", "GRLTST01_": "",
+		"GRLTST01": "GRLTST01", "GRLTSTAB_1": "GRLTSTAB", "grltst01_12": "GRLTST01", "VNGH80000000001": "VNGH80000000001",
+		"ICT26TEST01": "ICT26TEST01", "ICT26TEST01_2": "ICT26TEST01", "kiemtra_1": "", "0900000001": "", "GRLTST01_123": "", "GRLTST01_": "",
 	} {
 		if got := orderCode(in, true); got != want {
 			t.Errorf("orderCode(%q) = %q", in, got)
@@ -85,17 +85,17 @@ func TestCodeForms(t *testing.T) {
 		}
 	}
 	l, ok := listParse("GRLTSTAB\nVNGH80000000001\n\n\nICT26TEST01\nGRLTSTAC_1\nGRLTSTAC_2\nVNGH8000000000\nGRLTSTAB", false)
-	if !ok || strings.Join(l.Codes, " ") != "GRLTSTAB VNGH80000000001 ICT26TEST01 GRLTSTAC_1 GRLTSTAC_2" || l.Dup != 1 || len(l.Bad) != 1 {
+	if !ok || strings.Join(l.Codes, " ") != "GRLTSTAB VNGH80000000001 ICT26TEST01 GRLTSTAC" || l.Dup != 1 || len(l.Bad) != 1 || len(l.Parts) != 1 {
 		t.Errorf("%+v", l)
 	}
-	if s := strings.Join(listSkipped(l), "\n"); !strings.Contains(s, "thiếu 1 ký tự") {
+	if s := strings.Join(listSkipped(l), "\n"); !strings.Contains(s, "thiếu 1 ký tự") || !strings.Contains(s, "đủ các kiện của đơn: <code>GRLTSTAC</code>") {
 		t.Error(s)
 	}
 	if got := orderCodesIn("GRLTST01_2 tới đâu rồi"); len(got) != 1 || got[0] != "GRLTST01" {
 		t.Error("tra đơn bỏ số kiện:", got)
 	}
-	if got := intemIntent("in giúp GRLTST01_2"); len(got) != 1 || got[0] != "GRLTST01_2" {
-		t.Error("câu in giữ số kiện:", got)
+	if got := intemIntent("in giúp GRLTST01_2"); len(got) != 1 || got[0] != "GRLTST01" {
+		t.Error("câu in bỏ số kiện:", got)
 	}
 	if s := strings.Join(listBadText([]string{"GRLTST0O", "GRLXYXYX"}, []string{"x", "x"}), "\n"); !strings.Contains(s, "Xem lại <code>GRLTST0O</code>:") {
 		t.Error(s)
@@ -119,24 +119,24 @@ func (r *listRig) pages(t *testing.T, m map[string][]byte) {
 	intemSnap = func(link string) ([]byte, error) { return m[link[strings.LastIndex(link, "=")+1:]], nil }
 }
 
-// GHN trả mấy tờ in mấy tờ; mã gửi đi nguyên vẹn, có đuôi hay không.
+// GHN trả mấy tờ in mấy tờ. Mã có đuôi: gửi mã đơn, mỗi đơn 1 bộ.
 func TestListPrintsWhatGHNReturns(t *testing.T) {
 	r := newListRig(t)
-	r.pages(t, map[string][]byte{"GRLTSTAA": pageOf(1), "GRLTSTCK": pageOf(1, 1, 1), "GRLTSTKK": pageOf(1, 2), "GRLTSTKK_2": pageOf(2),
+	r.pages(t, map[string][]byte{"GRLTSTAA": pageOf(1), "GRLTSTCK": pageOf(1, 1, 1), "GRLTSTKK": pageOf(1, 2),
 		"GRLTSTTT": pngOf(300, 300, image.Rectangle{})})
 	who := teamWho()
-	who.text = "/in GRLTSTAA\nGRLTSTCK\nGRLTSTKK_2\nGRLTSTKK\nGRLTSTTT\nGRLTSTKK_9"
+	who.text = "/in GRLTSTAA\nGRLTSTCK\nGRLTSTKK_2\nGRLTSTKK_1\nGRLTSTTT\nGRLTSTKK_2"
 	r.wait(intemReply(r.cfg, who, strings.Fields(who.text)[1:], time.Now()))
-	if g := r.got(); g != "GRLTSTAA GRLTSTCK GRLTSTCK GRLTSTCK GRLTSTKK_2 GRLTSTKK GRLTSTKK" {
+	if g := r.got(); g != "GRLTSTAA GRLTSTCK GRLTSTCK GRLTSTCK GRLTSTKK GRLTSTKK" {
 		t.Error(g)
 	}
 	s := r.log()
-	for _, w := range []string{"4/6 đơn", "GRLTSTCK: 3 tờ", "GRLTSTKK: 2 tờ", "7 tờ", "trang tem trắng", "gửi GRLTSTKK để in cả đơn"} {
+	for _, w := range []string{"3/4 đơn", "GRLTSTCK: 3 tờ", "GRLTSTKK: 2 tờ", "6 tờ", "trang tem trắng", "Mã có số kiện", "dòng trùng"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q", w)
 		}
 	}
-	if n := len(loadSoIn()); n != 7 {
+	if n := len(loadSoIn()); n != 6 {
 		t.Error("sổ in ghi từng tờ:", n)
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 // Nhận mã đơn GHN trong tin nhắn: một chỗ duy nhất cho danh sách in, câu nói thường, tra đơn và AI.
 // Các dạng gặp ở kho: GRLTST01 (GR + 6) · VNGH + 11 số · ICT + 8 · đuôi _1, _2… là số thứ tự kiện của đơn nhiều kiện.
+// GHN không nhận mã có đuôi: bỏ đuôi rồi gửi thì GHN trả tem của mọi kiện, y như in trên web.
 
 import (
 	"fmt"
@@ -48,7 +49,7 @@ func formOf(base string) *codeForm {
 	return nil
 }
 
-// orderCode: thuần — chuỗi này là mã đơn thì trả về mã viết hoa, không thì rỗng.
+// orderCode: thuần — chuỗi này là mã đơn thì trả về mã viết hoa, đã bỏ đuôi số kiện; không thì rỗng.
 // Mã có cả chữ lẫn số thì nhận ngay. Mã GHN cũng có khi toàn chữ (GRLTSTAB): nhận khi đủ 8 chữ và bắt đầu bằng GR.
 // loose = người gửi đã nói rõ là danh sách mã (/in …): 8 chữ viết hoa nào cũng nhận, sai thì GHN báo không có tem.
 func orderCode(raw string, loose bool) string {
@@ -58,10 +59,10 @@ func orderCode(raw string, loose bool) string {
 		return ""
 	}
 	if strings.ContainsAny(base, digits) {
-		return c
+		return base
 	}
 	if len(base) == codeLen && (strings.HasPrefix(base, codePrefix) || loose && raw == c) {
-		return c
+		return base
 	}
 	return ""
 }

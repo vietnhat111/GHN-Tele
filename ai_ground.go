@@ -65,7 +65,7 @@ func orderCodesIn(q string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, w := range orderCodeRe.FindAllString(q, -1) {
-		c, _ := codeSplit(orderCode(w, false)) // tra đơn thì bỏ số kiện
+		c := orderCode(w, false)
 		if c == "" || seen[c] {
 			continue
 		}

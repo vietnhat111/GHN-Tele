@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.107.2",
+		Fixed: []string{"🔢 Mã kiện có đuôi _1, _2 (GHN không nhận): em tự bỏ đuôi, in đủ tem các kiện như trên web. Gửi nhiều kiện của cùng một đơn thì chỉ in một bộ."},
+	},
 	{Ver: "2.107.1",
 		Fixed: []string{"📦 GHN trả về mấy tờ tem thì in đúng mấy tờ. Em gửi nguyên mã cho GHN, kể cả mã có đuôi _1, _2, không tự đoán đơn cồng kềnh hay chọn kiện nữa."},
 	},
