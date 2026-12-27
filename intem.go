@@ -222,9 +222,6 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 			lines = append(lines, "⚠️ <b>"+code+"</b>: "+esc(err.Error()))
 			continue
 		}
-		if shot.note != "" {
-			lines = append(lines, shot.note)
-		}
 		shots = append(shots, shot)
 	}
 	if station && cfg.StationAuto && len(shots) > 0 {

@@ -282,20 +282,14 @@ type listResult struct {
 	Rest                []string // chưa in
 	Took                time.Duration
 	Sheets              int      // số tờ giấy
-	CK, Packs, Notes    []string // mã cồng kềnh · mã in nhiều kiện · điều cần nhắn (HTML)
+	Many                []string // mã GHN trả trên 1 tờ
 }
 
 // add: ghi nhận 1 mã vừa in xong.
 func (r *listResult) add(s temShot) {
 	r.Sheets += len(s.pages())
-	if s.ck {
-		r.CK = append(r.CK, s.code)
-	}
-	if s.part > 1 {
-		r.Packs = append(r.Packs, fmt.Sprintf("%s: %d kiện", s.code, s.part))
-	}
-	if s.note != "" {
-		r.Notes = append(r.Notes, s.note)
+	if n := len(s.pages()); n > 1 {
+		r.Many = append(r.Many, fmt.Sprintf("%s: %d tờ", s.code, n))
 	}
 }
 
@@ -345,16 +339,12 @@ func listDoneText(r listResult, name string) string {
 	if r.Why != "" {
 		l = append(l, r.Why)
 	}
-	if len(r.CK) > 0 {
-		l = append(l, fmt.Sprintf("📦 CK in %d tem: %s", ckCopies, listNames(r.CK)))
-	}
-	if len(r.Packs) > 0 {
-		l = append(l, "📦 Nhiều kiện: "+listNames(r.Packs))
+	if len(r.Many) > 0 {
+		l = append(l, "📦 GHN trả nhiều tờ: "+listNames(r.Many))
 	}
 	if r.Sheets > r.Done+r.Queued {
 		l = append(l, fmt.Sprintf("🧾 Tổng cộng <b>%d tờ</b> giấy cho %d đơn.", r.Sheets, r.Done+r.Queued))
 	}
-	l = append(l, r.Notes[:min(len(r.Notes), listNameMax)]...)
 	if r.Queued > 0 {
 		l = append(l, fmt.Sprintf("Có %d tem máy in chưa báo xong, nhìn giấy giúp em.", r.Queued))
 	}

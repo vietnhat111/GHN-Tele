@@ -1,10 +1,8 @@
 package main
 
-// 📦 Trang tem GHN có mấy tờ thì in mấy (2.107.0). Trang tem của GHN tự nói lên loại đơn:
-//   1 tờ                    → đơn thường, in 1;
-//   nhiều tờ giống hệt nhau → cồng kềnh (CK), in ckCopies;
-//   nhiều tờ khác nhau      → đơn nhiều kiện, mỗi tờ 1 kiện. Mã có đuôi _2 thì chỉ lấy tờ thứ 2.
-// Lõi thuần: sheetStep, sheetSplit, sheetPick.
+// 📦 GHN trả về mấy tờ thì in đúng mấy tờ (2.107.1). Cồng kềnh, nhiều kiện, mã có đuôi _1 _2: GHN tự lo, bot gửi nguyên mã
+// và không tự thêm bớt. Phần ở đây chỉ cắt trang tem thành từng tờ để máy in in lần lượt.
+// Lõi thuần: sheetStep, sheetSplit.
 
 import (
 	"bytes"
@@ -18,12 +16,9 @@ import (
 )
 
 const (
-	ckCopies     = 2    // đơn cồng kềnh dán 2 tem
 	copyMatchMax = 0.12 // độ lệch trung bình (so với mật độ đen trung bình) để coi 2 đoạn cùng 1 kiểu tem
-	sheetTile    = 12   // cạnh ô so sánh (điểm ảnh)
-	sheetSame    = 13   // 1 ô khác không quá ngần này điểm (1 hàng) → coi như giống
-	sheetShift   = 2    // mỗi ô được dịch dọc ngần này điểm khi so
-	sheetInk     = 128
+	sheetTall    = 1.5  // cao hơn bấy nhiêu lần bề ngang thì chắc chắn trên 1 tờ (tem gần vuông)
+	sheetSeek    = 5    // tìm khe trắng quanh chỗ cắt dự kiến, trong 1/5 tờ
 	sheetEdge    = 4    // nội dung sát mép ảnh → trang bị cụt, chụp lại cao hơn
 	snapTallH    = 7200 // đủ khoảng 10 tờ
 )
@@ -35,29 +30,16 @@ type temShot struct {
 	code string
 	png  []byte
 	more [][]byte
-	ck   bool   // cồng kềnh
-	part int    // số kiện, khi in cả đơn nhiều kiện
-	note string // điều cần nhắn kèm
 }
 
 func (s temShot) pages() [][]byte { return append([][]byte{s.png}, s.more...) }
 
 // tag: ghi thêm sau mã trong tin nhắn.
 func (s temShot) tag() string {
-	t := ""
-	if s.part > 1 {
-		t += fmt.Sprintf(", %d kiện", s.part)
-	}
-	if s.ck {
-		t += ", CK"
-	}
 	if n := len(s.more) + 1; n > 1 {
-		t += fmt.Sprintf(", %d tem", n)
+		return fmt.Sprintf(" (%d tem)", n)
 	}
-	if t == "" {
-		return ""
-	}
-	return " (" + t[2:] + ")"
+	return ""
 }
 
 // sheetStep: thuần — khoảng cách giữa 2 tờ xếp dọc: đếm điểm đen mỗi hàng, tìm khoảng lặp mà hàng y và y+P gần như
@@ -116,96 +98,59 @@ func grayAt(img image.Image, x, y int) uint8 {
 // sheetSplit: thuần — cắt trang thành từng tờ, từ trên xuống.
 func sheetSplit(img image.Image) (out []image.Image) {
 	img = cropWhitePad(img, 0)
-	b, p := img.Bounds(), sheetStep(img)
-	if p == 0 {
-		return []image.Image{img}
+	b := img.Bounds()
+	var cuts []int
+	if p := sheetStep(img); p > 0 {
+		for y := p; b.Dy()-y > p*3/10; y += p { // mẩu cuối quá thấp không phải 1 tờ
+			cuts = append(cuts, y)
+		}
+	} else if float64(b.Dy()) > sheetTall*float64(b.Dx()) {
+		cuts = sheetGaps(img)
 	}
-	for y := 0; y < b.Dy() && b.Dy()-y > p*3/10; y += p { // mẩu cuối quá thấp không phải 1 tờ
-		s := image.NewRGBA(image.Rect(0, 0, b.Dx(), min(p, b.Dy()-y)))
+	y := 0
+	for _, end := range append(cuts, b.Dy()) {
+		s := image.NewRGBA(image.Rect(0, 0, b.Dx(), end-y))
 		draw.Draw(s, s.Bounds(), img, image.Pt(b.Min.X, b.Min.Y+y), draw.Src)
 		out = append(out, s)
+		y = end
 	}
 	return out
 }
 
-// sheetEqual: thuần — 2 tờ cùng nội dung. Chrome vẽ mỗi tờ có thể lệch nửa điểm ảnh làm từng dòng xê lên xuống 1–2 điểm,
-// nên so từng ô nhỏ: ô được dịch dọc cho khớp nhất rồi mới đếm điểm khác. Khác 1 chữ số thì có ô không khớp nổi.
-func sheetEqual(a, b image.Image) bool {
-	pa, pb := inkOf(a), inkOf(b)
-	for y := 0; y < max(pa.h, pb.h); y += sheetTile / 2 {
-		for x := 0; x < max(pa.w, pb.w); x += sheetTile / 2 {
-			best := sheetTile * sheetTile
-			for d := 0; d <= 2*sheetShift && best > sheetSame; d++ {
-				best = min(best, pa.tileDiff(pb, x, y, (d+1)/2*(1-d%2*2))) // 0, -1, 1, -2, 2
-			}
-			if best > sheetSame {
+// sheetGaps: thuần — các tờ khác hẳn nhau nên không thấy khoảng lặp: chia đều theo bề ngang, cắt ở khe trắng rộng nhất
+// gần chỗ chia.
+func sheetGaps(img image.Image) (cuts []int) {
+	b := img.Bounds()
+	n := int(math.Round(float64(b.Dy()) / float64(b.Dx())))
+	if n < 2 {
+		n = 2
+	}
+	blank := func(y int) bool {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if grayAt(img, x, b.Min.Y+y) < snapWhiteness {
 				return false
 			}
 		}
+		return true
 	}
-	return true
-}
-
-// inkMap: các điểm đen của 1 tờ.
-type inkMap struct {
-	w, h int
-	bits []bool
-}
-
-func inkOf(m image.Image) inkMap {
-	r := m.Bounds()
-	k := inkMap{r.Dx(), r.Dy(), make([]bool, r.Dx()*r.Dy())}
-	for y := 0; y < k.h; y++ {
-		for x := 0; x < k.w; x++ {
-			k.bits[y*k.w+x] = grayAt(m, r.Min.X+x, r.Min.Y+y) < sheetInk
-		}
-	}
-	return k
-}
-
-func (k inkMap) at(x, y int) bool { return x < k.w && y >= 0 && y < k.h && k.bits[y*k.w+x] }
-
-// tileDiff: số điểm khác nhau trong ô (x, y), o dịch d hàng.
-func (k inkMap) tileDiff(o inkMap, x, y, d int) (n int) {
-	for yy := y; yy < y+sheetTile; yy++ {
-		for xx := x; xx < x+sheetTile; xx++ {
-			if k.at(xx, yy) != o.at(xx, yy+d) {
-				n++
+	each := b.Dy() / n
+	for k := 1; k < n; k++ {
+		best, at, run := 0, k*b.Dy()/n, 0
+		for y := at - each/sheetSeek; y < at+each/sheetSeek; y++ {
+			if !blank(y) {
+				run = 0
+				continue
+			}
+			if run++; run > best {
+				best = run
+				cuts = append(cuts[:k-1], y-run/2)
 			}
 		}
-	}
-	return n
-}
-
-// sheetPick: thuần — chọn các tờ phải in. part = số kiện trong đuôi mã, 0 = cả đơn.
-func sheetPick(sheets []image.Image, part int) (out []image.Image, ck bool, parts int, note string) {
-	var uniq []image.Image
-	for _, s := range sheets {
-		same := false
-		for _, u := range uniq {
-			if sheetEqual(u, s) {
-				same = true
-				break
-			}
-		}
-		if same {
-			ck = true
-		} else {
-			uniq = append(uniq, s)
+		if best == 0 {
+			cuts = append(cuts[:k-1], at)
 		}
 	}
-	if parts = len(uniq); part > 0 && parts > 1 {
-		if part > parts {
-			return nil, ck, parts, fmt.Sprintf("đơn chỉ có %d kiện", parts)
-		}
-		uniq = uniq[part-1 : part]
-	}
-	for _, u := range uniq {
-		for k := 0; k < 1 || ck && k < ckCopies; k++ {
-			out = append(out, u)
-		}
-	}
-	return out, ck, parts, ""
+	return cuts
 }
 
 var errBlankTem = errors.New("GHN trả về trang tem trắng")
@@ -235,25 +180,21 @@ func temPage(link string) (image.Image, error) {
 	return img, nil
 }
 
-// temSheets: chụp trang tem rồi chọn các tờ phải in.
-func temSheets(code, link string, part int) (s temShot, err error) {
-	img, err := temPage(link)
+// temLoad: lấy tem 1 mã từ GHN, nguyên mã người dùng gửi, đủ mọi tờ GHN trả về.
+func temLoad(cfg Config, code string) (s temShot, err error) {
+	link, err := intemFetch(cfg, code)
 	if err != nil {
+		if base, part := codeSplit(code); part > 0 {
+			err = fmt.Errorf("%w. Mã có số kiện GHN không nhận thì gửi %s để in cả đơn", err, base)
+		}
 		return s, err
 	}
-	sheets := sheetSplit(img)
-	pick, ck, parts, note := sheetPick(sheets, part)
-	if len(sheets) > 1 {
-		logf("[in] Tem %s: trang có %d tờ, %d tờ khác nhau, CK %v", code, len(sheets), parts, ck)
+	img, err := temPage(link)
+	if err != nil {
+		return s, fmt.Errorf("chưa chụp được tem: %w", err)
 	}
-	if len(pick) == 0 {
-		return s, errors.New(note)
-	}
-	s = temShot{code: code, ck: ck}
-	if part == 0 {
-		s.part = parts
-	}
-	for i, p := range pick {
+	s.code = code
+	for i, p := range sheetSplit(img) {
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, padWhite(p)); err != nil {
 			return s, err
@@ -263,34 +204,6 @@ func temSheets(code, link string, part int) (s temShot, err error) {
 		} else {
 			s.more = append(s.more, buf.Bytes())
 		}
-	}
-	if part > 0 && parts == 1 {
-		s.note = "chung" // trang không tách theo kiện
-	}
-	return s, nil
-}
-
-// temLoad: lấy tem 1 mã từ GHN. Mã có đuôi kiện: hỏi đúng mã đó trước, GHN không nhận thì lấy từ tem của cả đơn.
-func temLoad(cfg Config, code string) (temShot, error) {
-	base, part := codeSplit(code)
-	if part > 0 {
-		if link, err := intemFetch(cfg, code); err == nil {
-			if s, err := temSheets(code, link, part); err == nil {
-				s.note = "" // GHN nhận mã kiện: đúng tem của kiện đó
-				return s, nil
-			}
-		}
-	}
-	link, err := intemFetch(cfg, base)
-	if err != nil {
-		return temShot{}, err
-	}
-	s, err := temSheets(code, link, part)
-	if err != nil {
-		return s, fmt.Errorf("chưa chụp được tem: %w", err)
-	}
-	if s.note != "" {
-		s.note = fmt.Sprintf("⚠️ <b>%s</b>: GHN không tách tem kiện %d, em in tem chung của đơn.", esc(code), part)
 	}
 	return s, nil
 }

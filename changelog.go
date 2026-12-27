@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.107.1",
+		Fixed: []string{"📦 GHN trả về mấy tờ tem thì in đúng mấy tờ. Em gửi nguyên mã cho GHN, kể cả mã có đuôi _1, _2, không tự đoán đơn cồng kềnh hay chọn kiện nữa."},
+	},
 	{Ver: "2.107.0",
 		New: []string{
 			"📦 Đơn cồng kềnh (CK) tự in 2 tem. Em nhận ra từ chính trang tem của GHN, khỏi phải gửi mã 2 lần.",
