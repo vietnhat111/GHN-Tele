@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.112.1",
+		Fixed: []string{
+			"👁 Nút Xem ảnh đổi thành 👁 Xem tem, không còn bị cắt chữ. Thẻ 1 mã ghi rõ hôm nay đã in hay chưa.",
+		},
+	},
 	{Ver: "2.112.0",
 		New: []string{
 			"📷 Ảnh chụp bị rung tay: em đoán hướng và độ dài vệt nhoè, gỡ nhoè rồi đọc lại, cả mã QR lẫn mã vạch. Chỉ làm khi cách thường không đọc được nên ảnh rõ vẫn nhanh như cũ. Cách làm lấy từ lõi quét của dự án ShipKey.",

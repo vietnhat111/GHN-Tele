@@ -309,7 +309,7 @@ func intemTeamSetting(cfg Config, args []string) string {
 		safeGo("menu-nhom", func() { menu(c) }) // thêm / bỏ /in trong menu "/" của nhóm
 	}
 	if cfg.PrintGroup {
-		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ là ra giấy ngay ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Gửi trơn mã thì hiện nút In giấy và Xem ảnh; ảnh chỉ gửi khi có người bấm, không chuyển tiếp được, tự xoá sau 10 phút. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
+		return "👥 /in cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /in MÃ là ra giấy ngay ở trạm in. Gửi mỗi dòng 1 mã thì in theo danh sách. Gửi trơn mã thì hiện nút In giấy và Xem tem; ảnh chỉ gửi khi có người bấm, không chuyển tiếp được, tự xoá sau 10 phút. Cài đặt máy in vẫn chỉ mình anh đổi được. Tắt: /in nhom tat"
 	}
 	return "👥 /in cho nhóm: <b>đang tắt</b> — chỉ chủ app dùng được. Bật: /in nhom bat"
 }

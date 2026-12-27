@@ -14,7 +14,7 @@ import (
 )
 
 // Ảnh tem (2.65.0, 2.65.1 thành mặc định): chụp trang tem (Chrome ẩn, chỉ chụp không in), cắt lề trắng,
-// gửi vào chat riêng của chủ app. Vào nhóm chỉ khi có người bấm Xem ảnh (intem_nhom.go).
+// gửi vào chat riêng của chủ app. Vào nhóm chỉ khi có người bấm Xem tem (intem_nhom.go).
 
 const (
 	snapW, snapH  = 700, 2400 // cao đủ cho tem 2–3 tờ (trang tem căn giữa → cửa sổ thấp bị mất phần đầu)

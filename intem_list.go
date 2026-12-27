@@ -277,9 +277,11 @@ func listCardText(j *printJob) string {
 	if k := n - len(j.Rest); k > 0 {
 		s := fmt.Sprintf("♻️ %d mã hôm nay đã in rồi.", k)
 		if n == 1 {
-			s = "♻️ Hôm nay in rồi."
+			s = "♻️ Hôm nay đã in rồi, bấm là in lại."
 		}
 		l = append(l, s)
+	} else if n == 1 { // tin ngắn quá thì Telegram ép hẹp, chữ trên nút bị cắt
+		l = append(l, "🆕 Hôm nay chưa in lần nào qua em.")
 	}
 	if j.Note != "" {
 		l = append(l, j.Note)
