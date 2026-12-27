@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.110.2",
+		Fixed: []string{
+			"🏷 Nhận mã đơn bắt đầu bằng GY (như GRLTST01 nhưng đầu GY) ở mọi chỗ: gửi trơn, danh sách, tra đơn, đọc từ ảnh. Trước đây gửi trơn 1 mã GY thì em không hiện nút, mã GY toàn chữ thì bị báo sai.",
+			"🏷 Nhận thêm mã NVS + 9 số in trên tem của shop.",
+			"📷 Bộ đọc mã trong ảnh làm lại: đọc được tem chụp xa, hơi nhoè, giấy nhăn, vạch in mờ, và nhanh hơn trước.",
+		},
+	},
 	{Ver: "2.110.1",
 		Fixed: []string{
 			"⚙️ /caidat có thêm trang 🖨 In tem: bấm một cái là bật hoặc tắt cho nhóm in, đọc mã từ ảnh, điện thoại gửi là in, in thẳng, nhắc mất kết nối. Kèm nút Chỉnh tem, Ai đã in, Sổ in, Hàng chờ, Cuộn giấy, Khoá PIN.",

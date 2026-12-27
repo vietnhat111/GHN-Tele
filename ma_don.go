@@ -1,7 +1,7 @@
 package main
 
 // Nhận mã đơn GHN trong tin nhắn: một chỗ duy nhất cho danh sách in, câu nói thường, tra đơn và AI.
-// Các dạng gặp ở kho: GRLTST01 (GR + 6) · VNGH + 11 số · ICT + 8 · đuôi _1, _2… là số thứ tự kiện của đơn nhiều kiện.
+// Các dạng gặp ở kho: GRLTST01, GYETST01 (GR, GY + 6) · VNGH + 11 số · ICT + 8 · NVS + 9 số · đuôi _1, _2… là số thứ tự kiện của đơn nhiều kiện.
 // GHN không nhận mã có đuôi: bỏ đuôi rồi gửi thì GHN trả tem của mọi kiện, y như in trên web.
 
 import (
@@ -27,7 +27,7 @@ type codeForm struct {
 }
 
 var (
-	codeForms  = []codeForm{{codePrefix, codeLen, false}, {"VNGH", 15, true}, {"ICT", 11, false}}
+	codeForms  = []codeForm{{codePrefix, codeLen, false}, {"GY", codeLen, false}, {"NVS", 12, true}, {"VNGH", 15, true}, {"ICT", 11, false}}
 	codePartRe = regexp.MustCompile(`^(.+)_([0-9]{1,2})$`)
 )
 
@@ -50,7 +50,7 @@ func formOf(base string) *codeForm {
 }
 
 // orderCode: thuần — chuỗi này là mã đơn thì trả về mã viết hoa, đã bỏ đuôi số kiện; không thì rỗng.
-// Mã có cả chữ lẫn số thì nhận ngay. Mã GHN cũng có khi toàn chữ (GRLTSTAB): nhận khi đủ 8 chữ và bắt đầu bằng GR.
+// Mã có cả chữ lẫn số thì nhận ngay. Mã GHN cũng có khi toàn chữ (GRLTSTAB): nhận khi đủ 8 chữ và bắt đầu bằng GR hay GY.
 // loose = người gửi đã nói rõ là danh sách mã (/in …): 8 chữ viết hoa nào cũng nhận, sai thì GHN báo không có tem.
 func orderCode(raw string, loose bool) string {
 	c := strings.ToUpper(raw)
@@ -61,7 +61,7 @@ func orderCode(raw string, loose bool) string {
 	if strings.ContainsAny(base, digits) {
 		return base
 	}
-	if len(base) == codeLen && (strings.HasPrefix(base, codePrefix) || loose && raw == c) {
+	if len(base) == codeLen && (formOf(base) != nil && codeFault(base) == "" || loose && raw == c) {
 		return base
 	}
 	return ""

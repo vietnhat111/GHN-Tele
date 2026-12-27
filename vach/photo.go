@@ -1,7 +1,9 @@
 package vach
 
-// 📷 Đọc mã vạch trong ảnh chụp bằng điện thoại: nghiêng, tối một bên, hơi nhoè. Kẻ nhiều đường ngang ảnh theo mọi hướng,
-// mỗi đường tự tìm ngưỡng đen trắng quanh từng điểm và đo mép vạch lẻ tới phần của điểm ảnh.
+// 📷 Đọc mã vạch trong ảnh chụp bằng điện thoại: nghiêng, cong, tối một bên, hơi nhoè, giấy xước.
+//  1. Tìm các vùng có vạch song song (photo_vung.go).
+//  2. Kẻ nhiều đường ngang mỗi vùng, mỗi điểm lấy trung bình dọc theo vạch để mất lấm tấm.
+//  3. So hình từng ký hiệu (photo_khop.go): chịu được vạch mảnh chỉ còn là vệt xám.
 // 1 mã chỉ được nhận khi nhiều đường đọc giống nhau: thà không đọc được còn hơn đọc nhầm.
 
 import (
@@ -10,17 +12,15 @@ import (
 )
 
 const (
-	photoSide   = 2000 // ảnh to hơn thì thu lại cho nhanh
-	photoTurn   = 7.5  // độ, giữa 2 hướng kẻ
-	photoGap    = 5.0  // điểm, giữa 2 đường cùng hướng
-	photoLight  = 24   // sáng tối quanh đó chênh ít hơn thế này là nền trơn
-	photoVotes  = 3    // ít nhất ngần này đường đọc giống nhau
-	photoBeat   = 3    // và gấp ngần này lần cách đọc khác ở cùng chỗ
-	photoMinRun = 6*minSyms + 1
+	photoSide  = 2000 // ảnh to hơn thì thu lại cho nhanh
+	photoRows  = 13   // số đường kẻ qua 1 vùng, kẻ từ giữa ra
+	photoQuit  = 7    // ngần này đường mà chưa thấy gì thì không phải mã vạch
+	photoThick = .1   // mỗi đường dày ngần này phần chiều cao vùng, mỗi bên
+	photoLight = 24   // sáng tối quanh đó chênh ít hơn thế này là nền trơn
+	photoVotes = 3    // ít nhất ngần này đường đọc giống nhau
+	photoBeat  = 3    // và gấp ngần này lần cách đọc khác ở cùng chỗ
+	photoFull  = .65  // mã chiếm chừng này bề ngang vùng thì khỏi tìm mã thứ hai cạnh nó
 )
-
-// photoSpans: nửa cửa sổ tìm ngưỡng (điểm). Nhỏ thì hợp vạch mảnh bị nhoè, to thì hợp vạch dày.
-var photoSpans = []int{7, 16, 40}
 
 // Gray: ảnh xám, 0 = đen.
 type Gray struct {
@@ -49,151 +49,77 @@ func (g Gray) shrink() Gray {
 	return o
 }
 
-// seen: 1 đường đọc ra được mã, tâm mã ở x, y.
-type seen struct {
-	code string
-	x, y float64
-	long float64
+// at: độ sáng ở vị trí lẻ, nội suy giữa 4 điểm ảnh. Ngoài ảnh thì lấy mép.
+func (g Gray) at(x, y float64) float64 {
+	x = math.Min(math.Max(x, 0), float64(g.W-1))
+	y = math.Min(math.Max(y, 0), float64(g.H-1))
+	ix, iy := min(int(x), max(g.W-2, 0)), min(int(y), max(g.H-2, 0))
+	fx, fy := x-float64(ix), y-float64(iy)
+	k, r, d := iy*g.W+ix, min(1, g.W-1), g.W*min(1, g.H-1)
+	top := float64(g.Pix[k])*(1-fx) + float64(g.Pix[k+r])*fx
+	low := float64(g.Pix[k+d])*(1-fx) + float64(g.Pix[k+d+r])*fx
+	return top*(1-fy) + low*fy
 }
 
 // Photo: các mã đọc được trong ảnh, từ trên xuống. Cùng 1 mã ở nhiều chỗ chỉ kể 1 lần.
-func Photo(g Gray) []string {
-	if g.W < 1 || g.H < 1 || len(g.Pix) < g.W*g.H {
+func Photo(g Gray) (out []string) {
+	if g.W < photoBlock*3 || g.H < photoBlock*3 || len(g.Pix) < g.W*g.H {
 		return nil
 	}
 	g = g.shrink()
-	var hits []seen
-	for a := 0.0; a < 180; a += photoTurn {
-		hits = append(hits, g.sweep(a*math.Pi/180)...)
-	}
-	return pickCodes(hits)
-}
-
-// sweep: kẻ các đường song song theo 1 hướng.
-func (g Gray) sweep(a float64) (hits []seen) {
-	dx, dy := math.Cos(a), math.Sin(a)
-	cx, cy := float64(g.W-1)/2, float64(g.H-1)/2
-	half := math.Hypot(cx, cy)
-	var line []float64
-	for off := -half; off <= half; off += photoGap {
-		from, to, ok := g.clip(cx-dy*off, cy+dx*off, dx, dy)
-		if !ok || to-from < stopUnits*minSyms {
-			continue
-		}
-		x0, y0 := cx-dy*off+dx*from, cy+dx*off+dy*from
-		line = g.line(line[:0], x0, y0, dx, dy, int(to-from)+1)
-		for _, span := range photoSpans {
-			for _, h := range readLine(line, span) {
-				m := (h.from + h.to) / 2
-				hits = append(hits, seen{h.code, x0 + dx*m, y0 + dy*m, h.to - h.from})
+	done := map[string]bool{}
+	for _, z := range g.zones() {
+		for _, c := range g.readZone(z) {
+			if !done[c] {
+				done[c] = true
+				out = append(out, c)
 			}
 		}
-	}
-	return hits
-}
-
-// clip: đoạn của đường thẳng nằm trong ảnh, tính theo khoảng cách từ (x, y).
-func (g Gray) clip(x, y, dx, dy float64) (from, to float64, ok bool) {
-	from, to = math.Inf(-1), math.Inf(1)
-	for _, c := range [][3]float64{{x, dx, float64(g.W - 1)}, {y, dy, float64(g.H - 1)}} {
-		if math.Abs(c[1]) < 1e-9 {
-			if c[0] < 0 || c[0] > c[2] {
-				return 0, 0, false
-			}
-			continue
-		}
-		a, b := -c[0]/c[1], (c[2]-c[0])/c[1]
-		from, to = math.Max(from, math.Min(a, b)), math.Min(to, math.Max(a, b))
-	}
-	return from, to, from < to
-}
-
-// line: độ sáng dọc theo đường, nội suy giữa 4 điểm ảnh.
-func (g Gray) line(out []float64, x, y, dx, dy float64, n int) []float64 {
-	for i := 0; i < n; i++ {
-		px := math.Min(math.Max(x+dx*float64(i), 0), float64(g.W-1))
-		py := math.Min(math.Max(y+dy*float64(i), 0), float64(g.H-1))
-		ix, iy := min(int(px), max(g.W-2, 0)), min(int(py), max(g.H-2, 0))
-		fx, fy := px-float64(ix), py-float64(iy)
-		k, r, d := iy*g.W+ix, min(1, g.W-1), g.W*min(1, g.H-1)
-		top := float64(g.Pix[k])*(1-fx) + float64(g.Pix[k+r])*fx
-		low := float64(g.Pix[k+d])*(1-fx) + float64(g.Pix[k+d+r])*fx
-		out = append(out, top*(1-fy)+low*fy)
 	}
 	return out
 }
 
-type lineHit struct {
-	code     string
-	from, to float64
-}
-
-// readLine: đọc mọi mã trên 1 đường, cả chiều xuôi lẫn ngược.
-func readLine(v []float64, span int) (out []lineHit) {
-	edge := lineEdges(v, span) // vị trí các chỗ đổi màu, đoạn đầu là trắng
-	if len(edge) < photoMinRun {
-		return nil
-	}
-	n := len(edge)
-	run, back := make([]float64, 0, n+1), make([]float64, 0, n+1)
-	run = append(run, edge[0])
-	for i := 1; i < n; i++ {
-		run = append(run, edge[i]-edge[i-1])
-	}
-	back = append(back, 0)
-	for i := n - 1; i > 0; i-- {
-		back = append(back, run[i])
-	}
-	if n%2 == 1 { // đường kết thúc bằng đoạn đen dở dang: chiều ngược phải bắt đầu từ đoạn đen trọn vẹn
-		back = back[1:]
-	}
-	at := func(l []float64, rev bool) {
-		for i := 1; i+photoMinRun < len(l)+1; i += 2 {
-			code, end := readFrom(l, i)
-			if code == "" {
-				continue
-			}
-			a, b := i-1, end-1 // l[i] nằm giữa edge[i-1] và edge[i]
-			if rev {
-				shift := n - 1
-				if n%2 == 1 {
-					shift--
-				}
-				a, b = shift-b, shift-a
-			}
-			out = append(out, lineHit{code, edge[max(a, 0)], edge[min(b, n-1)]})
-			i = end - 1
-			if i%2 == 0 {
-				i--
+// readZone: các mã trong 1 vùng (2 mã vạch nằm sát nhau có khi dính thành 1 vùng).
+func (g Gray) readZone(z zone) []string {
+	var hits []hit
+	for i := 0; i < photoRows; i++ {
+		r := photoRows/2 + (i+1)/2*(1-i%2*2)
+		v := z.v0 + z.high*(float64(r)+.5)/photoRows
+		hits = append(hits, fitLine(g.zoneLine(z, v, z.high*photoThick))...)
+		if len(hits) == 0 && i+1 >= photoQuit {
+			return nil
+		}
+		if i+1 >= photoVotes {
+			if l := pickHits(hits); len(l) == 1 && l[0].to-l[0].from > (z.u1-z.u0-2*z.pad)*photoFull {
+				return []string{l[0].code}
 			}
 		}
 	}
-	at(run, false)
-	at(back, true)
+	var out []string
+	for _, h := range pickHits(hits) {
+		out = append(out, h.code)
+	}
 	return out
 }
 
-// lineEdges: chỗ sáng ↔ tối, đo lẻ giữa 2 điểm. Ngưỡng là giữa điểm sáng nhất và tối nhất trong khoảng ±span.
-func lineEdges(v []float64, span int) (out []float64) {
-	low, high := slide(v, span, false), slide(v, span, true)
-	dark, before := false, 0.0
-	for i, x := range v {
-		d := -1.0 // hiệu so với ngưỡng, dương = tối
-		if high[i]-low[i] >= photoLight {
-			d = (high[i]+low[i])/2 - x
+// pickHits: gom theo chỗ, mỗi chỗ lấy mã được nhiều đường đọc nhất; ít đường quá, hoặc có cách đọc khác giành nhau thì bỏ.
+func pickHits(hits []hit) (out []hit) {
+	votes, first := map[string]int{}, map[string]hit{}
+	for _, h := range hits {
+		if votes[h.code]++; votes[h.code] == 1 {
+			first[h.code] = h
 		}
-		if i > 0 && d > 0 != dark {
-			part := 0.5
-			if d != before {
-				part = before / (before - d)
-			}
-			out = append(out, float64(i-1)+math.Min(math.Max(part, 0), 1))
-			dark = !dark
-		} else if i == 0 && d > 0 {
-			out, dark = append(out, 0), true
-		}
-		before = d
 	}
+	for c, h := range first {
+		ok := votes[c] >= photoVotes
+		for o, x := range first {
+			ok = ok && (o == c || !h.over(x) || votes[c] >= votes[o]*photoBeat)
+		}
+		if ok {
+			out = append(out, h)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].from < out[j].from })
 	return out
 }
 
@@ -213,46 +139,6 @@ func slide(v []float64, span int, top bool) []float64 {
 			head++
 		}
 		out[i] = v[q[head]]
-	}
-	return out
-}
-
-// pickCodes: gom các đường theo chỗ, mỗi chỗ lấy mã được nhiều đường đọc nhất; lưỡng lự thì bỏ.
-func pickCodes(hits []seen) (out []string) {
-	type spot struct {
-		x, y, long float64
-		votes      map[string]int
-	}
-	var spots []*spot
-	for _, h := range hits {
-		var at *spot
-		for _, s := range spots {
-			if math.Hypot(s.x-h.x, s.y-h.y) < math.Min(s.long, h.long)/4 {
-				at = s
-				break
-			}
-		}
-		if at == nil {
-			at = &spot{h.x, h.y, h.long, map[string]int{}}
-			spots = append(spots, at)
-		}
-		at.votes[h.code]++
-	}
-	sort.SliceStable(spots, func(i, j int) bool { return spots[i].y < spots[j].y })
-	done := map[string]bool{}
-	for _, s := range spots {
-		best, n, second := "", 0, 0
-		for c, k := range s.votes {
-			if k > n || k == n && c < best {
-				best, n, second = c, k, n
-			} else if k > second {
-				second = k
-			}
-		}
-		if n >= photoVotes && n >= second*photoBeat && !done[best] {
-			done[best] = true
-			out = append(out, best)
-		}
 	}
 	return out
 }

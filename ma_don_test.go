@@ -15,6 +15,9 @@ func TestOrderCode(t *testing.T) {
 		{"grltst01", false, "GRLTST01"},
 		{"GRLTSTAB", false, "GRLTSTAB"}, // mã toàn chữ
 		{"grltstab", false, "GRLTSTAB"},
+		{"GYETSTAB", false, "GYETSTAB"}, // đầu GY gặp trên tem thật tháng 11/2026
+		{"gyetst01", false, "GYETST01"},
+		{"VNGHABCD", false, ""}, // sau VNGH phải là số
 		{"LTSTABCD", false, ""}, // toàn chữ, đầu lạ: chỉ nhận trong danh sách /in
 		{"LTSTABCD", true, "LTSTABCD"},
 		{"ltstabcd", true, ""},
@@ -50,5 +53,14 @@ func TestAllLetterCodeEverywhere(t *testing.T) {
 	}
 	if got := donIntent("GRLTSTAB tới đâu rồi"); strings.Join(got, " ") != "GRLTSTAB" {
 		t.Errorf("câu tra: %v", got)
+	}
+}
+
+// Tin trơn 1 mã: đủ các đầu mã gặp trên tem thật.
+func TestOneCodeForms(t *testing.T) {
+	for in, want := range map[string]string{"GYETST01": "GYETST01", "GYETSTAB": "GYETSTAB", "GYETST0": "", "NVS000000001": "NVS000000001", "NVS00000001": "", "NVS00000000A": ""} {
+		if got := oneCode(in); got != want {
+			t.Errorf("%q → %q", in, got)
+		}
 	}
 }

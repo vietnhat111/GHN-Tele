@@ -76,8 +76,33 @@ func TestPhotoNothing(t *testing.T) {
 	if got := Photo(snap([]string{"GRLTST01"}, 640, 640, 3, 0, 9, 5)); len(got) != 0 {
 		t.Error("nhoè quá thì phải bỏ, không đoán:", got)
 	}
-	a, b := seen{"GRLTST01", 50, 50, 100}, seen{"GRLTST07", 51, 50, 100}
-	if got := pickCodes([]seen{a, a, a, a, b, b}); len(got) != 0 {
+	a, b := hit{"GRLTST01", 10, 90, .01}, hit{"GRLTST07", 12, 92, .01}
+	if got := pickHits([]hit{a, a, a, a, b, b}); len(got) != 0 {
 		t.Error("hai cách đọc giành nhau thì bỏ:", got)
+	}
+}
+
+// Ảnh chụp xa: mỗi đơn vị vạch chưa tới 2 điểm, vạch mảnh chỉ còn là vệt xám.
+func TestPhotoSmallBlurred(t *testing.T) {
+	for _, code := range []string{"GYETSTAB", "NVS000000001", "GRLTST01"} {
+		if got := strings.Join(Photo(snap([]string{code}, 420, 300, 1.7, 6, 1, 4)), " "); got != code {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+}
+
+// Hai mã vạch nằm cạnh nhau, giữa có nét khung tem: đọc đủ cả hai, không lẫn.
+func TestPhotoSideBySide(t *testing.T) {
+	a, b := snap([]string{"GRLTST01"}, 330, 200, 2.2, 0, .6, 3), snap([]string{"GYETST02"}, 330, 200, 2.2, 0, .6, 3)
+	g := Gray{660, 200, nil}
+	for y := 0; y < 200; y++ {
+		g.Pix = append(append(g.Pix, a.Pix[y*330:(y+1)*330]...), b.Pix[y*330:(y+1)*330]...)
+		g.Pix[y*660+330] = 60
+	}
+	for i := range g.Pix { // sáng đều cả tem
+		g.Pix[i] = uint8(min(float64(g.Pix[i])*200/(120+110*float64(i%330)/330), 255))
+	}
+	if got := strings.Join(Photo(g), " "); got != "GRLTST01 GYETST02" {
+		t.Error(got)
 	}
 }
