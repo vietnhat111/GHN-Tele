@@ -280,7 +280,7 @@ func listCardText(j *printJob) string {
 	if len(j.Printed) > 0 {
 		l = append(l, printedLines(j.Printed, n == 1)...)
 	} else if n == 1 { // tin ngắn quá thì Telegram ép hẹp, chữ trên nút bị cắt
-		l = append(l, "🆕 Hôm nay chưa in lần nào qua em.")
+		l = append(l, "🆕 Hôm nay bot chưa in mã này.")
 	}
 	if j.Note != "" {
 		l = append(l, j.Note)

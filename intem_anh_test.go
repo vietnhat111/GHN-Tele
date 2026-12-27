@@ -68,7 +68,7 @@ func TestPhotoToButtons(t *testing.T) {
 	if !send(tgIncoming{Photo: pics("a")}) {
 		t.Fatal("ảnh trong nhóm kho phải được đọc")
 	}
-	if s := lastText(r.log()); !strings.Contains(s, "Đọc từ ảnh") || !strings.Contains(s, "GRLTST01") || !strings.Contains(s, "Hôm nay chưa in") || !strings.Contains(s, "👁 Xem tem") || r.lastKey(listGo) == "" || r.got() != "" {
+	if s := lastText(r.log()); !strings.Contains(s, "Đọc từ ảnh") || !strings.Contains(s, "GRLTST01") || !strings.Contains(s, "Hôm nay bot chưa in") || !strings.Contains(s, "👀 Xem tem") || r.lastKey(listGo) == "" || r.got() != "" {
 		t.Error("hiện nút, chưa in:", s)
 	}
 	r.press(r.lastKey(listGo), "99", "-100")

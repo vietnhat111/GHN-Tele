@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.113.2",
+		Fixed: []string{
+			"👀 Nút Xem tem đổi icon, câu «chưa in qua em» đổi thành «Hôm nay bot chưa in mã này».",
+			"🕐 Ảnh xem tem chừa trắng bên dưới, giờ gửi của Telegram không đè lên số kiện nữa. Tem in ra giấy giữ nguyên.",
+		},
+	},
 	{Ver: "2.113.1",
 		Fixed: []string{
 			"👁 Xem tem: chữ chuyển lên trên ảnh, để ảnh không nằm sát dưới hàng nút và bị che mất phần đầu tem.",

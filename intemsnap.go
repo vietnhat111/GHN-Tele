@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -110,6 +111,30 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time, bu
 // captionTop: chữ nằm trên ảnh. Ảnh đứng ngay dưới tin có nút thì Telegram trên Android che mất phần đầu ảnh (28/12/2026).
 const captionTop = "show_caption_above_media"
 
+// clockRoom: Telegram đè giờ gửi lên góc dưới bên phải ảnh, cao chừng này phần bề ngang.
+const clockRoom = .1
+
+// viewPNG: thuần — tem để xem trên điện thoại: chừa trắng bên dưới cho giờ gửi, khỏi che số kiện. Ảnh đem in không qua đây.
+func viewPNG(data []byte) []byte {
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return data
+	}
+	b := img.Bounds()
+	more := int(float64(b.Dx())*clockRoom) - (b.Max.Y - inkBox(img).Max.Y)
+	if more <= 0 || inkBox(img).Empty() {
+		return data
+	}
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()+more))
+	draw.Draw(out, out.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(out, image.Rect(0, 0, b.Dx(), b.Dy()), img, b.Min, draw.Src)
+	var buf bytes.Buffer
+	if png.Encode(&buf, out) != nil {
+		return data
+	}
+	return buf.Bytes()
+}
+
 // tgSendPhotosHTTP: 1 ảnh → sendPhoto, nhiều ảnh → sendMediaGroup (chú thích ở ảnh đầu). Trả id các tin.
 func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption string, keys map[string]interface{}) ([]int64, error) {
 	var buf bytes.Buffer
@@ -132,7 +157,7 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 			_ = w.WriteField("reply_markup", string(kj))
 		}
 		fw, _ := w.CreateFormFile("photo", "tem-"+shots[0].code+".png")
-		_, _ = fw.Write(shots[0].png)
+		_, _ = fw.Write(viewPNG(shots[0].png))
 	} else {
 		method = "sendMediaGroup"
 		var media []map[string]interface{}
@@ -147,7 +172,7 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 		_ = w.WriteField("media", string(mj))
 		for i, s := range shots {
 			fw, _ := w.CreateFormFile(fmt.Sprintf("p%d", i), "tem-"+s.code+".png")
-			_, _ = fw.Write(s.png)
+			_, _ = fw.Write(viewPNG(s.png))
 		}
 	}
 	_ = w.Close()

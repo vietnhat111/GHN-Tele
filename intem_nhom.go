@@ -1,6 +1,6 @@
 package main
 
-// 👥 In trong nhóm kho. 2.104.0: gửi /in MÃ là ra giấy. 2.105.0: gửi trơn mã đơn thì hiện nút 🖨 In giấy, 👁 Xem tem.
+// 👥 In trong nhóm kho. 2.104.0: gửi /in MÃ là ra giấy. 2.105.0: gửi trơn mã đơn thì hiện nút 🖨 In giấy, 👀 Xem tem.
 // Ảnh tem có tên, SĐT, địa chỉ khách: chỉ gửi vào nhóm khi có người bấm, chặn chuyển tiếp / lưu, tự xoá sau photoLife.
 // Ảnh tem giữ tạm trong bộ nhớ (temGet), không bao giờ ghi ra đĩa.
 
@@ -19,7 +19,7 @@ const (
 	temKeepMax = 40
 )
 
-func photoBtn(code string) btn { return btn{"👁 Xem tem", menuPrefix + photoAct + ":" + code} }
+func photoBtn(code string) btn { return btn{"👀 Xem tem", menuPrefix + photoAct + ":" + code} }
 
 // teamPrint: /in MÃ trong nhóm → vào hàng đợi in. Trả câu nhắn, "" = đã tự gửi tin.
 func teamPrint(cfg Config, who intemWho, codes []string, again bool, now time.Time) string {
@@ -130,7 +130,7 @@ func teamPhoto(cfg Config, to chatTarget, code, key string) {
 	}
 	to.secret = true
 	now := time.Now()
-	ids, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{shot}, "👁 Tem <b>"+esc(code)+"</b>"+shot.tag()+"\n🧹 Ảnh tự xoá sau 10 phút", nil)
+	ids, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{shot}, "👀 Tem <b>"+esc(code)+"</b>"+shot.tag()+"\n🧹 Ảnh tự xoá sau 10 phút", nil)
 	if err != nil {
 		fail(err)
 		return

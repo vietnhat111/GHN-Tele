@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/png"
 	"strings"
 	"sync"
 	"testing"
@@ -279,5 +281,21 @@ func TestPhotoCaptionAbove(t *testing.T) {
 	src := image.NewGray(image.Rect(0, 0, 300, 200)) // đen kín tới mép
 	if in, b := inkBox(padWhite(src)), padWhite(src).Bounds(); in.Min.X != snapPad || in.Min.Y != snapPad || b.Max.X-in.Max.X != snapPad || b.Max.Y-in.Max.Y != snapPad {
 		t.Error(in, b)
+	}
+}
+
+func TestViewPNG(t *testing.T) {
+	src := pngOf(500, 400, image.Rect(20, 20, 480, 390))
+	img, err := png.Decode(bytes.NewReader(viewPNG(src)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, in := img.Bounds(), inkBox(img); b.Dx() != 500 || b.Max.Y-in.Max.Y != 50 || in != image.Rect(20, 20, 480, 390) {
+		t.Error("chỉ được thêm trắng bên dưới:", b, in)
+	}
+	for name, p := range map[string][]byte{"đủ trắng rồi": pngOf(100, 100, image.Rect(5, 5, 60, 60)), "trắng tinh": pngOf(50, 50, image.Rectangle{}), "hỏng": []byte("x")} {
+		if !bytes.Equal(viewPNG(p), p) {
+			t.Error(name)
+		}
 	}
 }
