@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.109.0",
+		New: []string{
+			"📱 In từ app GHN trên điện thoại: chọn shop, bấm in sang máy trạm in. Em đọc mã vạch rồi hiện danh sách trong nhóm kèm nút 🖨, bấm là in tem gốc từ GHN theo hàng đợi.",
+			"🔢 Nhiều tem gửi liền nhau được gom thành một danh sách. Tem nào em không đọc được mã thì báo số lượng để đếm lại.",
+		},
+	},
 	{Ver: "2.108.3",
 		New:   []string{"📱 /in tram kể luôn phần nhận in từ điện thoại: điện thoại nào vừa nối, nhận bao nhiêu, kiểu lệnh gì, vì sao chưa in."},
 		Fixed: []string{"📱 Trạm in 1.17.1: điện thoại gửi sang mà không thấy hình tem thì em báo, không im lặng nữa. Nhận ở kênh nhiều app hay gọi."},

@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.18.0
+- Nhận in từ điện thoại: đọc mã vạch trong ảnh tem app gửi, chuyển danh sách mã cho bot; bot hiện nút và in tem gốc theo hàng đợi. Không in ảnh của app nữa.
+- Nhiều tem dính liền, xoay ngang, gửi nhiều đợt đều đọc được. Mã vạch thấy mà không đọc ra thì báo số lượng.
+
 ## 1.17.1
 - Nhận in từ điện thoại: ghi rõ từng bước (đã nối, nhận bao nhiêu, kiểu lệnh gì, thấy mấy tem, vì sao không in). Trước đây không thấy hình tem thì im lặng.
 - Ưu tiên kênh 1, vì nhiều app gọi thẳng kênh này khi không tìm thấy dịch vụ.

@@ -153,6 +153,7 @@ func ValidPIN(s string) bool {
 // Loại tin (Notice.Kind); rỗng = có người đổi cài đặt, giấy sắp hết…
 const (
 	NoticeDone = "xong" // in xong cả danh sách
+	NoticeList = "ds"   // danh sách mã đọc từ điện thoại (Code cách nhau bằng dấu cách, Text = tên điện thoại)
 	NoticeWant = "xin"  // trạm in 1.12.0–1.14.2 xin in lại tem Code; bot bỏ qua
 )
 
@@ -163,6 +164,7 @@ type Notice struct {
 	Text string `json:"text"`
 	Kind string `json:"kind,omitempty"`
 	Code string `json:"code,omitempty"`
+	Miss int    `json:"miss,omitempty"` // NoticeList: số tem không đọc được mã
 }
 
 type Request struct {

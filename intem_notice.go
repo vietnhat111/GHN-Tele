@@ -58,6 +58,14 @@ func stationListenOnce(cfg Config) time.Duration {
 			cfg.StationSeen = n.ID
 			continue
 		}
+		if n.Kind == inproto.NoticeList { // ghi đã nhận trước, để lỗi giữa chừng không hiện nút 2 lần
+			if err := updateCfg(func(c *Config) { c.StationSeen = n.ID }); err != nil {
+				logf("[in] Không lưu được số tin trạm in: %v", err)
+			}
+			cfg.StationSeen = n.ID
+			phoneListOpen(cfg, n, time.Now())
+			continue
+		}
 		if err := sendTelegramAt(cfg, chatTarget{chat: cfg.TelegramPersonal}, noticeText(r.PC, n), false); err != nil {
 			logf("[in] Chưa báo được tin trạm in: %v", err)
 			return listenRetry // chưa đánh dấu đã nhận → lần sau gửi lại

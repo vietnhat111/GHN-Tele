@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"net"
 	"strings"
@@ -14,10 +13,11 @@ import (
 	"time"
 
 	"ghn-tele/inproto"
+	"ghn-tele/vach"
 )
 
-// fakeLabel: «tem» giả 384×400, viền kín và vài vạch lệch → sai 1 điểm là biết.
-func fakeLabel() (wide, high int, bits []byte) {
+// labelOf: tem giả 384×400 có mã vạch thật của code.
+func labelOf(code string) (wide, high int, bits []byte) {
 	wide, high = 48, 400
 	bits = make([]byte, wide*high)
 	set := func(x, y int) { bits[y*wide+x/8] |= 0x80 >> (x % 8) }
@@ -25,21 +25,26 @@ func fakeLabel() (wide, high int, bits []byte) {
 		set(x, 10)
 		set(x, 389)
 	}
-	for y := 10; y < 390; y++ {
-		set(16, y)
-		set(367, y)
-		if y > 50 && y < 120 {
-			for x := 40; x < 300; x += 7 {
-				set(x, y)
+	x := 60
+	for i, c := range vach.Bars(code) {
+		for k := 0; k < int(c-'0')*2; k++ {
+			if i%2 == 0 {
+				for y := 150; y < 205; y++ {
+					set(x, y)
+				}
 			}
+			x++
 		}
 	}
-	set(100, 300) // chấm lẻ, để biết không bị lật
 	return
 }
 
-func gsBands(step int) []byte {
-	wide, high, bits := fakeLabel()
+func fakeLabel() (int, int, []byte) { return labelOf("GRLTST01") }
+
+func gsBands(step int) []byte { return gsLabel("GRLTST01", step) }
+
+func gsLabel(code string, step int) []byte {
+	wide, high, bits := labelOf(code)
 	var b bytes.Buffer
 	b.WriteString("\x1b@\x1ba\x00")
 	for y := 0; y < high; y += step {
@@ -99,48 +104,34 @@ func tspl(n int) []byte {
 	return b.Bytes()
 }
 
-func checkLabel(t *testing.T, name string, img image.Image) {
-	t.Helper()
-	wide, _, bits := fakeLabel()
-	if b := img.Bounds(); b.Dx() != 352+2*phonePad || b.Dy() != 380+2*phonePad {
-		t.Fatalf("%s: cỡ %v", name, b)
-	}
-	for y := 0; y < 380; y++ {
-		for x := 0; x < 352; x++ {
-			r, _, _, _ := img.At(x+phonePad, y+phonePad).RGBA()
-			want := bits[(y+10)*wide+(x+16)/8]&(0x80>>((x+16)%8)) != 0
-			if (r == 0) != want {
-				t.Fatalf("%s: sai điểm %d,%d", name, x, y)
-			}
-		}
-	}
-}
-
 func TestPhoneRead(t *testing.T) {
+	three := append(append(gsLabel("GRLTST01", 100), gsLabel("GRLTSTAB", 7)...), gsLabel("GRLTST03", 400)...)
+	glued := bytes.ReplaceAll(three, []byte("\x1bd\x03"), nil) // các tem dính liền, không có lệnh tách
 	for name, c := range map[string]struct {
 		data []byte
 		lang phoneLang
-		n    int
+		want string
 	}{
-		"từng hàng 1":  {gsBands(1), langESC, 1},
-		"dải 24":       {gsBands(24), langESC, 1},
-		"1 ảnh":        {gsBands(400), langESC, 1},
-		"theo cột":     {escStar(), langESC, 1},
-		"3 tem":        {bytes.Repeat(gsBands(100), 3), langESC, 3},
-		"cắt giấy":     {bytes.Replace(gsBands(400), []byte("\x1bd\x03"), []byte("\x1dVB\x00"), 1), langESC, 1},
-		"CPCL":         {cpcl(false, 1), langCPCL, 1},
-		"CPCL hex":     {cpcl(true, 1), langCPCL, 1},
-		"CPCL 2 bản":   {cpcl(false, 2), langCPCL, 2},
-		"chỉ cài đặt":  {[]byte("\x1b@\x1ba\x01\r\n"), langESC, 0},
-		"khoảng trống": {[]byte("\r\n"), langESC, 0},
+		"từng hàng 1":  {gsBands(1), langESC, "GRLTST01"},
+		"dải 24":       {gsBands(24), langESC, "GRLTST01"},
+		"1 ảnh":        {gsBands(400), langESC, "GRLTST01"},
+		"theo cột":     {escStar(), langESC, "GRLTST01"},
+		"3 tem":        {three, langESC, "GRLTST01 GRLTSTAB GRLTST03"},
+		"3 tem dính":   {glued, langESC, "GRLTST01 GRLTSTAB GRLTST03"},
+		"1 tem 2 bản":  {bytes.Repeat(gsBands(100), 2), langESC, "GRLTST01"},
+		"cắt giấy":     {bytes.Replace(gsBands(400), []byte("\x1bd\x03"), []byte("\x1dVB\x00"), 1), langESC, "GRLTST01"},
+		"CPCL":         {cpcl(false, 1), langCPCL, "GRLTST01"},
+		"CPCL hex":     {cpcl(true, 2), langCPCL, "GRLTST01"},
+		"chỉ cài đặt":  {[]byte("\x1b@\x1ba\x01\r\n"), langESC, ""},
+		"khoảng trống": {[]byte("\r\n"), langESC, ""},
 	} {
 		j, err := phoneRead(c.data)
-		if err != nil || j.Lang != c.lang || len(j.Imgs) != c.n || j.Raw != nil {
-			t.Errorf("%s: %v %d %v", name, j.Lang, len(j.Imgs), err)
+		if err != nil || j.Lang != c.lang || j.Raw != nil {
+			t.Errorf("%s: %v %v", name, j.Lang, err)
 			continue
 		}
-		for _, img := range j.Imgs {
-			checkLabel(t, name, img)
+		if codes, miss := phoneCodes(j.Pic); strings.Join(codes, " ") != c.want || miss != 0 {
+			t.Errorf("%s: %v, sót %d", name, codes, miss)
 		}
 	}
 	if j, err := phoneRead(tspl(3)); err != nil || j.Lang != langTSPL || len(j.Raw) != len(tspl(3)) {
@@ -164,14 +155,9 @@ func TestPhoneReadBroken(t *testing.T) {
 	secret := "Nguyen Van A 0900000001"
 	for name, d := range map[string]string{"chữ": "\x1b@" + secret + "\n", "lệnh lạ": "\x1b@\x1bq" + secret, "GS lạ": "\x1d(L" + secret, "không đầu đuôi": secret,
 		"CPCL chữ": "! 0 200 200 400 1\r\nTEXT 4 0 0 0 " + secret + "\r\nPRINT\r\n"} {
-		if j, err := phoneRead([]byte(d)); err == nil || errors.Is(err, errShort) || len(j.Imgs) > 0 || strings.Contains(err.Error()+phoneOutline([]byte(d)), "Nguyen") {
+		if _, err := phoneRead([]byte(d)); err == nil || errors.Is(err, errShort) || strings.Contains(err.Error()+phoneOutline([]byte(d)), "Nguyen") {
 			t.Errorf("%s: %v", name, err)
 		}
-	}
-	long := &dots{}
-	long.add(10, 1000, bytes.Repeat([]byte{0xff}, 10000))
-	if _, err := long.label(); err == nil {
-		t.Error("nhiều tem dính nhau phải từ chối")
 	}
 }
 
@@ -192,9 +178,9 @@ type phoneRig struct {
 }
 
 func newPhoneRig(t *testing.T) *phoneRig {
-	g, f, w := phoneGap, phoneFast, phoneWait
-	phoneGap, phoneFast, phoneWait = 120*time.Millisecond, 40*time.Millisecond, 400*time.Millisecond
-	t.Cleanup(func() { phoneGap, phoneFast, phoneWait = g, f, w })
+	g, f, w, j := phoneGap, phoneFast, phoneWait, phoneJoin
+	phoneGap, phoneFast, phoneWait, phoneJoin = 120*time.Millisecond, 40*time.Millisecond, 400*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { time.Sleep(2 * phoneJoin); phoneGap, phoneFast, phoneWait, phoneJoin = g, f, w, j })
 	m := &fakeMachine{}
 	return &phoneRig{m, newStation(m, settings{Printer: "XP", Code: "ABCDEFGHJKLM", Paired: true, Phone: true}, func(kind, string, string) {})}
 }
@@ -215,47 +201,62 @@ func (r *phoneRig) send(data []byte, chunk int, pause, hold time.Duration) {
 	<-done
 }
 
+func (r *phoneRig) all() []inproto.Notice { return r.s.box.take(0, time.Millisecond) }
+
 func (r *phoneRig) notices() string {
 	var l []string
-	for _, n := range r.m.notices {
-		l = append(l, n.Text)
+	for _, n := range r.all() {
+		if n.Kind == "" {
+			l = append(l, n.Text)
+		}
+	}
+	return strings.Join(l, "\n")
+}
+
+func (r *phoneRig) lists() string {
+	time.Sleep(2 * phoneJoin)
+	var l []string
+	for _, n := range r.all() {
+		if n.Kind == inproto.NoticeList {
+			l = append(l, fmt.Sprintf("%s:%s:%d", n.Text, n.Code, n.Miss))
+		}
 	}
 	return strings.Join(l, "\n")
 }
 
 func TestPhoneServe(t *testing.T) {
 	r := newPhoneRig(t)
-	r.send(gsBands(24), 990, time.Millisecond, 300*time.Millisecond) // nhỏ giọt như Bluetooth
-	if len(r.m.imgs) != 1 || r.s.get().Count != 1 {
-		t.Fatal(len(r.m.imgs), r.s.get().Count)
+	r.send(gsBands(24), 990, time.Millisecond, 200*time.Millisecond) // nhỏ giọt như Bluetooth
+	r.send(gsLabel("GRLTST02", 100), 4000, 0, 0)                     // đợt sau, gửi xong ngắt luôn: gom chung
+	if l := r.lists(); l != "May A:GRLTST01 GRLTST02:0" {
+		t.Error(l)
 	}
-	checkLabel(t, "Bluetooth", r.m.imgs[0])
-	r.send(gsBands(100), 4000, 0, 0) // gửi xong ngắt luôn
-	if len(r.m.imgs) != 2 {
-		t.Error("ngắt ngay sau khi gửi vẫn phải in")
-	}
-	if n := r.notices(); strings.Count(n, "in được từ điện thoại May A, kiểu lệnh ESC/POS") != 1 {
-		t.Error("in được: báo đúng 1 lần", n)
+	if len(r.m.imgs) != 0 || r.m.raw != "" {
+		t.Error("ảnh từ điện thoại chỉ để đọc mã, không in")
 	}
 	r.send(tspl(2), 3000, time.Millisecond, 200*time.Millisecond)
-	if r.m.raw != string(tspl(2)) || r.s.get().Count != 4 {
+	if r.m.raw != string(tspl(2)) || r.s.get().Count != 2 {
 		t.Error("TSPL phải đẩy nguyên vẹn", len(r.m.raw), r.s.get().Count)
 	}
-	half := gsBands(400)[:9000]
-	r.send(half, 3000, 0, 700*time.Millisecond)
-	if len(r.m.imgs) != 2 || !strings.Contains(r.notices(), "chưa tới đủ") {
-		t.Error("tem cụt thì không in, phải báo", r.notices())
+	r.send(gsBands(400)[:9000], 3000, 0, 700*time.Millisecond)
+	if !strings.Contains(r.notices(), "chưa tới đủ") {
+		t.Error("tem cụt thì phải báo", r.notices())
 	}
-	r.m.trouble = "máy in hết giấy"
-	r.send(gsBands(100), 4000, 0, 200*time.Millisecond)
-	if len(r.m.imgs) != 2 || !strings.Contains(r.notices(), "chưa in được: máy in hết giấy") {
-		t.Error(r.notices())
+	torn := gsBands(400) // mã vạch bị thủng 1 mảng: đếm là sót
+	wide := 48
+	for y := 150; y < 205; y++ {
+		at := bytes.Index(torn, []byte{0x1d, 'v'}) + 8 + y*wide
+		torn[at+20], torn[at+21] = 0, 0
 	}
-	r.m.trouble = ""
+	r.send(append(torn, gsLabel("GRLTST07", 400)...), 4000, 0, 200*time.Millisecond)
+	if l := r.lists(); !strings.HasSuffix(l, "May A:GRLTST07:1") {
+		t.Error("phải báo có 1 tem không đọc được:", l)
+	}
 	r.s.setPhone(false)
-	r.send(gsBands(100), 4000, 0, 200*time.Millisecond)
-	if len(r.m.imgs) != 2 {
-		t.Error("đã tắt thì điện thoại đang nối cũng không in được nữa")
+	n := r.lists()
+	r.send(gsLabel("GRLTST08", 100), 4000, 0, 200*time.Millisecond)
+	if r.lists() != n {
+		t.Error("đã tắt thì điện thoại đang nối cũng không gửi được nữa")
 	}
 }
 
@@ -341,11 +342,11 @@ func TestPhoneTellsEveryStep(t *testing.T) {
 	}
 	white := append([]byte("\x1b@\x1dv0\x00\x30\x00\x40\x00"), make([]byte, 48*64)...)
 	r.send(white, 4000, 0, 200*time.Millisecond)
-	if !strings.Contains(r.notices(), "không thấy hình tem") || !strings.Contains(r.notices(), "1D76") {
+	if !strings.Contains(r.notices(), "không thấy mã vạch") || !strings.Contains(r.notices(), "1D76") {
 		t.Error("ảnh trắng phải báo:", r.notices())
 	}
 	r.send(gsBands(100), 4000, 0, 200*time.Millisecond)
-	if s := last(); !strings.Contains(s, "kiểu ESC/POS, thấy 1 tem") || strings.Count(s, "\n") >= phoneKeep {
+	if s := last(); !strings.Contains(s, "kiểu ESC/POS, ảnh 384×400, đọc được 1 mã") || strings.Count(s, "\n") >= phoneKeep {
 		t.Error(s)
 	}
 	r.s.setPhone(false)

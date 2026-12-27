@@ -1,16 +1,18 @@
 package main
 
 // 📱 Nhận in từ điện thoại (1.17.0): máy này làm «máy in Bluetooth» cho app nội bộ. App chọn tên máy, gửi tem sang; trạm in
-// đọc rồi in như tem của bot. Chỉ điện thoại đã ghép đôi mới gửi được. Tem có thông tin khách nên chỉ nằm trong bộ nhớ.
+// đọc mã vạch, gửi danh sách mã cho bot (1.18.0), bot hiện nút rồi in tem gốc. Chỉ điện thoại đã ghép đôi mới gửi được. Tem có thông tin khách nên chỉ nằm trong bộ nhớ.
 
 import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
 	"ghn-tele/inproto"
+	"ghn-tele/vach"
 )
 
 const (
@@ -29,6 +31,7 @@ var (
 	phoneGap  = 1500 * time.Millisecond
 	phoneFast = 400 * time.Millisecond // TSPL, CPCL có lệnh PRINT ở cuối nên biết chắc đã đủ
 	phoneWait = 10 * time.Second       // dữ liệu cụt: đợi thêm tối đa
+	phoneJoin = 6 * time.Second        // app gửi nhiều đợt liền nhau: gom thành 1 danh sách
 )
 
 // phoneLink: Bluetooth của máy (bt_windows.go), thay được khi test.
@@ -200,31 +203,84 @@ func (s *station) phonePrint(data []byte, name string, final bool) bool {
 		s.phoneBad(name, fmt.Sprintf("kiểu %s, %s", j.Lang, err), fmt.Sprintf(" [%d byte: %s]", len(data), phoneOutline(data)))
 		return true
 	}
-	r := inproto.Reply{Printer: s.get().Printer}
-	n := len(j.Imgs)
 	if j.Raw != nil {
-		n = 1
-	}
-	s.phoneNote(kInfo, fmt.Sprintf("Nhận %s từ điện thoại", sizeText(len(data))), fmt.Sprintf("kiểu %s, thấy %d tem", j.Lang, n))
-	if j.Raw != nil {
-		s.rawOut(&r, j.Raw, phoneTitle, false)
-	}
-	for _, img := range j.Imgs {
-		r = inproto.Reply{Printer: r.Printer}
-		if s.print(&r, phoneTitle, img, inproto.Tune{}); !r.OK {
-			break
+		s.phoneNote(kInfo, "Nhận "+sizeText(len(data))+" từ điện thoại", "kiểu "+string(j.Lang))
+		r := inproto.Reply{Printer: s.get().Printer}
+		if s.rawOut(&r, j.Raw, phoneTitle, false); r.OK {
+			s.phoneTell(phoneGood+string(j.Lang), fmt.Sprintf("in được từ điện thoại %s, kiểu lệnh %s", name, j.Lang))
+		} else {
+			s.phoneTell("máy in", fmt.Sprintf("điện thoại %s gửi tem nhưng chưa in được: %s. App GHN có thể vẫn ghi là đã in, nhớ in lại", name, r.Msg))
 		}
+		return true
 	}
+	codes, miss := phoneCodes(j.Pic)
+	s.phoneNote(kInfo, "Nhận "+sizeText(len(data))+" từ điện thoại", fmt.Sprintf("kiểu %s, ảnh %d×%d, đọc được %d mã", j.Lang, j.Pic.w, j.Pic.h, len(codes)))
 	switch {
-	case n == 0 && len(data) < phoneSetup: // chỉ là lệnh cài đặt, tem gửi sau
-	case n == 0:
-		s.phoneBad(name, fmt.Sprintf("kiểu %s, không thấy hình tem trong dữ liệu", j.Lang), fmt.Sprintf(" [%d byte: %s]", len(data), phoneOutline(data)))
-	case !r.OK:
-		s.phoneTell("máy in", fmt.Sprintf("điện thoại %s gửi tem nhưng chưa in được: %s. App GHN có thể vẫn ghi là đã in, nhớ in lại", name, r.Msg))
-	default:
-		s.phoneTell(phoneGood+string(j.Lang), fmt.Sprintf("in được từ điện thoại %s, kiểu lệnh %s", name, j.Lang))
+	case len(codes) > 0:
+		s.phoneJoin(name, codes, miss)
+	case len(data) >= phoneSetup: // ngắn hơn chỉ là lệnh cài đặt, tem gửi sau
+		s.phoneBad(name, fmt.Sprintf("kiểu %s, không thấy mã vạch nào", j.Lang), fmt.Sprintf(" [%d byte, ảnh %d×%d: %s]", len(data), j.Pic.w, j.Pic.h, phoneOutline(data)))
 	}
 	return true
+}
+
+// phoneCodes: thuần — các mã đọc được, đúng thứ tự, bỏ trùng. miss = số mã vạch thấy mà đọc không ra.
+func phoneCodes(p *dots) (codes []string, miss int) {
+	if p.h == 0 {
+		return nil, 0
+	}
+	for _, b := range vach.Read(p) {
+		if b.Text == "" {
+			miss++
+		} else if !slices.Contains(codes, b.Text) {
+			codes = append(codes, b.Text)
+		}
+	}
+	return codes, miss
+}
+
+// phoneBatch: danh sách đang gom của 1 điện thoại.
+type phoneBatch struct {
+	codes []string
+	miss  int
+	timer *time.Timer
+}
+
+// phoneJoin: gom các đợt gửi liền nhau, im phoneJoin thì đưa cho bot 1 danh sách.
+func (s *station) phoneJoin(name string, codes []string, miss int) {
+	s.phoneMu.Lock()
+	defer s.phoneMu.Unlock()
+	b := s.phoneBatch[name]
+	if b == nil {
+		b = &phoneBatch{}
+		if s.phoneBatch == nil {
+			s.phoneBatch = map[string]*phoneBatch{}
+		}
+		s.phoneBatch[name] = b
+		b.timer = time.AfterFunc(phoneJoin, func() { s.phoneHand(name) })
+	} else {
+		b.timer.Reset(phoneJoin)
+	}
+	b.miss += miss
+	for _, c := range codes {
+		if !slices.Contains(b.codes, c) {
+			b.codes = append(b.codes, c)
+		}
+	}
+}
+
+func (s *station) phoneHand(name string) {
+	s.phoneMu.Lock()
+	b := s.phoneBatch[name]
+	delete(s.phoneBatch, name)
+	s.phoneMu.Unlock()
+	if b == nil {
+		return
+	}
+	s.phoneNote(kGood, fmt.Sprintf("Đã gửi %d mã cho bot", len(b.codes)), "Bấm nút in ở Telegram")
+	if err := s.box.put(inproto.Notice{Kind: inproto.NoticeList, Text: name, Code: strings.Join(b.codes, " "), Miss: b.miss}, time.Now()); err != nil {
+		s.log(kBad, "Không lưu được tin báo", err.Error())
+	}
 }
 
 // phoneBad: nhận được nhưng không in được.

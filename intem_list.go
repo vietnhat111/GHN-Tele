@@ -39,6 +39,8 @@ type listText struct {
 	Twice []string // các mã gửi trùng
 	Bad   []string // dòng không phải mã đơn
 	Parts []string // đơn gửi bằng mã kiện (_1, _2…): in 1 lần đủ cả đơn
+	Via   string   // tên điện thoại gửi danh sách qua Bluetooth
+	Miss  int      // số tem điện thoại gửi mà không đọc được mã
 }
 
 // listParse: thuần. Tin là danh sách khi có từ listMin dòng mã, mỗi dòng đúng 1 mã.
@@ -230,6 +232,9 @@ func listBadLines(bad []string) string {
 
 // listSkipped: thuần — các dòng bị bỏ khi đọc danh sách, kể rõ mã nào.
 func listSkipped(l listText) (out []string) {
+	if l.Miss > 0 {
+		out = append(out, fmt.Sprintf("⚠️ Có <b>%d tem</b> trong app em không đọc được mã, đếm lại giúp em.", l.Miss))
+	}
 	if l.Dup > 0 {
 		out = append(out, fmt.Sprintf("♊ Đã bỏ %d dòng trùng: %s", l.Dup, listNames(l.Twice)))
 	}
@@ -247,6 +252,9 @@ func listCardText(j *printJob) string {
 	l := []string{fmt.Sprintf("📋 <b>Danh sách %d tem</b> · %s → %s", n, esc(j.L.Codes[0]), esc(j.L.Codes[n-1]))}
 	if n == 1 {
 		l[0] = "📦 <b>" + esc(j.L.Codes[0]) + "</b>"
+	}
+	if j.L.Via != "" {
+		l = append([]string{"📱 Nhận từ điện thoại <b>" + esc(j.L.Via) + "</b>"}, l...)
 	}
 	l = append(l, listSkipped(j.L)...)
 	if k := n - len(j.Rest); k > 0 {

@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.17.1"
+const version = "1.18.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -77,9 +77,10 @@ type station struct {
 	batch batch // danh sách từ máy kho đang in (giữ printMu)
 	share share // bộ driver đang gửi cho máy kho
 
-	phoneMu   sync.Mutex // giữ phoneSaid, phoneLast
-	phoneLast []string
-	phoneSaid map[string]time.Time
+	phoneMu    sync.Mutex // giữ phoneSaid, phoneLast, phoneBatch
+	phoneBatch map[string]*phoneBatch
+	phoneLast  []string
+	phoneSaid  map[string]time.Time
 
 	spoolFails atomic.Int32 // số lần liên tiếp không đọc được hàng đợi in
 
