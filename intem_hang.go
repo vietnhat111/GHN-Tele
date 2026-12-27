@@ -370,7 +370,7 @@ func qRush(j *printJob) string {
 	return ""
 }
 
-// qDrop: bỏ 1 lượt đang chờ hoặc 1 thẻ chưa bấm in. Lượt đang chờ thì chỉ người gửi hoặc chủ app.
+// qDrop: bỏ 1 lượt đang chờ hoặc 1 thẻ chưa bấm in. Lượt đang chờ hay đang tạm dừng thì chỉ người gửi hoặc chủ app.
 func qDrop(id, from string, owner bool) (msg string) {
 	listMu.Lock()
 	defer listMu.Unlock()
@@ -380,7 +380,7 @@ func qDrop(id, from string, owner bool) (msg string) {
 		return ""
 	case j.state == jobRun:
 		return "Em đang in lượt này rồi."
-	case j.state == jobWait && !owner && j.From != from:
+	case (j.state == jobWait || j.long) && !owner && j.From != from:
 		return "Lượt này của " + j.Name + ", để " + j.Name + " bỏ nha."
 	}
 	j.state = jobDone

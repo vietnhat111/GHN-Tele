@@ -209,3 +209,33 @@ func TestListExpired(t *testing.T) {
 		}
 	}
 }
+
+// Lượt đang tạm dừng: ai cũng In tiếp được, nhưng chỉ người gửi và chủ app bỏ được; người khác In tiếp giúp thì lượt vẫn của người gửi.
+func TestPausedDropRights(t *testing.T) {
+	for _, dropper := range []string{"1", "42"} {
+		r := newListRig(t)
+		reached, free := r.holdAt("GRLTST01")
+		listOpen(r.cfg, as("Nhật", "1"), listText{Codes: []string{"GRLTST01", "GRLTST02", "GRLTST03", "GRLTST04"}}, true, false, time.Now())
+		<-reached
+		r.press(r.lastKey(listStop), "2", "-100")
+		free()
+		listWG.Wait()
+		if m := r.press(r.lastKey(listDrop), "2", "-100"); !strings.Contains(m, "của Nhật") {
+			t.Error("người khác bỏ được:", m)
+		}
+		reached, free = r.holdAt("GRLTST02")
+		if m := r.press(r.lastKey(listGo), "2", "-100"); !strings.Contains(m, "nhận rồi") {
+			t.Error("người khác phải in tiếp được:", m)
+		}
+		<-reached
+		r.press(r.lastKey(listStop), "2", "-100")
+		free()
+		listWG.Wait()
+		if m := r.press(r.lastKey(listDrop), "2", "-100"); !strings.Contains(m, "của Nhật") {
+			t.Error("bấm in tiếp giúp không được thành chủ lượt:", m)
+		}
+		if m := r.press(r.lastKey(listDrop), dropper, "-100"); m != "Đã bỏ." || r.got() != "GRLTST01 GRLTST02" || fileExists(keptPath()) {
+			t.Error(dropper, m, r.got())
+		}
+	}
+}

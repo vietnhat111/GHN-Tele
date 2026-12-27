@@ -571,8 +571,11 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			if act == listRest {
 				j.codes, j.again = j.Rest, false
 			}
-			j.cfg, j.to, j.From, j.taken = cfg, chat, from, true
-			if s := friendlyName(cb.From.display()); s != "" {
+			j.cfg, j.to, j.taken = cfg, chat, true
+			if !j.long { // bấm In tiếp giúp thì lượt vẫn là của người gửi
+				j.From = from
+			}
+			if s := friendlyName(cb.From.display()); s != "" && !j.long {
 				j.Name = s
 			}
 		}

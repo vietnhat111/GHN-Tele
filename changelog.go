@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.114.2",
+		Fixed: []string{
+			"✖️ Lượt đang tạm dừng: ai cũng bấm Tạm dừng, In tiếp được, nhưng chỉ người gửi hoặc chủ app mới Bỏ được phần còn lại.",
+		},
+	},
 	{Ver: "2.114.1",
 		Fixed: []string{
 			"⏸ Đang in danh sách thì bấm Tạm dừng, muốn chạy tiếp thì bấm ▶️ In tiếp. Tin tạm dừng ghi ai bấm, còn bao nhiêu tem.",
