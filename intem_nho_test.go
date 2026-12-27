@@ -155,3 +155,57 @@ func TestKeptAfterPause(t *testing.T) {
 		t.Error(r.got())
 	}
 }
+
+// Bấm Tạm dừng giữa danh sách, bot khởi động lại, sang chiều bấm In tiếp ở đúng tin cũ: in đủ, không trùng, rồi mới xoá tin mã.
+func TestPauseSurvivesRestart(t *testing.T) {
+	r := newListRig(t)
+	reached, free := r.holdAt("GRLTST02")
+	defer free()
+	who := as("Nhật", "1")
+	who.msgs = []int64{9}
+	listOpen(r.cfg, who, listText{Codes: []string{"GRLTST01", "GRLTST02", "GRLTST03", "GRLTST04"}}, true, false, time.Now())
+	<-reached
+	if !strings.Contains(r.log(), "⏸ Tạm dừng") {
+		t.Error("thiếu nút Tạm dừng")
+	}
+	r.press(r.lastKey(listStop), "2", "-100")
+	free()
+	listWG.Wait()
+	key := r.lastKey(listGo)
+	if s := lastText(r.log()); r.got() != "GRLTST01 GRLTST02" || !strings.Contains(s, "In tiếp 2 tem") || !strings.Contains(s, "Theo lệnh của") || !strings.Contains(qText(), "đang tạm dừng: còn 2 tem") {
+		t.Fatal(r.got(), s, qText())
+	}
+	n := len(r.log())
+	r.restart()
+	r.restart()
+	if r.log()[n:] != "" || !listIdle() {
+		t.Error("đang tạm dừng thì không hỏi lại, không cản cập nhật:", r.log()[n:])
+	}
+	if m := r.press(key, "1", "-100"); !strings.Contains(m, "nhận rồi") {
+		t.Fatal(m)
+	}
+	listWG.Wait()
+	if s := r.log(); r.got() != "GRLTST01 GRLTST02 GRLTST03 GRLTST04" || !strings.Contains(s, "deleteMessage|") {
+		t.Error(r.got())
+	}
+	if fileExists(keptPath()) || strings.Contains(qText(), "tạm dừng") {
+		t.Error("in xong thì không còn gì để nhớ")
+	}
+	if m := r.press(key, "1", "-100"); m != listOld {
+		t.Error("nút cũ bấm lại:", m)
+	}
+}
+
+func TestListExpired(t *testing.T) {
+	day := func(d, h int) time.Time { return time.Date(2026, 1, d, h, 0, 0, 0, time.Local) }
+	for _, c := range []struct {
+		at, now time.Time
+		long    bool
+		want    bool
+	}{{day(2, 8), day(2, 9), false, false}, {day(2, 8), day(2, 11), false, true}, {day(2, 8), day(2, 22), true, false},
+		{day(2, 23), day(3, 0), true, false}, {day(2, 23), day(3, 3), true, true}} {
+		if got := listExpired(c.at, c.long, c.now); got != c.want {
+			t.Error(c, got)
+		}
+	}
+}

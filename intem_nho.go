@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,9 @@ type keptJob struct {
 	Src    []int64   `json:"src,omitempty"`
 	All    []string  `json:"all,omitempty"`
 	Hold   bool      `json:"hold,omitempty"`
+	Long   bool      `json:"long,omitempty"`
+	ID     string    `json:"id,omitempty"`   // lượt đang tạm dừng: nút In tiếp mang số này
+	Card   int64     `json:"card,omitempty"` // tin có nút đó
 }
 
 var (
@@ -47,7 +51,10 @@ func keptPath() string { return filepath.Join(exeDir, "hangin.json") }
 
 // keptOf: 1 lượt → phần còn phải in (giữ listMu).
 func keptOf(j *printJob) keptJob {
-	k := keptJob{Codes: j.codes, Live: j.unsure, LiveAt: j.liveAt, Name: j.Name, From: j.From, Chat: j.to.chat, Thread: j.to.thread, Again: j.again, Queued: j.queued, Src: j.src, All: j.all, Hold: j.hold || len(j.L.Bad) > 0}
+	k := keptJob{Codes: j.codes, Live: j.unsure, LiveAt: j.liveAt, Name: j.Name, From: j.From, Chat: j.to.chat, Thread: j.to.thread, Again: j.again, Queued: j.queued, Src: j.src, All: j.all, Hold: j.hold || len(j.L.Bad) > 0, Long: j.long}
+	if j.state == jobCard && j.cardID != 0 {
+		k.ID, k.Card = j.ID, j.cardID
+	}
 	if k.All == nil && len(j.L.Codes) > 1 {
 		k.All = j.L.Codes
 	}
@@ -58,6 +65,24 @@ func keptOf(j *printJob) keptJob {
 		}
 	}
 	return k
+}
+
+// listExpired: thuần — lượt này cũ quá, không tự in nữa. long = phần còn lại của lượt bị dừng, để được tới hết ngày.
+func listExpired(at time.Time, long bool, now time.Time) bool {
+	return now.Sub(at) > listTTL && !(long && dayKey(at) == dayKey(now))
+}
+
+// parkedLocked: các lượt đang tạm dừng, chờ bấm In tiếp (giữ listMu), cũ trước.
+func parkedLocked(now time.Time) (out []*printJob) {
+	for _, j := range listJobs {
+		if j.state == jobCard && j.cardID != 0 && !listExpired(j.At, j.long, now) {
+			out = append(out, j)
+		}
+	}
+	sort.Slice(out, func(i, k int) bool {
+		return out[i].At.Before(out[k].At) || out[i].At.Equal(out[k].At) && out[i].ID < out[k].ID
+	})
+	return out
 }
 
 // qSave: ghi hàng đợi ra đĩa. Không gọi khi đang giữ listMu.
@@ -80,6 +105,9 @@ func qSave() {
 	for _, j := range qWait {
 		add(j)
 	}
+	for _, j := range parkedLocked(time.Now()) {
+		add(j)
+	}
 	b, err := json.Marshal(l)
 	listMu.Unlock()
 	if len(l) == 0 {
@@ -96,7 +124,7 @@ func qSave() {
 
 // keptOpen: thuần — đối chiếu sổ in để biết tem đang in lúc tắt đã ra giấy chưa. ok=false: không còn gì, hoặc quá cũ.
 func keptOpen(k keptJob, log []soInLine, now time.Time) (codes []string, unsure string, ok bool) {
-	if now.Sub(k.Queued) > listTTL {
+	if listExpired(k.Queued, k.Long, now) {
 		return nil, "", false
 	}
 	codes, unsure = append([]string(nil), k.Codes...), k.Live
@@ -132,7 +160,14 @@ func qLoad(cfg Config, now time.Time) {
 			continue
 		}
 		j := &printJob{L: listText{Codes: codes}, Rest: codes, Name: k.Name, From: k.From, codes: codes, again: k.Again,
-			unsure: unsure, liveAt: k.LiveAt, queued: k.Queued, src: k.Src, all: k.All, hold: k.Hold || unsure != "", cfg: cfg, to: chatTarget{chat: k.Chat, thread: k.Thread}}
+			unsure: unsure, liveAt: k.LiveAt, queued: k.Queued, src: k.Src, all: k.All, hold: k.Hold || unsure != "", long: k.Long, cfg: cfg, to: chatTarget{chat: k.Chat, thread: k.Thread}}
+		if k.ID != "" { // đang tạm dừng: nút ở tin cũ vẫn dùng được, khỏi hỏi lại
+			j.ID, j.At, j.msgID, j.cardID = k.ID, k.Queued, k.Card, k.Card
+			listMu.Lock()
+			listJobs[j.ID] = j
+			listMu.Unlock()
+			continue
+		}
 		listPut(j, now)
 		listMu.Lock()
 		j.At = k.Queued // hạn 2 giờ tính từ lúc gửi

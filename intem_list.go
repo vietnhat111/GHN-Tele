@@ -29,6 +29,7 @@ const (
 
 	listGo, listRest, listStop, listDrop, listRush, listResume = "in", "con", "dung", "bo", "gap", "chay"
 
+	whyStop = "Có người bấm tạm dừng."
 	listOld = "Nút này cũ rồi, gửi lại mã giúp em nha."
 )
 
@@ -130,6 +131,9 @@ type printJob struct {
 	once   sync.Once
 	src    []int64   // các tin chứa danh sách, in đủ hết thì xoá
 	all    []string  // cả danh sách lúc bấm in, kể cả phần đã in ở lượt trước
+	long   bool      // phần còn lại của lượt bị dừng: giữ tới hết ngày
+	stopBy string    // ai bấm tạm dừng
+	cardID int64     // tin có nút In tiếp (giữ listMu)
 	hold   bool      // có mã lỗi hay chưa chắc: giữ tin lại để dò
 	run    []string  // các mã thật sự đưa ra máy in, bỏ mã vừa in xong
 	at     int       // vị trí tem kế tiếp trong run
@@ -165,7 +169,7 @@ func listPut(j *printJob, now time.Time) {
 	for len(listJobs) > listKeep {
 		old := ""
 		for k, x := range listJobs {
-			if x.state == jobCard && x != j && (old == "" || x.At.Before(listJobs[old].At)) {
+			if x.state == jobCard && !x.long && x != j && (old == "" || x.At.Before(listJobs[old].At)) {
 				old = k
 			}
 		}
@@ -387,7 +391,7 @@ func listDoneText(r listResult, name string) string {
 	}
 	head := "✅ <b>In xong danh sách"
 	if r.Why != "" || len(r.Rest) > 0 {
-		head = "⏸ <b>Dừng in danh sách"
+		head = "⏸ <b>Tạm dừng danh sách"
 	} else if r.Done+r.Queued == 0 {
 		head = "⚠️ <b>Chưa in được danh sách"
 	} else if len(r.Bad)+len(r.Unsure) > 0 {
@@ -529,8 +533,11 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			answer("Danh sách này không còn in nữa.")
 			return
 		}
+		listMu.Lock()
+		j.stopBy = friendlyName(cb.From.display())
+		listMu.Unlock()
 		j.once.Do(func() { close(j.stop) })
-		answer("⏹ Em dừng sau tem đang in.")
+		answer("⏸ Em dừng sau tem đang in.")
 	case listKeptGo, listKeptDrop:
 		answer(keptCallback(cfg, act, chat, msgID, from, owner, now))
 	case listResume:
@@ -639,7 +646,7 @@ func listRun(cfg Config, who string, codes []string, stop <-chan struct{}, step 
 		var ok bool
 		select {
 		case <-stop:
-			res.Rest, res.Why = codes[at:], "Có người bấm dừng."
+			res.Rest, res.Why = codes[at:], whyStop
 			return res
 		case it, ok = <-ready:
 		}
@@ -651,7 +658,7 @@ func listRun(cfg Config, who string, codes []string, stop <-chan struct{}, step 
 		}
 		select { // vừa bấm dừng vừa có tem sẵn: dừng
 		case <-stop:
-			res.Rest, res.Why = codes[at:], "Có người bấm dừng."
+			res.Rest, res.Why = codes[at:], whyStop
 			return res
 		default:
 		}

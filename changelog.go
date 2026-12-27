@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.114.1",
+		Fixed: []string{
+			"⏸ Đang in danh sách thì bấm Tạm dừng, muốn chạy tiếp thì bấm ▶️ In tiếp. Tin tạm dừng ghi ai bấm, còn bao nhiêu tem.",
+			"🔄 Phần đang tạm dừng giữ tới hết ngày, bot khởi động lại hay cập nhật vẫn bấm In tiếp được.",
+		},
+	},
 	{Ver: "2.114.0",
 		New: []string{
 			"🧩 Danh sách mã dài bị Telegram cắt thành nhiều tin: em tự nối lại thành một danh sách, mã bị đứt đôi cũng nối lại.",

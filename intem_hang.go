@@ -43,7 +43,7 @@ func qAdd(j *printJob, owner bool, now time.Time) (ahead int, pause, msg string)
 		return 0, "", "Lượt này đang chờ in rồi."
 	case j.state == jobRun:
 		return 0, "", "Em đang in lượt này rồi."
-	case j.state == jobDone || now.Sub(j.At) > listTTL:
+	case j.state == jobDone || listExpired(j.At, j.long, now):
 		return 0, "", listOld
 	}
 	if msg = listSpendLocked(owner, len(j.codes), now); msg != "" {
@@ -152,7 +152,7 @@ func qPrint(j, host *printJob) {
 		res.Took = time.Since(start)
 		qFinish(cfg, j, host, res)
 	}()
-	if start.Sub(j.queued) > listTTL { // hàng dừng từ lâu, giờ mới chạy lại: tem cũ không tự ra nữa
+	if listExpired(j.queued, j.long, start) { // hàng dừng từ lâu, giờ mới chạy lại: tem cũ không tự ra nữa
 		res = listResult{Total: len(codes), Old: true}
 		return
 	}
@@ -173,7 +173,7 @@ func qPrint(j, host *printJob) {
 	}
 	var keys map[string]interface{}
 	if len(codes) > 1 {
-		keys = kb([]btn{j.btn("⏹ Dừng", listStop)})
+		keys = kb([]btn{j.btn("⏸ Tạm dừng", listStop)})
 	}
 	listMu.Lock()
 	j.run, j.at = codes, 0
@@ -202,6 +202,11 @@ func qPrint(j, host *printJob) {
 		return ""
 	})
 	res.Skipped = len(j.codes) - len(codes)
+	listMu.Lock()
+	if res.Why == whyStop && j.stopBy != "" {
+		res.Why = "Theo lệnh của " + esc(j.stopBy) + "."
+	}
+	listMu.Unlock()
 	if len(codes) == 1 {
 		res.One = codes[0]
 	}
@@ -219,7 +224,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	hold := j.hold || len(j.L.Bad) > 0 || j.L.Miss > 0 || len(res.Bad)+len(res.Unsure)+res.Queued > 0
 	var next *printJob
 	if len(res.Rest) > 0 {
-		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold}
+		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold, long: true, queued: time.Now()}
 		listPut(next, time.Now())
 		next.msg.Lock() // chưa có tin thì chưa ai được sửa
 		defer next.msg.Unlock()
@@ -260,7 +265,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 		}
 		rows = [][]btn{{next.btn(fmt.Sprintf("▶️ In tiếp %d tem", len(res.Rest)), listResume), next.btn("✖️ Bỏ", listDrop)}}
 	case next != nil:
-		rows = [][]btn{{next.btn(fmt.Sprintf("🖨 In tiếp %d tem", len(res.Rest)), listGo)}}
+		rows = [][]btn{{next.btn(fmt.Sprintf("▶️ In tiếp %d tem", len(res.Rest)), listGo), next.btn("✖️ Bỏ", listDrop)}}
 	case len(j.codes) == 1 && !res.Old && len(res.Bad) == 0:
 		rows = [][]btn{{{"🖨 In thêm 1 tem", menuPrefix + menuMore + ":" + j.codes[0]}, photoBtn(j.codes[0])}}
 	}
@@ -297,6 +302,10 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 		logf("[in] Báo kết quả in: %v", err)
 	} else if next != nil {
 		next.msgID = firstID(r)
+		listMu.Lock()
+		next.cardID = next.msgID
+		listMu.Unlock()
+		qSave() // nút In tiếp vẫn dùng được sau khi bot khởi động lại
 	}
 }
 
@@ -418,6 +427,9 @@ func qText() string {
 		}
 		l = append(l, fmt.Sprintf("%d. %s · %d tem", i+1, esc(j.Name), len(j.codes)))
 	}
+	for _, j := range parkedLocked(time.Now()) {
+		l = append(l, fmt.Sprintf("⏸ %s đang tạm dừng: còn %d tem, bấm In tiếp ở tin kết quả.", esc(j.Name), len(j.codes)))
+	}
 	if n := len(qKept); n > 0 {
 		l = append(l, fmt.Sprintf("🔄 %d lượt còn từ trước lúc em khởi động lại, bấm In tiếp ở tin em đã hỏi.", n))
 	}
@@ -434,7 +446,7 @@ func queueCommand(args []string, private bool, now time.Time) string {
 		s := rawCommand(args, private, now)
 		if w := foldVi(args[0]); w == rawAll || w == "huy" {
 			if n := qClear(); n > 0 {
-				s += fmt.Sprintf("\nĐã huỷ %d lượt đang chờ trong nhóm. Lượt đang in thì bấm ⏹ Dừng.", n)
+				s += fmt.Sprintf("\nĐã huỷ %d lượt đang chờ trong nhóm. Lượt đang in thì bấm ⏸ Tạm dừng.", n)
 			}
 		}
 		return s

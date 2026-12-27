@@ -63,7 +63,7 @@ func TestListTexts(t *testing.T) {
 	if d := keyData(listCardKeys(j)); strings.Join(d, " ") != "ds:x:con ds:x:in ds:x:xem0 ds:x:bo" {
 		t.Error(d)
 	}
-	if s := listDoneText(listResult{Total: 3, Done: 1, Rest: rest, Why: "hết giấy"}, "Nam"); !strings.Contains(s, "Dừng") || !strings.Contains(s, "Còn 2 tem") {
+	if s := listDoneText(listResult{Total: 3, Done: 1, Rest: rest, Why: "hết giấy"}, "Nam"); !strings.Contains(s, "Tạm dừng") || !strings.Contains(s, "Còn 2 tem") {
 		t.Error(s)
 	}
 }
