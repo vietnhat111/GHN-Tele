@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"image"
 	"strings"
 	"sync"
 	"testing"
@@ -259,5 +260,24 @@ func TestSecretPhotoProtected(t *testing.T) {
 		if strings.Contains(log()[n:], "protect_content") != secret {
 			t.Error("chặn chuyển tiếp:", secret)
 		}
+	}
+}
+
+// Chữ nằm trên ảnh, cả 1 ảnh lẫn album; tem luôn có viền trắng 4 phía.
+func TestPhotoCaptionAbove(t *testing.T) {
+	log := tgTap(t)
+	one := temShot{code: "GRLTST01", png: []byte("x")}
+	for _, shots := range [][]temShot{{one}, {one, one}} {
+		n := len(log())
+		if _, err := tgSendPhotosHTTP("T", chatTarget{chat: "42"}, shots, "chữ", nil); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(log()[n:], captionTop) != 1 {
+			t.Error(len(shots), "ảnh:", log()[n:])
+		}
+	}
+	src := image.NewGray(image.Rect(0, 0, 300, 200)) // đen kín tới mép
+	if in, b := inkBox(padWhite(src)), padWhite(src).Bounds(); in.Min.X != snapPad || in.Min.Y != snapPad || b.Max.X-in.Max.X != snapPad || b.Max.Y-in.Max.Y != snapPad {
+		t.Error(in, b)
 	}
 }

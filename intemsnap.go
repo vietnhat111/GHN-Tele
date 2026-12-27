@@ -107,6 +107,9 @@ func intemSendShots(cfg Config, to chatTarget, shots []temShot, at time.Time, bu
 	return nil
 }
 
+// captionTop: chữ nằm trên ảnh. Ảnh đứng ngay dưới tin có nút thì Telegram trên Android che mất phần đầu ảnh (28/12/2026).
+const captionTop = "show_caption_above_media"
+
 // tgSendPhotosHTTP: 1 ảnh → sendPhoto, nhiều ảnh → sendMediaGroup (chú thích ở ảnh đầu). Trả id các tin.
 func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption string, keys map[string]interface{}) ([]int64, error) {
 	var buf bytes.Buffer
@@ -122,6 +125,7 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 	method := "sendPhoto"
 	if len(shots) == 1 {
 		_ = w.WriteField("caption", caption)
+		_ = w.WriteField(captionTop, "true")
 		_ = w.WriteField("parse_mode", "HTML")
 		if keys != nil {
 			kj, _ := json.Marshal(keys)
@@ -131,11 +135,11 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 		_, _ = fw.Write(shots[0].png)
 	} else {
 		method = "sendMediaGroup"
-		var media []map[string]string
+		var media []map[string]interface{}
 		for i := range shots {
-			m := map[string]string{"type": "photo", "media": fmt.Sprintf("attach://p%d", i)}
+			m := map[string]interface{}{"type": "photo", "media": fmt.Sprintf("attach://p%d", i)}
 			if i == 0 {
-				m["caption"], m["parse_mode"] = caption, "HTML"
+				m["caption"], m["parse_mode"], m[captionTop] = caption, "HTML", true
 			}
 			media = append(media, m)
 		}

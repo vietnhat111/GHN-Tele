@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.113.1",
+		Fixed: []string{
+			"👁 Xem tem: chữ chuyển lên trên ảnh, để ảnh không nằm sát dưới hàng nút và bị che mất phần đầu tem.",
+		},
+	},
 	{Ver: "2.113.0",
 		New: []string{
 			"♻️ Thẻ in kể rõ mã nào hôm nay đã in, ai in, lúc mấy giờ, in mấy lần. Áp dụng cho cả thẻ 1 mã lẫn danh sách.",
