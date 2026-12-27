@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.110.1",
+		Fixed: []string{
+			"⚙️ /caidat có thêm trang 🖨 In tem: bấm một cái là bật hoặc tắt cho nhóm in, đọc mã từ ảnh, điện thoại gửi là in, in thẳng, nhắc mất kết nối. Kèm nút Chỉnh tem, Ai đã in, Sổ in, Hàng chờ, Cuộn giấy, Khoá PIN.",
+			"🖨 /in → ⚙️ Cài đặt mở cùng trang đó, dấu ✅ đổi ngay tại chỗ, không phải bấm qua tin thứ hai.",
+		},
+	},
 	{Ver: "2.110.0",
 		New: []string{
 			"🔄 Hàng đợi in không mất khi bot tắt hay cập nhật. Mở lại em hỏi có in tiếp không; tem đang in dở thì em chỉ rõ mã để nhìn giấy, khỏi in trùng.",

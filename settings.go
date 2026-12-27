@@ -163,6 +163,8 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 				"Tin xe đến, trễ, kẹt… gửi tới đâu. (Tin kỹ thuật luôn tới chủ app.)",
 			kb([]btn{pick("Nhóm", "cd:set:noinhan:group", m == "group"), pick("Chat riêng", "cd:set:noinhan:personal", m == "personal"),
 				pick("Cả hai", "cd:set:noinhan:both", m == "both")}, backRow())
+	case inPage:
+		return inSettingsView(cfg)
 	case "hb":
 		st := "⬜ Chưa bật"
 		if cfg.HeartbeatURL != "" {
@@ -213,7 +215,7 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 	}
 	return b.String(), kb(
 		[]btn{{"📣 Tin vào nhóm", "cd:nhom"}, {"📍 Nơi nhận tin", "cd:noinhan"}},
-		[]btn{{"🤖 Trợ lý AI", "cd:ai"}},
+		[]btn{{"🖨 In tem", "cd:" + inPage}, {"🤖 Trợ lý AI", "cd:ai"}},
 		[]btn{{"🕐 Khung giờ", "cd:gio"}, {"👥 Tin đầu ca", "cd:ca"}},
 		[]btn{{"⏰ Báo trễ", "cd:tre"}, {"⏳ Bàn giao", "cd:bangiao"}},
 		[]btn{{"🔁 Chu kỳ quét", "cd:quet"}, {"⬆️ Cập nhật", "cd:capnhat"}},
@@ -464,6 +466,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				toast = map[bool]string{true: "✅ Nhóm sẽ nhận: ", false: "⬜ Nhóm không nhận: "}[v] + k.Label
 			}
 			_ = saveCfgEdit(base, cfg)
+		}
+	case inPage:
+		if len(parts) == 3 {
+			toast = inSettingsSet(cfg, parts[1], parts[2])
 		}
 	case "set":
 		if len(parts) >= 3 {

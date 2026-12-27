@@ -58,20 +58,22 @@ var menuActs = map[string]menuAct{
 	"driver":  {"🔧 Khám driver", "driver", true},
 }
 
+// menuGrid: các mục /in xếp 2 nút 1 hàng.
+func menuGrid(ids ...string) (out [][]btn) {
+	for i, id := range ids {
+		b := btn{menuActs[id].Text, menuPrefix + id}
+		if i%2 == 0 {
+			out = append(out, []btn{b})
+		} else {
+			out[len(out)-1] = append(out[len(out)-1], b)
+		}
+	}
+	return out
+}
+
 // menuScreen: thuần — chữ và các nút của 1 màn.
 func menuScreen(scr string) (text string, rows [][]btn, ok bool) {
-	grid := func(ids ...string) (out [][]btn) {
-		for i, id := range ids {
-			b := btn{menuActs[id].Text, menuPrefix + id}
-			if i%2 == 0 {
-				out = append(out, []btn{b})
-			} else {
-				out[len(out)-1] = append(out[len(out)-1], b)
-			}
-		}
-		return out
-	}
-	print := grid("tiep", "lai", "cho", "so", "chu")
+	print := menuGrid("tiep", "lai", "cho", "so", "chu")
 	back := []btn{{"⬅️ Quay lại", menuPrefix + scrOwner}}
 	const how = "Gửi <code>/in MÃ</code>. Nhiều mã thì mỗi dòng 1 mã."
 	switch scr {
@@ -81,11 +83,9 @@ func menuScreen(scr string) (text string, rows [][]btn, ok bool) {
 		return "🖨 <b>In tem</b>\n" + how, [][]btn{{{"🖨 In và sổ in", menuPrefix + scrPrint}},
 			{{"⚙️ Cài đặt", menuPrefix + scrSet}, {"🩺 Sửa lỗi", menuPrefix + scrFix}}}, true
 	case scrPrint:
-		return "🖨 <b>In và sổ in</b>\nIn lại một đoạn danh sách của máy kho: <code>/in doan 57 80</code>", append(append(print, grid("ai")...), back), true
-	case scrSet:
-		return "⚙️ <b>Cài đặt in</b>", append(grid("chinh", "khoa", "cuon", "nhac", "nhom", "may", "dt", "chup"), back), true
+		return "🖨 <b>In và sổ in</b>\nIn lại một đoạn danh sách của máy kho: <code>/in doan 57 80</code>", append(append(print, menuGrid("ai")...), back), true
 	case scrFix:
-		return "🩺 <b>Sửa lỗi in</b>\nHuỷ lệnh đang chờ: bấm ⏳ Hàng chờ rồi chọn lệnh.", append(grid("ktra", "thu", "tram", "tramthu", "driver", "cho"), back), true
+		return "🩺 <b>Sửa lỗi in</b>\nHuỷ lệnh đang chờ: bấm ⏳ Hàng chờ rồi chọn lệnh.", append(menuGrid("ktra", "thu", "tram", "tramthu", "driver", "cho"), back), true
 	}
 	return "", nil, false
 }
@@ -177,7 +177,13 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 	owner := isOwner(cfg, cb.From)
 	mine := owner && chat.chat == cfg.TelegramPersonal
 	id, code, _ := strings.Cut(strings.TrimPrefix(cb.Data, menuPrefix), ":")
-	if text, rows, ok := menuScreen(id); ok { // chuyển màn: sửa ngay tin đang bấm
+	if id == scrSet && mine { // cùng trang với /caidat → 🖨 In tem
+		answer("")
+		text, keys := inSettingsView(freshCfg(cfg))
+		listEdit(cfg, chat, int64(cb.Message.MessageID), text, keys)
+		return
+	}
+	if text, rows, ok := menuScreen(id); ok || id == scrSet { // chuyển màn: sửa ngay tin đang bấm
 		if id != scrTeam && !mine {
 			answer("🔒 Mục này chỉ chủ app dùng, trong chat riêng.")
 			return
