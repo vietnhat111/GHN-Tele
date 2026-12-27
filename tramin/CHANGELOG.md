@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.18.2
+- Bluetooth: xin gói to nhất, vùng nhận 1 MB. Đọc mã sau 0,4 giây ngừng thay vì 1,5 giây.
+- Trả lời thêm câu hỏi còn giấy (ESC v). Đo riêng thời gian truyền và thời gian app nghỉ.
+
 ## 1.18.1
 - Trả lời câu hỏi tình trạng dính ngay sau ảnh tem: app khỏi đứng chờ giữa các tem.
 - Báo mã cho bot ngay khi đọc được, im 12 giây mới chốt danh sách. Bot tắt giữa chừng cũng không mất mã.

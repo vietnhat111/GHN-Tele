@@ -100,3 +100,20 @@ func TestPhoneNoticeOnce(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestPhonePaceText(t *testing.T) {
+	if s := phonePaceText(inproto.Notice{Send: 40200, Idle: 85000}); !strings.Contains(s, "125 giây: truyền 40 giây, app nghỉ giữa các tem 85 giây") {
+		t.Error(s)
+	}
+	if phonePaceText(inproto.Notice{Send: 40200, More: true}) != "" || phonePaceText(inproto.Notice{Send: 1200}) != "" {
+		t.Error("chưa chốt hoặc nhanh sẵn thì khỏi kể")
+	}
+	r := newListRig(t)
+	phoneListOpen(r.cfg, phoneNote(8, true, 0, "GRLTST01"), time.Now())
+	n := phoneNote(8, false, 0)
+	n.Send, n.Idle = 9000, 1000
+	phoneListOpen(r.cfg, n, time.Now())
+	if s := lastText(r.log()); !strings.Contains(s, "gửi mất 10 giây") {
+		t.Error(s)
+	}
+}

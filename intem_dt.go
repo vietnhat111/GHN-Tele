@@ -5,6 +5,7 @@ package main
 // App gửi từng tem nên danh sách dài dần trên cùng 1 tin (2.109.1); đã bấm in rồi thì mã tới sau sang danh sách mới.
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,7 @@ const phoneCardEdit = 4 * time.Second // sửa tin dày nhất tới mức này;
 
 // phoneText: thuần — tin của trạm in → danh sách.
 func phoneText(n inproto.Notice) listText {
-	l := listText{Via: n.Text, Miss: n.Miss, More: n.More}
+	l := listText{Via: n.Text, Miss: n.Miss, More: n.More, Pace: phonePaceText(n)}
 	for _, raw := range strings.Fields(n.Code) {
 		if c := orderCode(raw, true); c != "" {
 			l.Codes = append(l.Codes, c)
@@ -25,6 +26,15 @@ func phoneText(n inproto.Notice) listText {
 		}
 	}
 	return l
+}
+
+// phonePaceText: thuần — mất bao lâu, chậm vì sóng hay vì app nghỉ. Rỗng = chưa chốt hoặc nhanh sẵn.
+func phonePaceText(n inproto.Notice) string {
+	send, idle := (n.Send+500)/1000, (n.Idle+500)/1000
+	if n.More || send+idle < 5 {
+		return ""
+	}
+	return fmt.Sprintf("⏱ Điện thoại gửi mất %d giây: truyền %d giây, app nghỉ giữa các tem %d giây.", send+idle, send, idle)
 }
 
 // phoneCard: tin đang hiện của 1 lần gửi.
@@ -93,6 +103,7 @@ func (c *phoneCard) add(cfg Config, l listText, now time.Time) (rest listText, m
 	k := min(len(l.Codes), listMax-len(j.L.Codes))
 	j.L.Codes = append(j.L.Codes, l.Codes[:k]...)
 	j.L.Bad, j.L.Miss, j.L.More = append(j.L.Bad, l.Bad...), j.L.Miss+l.Miss, l.More && k == len(l.Codes)
+	j.L.Pace = l.Pace
 	j.Rest = listLeft(j.L.Codes, log, now)
 	size, end := len(j.L.Codes), !j.L.More
 	listMu.Unlock()
@@ -117,5 +128,5 @@ func (c *phoneCard) add(cfg Config, l listText, now time.Time) (rest listText, m
 		}
 		j.msg.Unlock()
 	}
-	return listText{Via: l.Via, Codes: l.Codes[k:], More: l.More}, k < len(l.Codes)
+	return listText{Via: l.Via, Codes: l.Codes[k:], More: l.More, Pace: l.Pace}, k < len(l.Codes)
 }

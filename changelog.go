@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.109.3",
+		Fixed: []string{
+			"⚡ Trạm in 1.18.2: nhận Bluetooth nhanh hơn, xin gói dữ liệu to nhất, đọc mã ngay khi vừa nhận xong mỗi tem.",
+			"⏱ Danh sách từ điện thoại ghi rõ gửi mất bao lâu, chậm do sóng hay do app nghỉ giữa các tem.",
+		},
+	},
 	{Ver: "2.109.2",
 		Fixed: []string{"📱 Danh sách nhận từ app GHN trên điện thoại chỉ gửi vào chat riêng của chủ app, không gửi vào nhóm."},
 	},

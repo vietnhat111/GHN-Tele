@@ -20,6 +20,11 @@ const (
 	afBTH, sockStream, protoRFCOMM = 32, 1, 3
 	solRFCOMM                      = 3
 	soBthAuth                      = 0x80000001 // chỉ nhận máy đã ghép đôi
+	soBthMtu                       = 0x80000007
+	soBthMtuMax                    = 0x80000008
+	solSocket, soRcvBuf            = 0xffff, 0x1002
+	btMtu                          = 32 << 10 // xin gói to nhất, Windows tự hạ về mức điện thoại chịu được
+	btRcvBuf                       = 1 << 20  // nhận dồn: điện thoại khỏi phải dừng chờ
 	nsBTH                          = 16
 	svcRegister, svcDelete         = 0, 2
 	btAddrLen                      = 30 // SOCKADDR_BTH, xếp khít từng byte
@@ -271,6 +276,10 @@ func btOpen() (phoneLink, error) {
 	on := uint32(1)
 	if r, _, err := pSetSockOpt.Call(s, solRFCOMM, soBthAuth, uintptr(unsafe.Pointer(&on)), 4); int32(r) != 0 {
 		return fail("khoá ghép đôi", err)
+	}
+	for _, o := range [][3]uintptr{{solRFCOMM, soBthMtuMax, btMtu}, {solRFCOMM, soBthMtu, btMtu}, {solSocket, soRcvBuf, btRcvBuf}} { // không được cũng vẫn chạy
+		v := uint32(o[2])
+		pSetSockOpt.Call(s, o[0], o[1], uintptr(unsafe.Pointer(&v)), 4)
 	}
 	binary.LittleEndian.PutUint16(l.addr[0:], afBTH)
 	for _, port := range []uint32{btFirstPort, btAnyPort} {

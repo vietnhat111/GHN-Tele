@@ -41,6 +41,7 @@ type listText struct {
 	Parts []string // đơn gửi bằng mã kiện (_1, _2…): in 1 lần đủ cả đơn
 	Via   string   // tên điện thoại gửi danh sách qua Bluetooth
 	More  bool     // điện thoại còn đang gửi thêm
+	Pace  string   // điện thoại gửi mất bao lâu, chậm ở đâu
 	Miss  int      // số tem điện thoại gửi mà không đọc được mã
 }
 
@@ -268,6 +269,9 @@ func listCardText(j *printJob) string {
 	}
 	if j.Note != "" {
 		l = append(l, j.Note)
+	}
+	if j.L.Pace != "" {
+		l = append(l, j.L.Pace)
 	}
 	if j.L.More {
 		l = append(l, "📥 Đang nhận thêm, đợi đủ số rồi hãy bấm in.")

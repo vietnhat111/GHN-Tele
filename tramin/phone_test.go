@@ -413,3 +413,47 @@ func TestPhoneListSurvivesBotOffline(t *testing.T) {
 		t.Errorf("%d tin, %d mã", len(l), len(strings.Fields(got)))
 	}
 }
+
+func TestPhonePace(t *testing.T) {
+	r := newPhoneRig(t)
+	phoneJoin = 1200 * time.Millisecond // 3 tem phải nằm chung 1 danh sách
+	a, b := net.Pipe()
+	done := make(chan struct{})
+	go func() { r.s.phoneServe(b, "May A"); close(done) }()
+	for _, c := range []string{"GRLTST01", "GRLTST02", "GRLTST03"} {
+		d := gsLabel(c, 24)
+		for len(d) > 0 {
+			k := min(4000, len(d))
+			_, _ = a.Write(d[:k])
+			d = d[k:]
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(300 * time.Millisecond) // app nghỉ giữa các tem
+	}
+	a.Close()
+	<-done
+	time.Sleep(2 * phoneJoin)
+	l := r.all()
+	n := l[len(l)-1]
+	if n.More || n.Idle < 550 || n.Idle > 900 || n.Send < 150 || n.Send > 600 {
+		t.Errorf("truyền %d ms, nghỉ %d ms", n.Send, n.Idle)
+	}
+}
+
+// Ảnh bị ngắt ngay giữa mã vạch: vẫn chỉ 1 mã, không báo sót.
+func TestPhoneCutInBarcode(t *testing.T) {
+	r := newPhoneRig(t)
+	d := gsLabel("GRLTST01", 1)
+	cut := bytes.Index(d, []byte{0x1d, 'v'}) + 175*(8+48) // hàng 175, giữa mã vạch 150–205
+	a, b := net.Pipe()
+	done := make(chan struct{})
+	go func() { r.s.phoneServe(b, "May A"); close(done) }()
+	_, _ = a.Write(d[:cut])
+	time.Sleep(3 * phoneGap)
+	_, _ = a.Write(d[cut:])
+	a.Close()
+	<-done
+	if l := r.lists(); l != "GRLTST01:0:true" {
+		t.Error(l)
+	}
+}

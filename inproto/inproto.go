@@ -167,6 +167,8 @@ type Notice struct {
 	Miss  int    `json:"miss,omitempty"`  // NoticeList: số tem không đọc được mã
 	Batch int64  `json:"batch,omitempty"` // NoticeList: các tin cùng số là cùng 1 lần gửi
 	More  bool   `json:"more,omitempty"`  // NoticeList: điện thoại còn đang gửi
+	Send  int    `json:"send,omitempty"`  // NoticeList, lúc chốt: tổng ms truyền dữ liệu
+	Idle  int    `json:"idle,omitempty"`  // … tổng ms app ngừng giữa các tem
 }
 
 type Request struct {
