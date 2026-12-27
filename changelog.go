@@ -22,6 +22,9 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.108.1",
+		Fixed: []string{"🎞 Hình động đang in thu lại thành dải ngang thấp, đỡ chiếm chỗ trong nhóm."},
+	},
 	{Ver: "2.108.0",
 		New: []string{
 			"🎞 In danh sách từ 10 đơn: có hình động máy in đang nhả tem, dưới hình là thanh tiến độ, mã vừa in và còn khoảng bao lâu. In xong em xoá hình, nhắn kết quả.",

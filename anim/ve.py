@@ -1,5 +1,6 @@
 import cairocffi as c, math, subprocess, sys
-W,H,N,FPS=640,360,75,25
+W,H,N,FPS=640,200,75,25
+Z,DX,DY=.8,72,-62   # thu nhỏ cảnh cho vừa dải ngang
 def rr(g,x,y,w,h,r):
     g.new_sub_path()
     for cx,cy,a in((x+w-r,y+r,-90),(x+w-r,y+h-r,0),(x+r,y+h-r,90),(x+r,y+r,180)):
@@ -27,8 +28,9 @@ def frame(i):
     g.set_source_rgb(*rgb('eef3fa')); g.paint()
     for k in range(3):                       # chấm nền trôi, khép vòng
         for m in range(-1,8):
-            g.arc(m*104+(k%2)*52+104*t*(1 if k%2 else -1),46+k*132,4,0,7); fill(g,'d5dfee')
-    g.rectangle(0,300,W,60); fill(g,'dbe4f1')
+            g.arc(m*104+(k%2)*52+104*t*(1 if k%2 else -1),26+k*66,3.5,0,7); fill(g,'d5dfee')
+    g.rectangle(0,300*Z+DY,W,60); fill(g,'dbe4f1')
+    g.translate(DX,DY); g.scale(Z,Z)
     # xấp tem bên phải
     for k in range(5): label(g,440,210-k*6,.72,.05 if k else .12)
     # tem bay từ khe in sang xấp
@@ -51,7 +53,7 @@ def frame(i):
     g.restore()
     # tem nhả ra khỏi khe
     if q==0:
-        g.save(); g.rectangle(0,175,W,H); g.clip(); label(g,x0+2,176-150*.9*(1-p)-2,.9); g.restore()
+        g.save(); g.rectangle(0,175,W,400); g.clip(); label(g,x0+2,176-150*.9*(1-p)-2,.9); g.restore()
         g.save(); g.translate(shake,0); rr(g,132,162,240,13,6); fill(g,'6f2805'); g.restore()
     else:
         rr(g,132,162,240,13,6); fill(g,'6f2805')

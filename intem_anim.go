@@ -111,7 +111,7 @@ func animSend(cfg Config, to chatTarget, text string, keys map[string]interface{
 func animUpload(token string, to chatTarget, text string, keys map[string]interface{}) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	f := map[string]string{"chat_id": to.chat, "caption": text, "parse_mode": "HTML", "disable_notification": "true", "width": "640", "height": "360", "duration": "3"}
+	f := map[string]string{"chat_id": to.chat, "caption": text, "parse_mode": "HTML", "disable_notification": "true", "width": "640", "height": "200", "duration": "3"}
 	if to.thread > 0 {
 		f["message_thread_id"] = fmt.Sprint(to.thread)
 	}
