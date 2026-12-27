@@ -33,6 +33,9 @@ type keptJob struct {
 	Thread int       `json:"thread,omitempty"`
 	Again  bool      `json:"again,omitempty"`
 	Queued time.Time `json:"queued"`
+	Src    []int64   `json:"src,omitempty"`
+	All    []string  `json:"all,omitempty"`
+	Hold   bool      `json:"hold,omitempty"`
 }
 
 var (
@@ -44,7 +47,10 @@ func keptPath() string { return filepath.Join(exeDir, "hangin.json") }
 
 // keptOf: 1 lượt → phần còn phải in (giữ listMu).
 func keptOf(j *printJob) keptJob {
-	k := keptJob{Codes: j.codes, Live: j.unsure, LiveAt: j.liveAt, Name: j.Name, From: j.From, Chat: j.to.chat, Thread: j.to.thread, Again: j.again, Queued: j.queued}
+	k := keptJob{Codes: j.codes, Live: j.unsure, LiveAt: j.liveAt, Name: j.Name, From: j.From, Chat: j.to.chat, Thread: j.to.thread, Again: j.again, Queued: j.queued, Src: j.src, All: j.all, Hold: j.hold || len(j.L.Bad) > 0}
+	if k.All == nil && len(j.L.Codes) > 1 {
+		k.All = j.L.Codes
+	}
 	if j.state == jobRun && j.run != nil {
 		k.Codes = j.run[min(j.at, len(j.run)):]
 		if j.live && len(k.Codes) > 0 {
@@ -126,7 +132,7 @@ func qLoad(cfg Config, now time.Time) {
 			continue
 		}
 		j := &printJob{L: listText{Codes: codes}, Rest: codes, Name: k.Name, From: k.From, codes: codes, again: k.Again,
-			unsure: unsure, liveAt: k.LiveAt, queued: k.Queued, cfg: cfg, to: chatTarget{chat: k.Chat, thread: k.Thread}}
+			unsure: unsure, liveAt: k.LiveAt, queued: k.Queued, src: k.Src, all: k.All, hold: k.Hold || unsure != "", cfg: cfg, to: chatTarget{chat: k.Chat, thread: k.Thread}}
 		listPut(j, now)
 		listMu.Lock()
 		j.At = k.Queued // hạn 2 giờ tính từ lúc gửi

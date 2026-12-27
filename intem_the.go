@@ -118,8 +118,12 @@ func (j *printJob) viewRow() []btn {
 	if !j.open || n < 2 {
 		return nil
 	}
-	to := func(p int) string { return listView + strconv.Itoa((p+n)%n) }
-	return []btn{j.btn("◀️", to(j.page-1)), j.btn(fmt.Sprintf("Trang %d/%d", j.page+1, n), to(j.page)), j.btn("▶️", to(j.page+1))}
+	return pageRow(j.page, n, func(p int) string { return listPrefix + j.ID + ":" + listView + strconv.Itoa(p) })
+}
+
+// pageRow: ◀️ Trang x/n ▶️, hết thì quay vòng.
+func pageRow(page, n int, data func(p int) string) []btn {
+	return []btn{{"◀️", data((page - 1 + n) % n)}, {fmt.Sprintf("Trang %d/%d", page+1, n), data(page)}, {"▶️", data((page + 1) % n)}}
 }
 
 // viewCard: bấm Xem mã, lật trang, Thu gọn: sửa ngay trên thẻ, không gửi thêm tin. Trả câu nhắc nếu không làm được.

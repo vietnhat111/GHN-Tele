@@ -213,9 +213,13 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 		res.Skip = append(res.Skip, fmt.Sprintf("♻️ %d mã hôm nay đã in rồi, em không in lại.", res.Skipped+max(len(j.L.Codes)-len(j.codes), 0)))
 	}
 	n := res.Done + res.Queued + len(res.Unsure)
+	if j.all == nil {
+		j.all = j.L.Codes
+	}
+	hold := j.hold || len(j.L.Bad) > 0 || j.L.Miss > 0 || len(res.Bad)+len(res.Unsure)+res.Queued > 0
 	var next *printJob
 	if len(res.Rest) > 0 {
-		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to}
+		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold}
 		listPut(next, time.Now())
 		next.msg.Lock() // chưa có tin thì chưa ai được sửa
 		defer next.msg.Unlock()
@@ -263,6 +267,16 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	var keys map[string]interface{}
 	if rows != nil {
 		keys = kb(rows...)
+	}
+	if next == nil && len(j.all) > 1 && !res.Old { // xong hẳn: nhớ danh sách để xem lại, dọn tin mã đã gửi
+		d := doneList{ID: j.ID, At: time.Now(), Text: text, Codes: j.all}
+		doneAdd(d)
+		if rows == nil {
+			text, keys = doneCard(d, -1)
+		}
+		if !hold && res.clean() {
+			defer sourceDone(cfg, j.to, j.src)
+		}
 	}
 	if next == nil && len(res.Bad) == 0 && time.Since(j.queued) < listLong { // nhanh thì sửa ngay tin cũ, đỡ trôi nhóm
 		j.say(cfg, text, keys)

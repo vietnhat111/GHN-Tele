@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.114.0",
+		New: []string{
+			"🧩 Danh sách mã dài bị Telegram cắt thành nhiều tin: em tự nối lại thành một danh sách, mã bị đứt đôi cũng nối lại.",
+			"📋 Mỗi lần in được tới 1.500 mã (trước là 300). Cả nhóm in được 1.500 tem mỗi giờ.",
+			"🧹 In đủ hết danh sách thì em xoá tin mã đã gửi cho gọn. Còn mã lỗi, mã chưa chắc đã ra giấy thì giữ nguyên tin để dò. Em không có quyền xoá thì thả 👌.",
+			"✅ Tin kết quả có nút Xem mã để coi lại danh sách vừa in, giữ được 3 ngày.",
+		},
+	},
 	{Ver: "2.113.2",
 		Fixed: []string{
 			"👀 Nút Xem tem đổi icon, câu «chưa in qua em» đổi thành «Hôm nay bot chưa in mã này».",

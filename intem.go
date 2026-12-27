@@ -130,7 +130,8 @@ type intemWho struct {
 	ask    bool   // câu nói thường, không phải lệnh → hỏi bằng nút rồi mới in
 	text   string // nguyên tin nhắn (để đọc danh sách mỗi dòng 1 mã)
 	name   string
-	from   string // id Telegram người gõ
+	from   string  // id Telegram người gõ
+	msgs   []int64 // các tin chứa danh sách mã
 }
 
 // print: được in giấy không.

@@ -121,6 +121,7 @@ func newListRig(t *testing.T) *listRig {
 		return inproto.Reply{OK: true, Ver: "1.14.0", PC: "MAY2"}, nil
 	}
 	t.Cleanup(func() {
+		longWG.Wait()
 		photoWG.Wait()
 		listWG.Wait()
 		stationWG.Wait()
@@ -297,10 +298,10 @@ func TestListStopAndLimits(t *testing.T) {
 		t.Error(s)
 	}
 	now := time.Now()
-	if m := listSpend(false, 300, now); m != "" {
+	if m := listSpend(false, listTeamHour*3/4, now); m != "" {
 		t.Error(m)
 	}
-	if m := listSpend(false, 300, now); !strings.Contains(m, "1 giờ qua") {
+	if m := listSpend(false, listTeamHour*3/4, now); !strings.Contains(m, "1 giờ qua") {
 		t.Error("giới hạn nhóm:", m)
 	}
 	old := &printJob{codes: []string{"GRLTST01"}}

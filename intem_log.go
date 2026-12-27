@@ -15,8 +15,8 @@ import (
 
 const (
 	soInDays = 30
-	soInMax  = 3000
-	soInShow = 40 // số mã hiện trong 1 lần xem
+	soInMax  = 8000 // vài ngày in dồn dập, mỗi ngày cả nghìn tem
+	soInShow = 40   // số mã hiện trong 1 lần xem
 )
 
 type soInLine struct {

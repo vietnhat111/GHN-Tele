@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -68,8 +69,8 @@ func TestPhoneOverflowAndNothing(t *testing.T) {
 	r := newListRig(t)
 	now := time.Now()
 	phoneListOpen(r.cfg, phoneNote(3, false, 0, codesN(listMax+5)...), now)
-	if s := r.log(); strings.Count(s, "sendMessage|") != 2 || !strings.Contains(s, "Danh sách 300 tem") || !strings.Contains(s, "Danh sách 5 tem") {
-		t.Error("quá 300 phải chia 2 tin")
+	if s := r.log(); strings.Count(s, "sendMessage|") != 2 || !strings.Contains(s, fmt.Sprintf("Danh sách %d tem", listMax)) || !strings.Contains(s, "Danh sách 5 tem") {
+		t.Error("quá listMax phải chia 2 tin")
 	}
 	phoneListOpen(r.cfg, phoneNote(4, true, 2), now)
 	phoneListOpen(r.cfg, phoneNote(4, false, 0), now)

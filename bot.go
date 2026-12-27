@@ -461,6 +461,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if !allowedChat(cfg, chatID) && !owner {
 		return
 	}
+	if longJoin(cfg, m) { // 🧩 danh sách mã dài bị Telegram cắt thành nhiều tin
+		return
+	}
 	if (m.Voice != nil || m.VideoNote != nil) && handleVoice(cfg, m, now) { // 🎤 tin thoại / video tròn
 		return
 	}
@@ -607,7 +610,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			photoStart(cfg, []*tgIncoming{&p}, now)
 			return
 		}
-		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team, text: m.Text, name: friendlyName(m.From.display()), from: rawIDString(m.From.ID)}, args)
+		handleIntem(cfg, inWho(cfg, m, []int64{int64(m.MessageID)}), args)
 		return
 	}
 	if cmd == "truc" { // lịch trực xoay vòng

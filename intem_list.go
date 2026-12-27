@@ -16,9 +16,9 @@ import (
 
 const (
 	listPrefix    = "ds:"
-	listMin       = 2   // ít nhất ngần này dòng mã mới là danh sách
-	listMax       = 300 // mã / danh sách
-	listTeamHour  = 400 // anh em trong nhóm: tem in / giờ, cả in lẻ
+	listMin       = 2       // ít nhất ngần này dòng mã mới là danh sách
+	listMax       = 1500    // mã / danh sách
+	listTeamHour  = listMax // anh em trong nhóm: tem in / giờ, cả in lẻ
 	listTTL       = 2 * time.Hour
 	listKeep      = 300             // số thẻ nhớ cùng lúc
 	listAhead     = 4               // lấy sẵn trước máy in ngần này tem
@@ -128,6 +128,9 @@ type printJob struct {
 	to     chatTarget
 	stop   chan struct{}
 	once   sync.Once
+	src    []int64   // các tin chứa danh sách, in đủ hết thì xoá
+	all    []string  // cả danh sách lúc bấm in, kể cả phần đã in ở lượt trước
+	hold   bool      // có mã lỗi hay chưa chắc: giữ tin lại để dò
 	run    []string  // các mã thật sự đưa ra máy in, bỏ mã vừa in xong
 	at     int       // vị trí tem kế tiếp trong run
 	live   bool      // tem run[at] đang ở máy in
@@ -426,6 +429,11 @@ func canPrint(cfg Config, from *tgUser, chatID string) bool {
 
 // listPlain: tin trơn chỉ có mã đơn, 1 mã hay mỗi dòng 1 mã → hiện nút in. false = tin khác.
 func listPlain(cfg Config, m *tgIncoming, now time.Time) bool {
+	return listPlainOf(cfg, m, []int64{int64(m.MessageID)}, now)
+}
+
+// listPlainOf: ids = các tin đã nối thành m.
+func listPlainOf(cfg Config, m *tgIncoming, ids []int64, now time.Time) bool {
 	chat := rawIDString(m.Chat.ID)
 	if cfg.StationKey == "" || !canPrint(cfg, m.From, chat) {
 		return false
@@ -437,7 +445,8 @@ func listPlain(cfg Config, m *tgIncoming, now time.Time) bool {
 	if !ok {
 		return false
 	}
-	who := intemWho{chat: chatTarget{chat: chat, thread: m.MessageThreadID}, owner: isOwner(cfg, m.From), inTeam: chat == cfg.TelegramChat, name: friendlyName(m.From.display()), from: rawIDString(m.From.ID)}
+	who := inWho(cfg, m, ids)
+	who.inTeam = chat == cfg.TelegramChat
 	safeGo("danh sách in", func() {
 		if r := listOpen(freshCfg(cfg), who, l, false, false, now); r != "" {
 			_ = sendTelegramAt(cfg, who.chat, r, true)
@@ -462,6 +471,7 @@ func listOpen(cfg Config, who intemWho, l listText, direct, again bool, now time
 	j := &printJob{L: l, Name: who.name, From: who.from, cfg: cfg, to: who.chat}
 	j.setPrinted(loadSoIn(), now)
 	if n > 1 { // 1 tem thì khỏi hỏi cuộn giấy, đỡ phải chờ
+		j.src = who.msgs
 		j.Note = listPaper(cfg, n)
 	}
 	listPut(j, now)
@@ -507,6 +517,10 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 	listMu.Unlock()
 	if act == listFold || strings.HasPrefix(act, listView) {
 		answer(viewCard(cfg, j, act, msgID, now))
+		return
+	}
+	if strings.HasPrefix(act, doneView) {
+		answer(doneCallback(cfg, id, act, chat, msgID))
 		return
 	}
 	switch act {
