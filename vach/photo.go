@@ -61,18 +61,34 @@ func (g Gray) at(x, y float64) float64 {
 	return top*(1-fy) + low*fy
 }
 
+// Found: 1 mã trong ảnh. X, Y = tâm mã, tính theo ảnh gốc.
+type Found struct {
+	Text string
+	X, Y float64
+}
+
 // Photo: các mã đọc được trong ảnh, từ trên xuống. Cùng 1 mã ở nhiều chỗ chỉ kể 1 lần.
 func Photo(g Gray) (out []string) {
+	for _, f := range Find(g) {
+		out = append(out, f.Text)
+	}
+	return out
+}
+
+// Find: như Photo, kèm chỗ của mã.
+func Find(g Gray) (out []Found) {
 	if g.W < photoBlock*3 || g.H < photoBlock*3 || len(g.Pix) < g.W*g.H {
 		return nil
 	}
+	big := g.W
 	g = g.shrink()
+	k := float64(big / g.W)
 	done := map[string]bool{}
 	for _, z := range g.zones() {
 		for _, c := range g.readZone(z) {
 			if !done[c] {
 				done[c] = true
-				out = append(out, c)
+				out = append(out, Found{c, z.x * k, z.y * k})
 			}
 		}
 	}

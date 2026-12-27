@@ -1,6 +1,6 @@
 package main
 
-// 📷 Chụp tem là in lại (2.110.0): ảnh có mã vạch → đọc mã, hiện nút như lúc gửi trơn mã. Ảnh đọc xong bỏ ngay, không ghi ra đĩa.
+// 📷 Chụp tem là in lại (2.110.0): ảnh có mã vạch hoặc mã QR (2.111.0) → đọc mã, hiện nút như lúc gửi trơn mã. Ảnh đọc xong bỏ ngay, không ghi ra đĩa.
 // Ảnh không có mã thì im như trước (hoặc để AI trả lời nếu có gọi bot). Gửi cả album thì gom thành 1 danh sách.
 
 import (
@@ -11,11 +11,13 @@ import (
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"ghn-tele/qr"
 	"ghn-tele/vach"
 )
 
@@ -92,14 +94,67 @@ func photoGray(data []byte) (g vach.Gray, err error) {
 	return g, nil
 }
 
-// photoCodes: thuần — các mã đơn trong ảnh. Mã vạch hàng hoá, mã chuyến… không tính.
-func photoCodes(g vach.Gray) (out []string) {
-	for _, raw := range vach.Photo(g) {
-		if c := orderCode(raw, false); c != "" && codeSure(c) {
-			out = append(out, c)
+// photoCodes: thuần — các mã đơn trong ảnh, từ trên xuống. Đọc cả QR lẫn mã vạch: tem GHN in cùng 1 mã ở cả hai,
+// rách hay loá mất cái này thì còn cái kia. Mã vạch hàng hoá, link quảng cáo… không tính.
+func photoCodes(g vach.Gray) []string {
+	var codes, bars []vach.Found
+	for _, c := range qr.Read(qr.Gray(g)) {
+		codes = append(codes, vach.Found(c))
+	}
+	bars = vach.Find(g)
+	return mixCodes(codes, bars)
+}
+
+// mixCodes: thuần — gộp mã từ QR và từ mã vạch. QR có phần tự sửa lỗi nên đáng tin hơn: mã vạch chỉ lệch 1–2 ký tự
+// so với 1 mã QR mà không có mã vạch nào khớp QR đó thì là mã vạch đọc nhầm.
+func mixCodes(codes, bars []vach.Found) (out []string) {
+	codes, bars = orderCodes(codes), orderCodes(bars)
+	have := func(l []vach.Found, c string) bool {
+		return slices.ContainsFunc(l, func(f vach.Found) bool { return f.Text == c })
+	}
+	all := codes
+	for _, b := range bars {
+		wrong := slices.ContainsFunc(codes, func(q vach.Found) bool {
+			return !have(bars, q.Text) && codeDiff(q.Text, b.Text) <= barSlip
+		})
+		if !wrong && !have(codes, b.Text) {
+			all = append(all, b)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Y+all[i].X/20 < all[j].Y+all[j].X/20 })
+	for _, f := range all {
+		if !slices.Contains(out, f.Text) {
+			out = append(out, f.Text)
 		}
 	}
 	return out
+}
+
+const barSlip = 2 // ký tự
+
+// orderCodes: chỉ giữ mã đơn. GHN in mã toàn chữ hoa: có chữ thường là đọc nhầm.
+func orderCodes(l []vach.Found) (out []vach.Found) {
+	for _, f := range l {
+		raw := strings.TrimSpace(f.Text)
+		if c := orderCode(raw, false); c != "" && raw == strings.ToUpper(raw) && codeSure(c) {
+			f.Text = c
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// codeDiff: số ký tự khác nhau; độ dài khác nhau thì coi như khác hẳn.
+func codeDiff(a, b string) (n int) {
+	if len(a) != len(b) {
+		return len(a) + len(b)
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			n++
+		}
+	}
+	return n
 }
 
 // photoIn: tin có ảnh gửi ở nơi được in tem → đọc mã chạy nền. false = để chỗ khác xử lý.
@@ -167,7 +222,7 @@ func photoStart(cfg Config, l []*tgIncoming, now time.Time) {
 			taken = !cmd && maybeAI(cfg, x, now) || taken
 		}
 		if said && (cmd || !taken) {
-			why := "chụp gần hơn, thẳng và đủ sáng, thấy trọn mã vạch"
+			why := "chụp gần hơn, thẳng và đủ sáng, thấy trọn mã vạch hoặc mã QR"
 			if err != nil {
 				why = err.Error()
 			}

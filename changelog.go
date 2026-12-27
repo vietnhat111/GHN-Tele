@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.111.0",
+		New: []string{
+			"📷 Đọc thêm mã QR trên tem, lấy từ lõi quét của dự án ShipKey. Tem GHN in cùng một mã ở cả QR lẫn mã vạch, nên rách, loá hay nhăn mất cái này thì em đọc cái kia. QR rách một góc hay giấy nhăn nhẹ vẫn đọc được.",
+		},
+		Fixed: []string{
+			"📷 Mã vạch bị loá đọc nhầm vài ký tự thì em bỏ, không hiện nút in mã sai. Có QR thì em lấy theo QR.",
+		},
+	},
 	{Ver: "2.110.2",
 		Fixed: []string{
 			"🏷 Nhận mã đơn bắt đầu bằng GY (như GRLTST01 nhưng đầu GY) ở mọi chỗ: gửi trơn, danh sách, tra đơn, đọc từ ảnh. Trước đây gửi trơn 1 mã GY thì em không hiện nút, mã GY toàn chữ thì bị báo sai.",

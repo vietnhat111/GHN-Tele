@@ -149,3 +149,28 @@ func TestPhotoGray(t *testing.T) {
 		t.Error("ảnh màu", err)
 	}
 }
+
+func TestMixCodes(t *testing.T) {
+	at := func(y float64, l ...string) (out []vach.Found) {
+		for i, c := range l {
+			out = append(out, vach.Found{Text: c, Y: y + float64(i)*200})
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		qr, bar []vach.Found
+		want    string
+	}{
+		"cùng 1 tem":               {at(300, "GRLTST01"), at(100, "GRLTST01"), "GRLTST01"},
+		"chỉ còn QR":               {at(300, "https://example.com/a", "GYETST01"), nil, "GYETST01"},
+		"chỉ còn mã vạch":          {nil, at(100, "GRLTST01"), "GRLTST01"},
+		"mã vạch đọc nhầm":         {at(300, "GRLTST01"), at(100, "GRLTST07"), "GRLTST01"},
+		"2 tem mã gần giống":       {at(300, "GRLTST01"), at(100, "GRLTST01", "GRLTST07"), "GRLTST01 GRLTST07"},
+		"tem trên chỉ đọc mã vạch": {at(500, "GRLTST02"), at(100, "VNGH00000000001"), "VNGH00000000001 GRLTST02"},
+		"chữ thường là đọc nhầm":   {nil, at(100, "GRLTS7d1", "grltst01"), ""},
+	} {
+		if got := strings.Join(mixCodes(c.qr, c.bar), " "); got != c.want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
