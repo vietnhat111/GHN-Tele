@@ -37,7 +37,7 @@ const (
 	intemWindowLife = 20 * time.Second // cửa sổ in mở bấy lâu rồi tự đóng
 )
 
-var intemCodeRe = regexp.MustCompile(`^[A-Z0-9]{6,16}$`)
+var intemCodeRe = regexp.MustCompile(`^[A-Z0-9]{6,16}(_[0-9]{1,2})?$`)
 
 const intemMaxCodes = 10 // nhiều hơn thì in theo danh sách (1 album Telegram tối đa 10 ảnh)
 
@@ -207,22 +207,25 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	var lines []string
 	var shots []temShot
 	for _, code := range codes {
-		link, err := intemFetch(cfg, code)
+		if paper {
+			link, err := intemFetch(cfg, code)
+			if err != nil {
+				logf("[in] Tem %s: %v", code, err)
+				lines = append(lines, "⚠️ <b>"+code+"</b>: "+esc(err.Error()))
+				continue
+			}
+			lines = append(lines, intemPaper(code, link, again, now)...)
+		}
+		shot, err := temGet(cfg, code)
 		if err != nil {
 			logf("[in] Tem %s: %v", code, err)
 			lines = append(lines, "⚠️ <b>"+code+"</b>: "+esc(err.Error()))
 			continue
 		}
-		if paper {
-			lines = append(lines, intemPaper(code, link, again, now)...)
+		if shot.note != "" {
+			lines = append(lines, shot.note)
 		}
-		img, err := intemShot(link)
-		if err != nil {
-			logf("[in] Không chụp được tem %s: %v", code, err)
-			lines = append(lines, "⚠️ <b>"+code+"</b>: chưa chụp được tem ("+esc(err.Error())+")")
-			continue
-		}
-		shots = append(shots, temShot{code, img})
+		shots = append(shots, shot)
 	}
 	if station && cfg.StationAuto && len(shots) > 0 {
 		if t := stationPrint(cfg, shots, again, now).text(); t != "" {
@@ -371,7 +374,9 @@ func intemIntent(text string) []string {
 	}
 	var codes []string
 	seen := map[string]bool{}
-	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool {
+		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_')
+	}) {
 		c := orderCode(w, false)
 		if c == "" || seen[c] {
 			continue

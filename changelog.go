@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.107.0",
+		New: []string{
+			"📦 Đơn cồng kềnh (CK) tự in 2 tem. Em nhận ra từ chính trang tem của GHN, khỏi phải gửi mã 2 lần.",
+			"🔢 Mã kiện có đuôi _1, _2… in đúng tem của kiện đó. Đơn nhiều kiện gửi mã không đuôi thì in đủ tem các kiện.",
+			"🔎 Mã sai thì em nói sai ở đâu: thiếu, thừa ký tự, lẫn chữ trong dãy số, hoặc có ký tự dễ gõ nhầm.",
+			"🏷 Gửi trơn 1 mã VNGH… hay ICT… cũng hiện nút In giấy, Xem ảnh như mã GR….",
+		},
+		Fixed: []string{"⚪ GHN trả về trang tem trắng thì em báo, không in tờ giấy trắng."},
+	},
 	{Ver: "2.106.0",
 		New: []string{
 			"📱 Trạm in 1.17.0: bấm «Bluetooth…» ở góc dưới là máy phát Bluetooth như một máy in. Ghép đôi điện thoại rồi chọn tên máy trong app GHN để in. Mặc định tắt, đang thử nghiệm.",

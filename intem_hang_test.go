@@ -206,7 +206,7 @@ func TestTemKeepLimit(t *testing.T) {
 	now := time.Now()
 	temKeepMu.Lock()
 	for i, c := range codesN(temKeepMax + 5) {
-		temKeeps[c] = temKept{nil, now.Add(time.Duration(i) * time.Second)}
+		temKeeps[c] = temKept{temShot{code: c}, now.Add(time.Duration(i) * time.Second)}
 	}
 	temKeepMu.Unlock()
 	temSweep(now)
@@ -253,7 +253,7 @@ func TestSecretPhotoProtected(t *testing.T) {
 	log := tgTap(t)
 	for _, secret := range []bool{true, false} {
 		n := len(log())
-		if _, err := tgSendPhotosHTTP("T", chatTarget{chat: "-100", secret: secret}, []temShot{{"GRLTST01", []byte("x")}}, "", nil); err != nil {
+		if _, err := tgSendPhotosHTTP("T", chatTarget{chat: "-100", secret: secret}, []temShot{{code: "GRLTST01", png: []byte("x")}}, "", nil); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(log()[n:], "protect_content") != secret {

@@ -136,13 +136,34 @@ func (r stationResult) text() string {
 }
 
 // stationPrint: in giấy các tem ở trạm in (giữ intemMu). Lỗi máy in thì dừng, không thử tiếp các tem sau.
+// stationPages: in mọi tờ của 1 mã. out = số tờ đã ra trước khi có chuyện.
+func stationPages(cfg Config, addr string, key inproto.Key, s temShot) (r inproto.Reply, out int, err error) {
+	queued := false
+	for _, p := range s.pages() {
+		r, err = stationCall(addr, key, inproto.Request{Op: inproto.OpPrint, Label: s.code, PNG: p, Tune: cfg.StationTune}, stationPrintWait)
+		if err != nil || !r.OK {
+			return r, out, err
+		}
+		queued = queued || r.Queued
+		out++
+	}
+	r.Queued = queued
+	return r, out, nil
+}
+
 func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res stationResult) {
 	var todo []temShot
 	defer func() { // sổ in: tem nào ra giấy, tem nào còn thiếu
 		sent := res.sent()
 		var log []soInLine
 		for _, s := range todo {
-			log = append(log, soInLine{At: now, Code: s.code, Fail: !sent[s.code]})
+			n := 1
+			if sent[s.code] {
+				n = len(s.pages())
+			}
+			for ; n > 0; n-- { // mỗi tờ 1 dòng
+				log = append(log, soInLine{At: now, Code: s.code, Fail: !sent[s.code]})
+			}
 		}
 		soInAdd(log, now)
 	}()
@@ -167,7 +188,7 @@ func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res s
 		return res
 	}
 	for i, s := range todo {
-		r, err := stationCall(addr, key, inproto.Request{Op: inproto.OpPrint, Label: s.code, PNG: s.png, Tune: cfg.StationTune}, stationPrintWait)
+		r, out, err := stationPages(cfg, addr, key, s)
 		if err == nil && r.OK {
 			intemLast[s.code] = now
 			if r.Queued {
@@ -180,6 +201,11 @@ func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res s
 		why := r.Msg
 		if err != nil {
 			why = err.Error()
+		}
+		if out > 0 {
+			why += fmt.Sprintf(" (đã ra %d/%d tem của mã này, in lại sẽ in đủ từ đầu)", out, len(s.pages()))
+		}
+		if err != nil {
 			if errors.Is(err, inproto.ErrUnsure) {
 				intemLast[s.code] = now // có thể đã ra giấy → gõ lệnh in nữa phải «lai»
 				res.Unsure = append(res.Unsure, s.code)

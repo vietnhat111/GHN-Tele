@@ -151,7 +151,7 @@ func TestListTellsSkipped(t *testing.T) {
 	listWG.Wait()
 	s := r.log()
 	s = s[strings.LastIndex(s, "sendMessage|"):]
-	for _, w := range []string{"In còn thiếu", "2/3 tem", "dòng trùng", "GRLTSTAB", "SAIMA", "GRLBAD02", "Đơn không tồn tại"} {
+	for _, w := range []string{"In còn thiếu", "2/3 đơn", "dòng trùng", "GRLTSTAB", "SAIMA", "GRLBAD02", "Đơn không tồn tại"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q: %s", w, s)
 		}

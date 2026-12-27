@@ -62,6 +62,9 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 		}
 		lines++
 		c := orderCode(f[0], cmd)
+		if codeFault(f[0]) != "" { // nhìn đã biết sai: không hỏi GHN cho mất công
+			c = ""
+		}
 		switch {
 		case c == "":
 			if !seen[f[0]] {
@@ -196,13 +199,30 @@ func listNames(l []string) string {
 	return strings.Join(s, ", ")
 }
 
+// listBadLines: thuần — dòng không phải mã đơn, kèm sai ở đâu nếu biết.
+func listBadLines(bad []string) string {
+	var s []string
+	for i, c := range bad {
+		if i == listNameMax {
+			s = append(s, fmt.Sprintf("và %d dòng khác", len(bad)-i))
+			break
+		}
+		t := "<code>" + esc(clip(c, 24)) + "</code>"
+		if why := codeFault(c); why != "" {
+			t += " " + why
+		}
+		s = append(s, t)
+	}
+	return fmt.Sprintf("⚠️ Bỏ qua %d dòng không phải mã đơn: %s", len(bad), strings.Join(s, "; "))
+}
+
 // listSkipped: thuần — các dòng bị bỏ khi đọc danh sách, kể rõ mã nào.
 func listSkipped(l listText) (out []string) {
 	if l.Dup > 0 {
 		out = append(out, fmt.Sprintf("♊ Đã bỏ %d dòng trùng: %s", l.Dup, listNames(l.Twice)))
 	}
 	if len(l.Bad) > 0 {
-		out = append(out, fmt.Sprintf("⚠️ Bỏ qua %d dòng không phải mã đơn: %s", len(l.Bad), listNames(l.Bad)))
+		out = append(out, listBadLines(l.Bad))
 	}
 	return out
 }
@@ -261,6 +281,22 @@ type listResult struct {
 	Why                 string   // vì sao dừng giữa chừng (HTML)
 	Rest                []string // chưa in
 	Took                time.Duration
+	Sheets              int      // số tờ giấy
+	CK, Packs, Notes    []string // mã cồng kềnh · mã in nhiều kiện · điều cần nhắn (HTML)
+}
+
+// add: ghi nhận 1 mã vừa in xong.
+func (r *listResult) add(s temShot) {
+	r.Sheets += len(s.pages())
+	if s.ck {
+		r.CK = append(r.CK, s.code)
+	}
+	if s.part > 1 {
+		r.Packs = append(r.Packs, fmt.Sprintf("%s: %d kiện", s.code, s.part))
+	}
+	if s.note != "" {
+		r.Notes = append(r.Notes, s.note)
+	}
 }
 
 // listBadText: thuần — các mã không lấy được tem, gom theo lý do.
@@ -274,6 +310,15 @@ func listBadText(bad, why []string) (out []string) {
 	}
 	for _, w := range order {
 		out = append(out, fmt.Sprintf("⚠️ %d mã không lấy được tem: %s (%s)", len(by[w]), listNames(by[w]), esc(w)))
+	}
+	var odd []string
+	for _, c := range bad {
+		if codeDoubt(c) {
+			odd = append(odd, c)
+		}
+	}
+	if len(odd) > 0 {
+		out = append(out, "🔎 Xem lại "+listNames(odd)+": mã GR ít khi có chữ I, J, O, S, Z hay số 0, 1, 2, 5, dễ là gõ nhầm.")
 	}
 	return out
 }
@@ -293,13 +338,23 @@ func listDoneText(r listResult, name string) string {
 	} else if len(r.Bad)+len(r.Unsure) > 0 {
 		head = "⚠️ <b>In còn thiếu, danh sách"
 	}
-	l := []string{fmt.Sprintf("%s của %s</b>: %d/%d tem · %s", head, esc(name), r.Done+r.Queued, r.Total, durVi(max(r.Took, time.Minute)))}
+	l := []string{fmt.Sprintf("%s của %s</b>: %d/%d đơn · %s", head, esc(name), r.Done+r.Queued, r.Total, durVi(max(r.Took, time.Minute)))}
 	if r.One != "" && r.Done == 1 {
 		l[0] = "✅ Đã in <b>" + esc(r.One) + "</b> cho " + esc(name)
 	}
 	if r.Why != "" {
 		l = append(l, r.Why)
 	}
+	if len(r.CK) > 0 {
+		l = append(l, fmt.Sprintf("📦 CK in %d tem: %s", ckCopies, listNames(r.CK)))
+	}
+	if len(r.Packs) > 0 {
+		l = append(l, "📦 Nhiều kiện: "+listNames(r.Packs))
+	}
+	if r.Sheets > r.Done+r.Queued {
+		l = append(l, fmt.Sprintf("🧾 Tổng cộng <b>%d tờ</b> giấy cho %d đơn.", r.Sheets, r.Done+r.Queued))
+	}
+	l = append(l, r.Notes[:min(len(r.Notes), listNameMax)]...)
 	if r.Queued > 0 {
 		l = append(l, fmt.Sprintf("Có %d tem máy in chưa báo xong, nhìn giấy giúp em.", r.Queued))
 	}
@@ -490,7 +545,11 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 		defer close(ready)
 		for i, c := range codes {
 			it := fetchedTem{i: i, shot: temShot{code: c}}
-			it.shot.png, it.err = temGet(freshCfg(cfg), c)
+			if s, err := temGet(freshCfg(cfg), c); err != nil {
+				it.err = err
+			} else {
+				it.shot = s
+			}
 			select {
 			case ready <- it:
 			case <-quit:
@@ -554,6 +613,7 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 			res.Rest, res.Why, res.Halt = codes[at:], strings.Join(r.Warn, "\n"), true
 			return res
 		}
+		res.add(it.shot)
 		at = it.i + 1
 		step(res.Done+res.Queued, code)
 	}

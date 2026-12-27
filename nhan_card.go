@@ -128,7 +128,7 @@ func nhanSend(cfg Config, to chatTarget, l nhanLabel, copies int, now time.Time)
 	c.Imgs[c.Style] = img
 	id := nhanPut(c)
 	station := cfg.StationKey != ""
-	if _, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{{"nhan", img}}, nhanCaption(c, station), c.keyboard(id, station)); err != nil {
+	if _, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{{code: "nhan", png: img}}, nhanCaption(c, station), c.keyboard(id, station)); err != nil {
 		return "⚠️ Chưa gửi được ảnh nhãn: " + esc(err.Error())
 	}
 	return ""

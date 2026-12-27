@@ -169,17 +169,9 @@ func pngOf(w, h int, dark image.Rectangle) []byte {
 }
 
 func TestCropWhite(t *testing.T) {
-	out, err := cropPNG(pngOf(200, 150, image.Rect(50, 40, 100, 90)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, _ := png.Decode(bytes.NewReader(out))
-	if b := img.Bounds(); b.Dx() != 50+2*snapPad || b.Dy() != 50+2*snapPad {
+	img, _ := png.Decode(bytes.NewReader(pngOf(200, 150, image.Rect(50, 40, 100, 90))))
+	if b := padWhite(img).Bounds(); b.Dx() != 50+2*snapPad || b.Dy() != 50+2*snapPad {
 		t.Errorf("cắt lề: %v", b)
-	}
-	blank, _ := cropPNG(pngOf(30, 30, image.Rectangle{}))
-	if img, _ := png.Decode(bytes.NewReader(blank)); img.Bounds().Dx() != 30+2*snapPad {
-		t.Error("ảnh trắng: giữ nguyên, chỉ thêm viền")
 	}
 }
 
@@ -217,14 +209,20 @@ func labelImg(n int) image.Image {
 	return img
 }
 
-func TestFirstCopy(t *testing.T) {
-	one := labelOnly(labelImg(1)).Bounds()
+func TestSheetSplitSizes(t *testing.T) {
+	one := padWhite(sheetSplit(labelImg(1))[0]).Bounds()
 	if one.Dy() != 131+2*snapPad {
 		t.Errorf("tem 1 tờ giữ nguyên: %v", one)
 	}
 	for _, n := range []int{2, 3} {
-		if got := labelOnly(labelImg(n)).Bounds(); got != one {
-			t.Errorf("tem %d tờ → giữ 1 tờ: %v, muốn %v", n, got, one)
+		l := sheetSplit(labelImg(n))
+		if len(l) != n {
+			t.Fatalf("%d tờ, tách được %d", n, len(l))
+		}
+		for _, x := range l {
+			if got := padWhite(x).Bounds(); got != one {
+				t.Errorf("tờ của tem %d tờ: %v, muốn %v", n, got, one)
+			}
 		}
 	}
 }

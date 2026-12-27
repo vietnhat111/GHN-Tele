@@ -30,8 +30,8 @@ func teamPrint(cfg Config, who intemWho, codes []string, again bool, now time.Ti
 }
 
 type temKept struct {
-	png []byte
-	at  time.Time
+	shot temShot
+	at   time.Time
 }
 
 var (
@@ -40,27 +40,23 @@ var (
 )
 
 // temGet: ảnh tem của 1 mã, lấy lại trong temKeep thì dùng ảnh đã có.
-func temGet(cfg Config, code string) ([]byte, error) {
+func temGet(cfg Config, code string) (temShot, error) {
 	now := time.Now()
 	temKeepMu.Lock()
 	k, ok := temKeeps[code]
 	temKeepMu.Unlock()
 	if ok && now.Sub(k.at) < temKeep {
-		return k.png, nil
+		return k.shot, nil
 	}
-	link, err := intemFetch(cfg, code)
+	s, err := temLoad(cfg, code)
 	if err != nil {
-		return nil, err
-	}
-	img, err := intemShot(link)
-	if err != nil {
-		return nil, err
+		return s, err
 	}
 	temKeepMu.Lock()
 	defer temKeepMu.Unlock()
-	temKeeps[code] = temKept{img, time.Now()}
+	temKeeps[code] = temKept{s, time.Now()}
 	temSweepLocked(time.Now())
-	return img, nil
+	return s, nil
 }
 
 // temSweepLocked: bỏ ảnh quá hạn, rồi bỏ ảnh cũ nhất cho tới khi còn temKeepMax.
@@ -127,14 +123,14 @@ func teamPhoto(cfg Config, to chatTarget, code, key string) {
 		logf("[in] Ảnh tem %s trong nhóm: %v", code, err)
 		menuSend(cfg, to, "⚠️ <b>"+esc(code)+"</b>: chưa xem được ảnh tem, "+esc(err.Error()), nil)
 	}
-	img, err := temGet(cfg, code)
+	shot, err := temGet(cfg, code)
 	if err != nil {
 		fail(err)
 		return
 	}
 	to.secret = true
 	now := time.Now()
-	ids, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{{code, img}}, "🖼 Tem <b>"+esc(code)+"</b>\n🧹 Ảnh tự xoá sau 10 phút", nil)
+	ids, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{shot}, "🖼 Tem <b>"+esc(code)+"</b>"+shot.tag()+"\n🧹 Ảnh tự xoá sau 10 phút", nil)
 	if err != nil {
 		fail(err)
 		return
@@ -151,7 +147,7 @@ func oneCode(text string) string {
 		return ""
 	}
 	c := orderCode(strings.Trim(f[0], ".,;"), false)
-	if len(c) != codeLen || !strings.HasPrefix(c, codePrefix) {
+	if c == "" || !codeSure(c) {
 		return ""
 	}
 	return c
