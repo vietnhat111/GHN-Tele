@@ -23,6 +23,7 @@ type soInLine struct {
 	At   time.Time `json:"at"`
 	Code string    `json:"code"`
 	Fail bool      `json:"fail,omitempty"` // chưa ra giấy
+	Who  string    `json:"who,omitempty"`  // ai in (tên gọi)
 }
 
 var soInMu sync.Mutex
@@ -179,6 +180,12 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 			return "📒 " + kho, nil, true
 		}
 		return text + "\n\n" + kho, nil, true
+	case "ai": // 👤 ai đã in mã nào
+		return whoCommand(args[1:], private, now), nil, true
+	case "dt", "dienthoai": // 📱 danh sách từ điện thoại tự in
+		return phoneAutoCommand(cfg, args[1:]), nil, true
+	case "chup": // 📷 đọc mã trong ảnh chụp
+		return photoCommand(cfg, args[1:]), nil, true
 	case "cho": // 🖥 lệnh in từ máy kho đang chờ
 		return queueCommand(args[1:], private, now), nil, true
 	case "doan": // ✂️ in lại một đoạn danh sách máy kho

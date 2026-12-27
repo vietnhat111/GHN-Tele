@@ -70,6 +70,8 @@ type Config struct {
 	TrackToken       string          `json:"trackToken,omitempty"`      // token tracuunoibo (mã hoá) cho /don biết NV giao (/tokentra)
 	DonGroup         bool            `json:"donGroup,omitempty"`        // anh em trong nhóm kho dùng /don tra đơn (/don nhom bat)
 	PrintGroup       bool            `json:"printGroup,omitempty"`      // anh em trong nhóm kho in tem, không có ảnh (/in nhom bat)
+	PhoneAuto        bool            `json:"phoneAuto,omitempty"`       // danh sách từ app GHN trên điện thoại: đủ mã là in luôn (/in dt bat)
+	NoPhotoCode      bool            `json:"noPhotoCode,omitempty"`     // ảnh không kèm lời thì không đọc mã vạch (/in chup tat)
 	PrintPaper       bool            `json:"printPaper,omitempty"`      // /in in giấy ra máy kho (/in may bat); mặc định chỉ gửi ảnh tem
 	StationKey       string          `json:"stationKey,omitempty"`      // mã ghép nối trạm in (mã hoá) — có thì /in in giấy ở trạm in (/in tram)
 	StationAuto      bool            `json:"stationAuto,omitempty"`     // /in ra giấy ở trạm in ngay, khỏi bấm nút (/in may bat)

@@ -22,6 +22,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.110.0",
+		New: []string{
+			"🔄 Hàng đợi in không mất khi bot tắt hay cập nhật. Mở lại em hỏi có in tiếp không; tem đang in dở thì em chỉ rõ mã để nhìn giấy, khỏi in trùng.",
+			"📷 Tem rách, mờ: chụp mã vạch gửi vào nhóm, em đọc mã rồi hiện nút 🖨 In giấy. Gửi nhiều ảnh thì gom thành một danh sách. Ghi /in kèm ảnh thì in luôn. Ảnh đọc xong bỏ ngay. Tắt: /in chup tat",
+			"📱 Danh sách từ app GHN trên điện thoại có thể tự in khi đủ mã, mặc định tắt. Bật: /in dt bat",
+			"👤 /in ai: ai đã in mã nào, mã nào in nhiều lần. Tra 1 mã: /in ai MÃ. Chỉ chủ app xem, trong chat riêng.",
+		},
+		Fixed: []string{
+			"🎚 /in chinh: dịch tem thì em tự thu nhỏ vừa đủ, không cắt mất mép bên kia nữa. Đang bị cắt thì bảng chỉnh báo cắt bao nhiêu mm.",
+		},
+	},
 	{Ver: "2.109.3",
 		Fixed: []string{
 			"⚡ Trạm in 1.18.2: nhận Bluetooth nhanh hơn, xin gói dữ liệu to nhất, đọc mã ngay khi vừa nhận xong mỗi tem.",

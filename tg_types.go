@@ -78,6 +78,7 @@ type tgIncoming struct {
 	From            *tgUser     `json:"from"`
 	Text            string      `json:"text"`
 	Caption         string      `json:"caption"`
+	Album           string      `json:"media_group_id"`
 	MessageThreadID int         `json:"message_thread_id"`
 	Chat            tgChat      `json:"chat"`
 	Voice           *tgVoice    `json:"voice"`

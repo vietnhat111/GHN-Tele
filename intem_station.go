@@ -151,7 +151,7 @@ func stationPages(cfg Config, addr string, key inproto.Key, s temShot) (r inprot
 	return r, out, nil
 }
 
-func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res stationResult) {
+func stationPrint(cfg Config, who string, shots []temShot, again bool, now time.Time) (res stationResult) {
 	var todo []temShot
 	defer func() { // sổ in: tem nào ra giấy, tem nào còn thiếu
 		sent := res.sent()
@@ -162,7 +162,7 @@ func stationPrint(cfg Config, shots []temShot, again bool, now time.Time) (res s
 				n = len(s.pages())
 			}
 			for ; n > 0; n-- { // mỗi tờ 1 dòng
-				log = append(log, soInLine{At: now, Code: s.code, Fail: !sent[s.code]})
+				log = append(log, soInLine{At: now, Code: s.code, Fail: !sent[s.code], Who: who})
 			}
 		}
 		soInAdd(log, now)

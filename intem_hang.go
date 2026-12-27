@@ -175,21 +175,31 @@ func qPrint(j, host *printJob) {
 	if len(codes) > 1 {
 		keys = kb([]btn{j.btn("⏹ Dừng", listStop)})
 	}
+	listMu.Lock()
+	j.run, j.at = codes, 0
+	listMu.Unlock()
 	j.say(cfg, show(0, ""), keys)
 	last := time.Now()
-	res = listRun(cfg, codes, j.stop, func(n int, code string) {
+	res = listRun(cfg, j.Name, codes, j.stop, func(n int, code string) {
 		listMu.Lock()
 		j.done, j.last = n, code
+		j.at, j.live = j.at+1, false
 		listMu.Unlock()
 		if n < len(codes) && time.Since(last) >= listEditEvery {
 			last = time.Now()
 			j.say(cfg, show(n, code), keys)
 		}
-	}, func() string {
-		if host != nil { // lượt gấp không bị chen tiếp
-			return ""
+	}, func(i int) string {
+		if host == nil { // lượt gấp không bị chen tiếp
+			if why := qBetween(j); why != "" {
+				return why
+			}
 		}
-		return qBetween(j)
+		listMu.Lock()
+		j.at, j.live, j.liveAt = i, true, time.Now()
+		listMu.Unlock()
+		qSave() // ghi trước khi in: bot tắt ngang thì biết tem nào phải nhìn lại giấy
+		return ""
 	})
 	res.Skipped = len(j.codes) - len(codes)
 	if len(codes) == 1 {
@@ -231,6 +241,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 		waiting--
 	}
 	listMu.Unlock()
+	qSave()
 
 	logf("[in] Lượt %d tem: in %d, lỗi %d, còn %d", res.Total, res.Done+res.Queued, len(res.Bad), len(res.Rest))
 	text := listDoneText(res, j.Name)
@@ -306,6 +317,9 @@ func qSubmit(j *printJob, owner bool, now time.Time) string {
 	j.msg.Lock() // thợ chỉ được sửa tin sau khi tin «đứng thứ» đã gửi xong
 	defer j.msg.Unlock()
 	ahead, pause, msg := qAdd(j, owner, now)
+	if msg == "" {
+		qSave()
+	}
 	switch {
 	case msg != "":
 		return msg
@@ -358,13 +372,14 @@ func qDrop(id, from string, owner bool) (msg string) {
 // qClear: chủ app huỷ mọi lượt đang chờ. Trả số lượt đã huỷ.
 func qClear() int {
 	listMu.Lock()
-	l := qWait
-	qWait, qPause = nil, ""
+	l := append(qWait, qKept...)
+	qWait, qKept, qPause = nil, nil, ""
 	for _, j := range l {
 		j.state = jobDone
 		delete(listJobs, j.ID)
 	}
 	listMu.Unlock()
+	qSave()
 	for _, j := range l {
 		j.say(freshCfg(j.cfg), "✖️ Chủ app đã huỷ lượt in này của "+esc(j.Name)+".", nil)
 	}
@@ -388,6 +403,9 @@ func qText() string {
 			break
 		}
 		l = append(l, fmt.Sprintf("%d. %s · %d tem", i+1, esc(j.Name), len(j.codes)))
+	}
+	if n := len(qKept); n > 0 {
+		l = append(l, fmt.Sprintf("🔄 %d lượt còn từ trước lúc em khởi động lại, bấm In tiếp ở tin em đã hỏi.", n))
 	}
 	if len(l) == 0 {
 		return ""

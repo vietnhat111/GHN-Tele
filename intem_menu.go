@@ -31,6 +31,13 @@ var menuActs = map[string]menuAct{
 	"cho":     {"⏳ Hàng chờ", "cho", false},
 	"so":      {"📒 Sổ in hôm nay", "so", false},
 	"chu":     {"🏷 Nhãn chữ to", "chu", false},
+	"ai":      {"👤 Ai đã in", "ai", true},
+	"dt":      {"📱 Điện thoại gửi là in", "dt", true},
+	"dtbat":   {"⚡ Bật tự in", "dt bat", true},
+	"dttat":   {"👆 Tắt tự in", "dt tat", true},
+	"chup":    {"📷 Đọc mã từ ảnh", "chup", true},
+	"chupbat": {"📷 Bật đọc mã từ ảnh", "chup bat", true},
+	"chuptat": {"📷 Tắt đọc mã từ ảnh", "chup tat", true},
 	"chinh":   {"🎚 Chỉnh tem", "chinh", true},
 	"khoa":    {"🔐 Khoá PIN", "khoa", true},
 	"cuon":    {"🧻 Cuộn giấy", "cuon", true},
@@ -74,9 +81,9 @@ func menuScreen(scr string) (text string, rows [][]btn, ok bool) {
 		return "🖨 <b>In tem</b>\n" + how, [][]btn{{{"🖨 In và sổ in", menuPrefix + scrPrint}},
 			{{"⚙️ Cài đặt", menuPrefix + scrSet}, {"🩺 Sửa lỗi", menuPrefix + scrFix}}}, true
 	case scrPrint:
-		return "🖨 <b>In và sổ in</b>\nIn lại một đoạn danh sách của máy kho: <code>/in doan 57 80</code>", append(print, back), true
+		return "🖨 <b>In và sổ in</b>\nIn lại một đoạn danh sách của máy kho: <code>/in doan 57 80</code>", append(append(print, grid("ai")...), back), true
 	case scrSet:
-		return "⚙️ <b>Cài đặt in</b>", append(grid("chinh", "khoa", "cuon", "nhac", "nhom", "may"), back), true
+		return "⚙️ <b>Cài đặt in</b>", append(grid("chinh", "khoa", "cuon", "nhac", "nhom", "may", "dt", "chup"), back), true
 	case scrFix:
 		return "🩺 <b>Sửa lỗi in</b>\nHuỷ lệnh đang chờ: bấm ⏳ Hàng chờ rồi chọn lệnh.", append(grid("ktra", "thu", "tram", "tramthu", "driver", "cho"), back), true
 	}
@@ -97,6 +104,10 @@ func menuFollow(cfg Config, id string) map[string]interface{} {
 		return one("cuonmoi")
 	case id == "tram":
 		return one("tramthu")
+	case strings.HasPrefix(id, "dt"):
+		return pick(cfg.PhoneAuto, "dttat", "dtbat")
+	case strings.HasPrefix(id, "chup"):
+		return pick(!cfg.NoPhotoCode, "chuptat", "chupbat")
 	case strings.HasPrefix(id, "nhac"):
 		return pick(!cfg.NoStationWatch, "nhactat", "nhacbat")
 	case strings.HasPrefix(id, "nhom"):

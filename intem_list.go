@@ -43,6 +43,8 @@ type listText struct {
 	More  bool     // điện thoại còn đang gửi thêm
 	Pace  string   // điện thoại gửi mất bao lâu, chậm ở đâu
 	Miss  int      // số tem điện thoại gửi mà không đọc được mã
+	Shots int      // đọc từ ngần này ảnh chụp
+	Blank int      // số ảnh không thấy mã
 }
 
 // listParse: thuần. Tin là danh sách khi có từ listMin dòng mã, mỗi dòng đúng 1 mã.
@@ -123,7 +125,13 @@ type printJob struct {
 	to     chatTarget
 	stop   chan struct{}
 	once   sync.Once
-	taken  bool // đã có người bấm in: không thêm mã vào lượt này nữa
+	run    []string  // các mã thật sự đưa ra máy in, bỏ mã vừa in xong
+	at     int       // vị trí tem kế tiếp trong run
+	live   bool      // tem run[at] đang ở máy in
+	liveAt time.Time // … từ lúc nào
+	unsure string    // tem in dở lúc bot tắt lần trước
+	asked  bool      // đã hỏi in tiếp sau khi mở lại
+	taken  bool      // đã có người bấm in: không thêm mã vào lượt này nữa
 
 	msg   sync.Mutex // giữ msgID và thứ tự sửa tin
 	msgID int64
@@ -238,6 +246,9 @@ func listSkipped(l listText) (out []string) {
 	if l.Miss > 0 {
 		out = append(out, fmt.Sprintf("⚠️ Có <b>%d tem</b> trong app em không đọc được mã, đếm lại giúp em.", l.Miss))
 	}
+	if l.Blank > 0 && l.Shots > 1 {
+		out = append(out, fmt.Sprintf("⚠️ Có <b>%d ảnh</b> em không đọc được mã, chụp lại gần hơn giúp em.", l.Blank))
+	}
 	if l.Dup > 0 {
 		out = append(out, fmt.Sprintf("♊ Đã bỏ %d dòng trùng: %s", l.Dup, listNames(l.Twice)))
 	}
@@ -258,6 +269,9 @@ func listCardText(j *printJob) string {
 	}
 	if j.L.Via != "" {
 		l = append([]string{"📱 Nhận từ điện thoại <b>" + esc(j.L.Via) + "</b>"}, l...)
+	}
+	if j.L.Shots > 0 {
+		l = append([]string{photoHead(j.L)}, l...)
 	}
 	l = append(l, listSkipped(j.L)...)
 	if k := n - len(j.Rest); k > 0 {
@@ -486,6 +500,8 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		}
 		j.once.Do(func() { close(j.stop) })
 		answer("⏹ Em dừng sau tem đang in.")
+	case listKeptGo, listKeptDrop:
+		answer(keptCallback(cfg, act, chat, msgID, from, owner, now))
 	case listResume:
 		if !qResume(cfg) {
 			answer("Không còn lượt nào đang chờ.")
@@ -503,6 +519,7 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			answer(msg)
 			return
 		}
+		qSave()
 		answer("Đã bỏ.")
 		listEdit(cfg, chat, msgID, "✖️ Đã bỏ, không in.", nil)
 	case listGo, listRest:
@@ -558,9 +575,10 @@ type fetchedTem struct {
 	err  error
 }
 
-// between: gọi trước mỗi tem (cho lượt gấp chen vào), trả lý do nếu phải dừng.
+// between: gọi trước khi in codes[i] (cho lượt gấp chen vào), trả lý do nếu phải dừng.
+// who: tên ghi vào sổ in.
 // listRun: lấy tem và in xen kẽ: trong lúc máy in chạy thì tem sau đã được lấy sẵn. Giữ đúng thứ tự.
-func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done int, code string), between func() string) (res listResult) {
+func listRun(cfg Config, who string, codes []string, stop <-chan struct{}, step func(done int, code string), between func(i int) string) (res listResult) {
 	res.Total = len(codes)
 	ready, quit := make(chan fetchedTem, listAhead), make(chan struct{})
 	var fetching sync.WaitGroup
@@ -620,12 +638,12 @@ func listRun(cfg Config, codes []string, stop <-chan struct{}, step func(done in
 			continue
 		}
 		streak = 0
-		if why := between(); why != "" {
+		if why := between(it.i); why != "" {
 			res.Rest, res.Why, res.Halt = codes[it.i:], why, true
 			return res
 		}
 		intemMu.Lock()
-		r := stationPrint(freshCfg(cfg), []temShot{it.shot}, true, time.Now())
+		r := stationPrint(freshCfg(cfg), who, []temShot{it.shot}, true, time.Now())
 		intemMu.Unlock()
 		res.Done += len(r.Done)
 		res.Queued += len(r.Queued)

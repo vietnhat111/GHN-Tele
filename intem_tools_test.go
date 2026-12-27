@@ -12,13 +12,13 @@ import (
 
 func TestTuneApply(t *testing.T) {
 	x := inproto.Tune{}
-	for _, a := range []string{"phai", "phai", "len", "dam", "nho"} {
+	for _, a := range []string{"phai", "phai", "len", "dam"} {
 		x, _ = tuneApply(x, a)
 	}
-	if x != (inproto.Tune{DX: 20, DY: -10, Ink: 1, Zoom: 98}) {
+	if x != (inproto.Tune{DX: 20, DY: -10, Ink: 1, Zoom: 95}) { // dịch 2 mm: thu còn 95%
 		t.Error(x)
 	}
-	if s := plain(tuneText(x)); !strings.Contains(s, "sang phải 2 mm") || !strings.Contains(s, "lên 1 mm") || !strings.Contains(s, "98%") {
+	if s := plain(tuneText(x)); !strings.Contains(s, "sang phải 2 mm") || !strings.Contains(s, "lên 1 mm") || !strings.Contains(s, "95%") {
 		t.Error(s)
 	}
 	for i := 0; i < 50; i++ {
@@ -158,8 +158,8 @@ func TestStationTick(t *testing.T) {
 func TestSoIn(t *testing.T) {
 	now := time.Date(2026, 1, 2, 10, 0, 0, 0, time.Local)
 	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
-	l := []soInLine{{now.AddDate(0, 0, -40), "CU", false}, {now.AddDate(0, 0, -1), "HOMQUA", true},
-		{at(1), "A", false}, {at(2), "B", true}, {at(3), "C", true}, {at(4), "A", false}, {at(5), "B", false}}
+	l := []soInLine{{now.AddDate(0, 0, -40), "CU", false, ""}, {now.AddDate(0, 0, -1), "HOMQUA", true, ""},
+		{at(1), "A", false, ""}, {at(2), "B", true, ""}, {at(3), "C", true, ""}, {at(4), "A", false, ""}, {at(5), "B", false, ""}}
 	if n := len(soInTrim(l, now)); n != 6 {
 		t.Error(n)
 	}

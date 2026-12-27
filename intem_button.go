@@ -200,7 +200,7 @@ func temCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time)
 		}
 		fresh := freshCfg(cfg)
 		intemMu.Lock()
-		res := stationPrint(fresh, shots, true, time.Now())
+		res := stationPrint(fresh, friendlyName(cb.From.display()), shots, true, time.Now())
 		intemMu.Unlock()
 		printed = res.sent()
 		if len(res.Done) < len(todo) { // in trọn vẹn thì nút đã báo, khỏi nhắn thêm

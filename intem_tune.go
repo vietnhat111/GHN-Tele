@@ -18,8 +18,10 @@ const (
 )
 
 // tuneApply: thuần — bấm nút act thì cài đặt thành gì. ok=false: nút lạ.
+// Dịch tem thì tự thu nhỏ vừa đủ để không mất mép; dịch về giữa thì to lại. Đã thu nhỏ hơn nữa bằng tay thì giữ nguyên.
 func tuneApply(t inproto.Tune, act string) (inproto.Tune, bool) {
 	t = t.Clamp()
+	before := t
 	switch act {
 	case "trai":
 		t.DX -= tuneStep
@@ -44,7 +46,37 @@ func tuneApply(t inproto.Tune, act string) (inproto.Tune, bool) {
 	default:
 		return t, false
 	}
+	if t = t.Clamp(); t.DX != before.DX || t.DY != before.DY {
+		if room := tuneRoom(t); before.Zoom == tuneRoom(before) || t.Zoom > room {
+			t.Zoom = room
+		}
+	}
 	return t.Clamp(), true
+}
+
+const tunePaper = 800 // bề ngang tem, 0,1 mm
+
+// tuneRoom: thuần — cỡ lớn nhất (%) mà dịch như t vẫn không mất mép.
+func tuneRoom(t inproto.Tune) int {
+	return (tunePaper - 2*max(t.DX, -t.DX, t.DY, -t.DY)) * 100 / tunePaper
+}
+
+// tuneCut: thuần — đang mất bao nhiêu mm ở mép nào. "" = không mất.
+func tuneCut(t inproto.Tune) string {
+	free := (100 - t.Zoom) * tunePaper / 200 // khoảng trống mỗi bên, 0,1 mm
+	var l []string
+	for _, e := range []struct {
+		by   int
+		side string
+	}{{-t.DX, "trái"}, {t.DX, "phải"}, {-t.DY, "trên"}, {t.DY, "dưới"}} {
+		if cut := e.by - free; cut >= tuneStep/2 {
+			l = append(l, fmt.Sprintf("%d mm mép %s", (cut+tuneStep/2)/tuneStep, e.side))
+		}
+	}
+	if len(l) == 0 {
+		return ""
+	}
+	return "⚠️ Đang bị cắt " + strings.Join(l, ", ") + ". Bấm ➖ Nhỏ lại cho đủ tem.\n"
 }
 
 var tuneTurns = [4]string{"thẳng", "xoay 90°", "xoay 180°", "xoay 270°"}
@@ -72,7 +104,8 @@ func tuneText(t inproto.Tune) string {
 		"Độ đậm: <b>" + ink + "</b>\n" +
 		fmt.Sprintf("Cỡ: <b>%d%%</b>\n", t.Zoom) +
 		"Hướng: <b>" + tuneTurns[t.Rot] + "</b>\n" +
-		"Bấm rồi in thử, thấy vừa là xong, em đã lưu sẵn. Tem bị cắt mép thì bấm Nhỏ lại. Đầu in bị sọc mà mã vạch khó quét thì xoay 90°."
+		tuneCut(t) +
+		"Bấm rồi in thử, thấy vừa là xong, em đã lưu sẵn. Dịch tem thì em tự thu nhỏ vừa đủ để không mất mép. Chỉ áp dụng cho tem in qua em, không cho lệnh in từ phần mềm máy kho. Đầu in bị sọc mà mã vạch khó quét thì xoay 90°."
 }
 
 func tuneKeys() map[string]interface{} {

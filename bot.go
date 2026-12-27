@@ -166,6 +166,8 @@ func bgGo(name string, fn func()) {
 
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
+	qLoad(loadCfg(), time.Now()) // 🔄 trước vòng nghe lệnh: chưa ai kịp gửi mã mới
+	bgGo("hàng đợi in cũ", func() { qAskLoop(stop) })
 	bgGo("dọn tin cũ", func() { sweeper(stop) })
 	bgGo("in từ máy kho", func() { rawListen(stop) })   // 🖥 máy in «Tem GHN» trên máy kho → trạm in
 	bgGo("tin trạm in", func() { stationListen(stop) }) // 🔧 có người đổi cài đặt ở trạm in → báo chủ app
@@ -473,6 +475,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		if cmd == "" && listPlain(cfg, m, now) { // 📋 toàn mã đơn, mỗi dòng 1 mã
 			return
 		}
+		if cmd == "" && photoIn(cfg, m, now) { // 📷 ảnh chụp tem → đọc mã, hiện nút in
+			return
+		}
 		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
 			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 			return
@@ -594,6 +599,12 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		team := cfg.PrintGroup && chatID == cfg.TelegramChat
 		if !owner && !team {
 			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở /in cho nhóm.", true)
+			return
+		}
+		if len(args) == 0 && m.ReplyTo != nil && m.From != nil && cfg.StationKey != "" && codePhotoID(m.ReplyTo) != "" { // trả lời ảnh bằng /in
+			p := *m.ReplyTo
+			p.From, p.Chat, p.MessageThreadID, p.Caption = m.From, m.Chat, m.MessageThreadID, "/in"
+			photoStart(cfg, []*tgIncoming{&p}, now)
 			return
 		}
 		handleIntem(cfg, intemWho{chat: t, owner: owner, inTeam: team, text: m.Text, name: friendlyName(m.From.display()), from: rawIDString(m.From.ID)}, args)

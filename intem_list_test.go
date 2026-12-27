@@ -120,11 +120,12 @@ func newListRig(t *testing.T) *listRig {
 		return inproto.Reply{OK: true, Ver: "1.14.0", PC: "MAY2"}, nil
 	}
 	t.Cleanup(func() {
+		photoWG.Wait()
 		listWG.Wait()
 		stationWG.Wait()
 		stationCall, stationPack = oldC, oldP
 		listMu.Lock()
-		listJobs, listHits, qWait, qRun, qPause = map[string]*printJob{}, nil, nil, nil, ""
+		listJobs, listHits, qWait, qRun, qKept, qPause = map[string]*printJob{}, nil, nil, nil, nil, ""
 		listMu.Unlock()
 	})
 	sealed, _ := sealSecret("ABCDEFGHJKLM")
@@ -245,7 +246,7 @@ func TestListPrinterTrouble(t *testing.T) {
 		return inproto.Reply{OK: true}, nil
 	}
 	l := []string{"GRLX0001", "GRLX0002", "GRLX0003"}
-	if res := listRun(r.cfg, l, make(chan struct{}), func(int, string) {}, func() string { return "" }); res.Done != 1 || len(res.Unsure) != 1 || strings.Join(res.Rest, "") != "GRLX0003" {
+	if res := listRun(r.cfg, "Nam", l, make(chan struct{}), func(int, string) {}, func(int) string { return "" }); res.Done != 1 || len(res.Unsure) != 1 || strings.Join(res.Rest, "") != "GRLX0003" {
 		t.Errorf("%+v", res)
 	}
 }
@@ -284,7 +285,7 @@ func TestListStopAndLimits(t *testing.T) {
 		t.Fatal(r.got(), s)
 	}
 
-	if res := listRun(r.cfg, []string{"BAD0001", "BAD0002", "BAD0003", "BAD0004", "BAD0005", "GRLZ0001"}, make(chan struct{}), func(int, string) {}, func() string { return "" }); len(res.Rest) != 6 || len(res.Bad) != 0 || res.Why == "" {
+	if res := listRun(r.cfg, "Nam", []string{"BAD0001", "BAD0002", "BAD0003", "BAD0004", "BAD0005", "GRLZ0001"}, make(chan struct{}), func(int, string) {}, func(int) string { return "" }); len(res.Rest) != 6 || len(res.Bad) != 0 || res.Why == "" {
 		t.Errorf("hỏng liền 5 mã thì dừng: %+v", res)
 	}
 	r.left = 10

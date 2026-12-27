@@ -172,31 +172,31 @@ func runs(r []bool) (out []float64) {
 
 func readRuns(l []float64) string {
 	for i := 1; i+6*minSyms < len(l); i += 2 { // đoạn đen
-		if t := readFrom(l, i); t != "" {
+		if t, _ := readFrom(l, i); t != "" {
 			return t
 		}
 	}
 	return ""
 }
 
-// readFrom: thử coi đoạn i là vạch đầu của ký hiệu bắt đầu.
-func readFrom(l []float64, i int) string {
+// readFrom: thử coi đoạn i là vạch đầu của ký hiệu bắt đầu. end = đoạn ngay sau vạch cuối.
+func readFrom(l []float64, i int) (code string, end int) {
 	first, _ := match(l[i:i+6], startA, startC+1)
 	if first < 0 {
-		return ""
+		return "", 0
 	}
 	syms := []int{first}
 	for k := i + 6; k+7 <= len(l) && len(syms) < maxSyms; k += 6 {
 		if isStop(l[k : k+7]) {
-			return text(syms)
+			return text(syms), k + 7
 		}
 		s, _ := match(l[k:k+6], 0, startA)
 		if s < 0 {
-			return ""
+			return "", 0
 		}
 		syms = append(syms, s)
 	}
-	return ""
+	return "", 0
 }
 
 // off: tổng độ lệch giữa 6 đoạn đo được và mẫu, tính bằng đơn vị vạch. Khổ ảnh co lẻ nên so cả độ rộng từng cặp vạch + khe:

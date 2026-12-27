@@ -226,7 +226,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 		shots = append(shots, shot)
 	}
 	if station && cfg.StationAuto && len(shots) > 0 {
-		if t := stationPrint(cfg, shots, again, now).text(); t != "" {
+		if t := stationPrint(cfg, who.name, shots, again, now).text(); t != "" {
 			lines = append(lines, t)
 		}
 	}
@@ -269,7 +269,7 @@ func intemOwnerOnly(args []string) bool {
 		sub = foldVi(args[1])
 	}
 	switch foldVi(args[0]) {
-	case "chinh", "khoa", "pin", "nhac", "driver", "kham":
+	case "chinh", "khoa", "pin", "nhac", "driver", "kham", "ai", "dt", "dienthoai", "chup":
 		return true
 	case "cho": // xem thì được
 		return sub != ""

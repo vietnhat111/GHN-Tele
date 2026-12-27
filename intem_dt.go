@@ -112,7 +112,7 @@ func (c *phoneCard) add(cfg Config, l listText, now time.Time) (rest listText, m
 		listPut(j, now)
 	}
 	note := ""
-	if end && size > 1 { // chốt rồi mới hỏi trạm in cuộn giấy còn đủ không
+	if end && (size > 1 || cfg.PhoneAuto) { // chốt rồi mới hỏi trạm in cuộn giấy còn đủ không
 		note = listPaper(cfg, size)
 	}
 	if fresh || end || now.Sub(c.at) >= phoneCardEdit {
@@ -128,5 +128,73 @@ func (c *phoneCard) add(cfg Config, l listText, now time.Time) (rest listText, m
 		}
 		j.msg.Unlock()
 	}
+	if end && cfg.PhoneAuto && note == "" {
+		phoneAutoPrint(cfg, j, now)
+	}
 	return listText{Via: l.Via, Codes: l.Codes[k:], More: l.More, Pace: l.Pace}, k < len(l.Codes)
+}
+
+// phoneAutoPrint: đủ mã rồi thì in luôn các mã hôm nay chưa in. Tin danh sách thành tin tiến độ, không gửi thêm tin.
+// Mã nào cũng in rồi thì để nguyên nút, chờ bấm In lại.
+func phoneAutoPrint(cfg Config, j *printJob, now time.Time) {
+	listMu.Lock()
+	if j.state != jobCard || j.taken || len(j.Rest) == 0 {
+		listMu.Unlock()
+		return
+	}
+	j.codes, j.again, j.taken, j.From = j.Rest, false, true, cfg.TelegramPersonal
+	listMu.Unlock()
+	if msg := qSubmit(j, true, now); msg != "" { // chưa nhận được: nút trên tin vẫn dùng được
+		logf("[in] Danh sách từ điện thoại chưa tự in được: %s", msg)
+		listMu.Lock()
+		j.taken = j.state != jobCard
+		listMu.Unlock()
+	}
+}
+
+const (
+	phoneAutoOn  = "📱 Danh sách từ điện thoại: <b>tự in</b>. App GHN gửi đủ mã là em in luôn, mã hôm nay in rồi thì bỏ qua. Thiếu giấy hoặc máy in có chuyện thì em hỏi trước. Tắt: /in dt tat"
+	phoneAutoOff = "📱 Danh sách từ điện thoại: <b>bấm nút mới in</b>. Cho em in luôn khi đủ mã: /in dt bat"
+	photoCodeOn  = "📷 Đọc mã từ ảnh: <b>đang bật</b>. Ảnh gửi không kèm lời mà có mã vạch đơn hàng thì em hiện nút in. Ảnh có lời khác thì em bỏ qua. Tắt: /in chup tat"
+	photoCodeOff = "📷 Đọc mã từ ảnh: <b>đang tắt</b>. Vẫn đọc khi ghi <code>/in</code> kèm ảnh, hoặc trả lời ảnh bằng <code>/in</code>. Bật: /in chup bat"
+)
+
+// phoneAutoCommand: /in dt [bat|tat].
+func phoneAutoCommand(cfg Config, args []string) string {
+	return switchCommand(cfg, args, "dt", func(c *Config, on bool) { c.PhoneAuto = on }, func(c Config) string {
+		if c.PhoneAuto {
+			return phoneAutoOn
+		}
+		return phoneAutoOff
+	})
+}
+
+// photoCommand: /in chup [bat|tat].
+func photoCommand(cfg Config, args []string) string {
+	return switchCommand(cfg, args, "chup", func(c *Config, on bool) { c.NoPhotoCode = !on }, func(c Config) string {
+		if c.NoPhotoCode {
+			return photoCodeOff
+		}
+		return photoCodeOn
+	})
+}
+
+// switchCommand: cài đặt bật / tắt dùng chung cho các mục /in.
+func switchCommand(cfg Config, args []string, name string, set func(*Config, bool), text func(Config) string) string {
+	if len(args) == 0 {
+		return text(cfg)
+	}
+	on := false
+	switch foldVi(args[0]) {
+	case "bat", "on":
+		on = true
+	case "tat", "off":
+	default:
+		return fmt.Sprintf("Cách dùng: /in %s · /in %s bat · /in %s tat", name, name, name)
+	}
+	if err := updateCfg(func(c *Config) { set(c, on) }); err != nil {
+		return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
+	}
+	set(&cfg, on)
+	return text(cfg)
 }
