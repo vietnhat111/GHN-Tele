@@ -104,7 +104,7 @@ func (c *phoneCard) add(cfg Config, l listText, now time.Time) (rest listText, m
 	j.L.Codes = append(j.L.Codes, l.Codes[:k]...)
 	j.L.Bad, j.L.Miss, j.L.More = append(j.L.Bad, l.Bad...), j.L.Miss+l.Miss, l.More && k == len(l.Codes)
 	j.L.Pace = l.Pace
-	j.Rest = listLeft(j.L.Codes, log, now)
+	j.setPrinted(log, now)
 	size, end := len(j.L.Codes), !j.L.More
 	listMu.Unlock()
 	if fresh {

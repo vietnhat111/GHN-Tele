@@ -55,11 +55,12 @@ func TestListTexts(t *testing.T) {
 	if strings.Join(rest, "") != "BC" {
 		t.Error(rest)
 	}
-	j := &printJob{ID: "x", L: listText{Codes: []string{"A", "B", "C"}, Dup: 1, Bad: []string{"<b>"}}, Rest: rest}
+	j := &printJob{ID: "x", L: listText{Codes: []string{"A", "B", "C"}, Dup: 1, Bad: []string{"<b>"}}}
+	j.setPrinted(log, now)
 	if s := listCardText(j); !strings.Contains(s, "3 tem") || !strings.Contains(s, "&lt;b&gt;") || !strings.Contains(s, "1 mã hôm nay đã in") {
 		t.Error(s)
 	}
-	if d := keyData(listCardKeys(j)); strings.Join(d, " ") != "ds:x:con ds:x:in ds:x:bo" {
+	if d := keyData(listCardKeys(j)); strings.Join(d, " ") != "ds:x:con ds:x:in ds:x:xem0 ds:x:bo" {
 		t.Error(d)
 	}
 	if s := listDoneText(listResult{Total: 3, Done: 1, Rest: rest, Why: "hết giấy"}, "Nam"); !strings.Contains(s, "Dừng") || !strings.Contains(s, "Còn 2 tem") {

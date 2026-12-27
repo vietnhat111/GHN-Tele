@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.113.0",
+		New: []string{
+			"♻️ Thẻ in kể rõ mã nào hôm nay đã in, ai in, lúc mấy giờ, in mấy lần. Áp dụng cho cả thẻ 1 mã lẫn danh sách.",
+			"📋 Danh sách có nút Xem mã: mở đủ các mã ngay trên thẻ, có đánh số, dài quá thì lật trang. Bấm Thu gọn là gọn lại, không gửi thêm tin.",
+		},
+	},
 	{Ver: "2.112.1",
 		Fixed: []string{
 			"👁 Nút Xem ảnh đổi thành 👁 Xem tem, không còn bị cắt chữ. Thẻ 1 mã ghi rõ hôm nay đã in hay chưa.",

@@ -1,0 +1,92 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPrintedLines(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 0, 0, 0, time.Local)
+	at := func(h, m int) time.Time { return time.Date(2026, 1, 2, h, m, 0, 0, time.Local) }
+	log := []soInLine{{At: now.AddDate(0, 0, -1), Code: "D", Who: "Cũ"}, {At: at(8, 15), Code: "A", Who: "Nam<"}, {At: at(8, 15), Code: "A", Who: "Nam<"}, // 2 tờ, 1 lần
+		{At: at(9, 0), Code: "B", Who: "Nam"}, {At: at(14, 20), Code: "B", Who: "Tí"}, {At: at(9, 30), Code: "C", Fail: true}, {At: at(10, 0), Code: "E"}}
+	l := printedOf([]string{"E", "D", "C", "B", "A"}, log, now)
+	s := strings.Join(printedLines(l, false), "\n")
+	if want := "♻️ 3 mã hôm nay đã in rồi:\n<code>E</code> · 10:00\n<code>B</code> · Tí 14:20, in 2 lần\n<code>A</code> · Nam&lt; 08:15"; s != want {
+		t.Error(s)
+	}
+	for code, want := range map[string]string{"A": "♻️ Hôm nay Nam&lt; đã in lúc 08:15.", "B": "♻️ Hôm nay in 2 lần, gần nhất Tí lúc 14:20.", "E": "♻️ Hôm nay đã in rồi, lúc 10:00.", "D": ""} {
+		if got := strings.Join(printedLines(printedOf([]string{code}, log, now), true), "|"); got != want {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+	var many []soInLine
+	for _, c := range codesN(30) {
+		many = append(many, soInLine{At: now, Code: c, Who: "Nam"})
+	}
+	if l := printedLines(printedOf(codesN(30), many, now), false); len(l) != printedShow+2 || !strings.Contains(l[len(l)-1], "20 mã nữa") {
+		t.Error(l)
+	}
+}
+
+// Mở, lật trang, thu gọn: sửa trên cùng 1 tin; đang mở vẫn bấm in được; đưa đi in rồi thì thôi.
+func TestViewCard(t *testing.T) {
+	r := newListRig(t)
+	codes := codesN(107)
+	soInAdd([]soInLine{{At: time.Now(), Code: codes[1], Who: "Nam"}}, time.Now())
+	listOpen(r.cfg, as("Tí", "2"), listText{Codes: codes}, false, false, time.Now())
+	sends := strings.Count(r.log(), "sendMessage|")
+	id := strings.TrimSuffix(r.lastKey(listDrop), listDrop)
+	see := func(act string) string {
+		if m := r.press(id+act, "3", "-100"); m != "" {
+			t.Error(act, m)
+		}
+		return lastText(r.log())
+	}
+	if s := see("xem0"); !strings.Contains(s, "1. \\u003ccode\\u003eGRLT0000") || !strings.Contains(s, "GRLT0001\\u003c/code\\u003e ♻️") || !strings.Contains(s, "50. ") || strings.Contains(s, "51. ") || !strings.Contains(s, "Trang 1/3") || !strings.Contains(s, "Thu gọn") {
+		t.Error(s)
+	}
+	if s := see("xem2"); !strings.Contains(s, "107. ") || strings.Contains(s, "100. ") || !strings.Contains(s, id+"xem0") {
+		t.Error("trang cuối, bấm tiếp thì về trang đầu:", s)
+	}
+	see("xem99") // số lạ không được sập
+	if s := see("thu"); strings.Contains(s, "1. ") || !strings.Contains(s, "Xem mã") || !strings.Contains(s, "106 tem chưa in") {
+		t.Error(s)
+	}
+	if n := strings.Count(r.log(), "sendMessage|"); n != sends {
+		t.Error("không được gửi thêm tin")
+	}
+	see("xem0")
+	r.press(id+listRest, "3", "-100")
+	listWG.Wait()
+	if n := len(strings.Fields(r.got())); n != 106 {
+		t.Error(n)
+	}
+	if m := r.press(id+"xem0", "3", "-100"); m == "" {
+		t.Error("in rồi thì thẻ cũ không đổi nữa")
+	}
+}
+
+// Danh sách dài nhất, mã dài nhất, mở trang: vẫn lọt 1 tin Telegram.
+func TestCardFitsTelegram(t *testing.T) {
+	now := time.Now()
+	j := &printJob{ID: "x", open: true, page: 5}
+	var log []soInLine
+	for i := 0; i < listMax; i++ {
+		c := fmt.Sprintf("VNGH%011d", i)
+		j.L.Codes = append(j.L.Codes, c)
+		log = append(log, soInLine{At: now, Code: c, Who: "Tên gọi khá là dài"})
+	}
+	j.L.Bad = codesN(40)
+	j.setPrinted(log, now)
+	if n := len([]rune(plain(listCardText(j)))); n > 4000 {
+		t.Error("dài quá:", n)
+	}
+	for _, d := range keyData(listCardKeys(j)) {
+		if len(d) > 64 {
+			t.Error(d)
+		}
+	}
+}

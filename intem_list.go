@@ -104,13 +104,16 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 
 // printJob: 1 lượt in (1 hay nhiều mã): đang hiện nút, đang chờ hoặc đang in.
 type printJob struct {
-	ID   string
-	L    listText
-	Rest []string // các mã hôm nay chưa in
-	Name string   // ai gửi / ai bấm in
-	From string   // id Telegram của người đó
-	At   time.Time
-	Note string // cuộn giấy không đủ…
+	ID      string
+	L       listText
+	Rest    []string // các mã hôm nay chưa in
+	Name    string   // ai gửi / ai bấm in
+	From    string   // id Telegram của người đó
+	At      time.Time
+	Note    string        // cuộn giấy không đủ…
+	Printed []printedCode // các mã hôm nay đã in
+	open    bool          // đang mở danh sách mã trên thẻ
+	page    int
 
 	// hàng đợi (intem_hang.go), giữ bằng listMu
 	state  jobState
@@ -274,12 +277,8 @@ func listCardText(j *printJob) string {
 		l = append([]string{photoHead(j.L)}, l...)
 	}
 	l = append(l, listSkipped(j.L)...)
-	if k := n - len(j.Rest); k > 0 {
-		s := fmt.Sprintf("♻️ %d mã hôm nay đã in rồi.", k)
-		if n == 1 {
-			s = "♻️ Hôm nay đã in rồi, bấm là in lại."
-		}
-		l = append(l, s)
+	if len(j.Printed) > 0 {
+		l = append(l, printedLines(j.Printed, n == 1)...)
 	} else if n == 1 { // tin ngắn quá thì Telegram ép hẹp, chữ trên nút bị cắt
 		l = append(l, "🆕 Hôm nay chưa in lần nào qua em.")
 	}
@@ -291,6 +290,9 @@ func listCardText(j *printJob) string {
 	}
 	if j.L.More {
 		l = append(l, "📥 Đang nhận thêm, đợi đủ số rồi hãy bấm in.")
+	}
+	if j.open && n > 1 {
+		l = append(l, "", codePage(j.L.Codes, j.Printed, j.page))
 	}
 	return strings.Join(l, "\n")
 }
@@ -312,7 +314,15 @@ func listCardKeys(j *printJob) map[string]interface{} {
 	case rest < n:
 		first = []btn{{fmt.Sprintf("🖨 In %d tem chưa in", rest), data(listRest)}, {fmt.Sprintf("In cả %d", n), data(listGo)}}
 	}
-	return kb(first, []btn{{"✖️ Bỏ", data(listDrop)}})
+	view := btn{"📋 Xem mã", data(listView + "0")}
+	if j.open {
+		view = btn{"🔼 Thu gọn", data(listFold)}
+	}
+	rows := [][]btn{first}
+	if r := j.viewRow(); r != nil {
+		rows = append(rows, r)
+	}
+	return kb(append(rows, []btn{view, {"✖️ Bỏ", data(listDrop)}})...)
 }
 
 // listResult: kết quả in 1 danh sách.
@@ -449,7 +459,8 @@ func listOpen(cfg Config, who intemWho, l listText, direct, again bool, now time
 	if who.name == "" {
 		who.name = "chủ app"
 	}
-	j := &printJob{L: l, Rest: listLeft(l.Codes, loadSoIn(), now), Name: who.name, From: who.from, cfg: cfg, to: who.chat}
+	j := &printJob{L: l, Name: who.name, From: who.from, cfg: cfg, to: who.chat}
+	j.setPrinted(loadSoIn(), now)
 	if n > 1 { // 1 tem thì khỏi hỏi cuộn giấy, đỡ phải chờ
 		j.Note = listPaper(cfg, n)
 	}
@@ -494,6 +505,10 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 	j := listJobs[id]
 	running := j != nil && j.state == jobRun
 	listMu.Unlock()
+	if act == listFold || strings.HasPrefix(act, listView) {
+		answer(viewCard(cfg, j, act, msgID, now))
+		return
+	}
 	switch act {
 	case listStop:
 		if !running {
