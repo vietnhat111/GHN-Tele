@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.112.0",
+		New: []string{
+			"📷 Ảnh chụp bị rung tay: em đoán hướng và độ dài vệt nhoè, gỡ nhoè rồi đọc lại, cả mã QR lẫn mã vạch. Chỉ làm khi cách thường không đọc được nên ảnh rõ vẫn nhanh như cũ. Cách làm lấy từ lõi quét của dự án ShipKey.",
+		},
+	},
 	{Ver: "2.111.0",
 		New: []string{
 			"📷 Đọc thêm mã QR trên tem, lấy từ lõi quét của dự án ShipKey. Tem GHN in cùng một mã ở cả QR lẫn mã vạch, nên rách, loá hay nhăn mất cái này thì em đọc cái kia. QR rách một góc hay giấy nhăn nhẹ vẫn đọc được.",

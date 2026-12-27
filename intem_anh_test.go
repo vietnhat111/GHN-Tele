@@ -174,3 +174,47 @@ func TestMixCodes(t *testing.T) {
 		}
 	}
 }
+
+// moved: kéo vệt ảnh theo hướng (dx, dy) như rung tay lúc chụp.
+func moved(data []byte, dx, dy, length float64) []byte {
+	g, _ := photoGray(data)
+	out := image.NewGray(image.Rect(0, 0, g.W, g.H))
+	const steps = 40
+	for y := 0; y < g.H; y++ {
+		for x := 0; x < g.W; x++ {
+			s := 0
+			for k := 0; k < steps; k++ {
+				d := (float64(k)/steps - .5) * length
+				s += int(g.Pix[min(max(y+int(d*dy+.5), 0), g.H-1)*g.W+min(max(x+int(d*dx+.5), 0), g.W-1)])
+			}
+			out.Pix[y*out.Stride+x] = uint8(s / steps)
+		}
+	}
+	var b bytes.Buffer
+	_ = jpeg.Encode(&b, out, &jpeg.Options{Quality: 90})
+	return b.Bytes()
+}
+
+// Mã vạch bị rung tay: có ca cách thường không đọc được mà gỡ nhoè thì ra; không ca nào ra mã sai.
+func TestPhotoShaken(t *testing.T) {
+	saved := 0
+	for length := 10.; length < 14; length += .7 {
+		g, err := photoGray(moved(tagPhoto("GRLTST01"), 1, 0, length))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(photoCodes(g), " ")
+		if got != "" && got != "GRLTST01" {
+			t.Errorf("vệt %.1f đọc nhầm: %q", length, got)
+		}
+		if got != "" && len(vach.Find(g)) == 0 {
+			saved++
+		}
+	}
+	if saved == 0 {
+		t.Error("gỡ nhoè không cứu được ca nào")
+	}
+	if g, _ := photoGray(moved(tagPhoto("SP12345678"), 1, 0, 9)); len(photoCodes(g)) != 0 {
+		t.Error("mã hàng hoá không được thành mã đơn")
+	}
+}

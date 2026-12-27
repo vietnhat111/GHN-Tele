@@ -84,7 +84,7 @@ func Find(g Gray) (out []Found) {
 	g = g.shrink()
 	k := float64(big / g.W)
 	done := map[string]bool{}
-	for _, z := range g.zones() {
+	for _, z := range g.zones(false) {
 		for _, c := range g.readZone(z) {
 			if !done[c] {
 				done[c] = true

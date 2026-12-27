@@ -12,6 +12,7 @@ const (
 	photoBlock  = 8    // cạnh 1 ô (điểm)
 	zoneCoher   = 0.55 // mức «chỉ theo 1 hướng», 0…1
 	zoneEnergy  = 60.0 // độ đổi sáng tối trung bình bình phương
+	zoneLoose   = .6
 	zoneBend    = 14.0 // độ, 2 ô liền nhau lệch hướng tối đa
 	zoneReach   = 3    // ô, mỗi bên
 	zoneBlocks  = 14
@@ -47,7 +48,12 @@ func turnOf(a, b float64) float64 {
 	return math.Remainder(a-b, math.Pi)
 }
 
-func (g Gray) zones() []zone {
+// zones: loose = ảnh nhoè, vạch chỉ còn là vệt xám nên đòi ít hơn.
+func (g Gray) zones(loose bool) []zone {
+	energy, coher := zoneEnergy, zoneCoher
+	if loose {
+		energy, coher = zoneEnergy*zoneLoose, zoneCoher*zoneLoose
+	}
 	w, h := g.W/photoBlock, g.H/photoBlock
 	raw := make([]cell, w*h)
 	for y := 1; y < h*photoBlock-1; y++ {
@@ -70,10 +76,10 @@ func (g Gray) zones() []zone {
 				}
 			}
 			soft[y*w+x] = c
-			hot[y*w+x] = c.sum()/(n*photoBlock*photoBlock) > zoneEnergy && c.coher() > zoneCoher
+			hot[y*w+x] = c.sum()/(n*photoBlock*photoBlock) > energy && c.coher() > coher
 		}
 	}
-	hot = dense(hot, raw, soft, w)
+	hot = dense(hot, raw, soft, w, energy)
 	var out []zone
 	seen := make([]bool, w*h)
 	for s := range hot {
@@ -109,7 +115,7 @@ func (g Gray) zones() []zone {
 }
 
 // dense: bỏ các ô chỉ dính 1 nét (khung tem, mép giấy): đi dọc theo hướng vuông góc vạch, phải gặp nét ở hầu hết các ô.
-func dense(hot []bool, raw, soft []cell, w int) []bool {
+func dense(hot []bool, raw, soft []cell, w int, energy float64) []bool {
 	out := make([]bool, len(hot))
 	for k := range hot {
 		if !hot[k] {
@@ -122,7 +128,7 @@ func dense(hot []bool, raw, soft []cell, w int) []bool {
 			if x < 0 || y < 0 || x >= w || y*w+x >= len(hot) {
 				continue
 			}
-			if m := y*w + x; hot[m] && raw[m].sum() > zoneEnergy*photoBlock*photoBlock {
+			if m := y*w + x; hot[m] && raw[m].sum() > energy*photoBlock*photoBlock {
 				n++
 			}
 		}

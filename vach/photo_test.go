@@ -106,3 +106,31 @@ func TestPhotoSideBySide(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// Rung tay ngang vạch, vệt dài 3 đơn vị vạch: Find chịu, FindShaken đọc ra; dãy want không nhận thì không kể.
+func TestPhotoShaken(t *testing.T) {
+	const length, steps = 9, 40
+	g := snap([]string{"GRLTST01"}, 640, 300, 3, 0, .3, 1)
+	o := append([]uint8(nil), g.Pix...)
+	for y := 0; y < g.H; y++ {
+		for x := 0; x < g.W; x++ {
+			s := 0
+			for k := 0; k < steps; k++ {
+				s += int(o[y*g.W+min(max(x+int((float64(k)/steps-.5)*length+.5), 0), g.W-1)])
+			}
+			g.Pix[y*g.W+x] = uint8(s / steps)
+		}
+	}
+	if l := Find(g); len(l) != 0 {
+		t.Error("ca này phải khó hơn:", l)
+	}
+	if l := FindShaken(g, func(s string) bool { return strings.HasPrefix(s, "GR") }); len(l) != 1 || l[0].Text != "GRLTST01" {
+		t.Error(l)
+	}
+	if l := FindShaken(g, func(string) bool { return false }); len(l) != 0 {
+		t.Error(l)
+	}
+	if l := FindShaken(Gray{}, nil); len(l) != 0 {
+		t.Error(l)
+	}
+}

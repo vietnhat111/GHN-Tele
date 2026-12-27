@@ -1,7 +1,7 @@
 // Package qr: đọc mã QR trong ảnh chụp tem. Thuần tính toán, không đụng mạng hay ổ đĩa.
 //
 // Chuyển sang Go từ lõi qrcore 1.0.0-thu17 của dự án ShipKey (Kotlin, Apache-2.0, cùng chủ với bot này), chỉ lấy phần tem cần:
-// ảnh tĩnh, phiên bản 1–15, không đọc mã đảo màu, soi gương, mặt cong, nhoè do rung tay.
+// ảnh tĩnh, phiên bản 1–15, không đọc mã đảo màu, soi gương, mặt cong (ảnh rung tay: package rung).
 // Luồng: tách đen trắng theo vùng → tìm góc định vị → ghép 3 góc → khớp phép chiếu → lấy mẫu từng ô → sửa lỗi.
 // Giấy nhăn thì lần lưới (nhan.go); mất 1 góc thì đoán từ 2 góc còn lại.
 package qr
@@ -17,6 +17,7 @@ const (
 	minSide     = 40
 	maxTriples  = 600
 	maxTries    = 24 // số lần giải hỏng cả quá trình, để ảnh rối không làm treo
+	quickTries  = 6
 	maxTracks   = 40
 	maxPairs    = 15
 	pairFinders = 6
@@ -64,11 +65,16 @@ type scanner struct {
 }
 
 // Read: mọi mã QR trong ảnh. Chạy lần lượt các lượt cho tới khi đã đọc hết những gì trông giống mã.
-func Read(g Gray) (out []Code) {
+func Read(g Gray) []Code { return read(g, passes, maxTries) }
+
+// Quick: chỉ 1 lượt, cho ảnh đã gỡ nhoè và sẽ còn thử kiểu khác.
+func Quick(g Gray) []Code { return read(g, passes[:1], quickTries) }
+
+func read(g Gray, passes []pass, tries int) (out []Code) {
 	if min(g.W, g.H) < minSide || len(g.Pix) < g.W*g.H {
 		return nil
 	}
-	s := &scanner{levels: map[int]*level{0: {g, 1}}, tries: maxTries, tracks: maxTracks}
+	s := &scanner{levels: map[int]*level{0: {g, 1}}, tries: tries, tracks: maxTracks}
 	for max(g.W, g.H)>>s.base > maxSide {
 		s.base++
 	}

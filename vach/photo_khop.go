@@ -4,7 +4,9 @@ package vach
 // Dùng khi vạch mảnh chỉ còn là vệt xám nên đo mép không ra. Chỉ nhận khi đủ số kiểm tra và khớp sát.
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -15,6 +17,7 @@ const (
 	fitGood   = 0.030 // sai lệch bình phương trung bình tối đa của cả mã
 	fitWorst  = 0.085 // … của 1 ký hiệu
 	fitMargin = 1.12  // cách đọc khác phải kém hơn ngần này lần
+	fitSyms   = 22    // mã đơn dài nhất 16 ký tự, thêm đầu, đuôi, đổi bộ chữ
 	fitLuck   = 1.15
 	fitWide   = 34   // nửa cửa sổ tìm mức trắng, đen (điểm)
 	fitBlank  = 1.2  // tổng mực ở 3 đơn vị ngay ngoài 2 đầu mã: phải gần như trống
@@ -72,10 +75,23 @@ type fitState struct {
 	pos, unit float64
 	cost      float64 // tổng sai lệch
 	form      int
-	syms      []int
+	syms      []uint8
 }
 
-func (s fitState) mean() float64 { return s.cost / float64(len(s.syms)) }
+// off: ký hiệu c lệch với các điểm đo bao nhiêu. Quá fitWorst thì thôi, khỏi cộng hết.
+func (s *shape) off(c int, got *[symUnits * fitStep]float64) float64 {
+	const n = symUnits * fitStep
+	e := 0.0
+	for i, t := range &s.sym[c] {
+		d := got[i] - t
+		if e += d * d; e > fitWorst*n {
+			return fitWorst
+		}
+	}
+	return e / n
+}
+
+var startSyms = [3][]uint8{{startA}, {startA + 1}, {startC}}
 
 // hit: 1 mã đọc được trên 1 đường, từ đâu tới đâu.
 type hit struct {
@@ -127,20 +143,19 @@ func fitOne(v []float64) (out []hit) {
 	}
 	blank := func(x, unit float64) bool { return at(x+unit)+at(x+2*unit)+at(x+3*unit) < fitBlank }
 	var beam []fitState
+	var got [symUnits * fitStep]float64
 	for unit := fitThin; unit < fitThick && unit*fitShort < float64(len(v)); unit *= fitGrow {
 		for p := 0.0; p < float64(len(v))-fitShort*unit; p += unit * .5 {
 			if !blank(p, -unit) || at(p+unit) < .5 { // trước mã phải trống, vạch đầu dày 2 đơn vị
 				continue
 			}
+			for i := range got {
+				got[i] = at(p + (float64(i)+.5)/fitStep*unit)
+			}
 			for f, s := range fitShapes {
 				for c := startA; c <= startC; c++ {
-					e := 0.0
-					for i, t := range s.sym[c] {
-						d := at(p+(float64(i)+.5)/fitStep*unit) - t
-						e += d * d
-					}
-					if e /= symUnits * fitStep; e < fitWorst {
-						beam = append(beam, fitState{from: p, pos: p + symUnits*unit, unit: unit, cost: e, form: f, syms: []int{c}})
+					if e := s.off(c, &got); e < fitWorst {
+						beam = append(beam, fitState{from: p, pos: p + symUnits*unit, unit: unit, cost: e, form: f, syms: startSyms[c-startA]})
 					}
 				}
 			}
@@ -148,8 +163,7 @@ func fitOne(v []float64) (out []hit) {
 	}
 	beam = trim(beam, fitFirst, 5)
 	best, wrong := map[string]hit{}, []hit(nil)
-	var got [symUnits * fitStep]float64
-	for step := 0; step < maxSyms && len(beam) > 0; step++ {
+	for step := 0; step < fitSyms && len(beam) > 0; step++ {
 		var next []fitState
 		for _, b := range beam {
 			s := fitShapes[b.form]
@@ -169,7 +183,7 @@ func fitOne(v []float64) (out []hit) {
 					}
 				}
 			}
-			top := map[int]fitState{} // mỗi ký hiệu chỉ giữ cách đặt khớp nhất
+			var top [startA]fitState // mỗi ký hiệu chỉ giữ cách đặt khớp nhất; unit 0 = chưa có
 			for _, k := range fitUnits {
 				unit := b.unit * k
 				for _, m := range fitMoves {
@@ -177,27 +191,18 @@ func fitOne(v []float64) (out []hit) {
 					for i := range got {
 						got[i] = at(p + (float64(i)+.5)/fitStep*unit)
 					}
-					for c := 0; c < startA; c++ {
-						e, lim := 0.0, fitWorst*symUnits*fitStep
-						for i, t := range s.sym[c] {
-							d := got[i] - t
-							if e += d * d; e > lim {
-								break
-							}
-						}
-						if e > lim {
-							continue
-						}
-						e /= symUnits * fitStep
-						if old, ok := top[c]; !ok || b.cost+e < old.cost {
+					for c := range top {
+						if e := s.off(c, &got); e < fitWorst && (top[c].unit == 0 || b.cost+e < top[c].cost) {
 							top[c] = fitState{from: b.from, pos: p + symUnits*unit, unit: unit, cost: b.cost + e, form: b.form}
 						}
 					}
 				}
 			}
 			for c, t := range top {
-				t.syms = append(append(make([]int, 0, len(b.syms)+1), b.syms...), c)
-				next = append(next, t)
+				if t.unit != 0 {
+					t.syms = append(append(make([]uint8, 0, len(b.syms)+1), b.syms...), uint8(c))
+					next = append(next, t)
+				}
 			}
 		}
 		beam = trim(next, fitBeam, 4)
@@ -219,11 +224,11 @@ func fitOne(v []float64) (out []hit) {
 
 // trim: giữ n cách đọc tốt nhất; cùng 1 dãy ký hiệu chỉ giữ vài bản (khác độ nhoè, cỡ vạch) để còn chỗ cho dãy khác.
 func trim(l []fitState, n, same int) []fitState {
-	sort.Slice(l, func(i, j int) bool {
-		if l[i].cost != l[j].cost {
-			return l[i].cost < l[j].cost
+	slices.SortFunc(l, func(a, b fitState) int {
+		if c := cmp.Compare(a.cost, b.cost); c != 0 {
+			return c
 		}
-		return l[i].syms[len(l[i].syms)-1] < l[j].syms[len(l[j].syms)-1]
+		return cmp.Compare(a.syms[len(a.syms)-1], b.syms[len(b.syms)-1])
 	})
 	count := map[string]int{}
 	out := make([]fitState, 0, min(n, len(l)))
@@ -240,12 +245,8 @@ func trim(l []fitState, n, same int) []fitState {
 }
 
 func (s fitState) key() string {
-	b := make([]byte, len(s.syms), len(s.syms)+1)
-	for i, x := range s.syms {
-		b[i] = byte(x)
+	if len(s.syms) == 1 { // mới bắt đầu: khác chỗ là khác dãy
+		return string([]byte{s.syms[0], byte(s.pos / 8)})
 	}
-	if len(b) == 1 { // mới bắt đầu: khác chỗ là khác dãy
-		b = append(b, byte(s.pos/8))
-	}
-	return string(b)
+	return string(s.syms)
 }

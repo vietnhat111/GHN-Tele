@@ -6,6 +6,8 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+
+	"ghn-tele/rung"
 )
 
 //go:embed testdata.txt
@@ -197,5 +199,42 @@ func TestPayloadGarbage(t *testing.T) {
 			g[i] = rnd.Intn(2) == 0
 		}
 		decodeGrid(g, n, make([]float64, n*n))
+	}
+}
+
+// Rung tay chéo, vệt gần 2 ô: Read chịu, gỡ nhoè rồi Quick đọc được, toạ độ về đúng chỗ.
+func TestShaken(t *testing.T) {
+	x := samples()[0]
+	saved := 0
+	for _, turn := range []float64{20, 50, 80, 110} {
+		const length, steps = 18., 40
+		g := scene{w: 460, h: 420, cell: 8, turn: 10, x: 230, y: 210, noise: 1}.shot(x.rows, Gray{})
+		o, dy, dx := append([]uint8(nil), g.Pix...), 0., 0.
+		dy, dx = math.Sincos(turn * math.Pi / 180)
+		for i := range g.Pix {
+			s := 0
+			for k := 0; k < steps; k++ {
+				d := (float64(k)/steps - .5) * length
+				s += int(o[min(max(i/g.W+int(math.Round(d*dy)), 0), g.H-1)*g.W+min(max(i%g.W+int(math.Round(d*dx)), 0), g.W-1)])
+			}
+			g.Pix[i] = uint8(s / steps)
+		}
+		if len(Read(g)) != 0 {
+			continue
+		}
+		rung.Each(rung.Gray(g), func(r rung.Restored) bool {
+			l := Quick(Gray(r.Gray))
+			if len(l) == 0 {
+				return false
+			}
+			cx, cy := r.Source(l[0].X, l[0].Y)
+			if saved++; l[0].Text != x.text || math.Hypot(cx-230, cy-210) > 20 {
+				t.Error(l, cx, cy)
+			}
+			return true
+		})
+	}
+	if saved < 2 {
+		t.Error("gỡ nhoè chỉ cứu được", saved)
 	}
 }

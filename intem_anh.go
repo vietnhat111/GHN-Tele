@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"ghn-tele/qr"
+	"ghn-tele/rung"
 	"ghn-tele/vach"
 )
 
@@ -96,13 +97,32 @@ func photoGray(data []byte) (g vach.Gray, err error) {
 
 // photoCodes: thuần — các mã đơn trong ảnh, từ trên xuống. Đọc cả QR lẫn mã vạch: tem GHN in cùng 1 mã ở cả hai,
 // rách hay loá mất cái này thì còn cái kia. Mã vạch hàng hoá, link quảng cáo… không tính.
+// Không thấy mã nào mà ảnh bị rung tay thì gỡ nhoè rồi đọc lại.
 func photoCodes(g vach.Gray) []string {
-	var codes, bars []vach.Found
-	for _, c := range qr.Read(qr.Gray(g)) {
-		codes = append(codes, vach.Found(c))
+	out := mixCodes(qrFound(qr.Read(qr.Gray(g))), vach.Find(g))
+	if len(out) == 0 {
+		out = mixCodes(nil, vach.FindShaken(g, isLabelCode))
 	}
-	bars = vach.Find(g)
-	return mixCodes(codes, bars)
+	if len(out) == 0 {
+		rung.Each(rung.Gray(g), func(r rung.Restored) bool {
+			codes, bars := qrFound(qr.Quick(qr.Gray(r.Gray))), vach.Find(vach.Gray(r.Gray))
+			for _, l := range [][]vach.Found{codes, bars} {
+				for i := range l {
+					l[i].X, l[i].Y = r.Source(l[i].X, l[i].Y)
+				}
+			}
+			out = mixCodes(codes, bars)
+			return len(out) > 0
+		})
+	}
+	return out
+}
+
+func qrFound(l []qr.Code) (out []vach.Found) {
+	for _, c := range l {
+		out = append(out, vach.Found(c))
+	}
+	return out
 }
 
 // mixCodes: thuần — gộp mã từ QR và từ mã vạch. QR có phần tự sửa lỗi nên đáng tin hơn: mã vạch chỉ lệch 1–2 ký tự
@@ -135,13 +155,17 @@ const barSlip = 2 // ký tự
 // orderCodes: chỉ giữ mã đơn. GHN in mã toàn chữ hoa: có chữ thường là đọc nhầm.
 func orderCodes(l []vach.Found) (out []vach.Found) {
 	for _, f := range l {
-		raw := strings.TrimSpace(f.Text)
-		if c := orderCode(raw, false); c != "" && raw == strings.ToUpper(raw) && codeSure(c) {
-			f.Text = c
+		if raw := strings.TrimSpace(f.Text); isLabelCode(raw) {
+			f.Text = orderCode(raw, false)
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+func isLabelCode(raw string) bool {
+	c := orderCode(raw, false)
+	return c != "" && raw == strings.ToUpper(raw) && codeSure(c)
 }
 
 // codeDiff: số ký tự khác nhau; độ dài khác nhau thì coi như khác hẳn.

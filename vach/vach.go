@@ -240,8 +240,12 @@ func isStop(l []float64) bool {
 }
 
 // text: giải mã các ký hiệu, kiểm số kiểm tra. Rỗng = sai.
-func text(syms []int) string {
-	n := len(syms)
+func text[T int | uint8](list []T) string {
+	var syms [maxSyms + 1]int
+	for i, v := range list {
+		syms[i] = int(v)
+	}
+	n := len(list)
 	if n < minSyms {
 		return ""
 	}
