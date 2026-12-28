@@ -167,6 +167,8 @@ func bgGo(name string, fn func()) {
 // startBot: chạy trong tiến trình theo dõi. Trả về khi stop đóng.
 func startBot(stop <-chan struct{}) {
 	qLoad(loadCfg(), time.Now()) // 🔄 trước vòng nghe lệnh: chưa ai kịp gửi mã mới
+	cardsLoad(loadCfg(), time.Now())
+	bgGo("thẻ mã", func() { cardsLoop(stop) })
 	bgGo("hàng đợi in cũ", func() { qAskLoop(stop) })
 	bgGo("dọn tin cũ", func() { sweeper(stop) })
 	bgGo("in từ máy kho", func() { rawListen(stop) }) // 🖥 máy in «Tem GHN» trên máy kho → trạm in

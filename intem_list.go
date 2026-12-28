@@ -568,6 +568,7 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			return
 		}
 		qSave()
+		cardsKick()
 		answer("Đã bỏ.")
 		listEdit(cfg, chat, msgID, "✖️ Đã bỏ, không in.", nil)
 	case listGo, listRest:
@@ -612,6 +613,7 @@ func cardGo(cfg Config, j *printJob, act string, to chatTarget, from, name strin
 		j.taken = j.state != jobCard
 		listMu.Unlock()
 	}
+	cardsKick()
 	return msg
 }
 

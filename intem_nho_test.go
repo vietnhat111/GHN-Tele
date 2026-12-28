@@ -15,6 +15,7 @@ func (r *listRig) restart() {
 	listJobs, qWait, qRun, qKept, qPause, qHeld, qHeldBy = map[string]*printJob{}, nil, nil, nil, "", false, ""
 	listMu.Unlock()
 	qLoad(r.cfg, time.Now())
+	cardsLoad(r.cfg, time.Now())
 	qAskKept(r.cfg)
 }
 

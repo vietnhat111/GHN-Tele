@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.119.1",
+		Fixed: []string{
+			"🗂 Bot khởi động lại hay cập nhật xong, thẻ mã chưa bấm vẫn dùng được nút In, Xem mã, Bỏ, khỏi gửi lại mã. Thẻ giữ 2 giờ từ lúc gửi như trước.",
+		},
+	},
 	{Ver: "2.119.0",
 		New: []string{
 			"👀 Xem tem ở nhóm: ảnh vào chat riêng của người bấm, nhóm chỉ có một câu báo rồi tự xoá sau 2 phút. Dưới ảnh có nút 🖨 In giấy. Ai chưa mở bot thì bấm Start một lần là có ảnh.",
