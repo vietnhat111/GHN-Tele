@@ -345,7 +345,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	case next != nil:
 		rows = [][]btn{{next.btn(fmt.Sprintf("▶️ In tiếp %d tem", len(res.Rest)), listGo), next.btn("✖️ Bỏ", listDrop)}}
 	case len(j.codes) == 1 && !res.Old && len(res.Bad) == 0:
-		rows = [][]btn{{{"🖨 In thêm 1 tem", menuPrefix + menuMore + ":" + j.codes[0]}, photoBtn(j.codes[0])}}
+		rows = [][]btn{{moreBtn(j.codes[0], j.From), photoBtn(j.codes[0], j.From)}}
 	}
 	var keys map[string]interface{}
 	if rows != nil {
@@ -449,7 +449,7 @@ func qRush(j *printJob) string {
 	return ""
 }
 
-// qDrop: bỏ 1 lượt đang chờ hoặc 1 thẻ chưa bấm in. Lượt đang chờ hay đang tạm dừng thì chỉ người gửi hoặc chủ app.
+// qDrop: bỏ 1 lượt đang chờ hoặc 1 thẻ chưa bấm in. Chỉ người gửi hoặc chủ app.
 func qDrop(id, from string, owner bool) (msg string) {
 	listMu.Lock()
 	defer listMu.Unlock()
@@ -459,7 +459,7 @@ func qDrop(id, from string, owner bool) (msg string) {
 		return ""
 	case j.state == jobRun:
 		return "Em đang in lượt này rồi."
-	case (j.state == jobWait || j.long) && !owner && j.From != from:
+	case notSender(j.From, from, owner):
 		return "Lượt này của " + j.Name + ", để " + j.Name + " bỏ nha."
 	}
 	j.state = jobDone

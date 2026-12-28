@@ -19,7 +19,25 @@ const (
 	temKeepMax = 40
 )
 
-func photoBtn(code string) btn { return btn{"👀 Xem tem", menuPrefix + photoAct + ":" + code} }
+// from = người gửi mã: chỉ người đó và chủ app bấm được.
+func photoBtn(code, from string) btn { return btn{"👀 Xem tem", codeData(photoAct, code, from)} }
+
+func moreBtn(code, from string) btn {
+	return btn{"🖨 In thêm 1 tem", codeData(menuMore, code, from)}
+}
+
+func codeData(act, code, from string) string {
+	d := menuPrefix + act + ":" + code
+	if from != "" {
+		d += ":" + from
+	}
+	return d
+}
+
+const notYours = "Mã này người khác gửi. Anh em gửi lại mã là có nút của mình nha."
+
+// notSender: thuần — người bấm không phải người gửi mã. from rỗng = không rõ ai gửi, ai có quyền in cũng bấm được.
+func notSender(from, presser string, owner bool) bool { return from != "" && from != presser && !owner }
 
 // teamPrint: /in MÃ trong nhóm → vào hàng đợi in. Trả câu nhắn, "" = đã tự gửi tin.
 func teamPrint(cfg Config, who intemWho, codes []string, again bool, now time.Time) string {

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.118.1",
+		Fixed: []string{
+			"🔒 Gửi mã hay ảnh lên nhóm: nút In giấy, Xem tem, In thêm, Bỏ chỉ người gửi và chủ app bấm được. Người khác cần thì gửi lại mã.",
+		},
+	},
 	{Ver: "2.118.0",
 		New: []string{
 			"⬆️ Ở trạm in có nút In trước cho lượt gấp. Máy đang dừng cũng bấm được, chạy lại là lượt đó đi trước.",

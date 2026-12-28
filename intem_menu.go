@@ -197,6 +197,7 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		listEdit(cfg, chat, int64(cb.Message.MessageID), text, kb(rows...))
 		return
 	}
+	code, from, _ := strings.Cut(code, ":")
 	act, ok := menuActs[id]
 	args := strings.Fields(act.Args)
 	if id == menuMore || id == photoAct {
@@ -210,7 +211,11 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		answer("🔒 Mục này chỉ chủ app dùng, trong chat riêng.")
 		return
 	}
-	key := chat.chat + "|" + cb.Data
+	if notSender(from, rawIDString(cb.From.ID), owner) {
+		answer(notYours)
+		return
+	}
+	key := strings.TrimSuffix(chat.chat+"|"+id+":"+code, ":")
 	if !menuTake(key, now) {
 		answer("Em đang làm rồi, chờ chút nha.")
 		return

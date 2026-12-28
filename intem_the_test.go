@@ -59,7 +59,10 @@ func TestViewCard(t *testing.T) {
 		t.Error("không được gửi thêm tin")
 	}
 	see("xem0")
-	r.press(id+listRest, "3", "-100")
+	if m := r.press(id+listRest, "3", "-100"); m != notYours {
+		t.Error("người khác xem mã được chứ không in được:", m)
+	}
+	r.press(id+listRest, "42", "-100") // chủ app in giúp
 	listWG.Wait()
 	if n := len(strings.Fields(r.got())); n != 106 {
 		t.Error(n)
@@ -87,6 +90,57 @@ func TestCardFitsTelegram(t *testing.T) {
 	for _, d := range keyData(listCardKeys(j)) {
 		if len(d) > 64 {
 			t.Error(d)
+		}
+	}
+}
+
+// Gửi mã trong nhóm: In giấy, Xem tem, In thêm, Bỏ chỉ người gửi và chủ app bấm được. Chủ app in giúp thì vẫn là của người gửi.
+func TestOnlySenderPresses(t *testing.T) {
+	for _, presser := range []string{"1", "42"} {
+		r := newListRig(t)
+		sent := 0
+		photoMu.Lock()
+		photoLive = map[string]time.Time{} // ảnh ở vòng trước còn «trong nhóm»
+		photoMu.Unlock()
+		menuMu.Lock()
+		menuBusy = map[string]time.Time{}
+		menuMu.Unlock()
+		tgSendPhotos = func(string, chatTarget, []temShot, string, map[string]interface{}) ([]int64, error) {
+			sent++
+			return []int64{501}, nil
+		}
+		listOpen(r.cfg, as("Nhật", "1"), listText{Codes: []string{"GRLTST01"}}, false, false, time.Now())
+		see := codeData(photoAct, "GRLTST01", "1")
+		if !strings.Contains(r.log(), see) {
+			t.Fatal(r.log())
+		}
+		for what, m := range map[string]string{"xem": r.menu(see, "2", "-100"), "in": r.press(r.lastKey(listGo), "2", "-100")} {
+			if m != notYours {
+				t.Error(what, m)
+			}
+		}
+		id := strings.TrimSuffix(r.lastKey(listGo), listGo)
+		if m := r.press(id+listDrop, "2", "-100"); !strings.Contains(m, "của Nhật") {
+			t.Error("bỏ:", m)
+		}
+		if r.got() != "" || sent != 0 {
+			t.Fatal("người khác bấm mà vẫn chạy", r.got(), sent)
+		}
+		r.menu(see, presser, "-100")
+		r.press(id+listGo, presser, "-100")
+		listWG.Wait()
+		more := codeData(menuMore, "GRLTST01", "1")
+		if s := lastText(r.log()); r.got() != "GRLTST01" || sent != 1 || !strings.Contains(s, "cho Nhật") || !strings.Contains(s, more) {
+			t.Fatal(presser, r.got(), sent, s)
+		}
+		if m := r.menu(more, "2", "-100"); m != notYours {
+			t.Error("in thêm:", m)
+		}
+		if r.menu(more, "1", "-100"); r.got() != "GRLTST01 GRLTST01" {
+			t.Error(r.got())
+		}
+		if m := r.menu(menuPrefix+photoAct+":GRLTST02", "2", "-100"); m == notYours {
+			t.Error("nút từ bản cũ không ghi người gửi: vẫn bấm được")
 		}
 	}
 }

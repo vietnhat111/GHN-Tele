@@ -314,7 +314,7 @@ func listCardKeys(j *printJob) map[string]interface{} {
 		if rest == 0 {
 			text = "🖨 In lại"
 		}
-		return kb([]btn{{text, data(listGo)}, photoBtn(j.L.Codes[0])})
+		return kb([]btn{{text, data(listGo)}, photoBtn(j.L.Codes[0], j.From)})
 	}
 	first := []btn{{fmt.Sprintf("🖨 In %d tem", n), data(listGo)}}
 	switch {
@@ -575,17 +575,22 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			return
 		}
 		listMu.Lock()
+		if j.state == jobCard && !j.long && notSender(j.From, from, owner) {
+			listMu.Unlock()
+			answer(notYours)
+			return
+		}
 		if j.state == jobCard {
 			j.codes, j.again = j.L.Codes, j.again || len(j.Rest) < len(j.L.Codes)
 			if act == listRest {
 				j.codes, j.again = j.Rest, false
 			}
 			j.cfg, j.to, j.taken = cfg, chat, true
-			if !j.long { // bấm In tiếp giúp thì lượt vẫn là của người gửi
+			if j.From == "" && !j.long { // danh sách từ điện thoại: của người bấm. Chủ app bấm giúp thì vẫn là của người gửi
 				j.From = from
-			}
-			if s := friendlyName(cb.From.display()); s != "" && !j.long {
-				j.Name = s
+				if s := friendlyName(cb.From.display()); s != "" {
+					j.Name = s
+				}
 			}
 		}
 		listMu.Unlock()
