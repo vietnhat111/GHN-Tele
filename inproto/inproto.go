@@ -49,8 +49,48 @@ const (
 	OpDriver = "driver"    // khám driver, máy in
 	OpFile   = "goidriver" // xin bộ driver của máy in tem, từng khúc (Job/Part)
 	OpMode   = "caidatin"  // cài đặt in (DEVMODE) và khổ giấy của máy in tem
+	OpBoard  = "bang"      // bot gửi tình hình hàng đợi in cho cửa sổ trạm (Board)
 	OpRaw    = "tho"       // dữ liệu driver từ máy kho, chuyển nguyên vẹn tới máy in (Gz + Job/Part/Last)
 )
+
+// Việc người đứng ở trạm in bấm, bot làm (Reply.Cmds của OpWait).
+const (
+	DoPause  = "dung"  // dừng cả máy sau tem đang in
+	DoResume = "tiep"  // chạy tiếp từ chỗ dừng
+	DoDrop   = "xoa"   // bỏ lượt ID
+	DoAgain  = "inlai" // in lại tem mã ID
+)
+
+// Cmd: 1 việc. Chỉ giao 1 lần, để lâu thì bỏ, không lưu ra đĩa: lệnh cũ không được tự chạy.
+type Cmd struct {
+	Do string `json:"do"`
+	ID string `json:"id,omitempty"`
+}
+
+// BoardJob: 1 lượt in, không có thông tin khách.
+type BoardJob struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Done  int    `json:"done,omitempty"`
+	Total int    `json:"total,omitempty"` // 0 = không rõ mấy tem
+}
+
+// Left: số tem còn lại.
+func (j BoardJob) Left() int { return max(j.Total-j.Done, 0) }
+
+const BoardWaitMax = 20
+
+// Board: tình hình hàng đợi in của bot.
+type Board struct {
+	Now    *BoardJob  `json:"now,omitempty"` // đang in, hay lượt đầu hàng lúc tạm dừng
+	Wait   []BoardJob `json:"wait,omitempty"`
+	More   int        `json:"more,omitempty"` // còn bấy nhiêu lượt không kể tên
+	Paused bool       `json:"paused,omitempty"`
+	By     string     `json:"by,omitempty"`  // ai bấm tạm dừng; rỗng = máy in có chuyện
+	Eta    int        `json:"eta,omitempty"` // lượt đang in còn mấy phút
+	Say    string     `json:"say,omitempty"` // câu báo ở cửa sổ trạm
+	SayID  int64      `json:"sayId,omitempty"`
+}
 
 // Cuộn giấy (OpRoll): việc cần làm.
 const (
@@ -185,6 +225,7 @@ type Request struct {
 	Part  int    `json:"part,omitempty"`
 	Last  bool   `json:"last,omitempty"`
 	Roll  string `json:"roll,omitempty"` // OpRoll
+	Board *Board `json:"board,omitempty"`
 	Size  int    `json:"size,omitempty"`
 }
 
@@ -198,6 +239,7 @@ type Reply struct {
 	Locked  bool        `json:"locked,omitempty"` // có đặt PIN
 	Driver  string      `json:"driver,omitempty"` // OpHello: driver của máy in tem
 	Notices []Notice    `json:"notices,omitempty"`
+	Cmds    []Cmd       `json:"cmds,omitempty"`  // OpWait
 	Probe   *DriverInfo `json:"probe,omitempty"` // OpDriver
 	Roll    *RollInfo   `json:"roll,omitempty"`  // OpRoll
 	Mode    []byte      `json:"mode,omitempty"`  // OpMode, kèm Probe.Set

@@ -94,7 +94,7 @@ func doneCallback(cfg Config, id, act string, to chatTarget, msgID int64) string
 
 // clean: thuần — cả danh sách đã ra giấy, không còn gì phải dò lại.
 func (r listResult) clean() bool {
-	return !r.Old && len(r.Rest)+len(r.Bad)+len(r.Unsure)+r.Queued == 0
+	return !r.Old && !r.Cut && len(r.Rest)+len(r.Bad)+len(r.Unsure)+r.Queued == 0
 }
 
 // sourceDone: xoá các tin chứa danh sách; không xoá được thì thả 👌 vào tin cuối.

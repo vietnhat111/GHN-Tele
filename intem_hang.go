@@ -2,6 +2,7 @@ package main
 
 // ⏳ Hàng đợi in chung (2.105.0): ai gửi trước in trước, in trọn phần người này rồi mới tới người kia.
 // «In trước» chen ngay sau tem đang in. Máy in có chuyện thì cả hàng dừng, giữ nguyên thứ tự, bấm In tiếp là chạy lại.
+// ⏸ Tạm dừng (2.115.0) là dừng cả máy: lượt đang dở giữ chỗ đầu hàng, bấm In tiếp thì chạy nốt rồi mới tới lượt sau.
 // 1 luồng thợ duy nhất (qWork) đụng tới máy in; mọi trạng thái giữ bằng listMu, tin nhắn của từng lượt giữ bằng printJob.msg.
 
 import (
@@ -24,7 +25,9 @@ var (
 	qWait   []*printJob // đang chờ, đúng thứ tự
 	qRun    []*printJob // đang in; có 2 khi 1 lượt gấp chen vào giữa
 	qWorker bool
-	qPause  string // khác rỗng = hàng đang dừng vì máy in (HTML)
+	qPause  string // khác rỗng = hàng đang dừng, vì sao (HTML)
+	qHeld   bool   // … vì có người bấm Tạm dừng: chỉ bấm In tiếp mới chạy lại
+	qHeldBy string
 )
 
 // listIdle: không có gì đang in hay sắp in → được cập nhật bot, nâng cấp trạm in.
@@ -34,10 +37,41 @@ func listIdle() bool {
 	return len(qRun) == 0 && (len(qWait) == 0 || qPause != "")
 }
 
+// qSettleLocked: không còn gì để in thì thôi dừng, khỏi kẹt người gửi sau (giữ listMu).
+func qSettleLocked() {
+	if len(qRun)+len(qWait) == 0 && rawQ.empty() {
+		qPause, qHeld, qHeldBy = "", false, ""
+	}
+}
+
+func qHoldLocked(who string) { qPause, qHeld, qHeldBy = "Theo lệnh của "+esc(who)+".", true, who }
+
+// qHold: dừng cả máy sau tem đang in. false = không có gì để dừng.
+func qHold(who string) bool {
+	listMu.Lock()
+	defer listMu.Unlock()
+	qSettleLocked()
+	if len(qRun)+len(qWait) == 0 && rawQ.empty() {
+		return false
+	}
+	if qPause == "" { // đang dừng vì máy in thì giữ lý do đó
+		qHoldLocked(who)
+	}
+	return true
+}
+
+// qHeldNow: cả lệnh từ máy kho cũng phải đợi.
+func qHeldNow() (who string, held bool) {
+	listMu.Lock()
+	defer listMu.Unlock()
+	return qHeldBy, qHeld
+}
+
 // qAdd: xếp 1 lượt vào hàng (giữ j.msg). ahead = số lượt đứng trước. msg khác rỗng = chưa nhận được.
 func qAdd(j *printJob, owner bool, now time.Time) (ahead int, pause, msg string) {
 	listMu.Lock()
 	defer listMu.Unlock()
+	qSettleLocked()
 	switch {
 	case j.state == jobWait:
 		return 0, "", "Lượt này đang chờ in rồi."
@@ -50,7 +84,6 @@ func qAdd(j *printJob, owner bool, now time.Time) (ahead int, pause, msg string)
 		return 0, "", msg
 	}
 	j.state, j.queued = jobWait, now
-	j.stop = make(chan struct{})
 	ahead = len(qRun) + len(qWait)
 	qWait = append(qWait, j)
 	qKickLocked(j.cfg)
@@ -70,14 +103,19 @@ func qKickLocked(cfg Config) {
 	})
 }
 
-// qResume: người dùng bấm In tiếp sau khi xử lý máy in.
+// qResume: người dùng bấm In tiếp.
 func qResume(cfg Config) bool {
 	listMu.Lock()
 	defer listMu.Unlock()
-	if len(qWait) == 0 {
+	if len(qWait) == 0 && qPause == "" {
 		return false
 	}
-	qPause = ""
+	if qHeld { // cố ý dừng: các lượt chờ phía sau không bị tính là cũ
+		for _, j := range qWait {
+			j.long = true
+		}
+	}
+	qPause, qHeld, qHeldBy = "", false, ""
 	qKickLocked(cfg)
 	return true
 }
@@ -85,11 +123,16 @@ func qResume(cfg Config) bool {
 func qWork(cfg Config) {
 	listMu.Lock()
 	paused := qPause
+	if qHeld {
+		qWorker = false
+		listMu.Unlock()
+		return
+	}
 	listMu.Unlock()
 	if paused != "" { // có người gửi thêm lúc hàng đang dừng: máy in sẵn sàng lại rồi thì chạy luôn
 		_, _, r, err := stationOpen(freshCfg(cfg))
 		listMu.Lock()
-		if err != nil || !r.OK {
+		if err != nil || !r.OK || qHeld {
 			if qPause != "" {
 				qWorker = false
 				listMu.Unlock()
@@ -130,7 +173,7 @@ func qTake(onlyRush bool) *printJob {
 }
 
 // qBetween: gọi trước mỗi tem của host: in các lượt gấp. Trả lý do nếu hàng phải dừng.
-func qBetween(host *printJob) string {
+func qBetween(host *printJob) (why string, held bool) {
 	for {
 		j := qTake(true)
 		if j == nil {
@@ -140,12 +183,13 @@ func qBetween(host *printJob) string {
 	}
 	listMu.Lock()
 	defer listMu.Unlock()
-	return qPause
+	return qPause, qHeld
 }
 
 // qPrint: in 1 lượt rồi báo kết quả. host = lượt đang in dở bị chen vào.
 func qPrint(j, host *printJob) {
 	cfg, codes := freshCfg(j.cfg), j.codes
+	held, cut := false, false
 	res := listResult{Total: len(codes), Rest: codes, Why: "⚠️ Em gặp lỗi lạ giữa chừng."}
 	start := time.Now()
 	defer func() { // kể cả khi lỗi lạ: trả máy in cho lượt sau, báo kết quả
@@ -176,11 +220,11 @@ func qPrint(j, host *printJob) {
 		keys = kb([]btn{j.btn("⏸ Tạm dừng", listStop)})
 	}
 	listMu.Lock()
-	j.run, j.at = codes, 0
+	j.run, j.at, j.began = codes, 0, start
 	listMu.Unlock()
 	j.say(cfg, show(0, ""), keys)
 	last := time.Now()
-	res = listRun(cfg, j.Name, codes, j.stop, func(n int, code string) {
+	res = listRun(cfg, j.Name, codes, func(n int, code string) {
 		listMu.Lock()
 		j.done, j.last = n, code
 		j.at, j.live = j.at+1, false
@@ -190,23 +234,31 @@ func qPrint(j, host *printJob) {
 			j.say(cfg, show(n, code), keys)
 		}
 	}, func(i int) string {
+		why := ""
 		if host == nil { // lượt gấp không bị chen tiếp
-			if why := qBetween(j); why != "" {
-				return why
-			}
+			why, held = qBetween(j)
 		}
 		listMu.Lock()
+		if host != nil {
+			why, held = qPause, qHeld
+		}
+		if cut = j.cut != ""; cut {
+			why = "Đã xoá ở " + j.cut + "."
+		}
+		if why != "" {
+			listMu.Unlock()
+			return why
+		}
 		j.at, j.live, j.liveAt = i, true, time.Now()
 		listMu.Unlock()
 		qSave() // ghi trước khi in: bot tắt ngang thì biết tem nào phải nhìn lại giấy
 		return ""
 	})
 	res.Skipped = len(j.codes) - len(codes)
-	listMu.Lock()
-	if res.Why == whyStop && j.stopBy != "" {
-		res.Why = "Theo lệnh của " + esc(j.stopBy) + "."
+	if res.Held = held && res.Halt; cut {
+		res.Why += fmt.Sprintf(" Bỏ %d tem chưa in.", len(res.Rest))
+		res.Cut, res.Halt, res.Held, res.Rest = true, false, false, nil
 	}
-	listMu.Unlock()
 	if len(codes) == 1 {
 		res.One = codes[0]
 	}
@@ -224,7 +276,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	hold := j.hold || len(j.L.Bad) > 0 || j.L.Miss > 0 || len(res.Bad)+len(res.Unsure)+res.Queued > 0
 	var next *printJob
 	if len(res.Rest) > 0 {
-		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold, long: true, queued: time.Now()}
+		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold, long: true, queued: time.Now(), quiet: j.quiet, base: j.base + res.Total - len(res.Rest)}
 		listPut(next, time.Now())
 		next.msg.Lock() // chưa có tin thì chưa ai được sửa
 		defer next.msg.Unlock()
@@ -239,9 +291,11 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 		host.mixed = append(host.mixed, fmt.Sprintf("⚡ Có %d tem của %s nằm giữa xấp này, ngay sau <code>%s</code>.", n, esc(j.Name), esc(host.last)))
 	}
 	if res.Halt && (next != nil || len(qWait) > 0) {
-		qPause = res.Why
+		if !res.Held { // có người bấm: qHold đã đặt rồi, mà vừa bấm In tiếp thì thôi
+			qPause = res.Why
+		}
 		if next != nil { // phần còn lại giữ chỗ đầu hàng
-			next.state, next.queued, next.stop = jobWait, time.Now(), make(chan struct{})
+			next.state, next.queued = jobWait, time.Now()
 			qWait = slices.Insert(qWait, 0, next)
 		}
 	}
@@ -249,15 +303,23 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	if next != nil && next.state == jobWait {
 		waiting--
 	}
+	qSettleLocked()
+	stopped := qPause != ""
 	listMu.Unlock()
 	qSave()
 
 	logf("[in] Lượt %d tem: in %d, lỗi %d, còn %d", res.Total, res.Done+res.Queued, len(res.Bad), len(res.Rest))
+	if j.quiet { // người bấm đang đứng ở trạm in
+		if len(res.Bad) > 0 {
+			boardSay("Chưa in lại được " + res.Bad[0] + ": " + res.BadWhy[0])
+		}
+		return
+	}
 	text := listDoneText(res, j.Name)
 	var rows [][]btn
 	switch {
-	case res.Halt && waiting > 0 && next == nil:
-		text += fmt.Sprintf("\n⏳ Còn %d lượt đang chờ. Xem lại máy in rồi bấm In tiếp.", waiting)
+	case stopped && waiting > 0 && next == nil:
+		text += fmt.Sprintf("\n⏳ Máy in đang dừng, còn %d lượt đang chờ. Xem lại máy in rồi bấm In tiếp.", waiting)
 		rows = [][]btn{{{"▶️ In tiếp", listPrefix + "0:" + listResume}}}
 	case next != nil && res.Halt:
 		if waiting > 0 {
@@ -319,6 +381,9 @@ func (j *printJob) say(cfg Config, text string, keys map[string]interface{}) {
 }
 
 func (j *printJob) sayLocked(cfg Config, text string, keys map[string]interface{}) {
+	if j.quiet {
+		return
+	}
 	if j.msgID != 0 {
 		listEdit(cfg, j.to, j.msgID, text, keys)
 		return
@@ -386,17 +451,37 @@ func qDrop(id, from string, owner bool) (msg string) {
 	j.state = jobDone
 	delete(listJobs, id)
 	qWait = slices.DeleteFunc(qWait, func(x *printJob) bool { return x == j })
-	if len(qWait) == 0 {
-		qPause = ""
-	}
+	qSettleLocked()
 	return ""
+}
+
+// qKill: bấm Xoá ở trạm in (đã qua PIN). Đang in thì dừng sau tem này và bỏ phần còn lại.
+func qKill(id, where string) bool {
+	listMu.Lock()
+	j := listJobs[id]
+	if j != nil && j.state == jobRun {
+		j.cut = where
+		listMu.Unlock()
+		return true
+	}
+	ok := j != nil && j.state == jobWait
+	listMu.Unlock()
+	if !ok || qDrop(id, "", true) != "" {
+		return false
+	}
+	qSave()
+	safeGo("báo xoá lượt in", func() {
+		j.say(freshCfg(j.cfg), fmt.Sprintf("✖️ Đã xoá ở %s: %d tem chưa in của %s.", esc(where), len(j.codes), esc(j.Name)), nil)
+	})
+	return true
 }
 
 // qClear: chủ app huỷ mọi lượt đang chờ. Trả số lượt đã huỷ.
 func qClear() int {
 	listMu.Lock()
 	l := append(qWait, qKept...)
-	qWait, qKept, qPause = nil, nil, ""
+	qWait, qKept = nil, nil
+	qSettleLocked()
 	for _, j := range l {
 		j.state = jobDone
 		delete(listJobs, j.ID)
@@ -428,7 +513,7 @@ func qText() string {
 		l = append(l, fmt.Sprintf("%d. %s · %d tem", i+1, esc(j.Name), len(j.codes)))
 	}
 	for _, j := range parkedLocked(time.Now()) {
-		l = append(l, fmt.Sprintf("⏸ %s đang tạm dừng: còn %d tem, bấm In tiếp ở tin kết quả.", esc(j.Name), len(j.codes)))
+		l = append(l, fmt.Sprintf("⏸ %s còn %d tem chưa in, bấm In tiếp ở tin kết quả.", esc(j.Name), len(j.codes)))
 	}
 	if n := len(qKept); n > 0 {
 		l = append(l, fmt.Sprintf("🔄 %d lượt còn từ trước lúc em khởi động lại, bấm In tiếp ở tin em đã hỏi.", n))

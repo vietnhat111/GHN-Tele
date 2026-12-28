@@ -40,6 +40,8 @@ type keptJob struct {
 	Long   bool      `json:"long,omitempty"`
 	ID     string    `json:"id,omitempty"`   // lượt đang tạm dừng: nút In tiếp mang số này
 	Card   int64     `json:"card,omitempty"` // tin có nút đó
+	Held   string    `json:"held,omitempty"` // cả hàng đang tạm dừng, ai bấm: mở lại vẫn dừng, không hỏi
+	Base   int       `json:"base,omitempty"`
 }
 
 var (
@@ -51,7 +53,10 @@ func keptPath() string { return filepath.Join(exeDir, "hangin.json") }
 
 // keptOf: 1 lượt → phần còn phải in (giữ listMu).
 func keptOf(j *printJob) keptJob {
-	k := keptJob{Codes: j.codes, Live: j.unsure, LiveAt: j.liveAt, Name: j.Name, From: j.From, Chat: j.to.chat, Thread: j.to.thread, Again: j.again, Queued: j.queued, Src: j.src, All: j.all, Hold: j.hold || len(j.L.Bad) > 0, Long: j.long}
+	k := keptJob{Codes: j.codes, Live: j.unsure, LiveAt: j.liveAt, Name: j.Name, From: j.From, Chat: j.to.chat, Thread: j.to.thread, Again: j.again, Queued: j.queued, Src: j.src, All: j.all, Hold: j.hold || len(j.L.Bad) > 0, Long: j.long, Base: j.base}
+	if qHeld && j.state != jobCard {
+		k.ID, k.Card, k.Held, k.Long = j.ID, j.cardID, qHeldBy, true
+	}
 	if j.state == jobCard && j.cardID != 0 {
 		k.ID, k.Card = j.ID, j.cardID
 	}
@@ -160,11 +165,16 @@ func qLoad(cfg Config, now time.Time) {
 			continue
 		}
 		j := &printJob{L: listText{Codes: codes}, Rest: codes, Name: k.Name, From: k.From, codes: codes, again: k.Again,
-			unsure: unsure, liveAt: k.LiveAt, queued: k.Queued, src: k.Src, all: k.All, hold: k.Hold || unsure != "", long: k.Long, cfg: cfg, to: chatTarget{chat: k.Chat, thread: k.Thread}}
-		if k.ID != "" { // đang tạm dừng: nút ở tin cũ vẫn dùng được, khỏi hỏi lại
+			unsure: unsure, liveAt: k.LiveAt, queued: k.Queued, src: k.Src, all: k.All, base: k.Base, hold: k.Hold || unsure != "", long: k.Long, cfg: cfg, to: chatTarget{chat: k.Chat, thread: k.Thread}}
+		if k.ID != "" && (k.Held == "" || unsure == "") { // đang tạm dừng: nút ở tin cũ vẫn dùng được, khỏi hỏi lại
 			j.ID, j.At, j.msgID, j.cardID = k.ID, k.Queued, k.Card, k.Card
 			listMu.Lock()
 			listJobs[j.ID] = j
+			if k.Held != "" {
+				j.state = jobWait
+				qWait = append(qWait, j)
+				qHoldLocked(k.Held)
+			}
 			listMu.Unlock()
 			continue
 		}

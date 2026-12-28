@@ -1,5 +1,11 @@
 # Trạm in GHN
 
+## 1.19.0
+- Cửa sổ thành trình quản lý in: thấy lượt đang in tới tem mấy, còn khoảng bao lâu, ai đang chờ, tem nào vừa in.
+- Tạm dừng là dừng cả máy sau tem đang in, Tiếp tục thì chạy nốt lượt dở rồi tới lượt sau. Ai cũng bấm được.
+- Xóa lượt in và In lại từng tem: phải nhập PIN. Máy chưa đặt PIN thì hỏi Có / Không.
+- Chỉ hiện mã đơn, tên người gửi, số tem. Bot mất liên lạc quá 3 phút thì cửa sổ về như cũ.
+
 ## 1.18.2
 - Bluetooth: xin gói to nhất, vùng nhận 1 MB. Đọc mã sau 0,4 giây ngừng thay vì 1,5 giây.
 - Trả lời thêm câu hỏi còn giấy (ESC v). Đo riêng thời gian truyền và thời gian app nghỉ.

@@ -42,7 +42,15 @@ func stationListenOnce(cfg Config) time.Duration {
 	}
 	r, err := stationCall(cfg.StationAddr, key, inproto.Request{Op: inproto.OpWait, Ack: cfg.StationSeen}, listenWait)
 	if err != nil {
+		boardVer.Store("") // nối lại được thì gửi bảng từ đầu, trạm có thể vừa mở lại
+		boardMu.Lock()
+		boardForce = true
+		boardMu.Unlock()
 		return listenRetry
+	}
+	boardVer.Store(r.Ver)
+	for _, c := range r.Cmds {
+		stationOrder(cfg, c, time.Now())
 	}
 	if !r.OK {
 		return listenOld
@@ -112,7 +120,7 @@ func lockCommand(cfg Config, args []string, private bool) string {
 	}
 	if len(args) == 0 {
 		if r.Locked {
-			return "🔐 Trạm in <b>đang khoá PIN</b>: đổi máy in, mã ghép nối mới, gỡ, thoát đều phải nhập PIN. Đổi PIN: <code>/in khoa số-mới</code> · bỏ: /in khoa tat"
+			return "🔐 Trạm in <b>đang khoá PIN</b>: đổi máy in, xóa lượt in, in lại, mã ghép nối mới, gỡ, thoát đều phải nhập PIN. Đổi PIN: <code>/in khoa số-mới</code> · bỏ: /in khoa tat"
 		}
 		return "🔓 Trạm in <b>chưa khoá PIN</b>. Đặt: <code>/in khoa 4821</code> (4–8 chữ số, em xoá tin ngay). Có người đổi cài đặt thì em vẫn báo anh."
 	}
@@ -125,5 +133,5 @@ func lockCommand(cfg Config, args []string, private bool) string {
 	case off:
 		return "🔓 Đã bỏ PIN trạm in. Có người đổi cài đặt em vẫn báo anh."
 	}
-	return "🔐 Đã đặt PIN cho trạm in, tin có PIN em đã xoá. Đổi máy in, mã ghép nối mới, gỡ, thoát đều phải nhập PIN. Quên thì đặt lại bằng lệnh này."
+	return "🔐 Đã đặt PIN cho trạm in, tin có PIN em đã xoá. Đổi máy in, xóa lượt in, in lại, mã ghép nối mới, gỡ, thoát đều phải nhập PIN. Quên thì đặt lại bằng lệnh này."
 }

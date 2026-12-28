@@ -127,7 +127,7 @@ func newListRig(t *testing.T) *listRig {
 		stationWG.Wait()
 		stationCall, stationPack = oldC, oldP
 		listMu.Lock()
-		listJobs, listHits, qWait, qRun, qKept, qPause = map[string]*printJob{}, nil, nil, nil, nil, ""
+		listJobs, listHits, qWait, qRun, qKept, qPause, qHeld, qHeldBy = map[string]*printJob{}, nil, nil, nil, nil, "", false, ""
 		listMu.Unlock()
 	})
 	sealed, _ := sealSecret("ABCDEFGHJKLM")
@@ -248,7 +248,7 @@ func TestListPrinterTrouble(t *testing.T) {
 		return inproto.Reply{OK: true}, nil
 	}
 	l := []string{"GRLX0001", "GRLX0002", "GRLX0003"}
-	if res := listRun(r.cfg, "Nam", l, make(chan struct{}), func(int, string) {}, func(int) string { return "" }); res.Done != 1 || len(res.Unsure) != 1 || strings.Join(res.Rest, "") != "GRLX0003" {
+	if res := listRun(r.cfg, "Nam", l, func(int, string) {}, func(int) string { return "" }); res.Done != 1 || len(res.Unsure) != 1 || strings.Join(res.Rest, "") != "GRLX0003" {
 		t.Errorf("%+v", res)
 	}
 }
@@ -283,11 +283,16 @@ func TestListStopAndLimits(t *testing.T) {
 	}
 	close(hold)
 	listWG.Wait()
-	if s := r.log(); r.got() != strings.Join(codes[:3], " ")+" GRLY0001 GRLY0002" || !strings.Contains(s, "In tiếp 27 tem") {
-		t.Fatal(r.got(), s)
+	if s := r.log(); r.got() != strings.Join(codes[:3], " ") || !strings.Contains(s, "In tiếp 27 tem") || !strings.Contains(s, "còn 1 lượt") {
+		t.Fatal("tạm dừng là dừng cả máy, lượt sau không được chạy:", r.got(), s)
+	}
+	r.press(r.lastKey(listResume), "42", "42")
+	listWG.Wait()
+	if r.got() != strings.Join(codes, " ")+" GRLY0001 GRLY0002" {
+		t.Fatal("chạy nốt lượt dở rồi mới tới lượt sau:", r.got())
 	}
 
-	if res := listRun(r.cfg, "Nam", []string{"BAD0001", "BAD0002", "BAD0003", "BAD0004", "BAD0005", "GRLZ0001"}, make(chan struct{}), func(int, string) {}, func(int) string { return "" }); len(res.Rest) != 6 || len(res.Bad) != 0 || res.Why == "" {
+	if res := listRun(r.cfg, "Nam", []string{"BAD0001", "BAD0002", "BAD0003", "BAD0004", "BAD0005", "GRLZ0001"}, func(int, string) {}, func(int) string { return "" }); len(res.Rest) != 6 || len(res.Bad) != 0 || res.Why == "" {
 		t.Errorf("hỏng liền 5 mã thì dừng: %+v", res)
 	}
 	r.left = 10

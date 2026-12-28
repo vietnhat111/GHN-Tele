@@ -26,6 +26,7 @@ const (
 	rawIdle     = 2 * time.Minute // phần mềm ngừng gửi lâu quá thì bỏ
 	rawRetry    = 15 * time.Second
 	rawFarRetry = time.Minute      // không thấy trạm in: mỗi lần thử là dò cả mạng → thưa hơn
+	rawHeldWait = 2 * time.Second  // đang tạm dừng: xem lại có ai bấm In tiếp chưa
 	rawKeep     = 30 * time.Minute // kẹt lâu hơn thì bỏ
 	rawQueueMax = 1000
 	rawBytesMax = 256 << 20        // sau khi nén
@@ -582,6 +583,13 @@ func rawStep(cfg Config, now time.Time) time.Duration {
 	j, ok := rawQ.first()
 	if !ok {
 		return rawIdleWait
+	}
+	if who, held := qHeldNow(); held { // có người bấm Tạm dừng: đợi, quá 30 phút vẫn bỏ như lúc kẹt
+		if gone, _ := rawQ.block(who+" bấm tạm dừng", now); gone > 0 {
+			khoLog(khoRun{Lost: gone}, time.Now())
+			rawTell(fmt.Sprintf("🗑 Em bỏ %d lệnh in từ máy kho vì tạm dừng quá 30 phút.", gone), nil)
+		}
+		return rawHeldWait
 	}
 	sent, err := rawSend(cfg, j)
 	switch {

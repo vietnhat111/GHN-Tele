@@ -29,7 +29,6 @@ const (
 
 	listGo, listRest, listStop, listDrop, listRush, listResume = "in", "con", "dung", "bo", "gap", "chay"
 
-	whyStop = "Có người bấm tạm dừng."
 	listOld = "Nút này cũ rồi, gửi lại mã giúp em nha."
 )
 
@@ -127,12 +126,13 @@ type printJob struct {
 	mixed  []string // tem người khác chen vào giữa
 	cfg    Config
 	to     chatTarget
-	stop   chan struct{}
-	once   sync.Once
 	src    []int64   // các tin chứa danh sách, in đủ hết thì xoá
 	all    []string  // cả danh sách lúc bấm in, kể cả phần đã in ở lượt trước
 	long   bool      // phần còn lại của lượt bị dừng: giữ tới hết ngày
-	stopBy string    // ai bấm tạm dừng
+	base   int       // số mã đã xong ở các đoạn trước của lượt này
+	began  time.Time // bắt đầu in đoạn này
+	cut    string    // ai bấm xoá lúc đang in
+	quiet  bool      // bấm từ trạm in: không nhắn Telegram, có chuyện thì báo ở cửa sổ trạm
 	cardID int64     // tin có nút In tiếp (giữ listMu)
 	hold   bool      // có mã lỗi hay chưa chắc: giữ tin lại để dò
 	run    []string  // các mã thật sự đưa ra máy in, bỏ mã vừa in xong
@@ -345,6 +345,8 @@ type listResult struct {
 	Unsure              []string
 	Why                 string   // vì sao dừng giữa chừng (HTML)
 	Rest                []string // chưa in
+	Cut                 bool     // bị xoá lúc đang in, không in phần còn lại
+	Held                bool     // dừng vì có người bấm Tạm dừng
 	Took                time.Duration
 	Sheets              int      // số tờ giấy
 	Many                []string // mã GHN trả trên 1 tờ
@@ -390,7 +392,9 @@ func listDoneText(r listResult, name string) string {
 		return strings.Join(append([]string{"👌 <b>Không có tem nào phải in</b> cho " + esc(name)}, r.Skip...), "\n")
 	}
 	head := "✅ <b>In xong danh sách"
-	if r.Why != "" || len(r.Rest) > 0 {
+	if r.Cut {
+		head = "✖️ <b>Đã bỏ giữa chừng, danh sách"
+	} else if r.Why != "" || len(r.Rest) > 0 {
 		head = "⏸ <b>Tạm dừng danh sách"
 	} else if r.Done+r.Queued == 0 {
 		head = "⚠️ <b>Chưa in được danh sách"
@@ -533,11 +537,9 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			answer("Danh sách này không còn in nữa.")
 			return
 		}
-		listMu.Lock()
-		j.stopBy = friendlyName(cb.From.display())
-		listMu.Unlock()
-		j.once.Do(func() { close(j.stop) })
-		answer("⏸ Em dừng sau tem đang in.")
+		qHold(friendlyName(cb.From.display()))
+		boardKick()
+		answer("⏸ Em dừng sau tem đang in. Bấm In tiếp mới chạy lại.")
 	case listKeptGo, listKeptDrop:
 		answer(keptCallback(cfg, act, chat, msgID, from, owner, now))
 	case listResume:
@@ -619,7 +621,7 @@ type fetchedTem struct {
 // between: gọi trước khi in codes[i] (cho lượt gấp chen vào), trả lý do nếu phải dừng.
 // who: tên ghi vào sổ in.
 // listRun: lấy tem và in xen kẽ: trong lúc máy in chạy thì tem sau đã được lấy sẵn. Giữ đúng thứ tự.
-func listRun(cfg Config, who string, codes []string, stop <-chan struct{}, step func(done int, code string), between func(i int) string) (res listResult) {
+func listRun(cfg Config, who string, codes []string, step func(done int, code string), between func(i int) string) (res listResult) {
 	res.Total = len(codes)
 	ready, quit := make(chan fetchedTem, listAhead), make(chan struct{})
 	var fetching sync.WaitGroup
@@ -645,25 +647,12 @@ func listRun(cfg Config, who string, codes []string, stop <-chan struct{}, step 
 	defer close(quit)
 	at, streak := 0, 0 // at: mã kế tiếp cần xử lý
 	for {
-		var it fetchedTem
-		var ok bool
-		select {
-		case <-stop:
-			res.Rest, res.Why = codes[at:], whyStop
-			return res
-		case it, ok = <-ready:
-		}
+		it, ok := <-ready
 		if !ok {
 			if at < len(codes) { // luồng lấy tem chết giữa chừng
 				res.Rest, res.Why = codes[at:], "⚠️ Em gặp lỗi lạ lúc lấy tem."
 			}
 			return res
-		}
-		select { // vừa bấm dừng vừa có tem sẵn: dừng
-		case <-stop:
-			res.Rest, res.Why = codes[at:], whyStop
-			return res
-		default:
 		}
 		code := it.shot.code
 		if it.err != nil {

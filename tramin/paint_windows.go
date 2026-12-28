@@ -169,6 +169,8 @@ func (p *painter) block(g uintptr, s shape, lk look) {
 		p.line(g, colEdge, 1, x, y, x+w, y)
 	case shBar:
 		p.round(g, x, y, w, h, 2, colBar, 0)
+	case shFill:
+		p.round(g, x, y, w, h, 4, kindColor[s.Kind][0], 0)
 	case shButton:
 		fill, edge := argb(0), argb(0)
 		hover, down := lk.hover == s.Act && !lk.busy, lk.down == s.Act && !lk.busy

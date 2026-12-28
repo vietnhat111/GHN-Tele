@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"ghn-tele/inproto"
 )
 
 const (
@@ -206,6 +208,9 @@ type actions struct {
 	phone                          func(on bool)
 	beam                           func()        // phát Bluetooth cho điện thoại tìm
 	beaming                        func() string // đang phát với tên gì, "" = không
+	board                          func() (b *inproto.Board, asking bool)
+	order                          func(do, id string) // nhờ bot làm
+	orderCheck                     func()
 }
 
 type ui struct {
@@ -218,6 +223,7 @@ type ui struct {
 	paint                  *painter
 	shapes                 []shape
 	hover, down, focus     action
+	downArg                string // nút đang giữ thuộc lượt nào: danh sách có thể vừa dời chỗ
 	scroll                 int
 	pad                    *pinPad // đang hỏi PIN
 	pending                func()  // việc làm sau khi đúng PIN
@@ -276,6 +282,13 @@ func say(k kind, title, note string) {
 	u.asked = time.Time{} // vừa in xong: hỏi lại máy in ngay
 	u.mu.Unlock()
 	pPostMessage.Call(u.wnd, wmRefresh, 0, 0)
+}
+
+// redraw: hàng đợi in vừa đổi.
+func redraw() {
+	if u := theUI; u != nil {
+		pPostMessage.Call(u.wnd, wmRefresh, 0, 0)
+	}
 }
 
 // quit: gỡ biểu tượng rồi thoát.
@@ -355,9 +368,10 @@ func appIcon(inst uintptr) uintptr {
 func (u *ui) view() view {
 	st := u.act.settings()
 	now := time.Now()
+	board, asking := u.act.board()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return view{St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
+	return view{Board: board, Asking: asking, St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
 		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad, Beam: u.act.beaming()}
 }
 
@@ -375,6 +389,7 @@ func (u *ui) notify(op uintptr, flags uint32, info string) bool {
 // cửa sổ ở thanh tác vụ, không chạy mà không ai thấy.
 func (u *ui) tick() {
 	u.askPrinter()
+	u.act.orderCheck()
 	// phải có biểu tượng rồi mới tự ẩn: người dùng máy luôn thấy trạm in đang chạy
 	if u.added.Load() && u.visible() && tuckNow(u.act.settings(), u.held || u.busy.Load() || u.act.beaming() != "", time.Since(u.touched)) {
 		u.told = true // tự ẩn thì im, khỏi hiện bong bóng
@@ -484,9 +499,11 @@ func (u *ui) draw() {
 }
 
 // at: nút ở toạ độ trong tin chuột.
-func (u *ui) at(l uintptr) action {
+func (u *ui) at(l uintptr) action { return u.shapeAt(l).Act }
+
+func (u *ui) shapeAt(l uintptr) shape {
 	x, y := int(int16(l)), int(int16(l>>16))
-	return hit(u.shapes, int(float64(x)/u.paint.scale), int(float64(y)/u.paint.scale))
+	return hitShape(u.shapes, int(float64(x)/u.paint.scale), int(float64(y)/u.paint.scale))
 }
 
 func (u *ui) mouseMove(l uintptr) {
@@ -507,8 +524,8 @@ func (u *ui) mouseUp(l uintptr) {
 	a := u.down
 	u.down = actNone
 	u.redraw()
-	if a != actNone && a == u.at(l) { // kéo ra ngoài rồi thả = thôi
-		u.press(a)
+	if s := u.shapeAt(l); a != actNone && a == s.Act && s.Arg == u.downArg { // kéo ra ngoài rồi thả = thôi
+		u.press(s)
 	}
 }
 
@@ -542,7 +559,7 @@ func (u *ui) key(vk uintptr) {
 		u.redraw()
 	case vkReturn, vkSpace:
 		if u.focus != actNone {
-			u.press(u.focus)
+			u.press(ofAct(u.shapes, u.focus))
 		}
 	case vkEscape:
 		u.tuck()
@@ -654,8 +671,14 @@ func (u *ui) pickPrinter() {
 }
 
 // press: bấm 1 nút trên cửa sổ.
-func (u *ui) press(a action) {
-	switch a {
+func (u *ui) press(s shape) {
+	switch a := s.Act; a {
+	case actPause:
+		u.order(inproto.DoPause, "")
+	case actGo:
+		u.order(inproto.DoResume, "")
+	case actDrop:
+		u.sure(s.Name, func() { u.order(inproto.DoDrop, s.Arg) })
 	case actTest:
 		u.do(u.act.test)
 	case actOpen:
@@ -674,9 +697,28 @@ func (u *ui) press(a action) {
 		u.moreMenu()
 	case actPhone:
 		u.phoneMenu()
-	default: // phím trên bảng PIN
-		u.padKey(a)
+	default: // phím trên bảng PIN, nút ở từng dòng
+		if a < actRow {
+			u.padKey(a)
+		} else if code, ok := strings.CutPrefix(s.Arg, againMark); ok {
+			u.sure(s.Name, func() { u.order(inproto.DoAgain, code) })
+		} else {
+			u.sure(s.Name, func() { u.order(inproto.DoDrop, s.Arg) })
+		}
 	}
+}
+
+func (u *ui) order(do, id string) {
+	u.act.order(do, id)
+	u.refresh()
+}
+
+// sure: việc khó lấy lại thì phải nhập PIN; máy chưa đặt PIN thì hỏi Có / Không.
+func (u *ui) sure(what string, f func()) {
+	if u.act.settings().PIN == "" && !u.ask(upperFirst(what)+"?") {
+		return
+	}
+	u.guard(what, f)
 }
 
 // guard: có đặt PIN thì hỏi trước, đúng mới làm f. Mỗi lần đúng chỉ mở cho 1 việc.
@@ -807,7 +849,8 @@ func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 		u.redraw()
 		return 0
 	case m == wmLButtonDown:
-		u.down, u.focus = u.at(l), actNone
+		hold := u.shapeAt(l)
+		u.down, u.downArg, u.focus = hold.Act, hold.Arg, actNone
 		pSetCapture.Call(wnd)
 		u.redraw()
 		return 0

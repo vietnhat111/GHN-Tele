@@ -54,7 +54,11 @@ const (
 	actEnter
 	actCancel
 	actPhone              // nhận in từ điện thoại
+	actPause              // dừng cả máy sau tem đang in
+	actGo                 // chạy tiếp
+	actDrop               // xoá lượt đang in
 	actDigit action = 100 // 100…109: phím số
+	actRow   action = 200 // 200…: nút ở từng dòng danh sách
 )
 
 type box4 struct{ X, Y, W, H int }
@@ -69,6 +73,8 @@ type shape struct {
 	Style style
 	Kind  kind
 	Act   action
+	Arg   string // lượt in / mã đơn của nút
+	Name  string // nút này làm gì, để hỏi lại
 }
 
 type shapeType int
@@ -81,7 +87,8 @@ const (
 	shIcon                    // vòng tròn tình trạng
 	shDot                     // chấm màu
 	shLine                    // vạch ngăn
-	shBar                     // thanh cuộn
+	shBar                     // thanh cuộn, nền thanh tiến độ
+	shFill                    // phần đã xong của thanh tiến độ
 )
 
 type style int
@@ -108,11 +115,13 @@ type view struct {
 	Trouble string // "" = máy in sẵn sàng
 	Busy    bool   // đang chạy việc của 1 nút
 	Copied  bool
-	Events  []event // mới nhất đứng đầu
-	Scroll  int     // số dòng đã cuộn
-	Today   string  // ngày hôm nay (dayOf)
-	Pad     *pinPad // khác nil: đang hỏi PIN
-	Beam    string  // khác rỗng: đang phát Bluetooth với tên này
+	Events  []event        // mới nhất đứng đầu
+	Scroll  int            // số dòng đã cuộn
+	Today   string         // ngày hôm nay (dayOf)
+	Pad     *pinPad        // khác nil: đang hỏi PIN
+	Board   *inproto.Board // hàng đợi in của bot, nil = chưa biết
+	Asking  bool           // vừa bấm, đợi bot
+	Beam    string         // khác rỗng: đang phát Bluetooth với tên này
 }
 
 func dayOf(t time.Time) string { return t.Format("2006-01-02") }
@@ -137,6 +146,13 @@ func (v view) headline() (k kind, head, sub string) {
 		return kBad, upperFirst(v.Trouble), name
 	case !v.St.Paired:
 		return kWarn, "Chờ ghép nối với bot", name
+	case v.busyNow() && v.Board.Paused:
+		if v.Board.By == "" {
+			return kWarn, "Đang dừng", "Xem lại máy in rồi bấm Tiếp tục"
+		}
+		return kWarn, "Đang tạm dừng", v.Board.By + " bấm"
+	case v.busyNow():
+		return kGood, "Đang in", ""
 	case v.Beam != "":
 		return kInfo, "Đang phát Bluetooth", "Trên điện thoại, tìm tên " + v.Beam
 	}
@@ -181,6 +197,9 @@ func (v view) rows() (area box4, n int) {
 		mid = pairH
 	}
 	y := midY + mid + 12 + btnH + 12
+	if v.busyNow() {
+		y = headY + jobH + 12 + btnH + 12
+	}
 	area = box4{pad, y, viewW - 2*pad, viewH - footH - y}
 	return area, (area.H - 44) / rowH
 }
@@ -198,7 +217,7 @@ func tuckNow(st settings, held bool, idle time.Duration) bool {
 // clampScroll: không cuộn quá dòng cuối.
 func (v view) clampScroll(s int) int {
 	_, n := v.rows()
-	return max(0, min(s, len(v.Events)-n))
+	return max(0, min(s, len(v.items())-1-n)) // dòng đầu là tên mục, nằm ở đầu khung
 }
 
 func (v view) compose() []shape {
@@ -214,6 +233,10 @@ func (v view) compose() []shape {
 		{Type: shText, R: box4{pad + 74, headY + 46, in - 88, 22}, Text: sub, Style: stMuted},
 	}
 	mid := statH
+	if v.busyNow() {
+		out = append(v.jobCard(in), v.buttons(headY+jobH+12, in)...)
+		return append(append(out, v.list()...), v.foot(in)...)
+	}
 	if v.St.Paired {
 		half := (in - 12) / 2
 		second := [2]string{"Tem gần nhất", v.lastLabel()}
@@ -238,7 +261,10 @@ func (v view) compose() []shape {
 			shape{Type: shButton, R: box4{pad + in - 16 - 84, midY + 46, 84, 34}, Text: copyText, Style: stPlain, Act: actCopy})
 	}
 	out = append(out, v.buttons(midY+mid+12, in)...)
-	out = append(out, v.list()...)
+	return append(append(out, v.list()...), v.foot(in)...)
+}
+
+func (v view) foot(in int) []shape {
 	fy := viewH - footH
 	foot := "Bấm X để ẩn"
 	if v.St.ready() {
@@ -248,10 +274,10 @@ func (v view) compose() []shape {
 	if v.St.Phone {
 		phone = "Bluetooth: bật"
 	}
-	return append(out,
-		shape{Type: shText, R: box4{pad, fy + 10, in - 230, 24}, Text: foot, Style: stMuted},
-		shape{Type: shButton, R: box4{pad + in - 84 - 136, fy + 7, 128, 30}, Text: phone, Style: stLink, Act: actPhone},
-		shape{Type: shButton, R: box4{pad + in - 84, fy + 7, 84, 30}, Text: "Thêm…", Style: stLink, Act: actMore})
+	return []shape{
+		{Type: shText, R: box4{pad, fy + 10, in - 230, 24}, Text: foot, Style: stMuted},
+		{Type: shButton, R: box4{pad + in - 84 - 136, fy + 7, 128, 30}, Text: phone, Style: stLink, Act: actPhone},
+		{Type: shButton, R: box4{pad + in - 84, fy + 7, 84, 30}, Text: "Thêm…", Style: stLink, Act: actMore}}
 }
 
 func (v view) buttons(y, in int) []shape {
@@ -269,6 +295,9 @@ func (v view) buttons(y, in int) []shape {
 	case !v.St.Opened:
 		first.Text, first.Act = "Cho phép bot", actOpen
 	}
+	if v.busyNow() { // nút chính lúc này là Tạm dừng
+		first.Style = stPlain
+	}
 	if v.Busy {
 		first.Text = "Chờ chút…"
 	}
@@ -277,48 +306,107 @@ func (v view) buttons(y, in int) []shape {
 
 func (v view) list() []shape {
 	area, n := v.rows()
+	items := v.items()
+	from := v.clampScroll(v.Scroll)
+	sec := ""
+	for _, it := range items[:from+1] {
+		if it.head != "" {
+			sec = it.head
+		}
+	}
 	out := []shape{{Type: shCard, R: area},
-		{Type: shText, R: box4{area.X + 16, area.Y + 12, area.W - 32, 22}, Text: "Gần đây", Style: stTitle}}
-	if len(v.Events) == 0 {
+		{Type: shText, R: box4{area.X + 16, area.Y + 12, 110, 22}, Text: sec, Style: stTitle}}
+	if v.busyNow() { // các ô «Hôm nay», «Cuộn giấy» nhường chỗ cho thẻ tiến độ
+		s := fmt.Sprintf("Hôm nay %d tem", v.today())
+		if v.St.Roll.Size > 0 {
+			s = joinDot(s, "giấy "+strings.ToLower(v.rollText()))
+		}
+		out = append(out, shape{Type: shText, R: box4{area.X + 126, area.Y + 12, area.W - 142, 22}, Text: s, Style: stMutedRight})
+	}
+	if len(items) == 1 {
 		return append(out, shape{Type: shText, R: box4{area.X + 16, area.Y + 48, area.W - 32, 22}, Text: "Chưa có gì, tem in ra sẽ hiện ở đây.", Style: stMuted})
 	}
-	from := v.clampScroll(v.Scroll)
-	for i, e := range v.Events[from:min(len(v.Events), from+n)] {
+	rows := items[1:]
+	for i, it := range rows[from:min(len(rows), from+n)] {
 		y := area.Y + 40 + i*rowH
 		if i > 0 {
 			out = append(out, shape{Type: shLine, R: box4{area.X + 16, y, area.W - 32, 1}})
 		}
-		title := box4{area.X + 38, y + 4, area.W - 38 - 100, 20}
-		if e.Note == "" {
-			title.Y += 8
-		}
-		when := e.At.Format("15:04")
-		if dayOf(e.At) != v.Today {
-			when = e.At.Format("15:04 02/01")
-		}
-		out = append(out, shape{Type: shDot, R: box4{area.X + 18, title.Y + 6, 8, 8}, Kind: e.Kind},
-			shape{Type: shText, R: title, Text: e.Title},
-			shape{Type: shText, R: box4{area.X + area.W - 16 - 84, title.Y, 84, 20}, Text: when, Style: stMutedRight})
-		if e.Note != "" {
-			out = append(out, shape{Type: shText, R: box4{title.X, y + 23, area.W - 38 - 16, 18}, Text: e.Note, Style: stMuted})
+		act := actRow + action(i)
+		switch {
+		case it.head != "":
+			out = append(out, shape{Type: shText, R: box4{area.X + 16, y + 12, area.W - 32, 22}, Text: it.head, Style: stTitle})
+		case it.job != nil:
+			out = append(out, rowShapes(area, y, kInfo, it.job.Name, temText(*it.job), "",
+				&shape{Text: "Xóa", Act: act, Arg: it.job.ID, Name: dropText(*it.job)})...)
+		default:
+			e := it.ev
+			when := e.At.Format("15:04")
+			if dayOf(e.At) != v.Today {
+				when = e.At.Format("15:04 02/01")
+			}
+			if code := v.again(e); code != "" {
+				out = append(out, rowShapes(area, y, e.Kind, e.Title, joinDot(when, e.Note), "",
+					&shape{Text: "In lại", Act: act, Arg: againMark + code, Name: "in lại tem " + code})...)
+				continue
+			}
+			out = append(out, rowShapes(area, y, e.Kind, e.Title, e.Note, when, nil)...)
 		}
 	}
-	if len(v.Events) > n {
+	if len(rows) > n {
 		track := area.H - 56
-		h := max(24, track*n/len(v.Events))
-		out = append(out, shape{Type: shBar, R: box4{area.X + area.W - 9, area.Y + 40 + (track-h)*from/(len(v.Events)-n), 4, h}})
+		h := max(24, track*n/len(rows))
+		out = append(out, shape{Type: shBar, R: box4{area.X + area.W - 9, area.Y + 40 + (track-h)*from/(len(rows)-n), 4, h}})
+	}
+	return out
+}
+
+const againMark = "in:" // Arg của nút In lại, để phân biệt với số lượt in
+
+// rowShapes: 1 dòng có chấm màu, tên, ghi chú, bên phải là giờ hoặc 1 nút.
+func rowShapes(area box4, y int, k kind, name, note, when string, b *shape) []shape {
+	title := box4{area.X + 38, y + 4, area.W - 38 - 100, 20}
+	if note == "" {
+		title.Y += 8
+	}
+	noteW := area.W - 38 - 16
+	if b != nil {
+		noteW = title.W
+	}
+	out := []shape{{Type: shDot, R: box4{area.X + 18, title.Y + 6, 8, 8}, Kind: k}, {Type: shText, R: title, Text: name}}
+	if when != "" {
+		out = append(out, shape{Type: shText, R: box4{area.X + area.W - 16 - 84, title.Y, 84, 20}, Text: when, Style: stMutedRight})
+	}
+	if note != "" {
+		out = append(out, shape{Type: shText, R: box4{title.X, y + 23, noteW, 18}, Text: note, Style: stMuted})
+	}
+	if b != nil {
+		b.Type, b.Style, b.R = shButton, stLink, box4{area.X + area.W - 16 - 72, y + 5, 72, rowH - 10}
+		out = append(out, *b)
 	}
 	return out
 }
 
 // hit: nút dưới con trỏ.
-func hit(shapes []shape, x, y int) action {
+func hit(shapes []shape, x, y int) action { return hitShape(shapes, x, y).Act }
+
+func hitShape(shapes []shape, x, y int) shape {
 	for _, s := range shapes {
 		if s.Type == shButton && s.R.has(x, y) {
-			return s.Act
+			return s
 		}
 	}
-	return actNone
+	return shape{}
+}
+
+// ofAct: nút đang hiện có việc a.
+func ofAct(shapes []shape, a action) shape {
+	for _, s := range shapes {
+		if s.Type == shButton && s.Act == a {
+			return s
+		}
+	}
+	return shape{Act: a}
 }
 
 // nextFocus: phím Tab sang nút kế (dir = 1 / -1).

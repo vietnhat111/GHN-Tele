@@ -25,6 +25,7 @@ const (
 
 type inbox struct {
 	save func([]inproto.Notice) error
+	more func() bool // còn việc khác cần đưa bot ngay
 
 	mu     sync.Mutex
 	list   []inproto.Notice
@@ -93,7 +94,7 @@ func (b *inbox) take(ack int64, wait time.Duration) []inproto.Notice {
 		_ = b.save(keep) // không lưu được: cùng lắm bot nhận lại, nó tự bỏ tin trùng
 	}
 	wake := b.wake
-	if len(keep) == 0 {
+	if len(keep) == 0 && (b.more == nil || !b.more()) {
 		b.mu.Unlock()
 		select {
 		case <-wake:

@@ -389,6 +389,8 @@ func main() {
 	}
 	s := newStation(win{}, st, say)
 	s.box = newInbox(loadNotices(), win{}.SaveNotices)
+	s.box.more = s.desk.waiting
+	s.fresh = redraw
 	l := &listener{h: &s.srv}
 	radio, kick := &beamer{}, make(chan struct{}, 1)
 	s.restart = func() { swap(s, l) }
@@ -409,6 +411,7 @@ func main() {
 		beam: func() { radio.beam(s) }, beaming: radio.beaming,
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
 		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
+		board:    func() (*inproto.Board, bool) { return s.desk.get(time.Now()) }, order: s.order, orderCheck: s.orderCheck,
 		settings: s.get, canReset: func() bool { return s.canReset(time.Now()) }, trouble: func() string { return s.trouble(s.get().Printer) },
 	}, hidden) {
 		fail("Không mở được cửa sổ trạm in.")

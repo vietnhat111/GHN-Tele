@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.115.0",
+		New: []string{
+			"🗂 Cửa sổ trạm in thành trình quản lý in: thấy đang in tới tem mấy, còn bao lâu, ai đang chờ; bấm Tạm dừng, Tiếp tục, Xóa, In lại ngay tại máy in.",
+		},
+		Fixed: []string{
+			"⏸ Tạm dừng giờ là dừng cả máy: lượt sau không chen lên. Bấm In tiếp thì chạy nốt lượt đang dở rồi mới tới lượt sau.",
+			"🖥 Đang tạm dừng thì danh sách mới từ máy kho cũng đợi, quá 30 phút thì bỏ và báo chủ app.",
+		},
+	},
 	{Ver: "2.114.2",
 		Fixed: []string{
 			"✖️ Lượt đang tạm dừng: ai cũng bấm Tạm dừng, In tiếp được, nhưng chỉ người gửi hoặc chủ app mới Bỏ được phần còn lại.",

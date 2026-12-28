@@ -169,7 +169,8 @@ func startBot(stop <-chan struct{}) {
 	qLoad(loadCfg(), time.Now()) // 🔄 trước vòng nghe lệnh: chưa ai kịp gửi mã mới
 	bgGo("hàng đợi in cũ", func() { qAskLoop(stop) })
 	bgGo("dọn tin cũ", func() { sweeper(stop) })
-	bgGo("in từ máy kho", func() { rawListen(stop) })   // 🖥 máy in «Tem GHN» trên máy kho → trạm in
+	bgGo("in từ máy kho", func() { rawListen(stop) }) // 🖥 máy in «Tem GHN» trên máy kho → trạm in
+	bgGo("bảng hàng đợi in", func() { boardLoop(stop) })
 	bgGo("tin trạm in", func() { stationListen(stop) }) // 🔧 có người đổi cài đặt ở trạm in → báo chủ app
 	bgGo("trạm in", func() { stationLoop(stop) })       // 🖨 trạm in cũ hơn bản trong bot → tự nâng cấp
 	bgGo("duyệt lời bình", func() { nightLoop(stop) })  // 🌙 trước giờ nghỉ 10 phút

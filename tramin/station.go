@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.18.2"
+const version = "1.19.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -74,6 +74,8 @@ type station struct {
 	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
 	badVer  string     // bản mới chạy không nổi ở máy này → không thử lại (giữ printMu)
 
+	desk desk // hàng đợi in của bot, việc người dùng vừa bấm
+
 	batch batch // danh sách từ máy kho đang in (giữ printMu)
 	share share // bộ driver đang gửi cho máy kho
 
@@ -86,12 +88,14 @@ type station struct {
 
 	pubKey  string // khoá công khai phát hành (test thay được)
 	linked  func() // vừa có điện thoại nối vào
+	fresh   func() // vẽ lại cửa sổ
 	restart func() // mở bản mới, đóng bản này (main_windows.go)
 }
 
 func newStation(m machine, st settings, log func(k kind, title, note string)) *station {
-	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}, linked: func() {}}
+	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}, linked: func() {}, fresh: func() {}}
 	s.box = newInbox(nil, m.SaveNotices)
+	s.box.more = s.desk.waiting
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))
 	return s
@@ -159,9 +163,12 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 			r.Msg = err.Error()
 			break
 		}
-		s.print(&r, "Tem "+q.Label, img, q.Tune)
+		s.print(&r, temPrefix+q.Label, img, q.Tune)
 	case inproto.OpWait:
 		r.OK, r.Notices = true, s.box.take(q.Ack, noticeWait)
+		r.Cmds = s.desk.pop(time.Now())
+	case inproto.OpBoard:
+		s.setBoard(&r, q.Board)
 	case inproto.OpLock:
 		r.Msg = s.setPIN(q.PIN)
 		r.OK, r.Locked = r.Msg == "", s.get().PIN != ""

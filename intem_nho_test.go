@@ -12,7 +12,7 @@ import (
 // restart: bot tắt ngang rồi mở lại: trong bộ nhớ mất hết, chỉ còn tệp.
 func (r *listRig) restart() {
 	listMu.Lock()
-	listJobs, qWait, qRun, qKept, qPause = map[string]*printJob{}, nil, nil, nil, ""
+	listJobs, qWait, qRun, qKept, qPause, qHeld, qHeldBy = map[string]*printJob{}, nil, nil, nil, "", false, ""
 	listMu.Unlock()
 	qLoad(r.cfg, time.Now())
 	qAskKept(r.cfg)
@@ -171,8 +171,8 @@ func TestPauseSurvivesRestart(t *testing.T) {
 	r.press(r.lastKey(listStop), "2", "-100")
 	free()
 	listWG.Wait()
-	key := r.lastKey(listGo)
-	if s := lastText(r.log()); r.got() != "GRLTST01 GRLTST02" || !strings.Contains(s, "In tiếp 2 tem") || !strings.Contains(s, "Theo lệnh của") || !strings.Contains(qText(), "đang tạm dừng: còn 2 tem") {
+	key := r.lastKey(listResume)
+	if s := lastText(r.log()); r.got() != "GRLTST01 GRLTST02" || !strings.Contains(s, "In tiếp 2 tem") || !strings.Contains(s, "Theo lệnh của") || !strings.Contains(qText(), "Nhật · 2 tem") {
 		t.Fatal(r.got(), s, qText())
 	}
 	n := len(r.log())
@@ -181,17 +181,17 @@ func TestPauseSurvivesRestart(t *testing.T) {
 	if r.log()[n:] != "" || !listIdle() {
 		t.Error("đang tạm dừng thì không hỏi lại, không cản cập nhật:", r.log()[n:])
 	}
-	if m := r.press(key, "1", "-100"); !strings.Contains(m, "nhận rồi") {
+	if m := r.press(key, "1", "-100"); !strings.Contains(m, "in tiếp") {
 		t.Fatal(m)
 	}
 	listWG.Wait()
 	if s := r.log(); r.got() != "GRLTST01 GRLTST02 GRLTST03 GRLTST04" || !strings.Contains(s, "deleteMessage|") {
 		t.Error(r.got())
 	}
-	if fileExists(keptPath()) || strings.Contains(qText(), "tạm dừng") {
+	if fileExists(keptPath()) || qText() != "" {
 		t.Error("in xong thì không còn gì để nhớ")
 	}
-	if m := r.press(key, "1", "-100"); m != listOld {
+	if m := r.press(key, "1", "-100"); m != "Không còn lượt nào đang chờ." {
 		t.Error("nút cũ bấm lại:", m)
 	}
 }
@@ -224,7 +224,7 @@ func TestPausedDropRights(t *testing.T) {
 			t.Error("người khác bỏ được:", m)
 		}
 		reached, free = r.holdAt("GRLTST02")
-		if m := r.press(r.lastKey(listGo), "2", "-100"); !strings.Contains(m, "nhận rồi") {
+		if m := r.press(r.lastKey(listResume), "2", "-100"); !strings.Contains(m, "in tiếp") {
 			t.Error("người khác phải in tiếp được:", m)
 		}
 		<-reached
