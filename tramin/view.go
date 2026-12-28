@@ -60,6 +60,7 @@ const (
 	actDigit action = 100 // 100…109: phím số
 	actBack  action = 150 // 150 + số tem: in lại mấy tem cuối
 	actRow   action = 200 // 200…: nút ở từng dòng danh sách
+	actFirst action = 400 // 400…: nút In trước ở từng dòng
 )
 
 type box4 struct{ X, Y, W, H int }
@@ -272,7 +273,7 @@ func (v view) compose() []shape {
 func (v view) foot(in int) []shape {
 	fy := viewH - footH
 	foot := "Bấm X để ẩn"
-	if v.St.ready() {
+	if v.St.ready() && !v.St.Held { // đang dừng thì cửa sổ ở lại
 		foot = "Tự ẩn sau 1 phút"
 	}
 	phone := "Bluetooth…"
@@ -342,8 +343,14 @@ func (v view) list() []shape {
 		case it.head != "":
 			out = append(out, shape{Type: shText, R: box4{area.X + 16, y + 12, area.W - 32, 22}, Text: it.head, Style: stTitle})
 		case it.job != nil:
-			out = append(out, rowShapes(area, y, kInfo, it.job.Name, temText(*it.job), "",
-				&shape{Text: "Xóa", Act: act, Arg: it.job.ID, Name: dropText(*it.job)})...)
+			j, note := *it.job, temText(*it.job)
+			l := []shape{{Text: "Xóa", Act: act, Arg: j.ID, Name: dropText(j)}}
+			if j.First {
+				note = joinDot(note, "in trước")
+			} else if canFirst(j) {
+				l = append(l, shape{Text: "In trước", Act: actFirst + action(i), Arg: j.ID})
+			}
+			out = append(out, rowShapes(area, y, kInfo, j.Name, note, "", l...)...)
 		default:
 			e := it.ev
 			when := e.At.Format("15:04")
@@ -352,10 +359,10 @@ func (v view) list() []shape {
 			}
 			if code := v.again(e); code != "" {
 				out = append(out, rowShapes(area, y, e.Kind, e.Title, joinDot(when, e.Note), "",
-					&shape{Text: "In lại", Act: act, Arg: againMark + code, Name: "in lại tem " + code})...)
+					shape{Text: "In lại", Act: act, Arg: againMark + code, Name: "in lại tem " + code})...)
 				continue
 			}
-			out = append(out, rowShapes(area, y, e.Kind, e.Title, e.Note, when, nil)...)
+			out = append(out, rowShapes(area, y, e.Kind, e.Title, e.Note, when)...)
 		}
 	}
 	if len(rows) > n {
@@ -368,14 +375,21 @@ func (v view) list() []shape {
 
 const againMark = "in:" // Arg của nút In lại, để phân biệt với số lượt in
 
-// rowShapes: 1 dòng có chấm màu, tên, ghi chú, bên phải là giờ hoặc 1 nút.
-func rowShapes(area box4, y int, k kind, name, note, when string, b *shape) []shape {
+// canFirst: lượt của bot mới đổi thứ tự được; hàng đợi Windows và máy kho thì không.
+func canFirst(j inproto.BoardJob) bool {
+	return !strings.HasPrefix(j.ID, winPrefix) && !strings.HasPrefix(j.ID, rawMark)
+}
+
+// rowShapes: 1 dòng có chấm màu, tên, ghi chú, bên phải là giờ hoặc các nút, từ phải sang.
+func rowShapes(area box4, y int, k kind, name, note, when string, btns ...shape) []shape {
 	title := box4{area.X + 38, y + 4, area.W - 38 - 100, 20}
 	if note == "" {
 		title.Y += 8
 	}
 	noteW := area.W - 38 - 16
-	if b != nil {
+	const btnW = 72
+	if n := len(btns); n > 0 {
+		title.W = area.W - 38 - 28 - n*btnW
 		noteW = title.W
 	}
 	out := []shape{{Type: shDot, R: box4{area.X + 18, title.Y + 6, 8, 8}, Kind: k}, {Type: shText, R: title, Text: name}}
@@ -385,9 +399,9 @@ func rowShapes(area box4, y int, k kind, name, note, when string, b *shape) []sh
 	if note != "" {
 		out = append(out, shape{Type: shText, R: box4{title.X, y + 23, noteW, 18}, Text: note, Style: stMuted})
 	}
-	if b != nil {
-		b.Type, b.Style, b.R = shButton, stLink, box4{area.X + area.W - 16 - 72, y + 5, 72, rowH - 10}
-		out = append(out, *b)
+	for i, b := range btns {
+		b.Type, b.Style, b.R = shButton, stLink, box4{area.X + area.W - 16 - (i+1)*btnW, y + 5, btnW, rowH - 10}
+		out = append(out, b)
 	}
 	return out
 }

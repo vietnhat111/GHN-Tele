@@ -555,6 +555,11 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			answer(msg)
 			return
 		}
+		boardKick()
+		if why, _ := qPaused(); why != "" {
+			answer("⚡ Máy in đang dừng, bấm In tiếp là lượt này in trước.")
+			return
+		}
 		answer("⚡ Em in ngay sau tem đang in.")
 	case listDrop:
 		if msg := qDrop(id, from, owner); msg != "" {

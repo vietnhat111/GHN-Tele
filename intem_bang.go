@@ -58,7 +58,7 @@ func boardSay(text string) {
 }
 
 func (j *printJob) board() inproto.BoardJob {
-	b := inproto.BoardJob{ID: j.ID, Name: j.Name, Done: j.base, Total: j.base + len(j.codes)}
+	b := inproto.BoardJob{ID: j.ID, Name: j.Name, Done: j.base, Total: j.base + len(j.codes), First: j.rush}
 	if j.quiet {
 		b.Name = "In lại " + j.codes[0]
 	}
@@ -94,8 +94,12 @@ func boardOf(now time.Time) (b inproto.Board) {
 		}
 	}
 	busy := len(l) > 0
-	for _, j := range qWait {
-		l = append(l, j.board())
+	for _, first := range []bool{true, false} { // đúng thứ tự qTake lấy ra in
+		for _, j := range qWait {
+			if j.rush == first {
+				l = append(l, j.board())
+			}
+		}
 	}
 	if l = append(l, lines...); len(l) == 0 {
 		return b
@@ -168,6 +172,13 @@ func stationOrder(cfg Config, c inproto.Cmd, now time.Time) {
 		qHold(stationWho)
 	case inproto.DoResume:
 		qResume(cfg)
+	case inproto.DoFirst:
+		listMu.Lock()
+		j := listJobs[c.ID]
+		listMu.Unlock()
+		if msg := qRush(j); msg != "" {
+			boardSay(msg)
+		}
 	case inproto.DoBack:
 		if msg := qBack(cfg, c.N, now); msg != "" {
 			boardSay(msg)

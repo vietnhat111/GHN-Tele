@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.118.0",
+		New: []string{
+			"⬆️ Ở trạm in có nút In trước cho lượt gấp. Máy đang dừng cũng bấm được, chạy lại là lượt đó đi trước.",
+			"↩️ In lại tem cuối lúc kẹt giấy: không hỏi PIN nữa, ai đứng ở máy in cũng bấm được.",
+		},
+	},
 	{Ver: "2.117.0",
 		New: []string{
 			"↩️ Kẹt giấy hỏng tem: đang tạm dừng thì ở trạm in có nút in lại 1, 3 hoặc 5 tem cuối, bấm Tiếp tục là in lại rồi chạy tiếp.",

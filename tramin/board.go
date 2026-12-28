@@ -263,7 +263,7 @@ func (v view) jobCard(in int) []shape {
 	for i, n := range backSteps {
 		if n <= b.Back {
 			out = append(out, shape{Type: shButton, R: box4{x + w - (len(backSteps)-i)*(bw+gap) + gap, y + 166, bw, backH}, Text: fmt.Sprintf("%d tem", n), Style: stPlain,
-				Act: actBack + action(n), Name: fmt.Sprintf("in lại %d tem cuối", n)})
+				Act: actBack + action(n)})
 		}
 	}
 	return out

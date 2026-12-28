@@ -59,6 +59,7 @@ const (
 	DoResume = "tiep"  // chạy tiếp từ chỗ dừng
 	DoDrop   = "xoa"   // bỏ lượt ID
 	DoAgain  = "inlai" // in lại tem mã ID
+	DoFirst  = "truoc" // cho lượt ID in trước
 	DoBack   = "lui"   // lúc đang dừng: in lại N tem cuối trước khi chạy tiếp
 )
 
@@ -77,6 +78,7 @@ type BoardJob struct {
 	Name  string `json:"name"`
 	Done  int    `json:"done,omitempty"`
 	Total int    `json:"total,omitempty"` // 0 = không rõ mấy tem
+	First bool   `json:"first,omitempty"` // được cho in trước
 	Busy  bool   `json:"busy,omitempty"`  // lệnh máy kho đang chuyển sang trạm
 }
 

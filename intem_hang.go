@@ -437,15 +437,13 @@ func qSubmit(j *printJob, owner bool, now time.Time) string {
 	return ""
 }
 
-// qRush: cho 1 lượt đang chờ chen lên.
+// qRush: cho 1 lượt đang chờ chen lên. Hàng đang dừng thì lúc chạy lại nó đi trước.
 func qRush(j *printJob) string {
 	listMu.Lock()
 	defer listMu.Unlock()
 	switch {
 	case j == nil || j.state != jobWait:
 		return "Lượt này không còn chờ nữa."
-	case qPause != "":
-		return "Hàng in đang dừng, xem lại máy in rồi bấm In tiếp nha."
 	}
 	j.rush = true
 	return ""

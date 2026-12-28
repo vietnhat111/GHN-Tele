@@ -38,6 +38,15 @@ func TestBoardView(t *testing.T) {
 					seen[s.Act] = true
 				}
 			}
+			first := 0
+			for a := range seen {
+				if a >= actFirst {
+					first++
+				}
+			}
+			if scroll == 0 && first != 1 { // Nam có, Máy kho không
+				t.Error("nút In trước", seen)
+			}
 			if seen[actBack+1] != paused || seen[actBack+3] != paused || seen[actBack+5] {
 				t.Error("chỉ hiện nút in lại khi dừng, và không quá số tem đã in", seen)
 			}

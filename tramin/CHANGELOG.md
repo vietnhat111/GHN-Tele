@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.22.0
+- Lượt đang chờ có nút «In trước»: in ngay sau tem đang ra. Máy đang dừng thì bấm Tiếp tục là lượt đó đi trước.
+- In lại 1, 3, 5 tem cuối: không hỏi PIN nữa. Xóa và In lại từng tem vẫn hỏi.
+
 ## 1.21.0
 - Đang tạm dừng thì có nút in lại 1, 3 hoặc 5 tem cuối. Nhập PIN, bấm Tiếp tục là in lại các tem đó rồi chạy tiếp.
 

@@ -205,3 +205,37 @@ func TestStationHeldAlone(t *testing.T) {
 		t.Error(r.got())
 	}
 }
+
+// In trước ở trạm: đang chạy thì chen ngay sau tem đang in; đang dừng thì chạy lại là đi đầu. Bảng hiện đúng thứ tự sẽ in.
+func TestStationFirst(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		r := newListRig(t)
+		reached, free := r.holdAt("GRLA0001")
+		listOpen(r.cfg, as("Nhật", "1"), listText{Codes: []string{"GRLA0001", "GRLA0002"}}, true, false, time.Now())
+		<-reached
+		listOpen(r.cfg, as("Nam", "2"), listText{Codes: []string{"GRLB0001"}}, true, false, time.Now())
+		listOpen(r.cfg, as("Tí", "3"), listText{Codes: []string{"GRLC0001"}}, true, false, time.Now())
+		ti := boardOf(time.Now()).Wait[1]
+		if paused {
+			stationOrder(r.cfg, inproto.Cmd{Do: inproto.DoPause}, time.Now())
+			free()
+			listWG.Wait()
+		}
+		stationOrder(r.cfg, inproto.Cmd{Do: inproto.DoFirst, ID: ti.ID}, time.Now())
+		b := boardOf(time.Now())
+		if got, want := b.Now.Name+"|"+names(b.Wait), map[bool]string{false: "Nhật|Tí,Nam", true: "Tí|Nhật,Nam"}[paused]; got != want {
+			t.Error(got, "≠", want)
+		}
+		if paused {
+			stationOrder(r.cfg, inproto.Cmd{Do: inproto.DoResume}, time.Now())
+		}
+		free()
+		listWG.Wait()
+		if r.got() != "GRLA0001 GRLC0001 GRLA0002 GRLB0001" {
+			t.Error(paused, r.got())
+		}
+		if stationOrder(r.cfg, inproto.Cmd{Do: inproto.DoFirst, ID: ti.ID}, time.Now()); !strings.Contains(boardText, "không còn chờ") {
+			t.Error(boardText)
+		}
+	}
+}
