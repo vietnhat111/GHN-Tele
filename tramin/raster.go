@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"ghn-tele/inproto"
+	"ghn-tele/vach"
 	"ghn-tele/winkit"
 )
 
@@ -56,6 +57,7 @@ func render(img image.Image, p page, t inproto.Tune) (ink []bool, w, h int) {
 			ink[(y+y0)*w+x+x0] = in[y*iw+x]
 		}
 	}
+	vach.Sharpen(ink, w, h) // vạch mã rộng tròn chấm in, súng dễ đọc
 	return ink, w, h
 }
 

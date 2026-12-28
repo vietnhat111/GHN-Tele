@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.121.0",
+		New: []string{
+			"📶 Mã vạch in ra đều nét: mỗi vạch rộng tròn chấm in, súng dễ quét hơn.",
+			"⚡ In danh sách nhanh hơn: tem sau được gửi ngay khi tem trước xong, bớt tới 0,4 giây mỗi tờ.",
+		},
+	},
 	{Ver: "2.120.2",
 		Fixed: []string{
 			"⚡ Lấy tem nhanh hơn nhiều: Chrome ẩn mở sẵn một lần rồi dùng lại, không mở lại cho từng tem. Có người gửi mã là máy chuẩn bị luôn.",

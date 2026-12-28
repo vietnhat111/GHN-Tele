@@ -54,7 +54,7 @@ const (
 
 	srcCopy           = 0x00CC0020
 	errInvalidParam   = 87
-	jobWait, jobEvery = 15 * time.Second, 400 * time.Millisecond
+	jobWait, jobEvery = 15 * time.Second, 50 * time.Millisecond // hỏi dày: tem sau được gửi ngay khi tem trước xong
 )
 
 type win struct{}

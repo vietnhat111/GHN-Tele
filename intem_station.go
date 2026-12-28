@@ -193,8 +193,10 @@ func stationPrint(cfg Config, who string, shots []temShot, again bool, now time.
 		return res
 	}
 	for i, s := range todo {
+		start := time.Now()
 		r, out, err := stationPages(cfg, addr, key, s)
 		if err == nil && r.OK {
+			logf("[in] Tem %s: ra %d tờ trong %.1f giây", s.code, out, time.Since(start).Seconds())
 			intemLast[s.code] = now
 			pastAdd(s.code, now)
 			if r.Queued {

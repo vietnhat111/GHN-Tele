@@ -122,17 +122,7 @@ func scan(d Dots) (out []Band) {
 
 // readBand: đọc hàng trung bình của cả dải trước (chịu được lấm tấm), không ra thì thử từng hàng, lấy mã được nhiều hàng nhất.
 func readBand(rows [][]bool) string {
-	avg := make([]bool, len(rows[0]))
-	for x := range avg {
-		n := 0
-		for _, r := range rows {
-			if r[x] {
-				n++
-			}
-		}
-		avg[x] = 2*n > len(rows)
-	}
-	if t := readRow(avg); t != "" {
+	if t := readRow(average(rows)); t != "" {
 		return t
 	}
 	votes, best := map[string]int{}, ""

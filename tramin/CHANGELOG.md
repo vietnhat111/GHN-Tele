@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.23.0
+- Mã vạch được vẽ lại cho mỗi vạch rộng tròn chấm in, không còn vạch to vạch nhỏ do co tem theo tỉ lệ lẻ. Mã không đọc được thì để nguyên.
+- Tem sau được gửi ngay khi tem trước xong: bớt tới 0,4 giây mỗi tờ.
+
 ## 1.22.0
 - Lượt đang chờ có nút «In trước»: in ngay sau tem đang ra. Máy đang dừng thì bấm Tiếp tục là lượt đó đi trước.
 - In lại 1, 3, 5 tem cuối: không hỏi PIN nữa. Xóa và In lại từng tem vẫn hỏi.
