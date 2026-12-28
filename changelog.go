@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.117.0",
+		New: []string{
+			"↩️ Kẹt giấy hỏng tem: đang tạm dừng thì ở trạm in có nút in lại 1, 3 hoặc 5 tem cuối, bấm Tiếp tục là in lại rồi chạy tiếp.",
+			"🔖 Danh sách từ 20 tem có thêm 1 tờ ngăn ở đầu, ghi xấp của ai, mấy tem, mấy giờ. Tắt trong /caidat → 🖨 In tem, hoặc /in ngan tat",
+		},
+	},
 	{Ver: "2.116.1",
 		Fixed: []string{
 			"👀 Xem tem: tem cao không còn bị Telegram cắt mất dòng đầu ở khung chat.",

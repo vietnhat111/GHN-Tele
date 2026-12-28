@@ -186,6 +186,8 @@ func intemTools(cfg Config, args []string, private bool, now time.Time) (text st
 		return phoneAutoCommand(cfg, args[1:]), nil, true
 	case "chup": // 📷 đọc mã trong ảnh chụp
 		return photoCommand(cfg, args[1:]), nil, true
+	case "ngan": // 🔖 tem ngăn đầu xấp
+		return splitCommand(cfg, args[1:]), nil, true
 	case "cho": // 🖥 lệnh in từ máy kho đang chờ
 		return queueCommand(args[1:], private, now), nil, true
 	case "doan": // ✂️ in lại một đoạn danh sách máy kho

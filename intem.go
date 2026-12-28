@@ -270,7 +270,7 @@ func intemOwnerOnly(args []string) bool {
 		sub = foldVi(args[1])
 	}
 	switch foldVi(args[0]) {
-	case "chinh", "khoa", "pin", "nhac", "driver", "kham", "ai", "dt", "dienthoai", "chup":
+	case "chinh", "khoa", "pin", "nhac", "driver", "kham", "ai", "dt", "dienthoai", "chup", "ngan":
 		return true
 	case "cho": // xem thì được
 		return sub != ""

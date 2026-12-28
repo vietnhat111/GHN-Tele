@@ -18,6 +18,7 @@ var inSwitches = []inSwitch{
 	{"nhom", "👥 Nhóm được in tem", "anh em gửi mã lên nhóm là in được", func(c Config) bool { return c.PrintGroup }, intemTeamSetting},
 	{"chup", "📷 Đọc mã từ ảnh chụp", "gửi ảnh mã vạch là hiện nút in", func(c Config) bool { return !c.NoPhotoCode }, photoCommand},
 	{"dt", "📱 Điện thoại gửi là in", "app GHN gửi đủ mã thì in luôn", func(c Config) bool { return c.PhoneAuto }, phoneAutoCommand},
+	{"ngan", "🔖 Tem ngăn đầu xấp", "danh sách từ 20 tem in thêm 1 tờ ghi của ai", func(c Config) bool { return !c.NoSplitTag }, splitCommand},
 	{"may", "⚡ In thẳng, khỏi xem ảnh", "/in MÃ trong chat riêng ra giấy ngay", func(c Config) bool {
 		return c.StationAuto || c.StationKey == "" && c.PrintPaper
 	}, intemPaperSetting},

@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.21.0
+- Đang tạm dừng thì có nút in lại 1, 3 hoặc 5 tem cuối. Nhập PIN, bấm Tiếp tục là in lại các tem đó rồi chạy tiếp.
+
 ## 1.20.0
 - Hàng đợi hiện thêm lệnh in thẳng từ máy này và danh sách máy kho đang ra giấy. Tạm dừng, Tiếp tục, Xóa được cả hai loại.
 - Đang tạm dừng thì lệnh in mới cũng đứng đợi, cửa sổ không tự ẩn. Tắt mở lại trạm in vẫn giữ trạng thái dừng.

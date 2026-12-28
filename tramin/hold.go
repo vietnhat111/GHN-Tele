@@ -190,7 +190,8 @@ func (s *station) setSpool(jobs []spoolJob, now time.Time) {
 func (d *desk) blind() { d.mu.Lock(); d.spool = nil; d.mu.Unlock() }
 
 // press: 1 nút của trình quản lý in. Lệnh trong hàng đợi Windows thì làm ở đây, còn lại nhờ bot.
-func (s *station) press(do, id string) {
+func (s *station) press(c inproto.Cmd) {
+	do, id := c.Do, c.ID
 	now := time.Now()
 	if s.desk.busy() { // bot chưa làm xong việc trước
 		return
@@ -208,7 +209,7 @@ func (s *station) press(do, id string) {
 		s.hold(false, "")
 	}
 	if b, _ := s.desk.get(now); b != nil {
-		s.order(do, id)
+		s.order(c)
 	}
 }
 

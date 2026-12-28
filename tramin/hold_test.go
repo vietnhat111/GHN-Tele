@@ -55,7 +55,7 @@ func TestHoldSpool(t *testing.T) {
 	if bnames(b) != directName+"|" || linked || b.Now.Done != 4 || b.Now.Total != 30 || b.Now.ID != "win:7" {
 		t.Fatalf("%+v", b)
 	}
-	s.press(inproto.DoPause, "")
+	s.press(inproto.Cmd{Do: inproto.DoPause, ID: ""})
 	if !m.saved.Held {
 		t.Error("phải ghi lại để mở lại trạm vẫn dừng")
 	}
@@ -77,7 +77,7 @@ func TestHoldSpool(t *testing.T) {
 	if !b.Paused || b.By != holdHere || bnames(b) != directName+"|"+rawName+"," || b.Wait[0].Total != 120 {
 		t.Errorf("%s %+v", bnames(b), b)
 	}
-	s.press(inproto.DoResume, "")
+	s.press(inproto.Cmd{Do: inproto.DoResume, ID: ""})
 	if g := step(now, paused(webJob), paused(khoJob)); g != "7:2 8:2" || m.saved.Held {
 		t.Error(g)
 	}
@@ -85,10 +85,10 @@ func TestHoldSpool(t *testing.T) {
 		t.Error(g)
 	}
 	m.ctl = nil
-	if s.press(inproto.DoDrop, "win:7"); strings.Join(m.ctl, " ") != "7:5" {
+	if s.press(inproto.Cmd{Do: inproto.DoDrop, ID: "win:7"}); strings.Join(m.ctl, " ") != "7:5" {
 		t.Error(m.ctl)
 	}
-	if s.press(inproto.DoDrop, "win:x"); len(m.ctl) != 1 {
+	if s.press(inproto.Cmd{Do: inproto.DoDrop, ID: "win:x"}); len(m.ctl) != 1 {
 		t.Error("số lạ", m.ctl)
 	}
 }

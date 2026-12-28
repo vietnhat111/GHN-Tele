@@ -38,6 +38,9 @@ var menuActs = map[string]menuAct{
 	"chup":    {"📷 Đọc mã từ ảnh", "chup", true},
 	"chupbat": {"📷 Bật đọc mã từ ảnh", "chup bat", true},
 	"chuptat": {"📷 Tắt đọc mã từ ảnh", "chup tat", true},
+	"ngan":    {"🔖 Tem ngăn xấp", "ngan", true},
+	"nganbat": {"🔖 Bật tem ngăn", "ngan bat", true},
+	"ngantat": {"🔖 Tắt tem ngăn", "ngan tat", true},
 	"chinh":   {"🎚 Chỉnh tem", "chinh", true},
 	"khoa":    {"🔐 Khoá PIN", "khoa", true},
 	"cuon":    {"🧻 Cuộn giấy", "cuon", true},
@@ -108,6 +111,8 @@ func menuFollow(cfg Config, id string) map[string]interface{} {
 		return pick(cfg.PhoneAuto, "dttat", "dtbat")
 	case strings.HasPrefix(id, "chup"):
 		return pick(!cfg.NoPhotoCode, "chuptat", "chupbat")
+	case strings.HasPrefix(id, "ngan"):
+		return pick(!cfg.NoSplitTag, "ngantat", "nganbat")
 	case strings.HasPrefix(id, "nhac"):
 		return pick(!cfg.NoStationWatch, "nhactat", "nhacbat")
 	case strings.HasPrefix(id, "nhom"):

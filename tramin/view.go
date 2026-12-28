@@ -58,6 +58,7 @@ const (
 	actGo                 // chạy tiếp
 	actDrop               // xoá lượt đang in
 	actDigit action = 100 // 100…109: phím số
+	actBack  action = 150 // 150 + số tem: in lại mấy tem cuối
 	actRow   action = 200 // 200…: nút ở từng dòng danh sách
 )
 
@@ -202,7 +203,7 @@ func (v view) rows() (area box4, n int) {
 	}
 	y := midY + mid + 12 + btnH + 12
 	if v.busyNow() {
-		y = headY + jobH + 12 + btnH + 12
+		y = headY + v.cardH() + 12 + btnH + 12
 	}
 	area = box4{pad, y, viewW - 2*pad, viewH - footH - y}
 	return area, (area.H - 44) / rowH
@@ -238,7 +239,7 @@ func (v view) compose() []shape {
 	}
 	mid := statH
 	if v.busyNow() {
-		out = append(v.jobCard(in), v.buttons(headY+jobH+12, in)...)
+		out = append(v.jobCard(in), v.buttons(headY+v.cardH()+12, in)...)
 		return append(append(out, v.list()...), v.foot(in)...)
 	}
 	if v.St.Paired {

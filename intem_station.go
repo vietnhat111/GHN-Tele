@@ -196,6 +196,7 @@ func stationPrint(cfg Config, who string, shots []temShot, again bool, now time.
 		r, out, err := stationPages(cfg, addr, key, s)
 		if err == nil && r.OK {
 			intemLast[s.code] = now
+			pastAdd(s.code, now)
 			if r.Queued {
 				res.Queued = append(res.Queued, s.code)
 			} else {
@@ -212,6 +213,7 @@ func stationPrint(cfg Config, who string, shots []temShot, again bool, now time.
 		}
 		if err != nil {
 			if errors.Is(err, inproto.ErrUnsure) {
+				pastAdd(s.code, now)
 				intemLast[s.code] = now // có thể đã ra giấy → gõ lệnh in nữa phải «lai»
 				res.Unsure = append(res.Unsure, s.code)
 			}

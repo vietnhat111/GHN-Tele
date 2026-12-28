@@ -13,7 +13,7 @@ func boardView(paused bool) view {
 	b := &inproto.Board{Now: &inproto.BoardJob{ID: "a", Name: "Nhật", Done: 420, Total: 1100}, Eta: 34, Paused: paused,
 		Wait: []inproto.BoardJob{{ID: "b", Name: "Nam", Total: 12}, {ID: "raw:3", Name: "Máy kho"}}}
 	if paused {
-		b.By, b.Eta = "Hùng", 0
+		b.By, b.Eta, b.Back = "Hùng", 0, 4
 	}
 	ev := []event{{noon, kGood, "Tem GRLTST02", "Đã in"}, {noon, kBad, "Tem GRLTST03", "Máy in hết giấy"}, {noon, kGood, "Đã ghép nối với bot", ""}, {noon, kGood, "Tem GRLTST01", "Đã in"}, {noon, kGood, "Tem GRLTST04", "Đã in"}, {noon, kGood, "Tem GRLTST05", "Đã in"}}
 	return view{St: settings{Printer: "HPRT LPQ80", Paired: true, Opened: true, Day: dayOf(noon), Count: 452, Roll: roll{Size: 500, Used: 120}}, Today: dayOf(noon), Events: ev, Board: b, Linked: true}
@@ -37,6 +37,9 @@ func TestBoardView(t *testing.T) {
 					}
 					seen[s.Act] = true
 				}
+			}
+			if seen[actBack+1] != paused || seen[actBack+3] != paused || seen[actBack+5] {
+				t.Error("chỉ hiện nút in lại khi dừng, và không quá số tem đã in", seen)
 			}
 			if !seen[actDrop] || seen[actPause] == paused || seen[actGo] != paused {
 				t.Error("nút trên thẻ", seen)
@@ -121,7 +124,7 @@ func TestOrderOverHTTP(t *testing.T) {
 	}()
 	time.Sleep(100 * time.Millisecond)
 	start := time.Now()
-	s.order(inproto.DoDrop, "a")
+	s.order(inproto.Cmd{Do: inproto.DoDrop, ID: "a"})
 	r := <-got
 	if len(r.Cmds) != 1 || r.Cmds[0] != (inproto.Cmd{Do: inproto.DoDrop, ID: "a"}) || time.Since(start) > 2*time.Second {
 		t.Errorf("%+v %v", r, time.Since(start))

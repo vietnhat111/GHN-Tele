@@ -116,8 +116,8 @@ func (d *desk) lost(now time.Time) bool {
 }
 
 // order: người dùng bấm 1 việc ở cửa sổ.
-func (s *station) order(do, id string) {
-	if s.desk.push(inproto.Cmd{Do: do, ID: id}, time.Now()) {
+func (s *station) order(c inproto.Cmd) {
+	if s.desk.push(c, time.Now()) {
 		s.box.nudge()
 	}
 }
@@ -228,7 +228,7 @@ func (v view) jobCard(in int) []shape {
 	k, head, sub := v.headline()
 	x, w, y := pad+16, in-32, headY
 	out := []shape{
-		{Type: shTint, R: box4{pad, y, in, jobH}, Kind: k},
+		{Type: shTint, R: box4{pad, y, in, v.cardH()}, Kind: k},
 		{Type: shText, R: box4{x, y + 10, w, 20}, Text: joinDot(head, sub), Style: stMuted},
 		{Type: shText, R: box4{x, y + 32, w, 26}, Text: j.Name, Style: stTitle},
 	}
@@ -254,7 +254,35 @@ func (v view) jobCard(in int) []shape {
 	if v.Asking {
 		first.Text = "Chờ chút…"
 	}
-	return append(out, first, shape{Type: shButton, R: box4{x + half + 12, y + 114, half, btnH}, Text: "Xóa", Style: stPlain, Act: actDrop, Arg: j.ID, Name: dropText(j)})
+	out = append(out, first, shape{Type: shButton, R: box4{x + half + 12, y + 114, half, btnH}, Text: "Xóa", Style: stPlain, Act: actDrop, Arg: j.ID, Name: dropText(j)})
+	if !v.canBack() {
+		return out
+	}
+	const textW, bw, gap = 136, 72, 8
+	out = append(out, shape{Type: shText, R: box4{x, y + 166, textW, backH}, Text: "In lại tem cuối:"})
+	for i, n := range backSteps {
+		if n <= b.Back {
+			out = append(out, shape{Type: shButton, R: box4{x + w - (len(backSteps)-i)*(bw+gap) + gap, y + 166, bw, backH}, Text: fmt.Sprintf("%d tem", n), Style: stPlain,
+				Act: actBack + action(n), Name: fmt.Sprintf("in lại %d tem cuối", n)})
+		}
+	}
+	return out
+}
+
+var backSteps = []int{1, 3, inproto.BackMax}
+
+const backH = 34
+
+// canBack: đang dừng và bot còn nhớ tem vừa ra. Lượt đầu là lệnh in thẳng thì tem cuối không phải của bot.
+func (v view) canBack() bool {
+	return v.Board.Paused && v.Board.Back > 0 && !strings.HasPrefix(v.Board.Now.ID, winPrefix)
+}
+
+func (v view) cardH() int {
+	if v.canBack() {
+		return jobH + backH + 10
+	}
+	return jobH
 }
 
 func joinDot(l ...string) string {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -95,6 +96,12 @@ func newListRig(t *testing.T) *listRig {
 	}))
 	t.Cleanup(srv.Close)
 	intemBase = srv.URL
+	oldD := splitDraw
+	splitDraw = func(string, []string, time.Time) ([]byte, error) { return nil, errors.New("test không vẽ") }
+	pastMu.Lock()
+	pastList = nil
+	pastMu.Unlock()
+	t.Cleanup(func() { splitDraw = oldD })
 	oldC, oldP := stationCall, stationPack
 	stationPack = noPack
 	stationCall = func(_ string, _ inproto.Key, q inproto.Request, _ time.Duration) (inproto.Reply, error) {

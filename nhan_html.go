@@ -168,18 +168,25 @@ y+=m.actualBoundingBoxAscent*best.k;e.textContent=x;e.setAttribute('font-size',1
 e.setAttribute('x',X+W/2-(m.actualBoundingBoxRight-m.actualBoundingBoxLeft)*best.k/2);g.append(e);y+=(m.actualBoundingBoxDescent+gap)*best.k})});
 document.querySelectorAll('.s').forEach(e=>{const w=+e.dataset.w,l=e.getComputedTextLength();if(w&&l>w)e.setAttribute('font-size',e.getAttribute('font-size')*w/l)})})()</script>`
 
-func nhanHTML(l nhanLabel, style int, now time.Time) string {
+func nhanHTML(l nhanLabel, style int, now time.Time) string { return nhanPage(nhanBody(l, style, now)) }
+
+// nhanPage: hình SVG 640×640 → trang HTML có phông.
+func nhanPage(body string) string {
 	return `<!doctype html><meta charset="utf-8"><style>` + nhanCSS() +
 		`body{margin:0;background:#fff}svg{display:block;--b:#fff}text{font-family:Be,sans-serif;font-weight:700}.big text{font-family:An,Be,sans-serif;font-weight:400}.r{letter-spacing:2px;text-anchor:middle}</style>` +
-		fmt.Sprintf(`<svg width="%d" height="%d" viewBox="0 0 %d %d">`, nhanSize, nhanSize, nhanSize, nhanSize) + nhanBody(l, style, now) + `</svg>` + nhanFit
+		fmt.Sprintf(`<svg width="%d" height="%d" viewBox="0 0 %d %d">`, nhanSize, nhanSize, nhanSize, nhanSize) + body + `</svg>` + nhanFit
 }
 
 var nhanSnap = func(link string) ([]byte, error) { return snapPage(link, nhanWinW, nhanWinH) } // test thay được
 
 // nhanRender: nhãn → ảnh PNG vuông. Gọi khi đang giữ intemMu (Chrome ẩn dùng chung 1 hồ sơ).
 func nhanRender(l nhanLabel, style int, now time.Time) ([]byte, error) {
+	return nhanShoot(nhanHTML(l, style, now))
+}
+
+func nhanShoot(doc string) ([]byte, error) {
 	page := filepath.Join(os.TempDir(), fmt.Sprintf("ghn-nhan-%d.html", time.Now().UnixNano()))
-	if err := os.WriteFile(page, []byte(nhanHTML(l, style, now)), 0o600); err != nil {
+	if err := os.WriteFile(page, []byte(doc), 0o600); err != nil {
 		return nil, err
 	}
 	defer os.Remove(page)

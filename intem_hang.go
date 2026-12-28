@@ -69,6 +69,13 @@ func qHeldNow() (who string, held bool) {
 	return qHeldBy, qHeld
 }
 
+// qPaused: hàng đang dừng vì sao; rỗng = đang chạy.
+func qPaused() (why string, held bool) {
+	listMu.Lock()
+	defer listMu.Unlock()
+	return qPause, qHeld
+}
+
 // qAdd: xếp 1 lượt vào hàng (giữ j.msg). ahead = số lượt đứng trước. msg khác rỗng = chưa nhận được.
 func qAdd(j *printJob, owner bool, now time.Time) (ahead int, pause, msg string) {
 	listMu.Lock()
@@ -226,6 +233,12 @@ func qPrint(j, host *printJob) {
 	j.run, j.at, j.began = codes, 0, start
 	listMu.Unlock()
 	j.say(cfg, show(0, ""), keys)
+	if splitWanted(cfg, j, len(codes)) {
+		if who, _ := qPaused(); who == "" {
+			j.tagged = true
+			splitPrint(cfg, j.Name, codes, start)
+		}
+	}
 	last := time.Now()
 	res = listRun(cfg, j.Name, codes, func(n int, code string) {
 		listMu.Lock()
@@ -279,7 +292,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	hold := j.hold || len(j.L.Bad) > 0 || j.L.Miss > 0 || len(res.Bad)+len(res.Unsure)+res.Queued > 0
 	var next *printJob
 	if len(res.Rest) > 0 {
-		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold, long: true, queued: time.Now(), quiet: j.quiet, base: j.base + res.Total - len(res.Rest)}
+		next = &printJob{L: listText{Codes: res.Rest}, Rest: res.Rest, Name: j.Name, From: j.From, codes: res.Rest, again: j.again, rush: j.rush, cfg: j.cfg, to: j.to, src: j.src, all: j.all, hold: hold, long: true, queued: time.Now(), quiet: j.quiet, back: j.back, tagged: j.tagged, base: j.base + res.Total - len(res.Rest)}
 		listPut(next, time.Now())
 		next.msg.Lock() // chưa có tin thì chưa ai được sửa
 		defer next.msg.Unlock()

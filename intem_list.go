@@ -132,6 +132,8 @@ type printJob struct {
 	base   int       // số mã đã xong ở các đoạn trước của lượt này
 	began  time.Time // bắt đầu in đoạn này
 	cut    string    // ai bấm xoá lúc đang in
+	back   bool      // in lại mấy tem cuối trước khi chạy tiếp
+	tagged bool      // đã in tem ngăn
 	quiet  bool      // bấm từ trạm in: không nhắn Telegram, có chuyện thì báo ở cửa sổ trạm
 	cardID int64     // tin có nút In tiếp (giữ listMu)
 	hold   bool      // có mã lỗi hay chưa chắc: giữ tin lại để dò

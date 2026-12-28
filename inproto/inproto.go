@@ -59,12 +59,16 @@ const (
 	DoResume = "tiep"  // chạy tiếp từ chỗ dừng
 	DoDrop   = "xoa"   // bỏ lượt ID
 	DoAgain  = "inlai" // in lại tem mã ID
+	DoBack   = "lui"   // lúc đang dừng: in lại N tem cuối trước khi chạy tiếp
 )
+
+const BackMax = 5 // DoBack: nhiều nhất mấy tem
 
 // Cmd: 1 việc. Chỉ giao 1 lần, để lâu thì bỏ, không lưu ra đĩa: lệnh cũ không được tự chạy.
 type Cmd struct {
 	Do string `json:"do"`
 	ID string `json:"id,omitempty"`
+	N  int    `json:"n,omitempty"`
 }
 
 // BoardJob: 1 lượt in, không có thông tin khách.
@@ -87,9 +91,10 @@ type Board struct {
 	Wait   []BoardJob `json:"wait,omitempty"`
 	More   int        `json:"more,omitempty"` // còn bấy nhiêu lượt không kể tên
 	Paused bool       `json:"paused,omitempty"`
-	By     string     `json:"by,omitempty"`  // ai bấm tạm dừng; rỗng = máy in có chuyện
-	Eta    int        `json:"eta,omitempty"` // lượt đang in còn mấy phút
-	Say    string     `json:"say,omitempty"` // câu báo ở cửa sổ trạm
+	By     string     `json:"by,omitempty"`   // ai bấm tạm dừng; rỗng = máy in có chuyện
+	Back   int        `json:"back,omitempty"` // đang dừng hẳn: in lại được tối đa mấy tem cuối
+	Eta    int        `json:"eta,omitempty"`  // lượt đang in còn mấy phút
+	Say    string     `json:"say,omitempty"`  // câu báo ở cửa sổ trạm
 	SayID  int64      `json:"sayId,omitempty"`
 }
 

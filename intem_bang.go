@@ -5,6 +5,7 @@ package main
 // Lõi: boardOf.
 
 import (
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -61,6 +62,9 @@ func (j *printJob) board() inproto.BoardJob {
 	if j.quiet {
 		b.Name = "In lại " + j.codes[0]
 	}
+	if j.back {
+		b.Name = fmt.Sprintf("In lại %d tem cuối, từ %s", len(j.codes), j.codes[0])
+	}
 	if j.state == jobRun && j.run != nil {
 		b.Done, b.Total = j.base+j.at, j.base+len(j.run)
 	}
@@ -73,7 +77,9 @@ func boardOf(now time.Time) (b inproto.Board) {
 	listMu.Lock()
 	defer listMu.Unlock()
 	qSettleLocked()
-	b.Paused, b.By = qPause != "", qHeldBy
+	if b.Paused, b.By = qPause != "", qHeldBy; b.Paused && len(qRun) == 0 {
+		b.Back = len(pastLast(inproto.BackMax, now))
+	}
 	var l []inproto.BoardJob
 	for i := len(qRun) - 1; i >= 0; i-- {
 		l = append(l, qRun[i].board())
@@ -162,6 +168,12 @@ func stationOrder(cfg Config, c inproto.Cmd, now time.Time) {
 		qHold(stationWho)
 	case inproto.DoResume:
 		qResume(cfg)
+	case inproto.DoBack:
+		if msg := qBack(cfg, c.N, now); msg != "" {
+			boardSay(msg)
+			return
+		}
+		qSave()
 	case inproto.DoDrop:
 		if s, ok := strings.CutPrefix(c.ID, rawPrefix); ok {
 			if id, err := strconv.ParseInt(s, 10, 64); err == nil && id > 0 {

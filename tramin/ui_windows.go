@@ -209,7 +209,7 @@ type actions struct {
 	beam                           func()        // phát Bluetooth cho điện thoại tìm
 	beaming                        func() string // đang phát với tên gì, "" = không
 	board                          func() (b *inproto.Board, linked, asking bool)
-	order                          func(do, id string) // nhờ bot làm
+	order                          func(inproto.Cmd) // nhờ bot làm
 	orderCheck                     func()
 }
 
@@ -698,7 +698,9 @@ func (u *ui) press(s shape) {
 	case actPhone:
 		u.phoneMenu()
 	default: // phím trên bảng PIN, nút ở từng dòng
-		if a < actRow {
+		if a > actBack && a <= actBack+inproto.BackMax {
+			u.sure(s.Name, func() { u.send(inproto.Cmd{Do: inproto.DoBack, N: int(a - actBack)}) })
+		} else if a < actRow {
 			u.padKey(a)
 		} else if code, ok := strings.CutPrefix(s.Arg, againMark); ok {
 			u.sure(s.Name, func() { u.order(inproto.DoAgain, code) })
@@ -708,8 +710,10 @@ func (u *ui) press(s shape) {
 	}
 }
 
-func (u *ui) order(do, id string) {
-	u.act.order(do, id)
+func (u *ui) order(do, id string) { u.send(inproto.Cmd{Do: do, ID: id}) }
+
+func (u *ui) send(c inproto.Cmd) {
+	u.act.order(c)
 	u.refresh()
 }
 
