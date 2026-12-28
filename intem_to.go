@@ -194,7 +194,7 @@ func temLoad(cfg Config, code string) (s temShot, err error) {
 	s.code = code
 	for i, p := range sheets {
 		var buf bytes.Buffer
-		if err := png.Encode(&buf, padWhite(p)); err != nil {
+		if err := png.Encode(&buf, p); err != nil {
 			return s, err
 		}
 		if i == 0 {

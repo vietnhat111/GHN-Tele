@@ -27,6 +27,12 @@ func TestPdfPages(t *testing.T) {
 	}
 }
 
+func TestPaperSize(t *testing.T) {
+	if !paperSize(80.1, 80.1) || paperSize(216, 279) || paperSize(80, 100) {
+		t.Error("chỉ khổ 80 × 80 mới in nguyên trang")
+	}
+}
+
 func TestOneSheet(t *testing.T) {
 	r := func(w, h int) image.Rectangle { return image.Rect(0, 0, w, h) }
 	for _, c := range []struct {
@@ -86,7 +92,7 @@ func TestTrangReal(t *testing.T) {
 	snapExtra = []string{"--no-sandbox"}
 	defer func() { snapExtra = nil }()
 	write := func(css string, n int) string {
-		doc := `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px Arial}.t{box-sizing:border-box;width:80mm;height:79mm;border:2px solid;padding:3mm;position:relative}` + css + `</style>`
+		doc := `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px Arial}.t{box-sizing:border-box;width:70mm;height:71mm;margin:4mm 5mm;border:2px solid;padding:3mm;position:relative}` + css + `</style>`
 		for i := 1; i <= n; i++ {
 			doc += fmt.Sprintf(`<div class="t"><b style="font-size:%dpx">TỜ %d</b><p>Phường Thử, Huế</p><hr></div>`, 20+i, i)
 		}
@@ -102,7 +108,7 @@ func TestTrangReal(t *testing.T) {
 		{"1 tờ", "@page{size:80mm 80mm;margin:0}", 1, 1},
 		{"nhiều hơn 1 lần chụp", "@page{size:80mm 80mm;margin:0}.t{break-after:page}", 13, 13},
 		{"không ghi khổ, có ngắt trang", ".t{break-after:page}", 4, 4},
-		{"không ngắt trang", "", 4, 0},
+		{"không ngắt trang", ".t{margin:0 5mm}", 4, 0},
 	} {
 		start := time.Now()
 		l, err := ghnSheets(write(c.css, c.n))
@@ -118,8 +124,12 @@ func TestTrangReal(t *testing.T) {
 				n += k
 			}
 			seen[n] = true
-			if in := inkBox(s); in.Dx() < 1270 || in.Dy() < 1255 {
+			in, b := inkBox(s), s.Bounds()
+			if in.Dx() < 1110 || in.Dy() < 1125 {
 				t.Error(c.name, "tờ bị cụt hay nhỏ:", in)
+			}
+			if whole := strings.Contains(c.css, "@page"); whole && (b.Dx() != 1282 || b.Dy() != 1282 || in.Min.X < 70 || in.Min.Y < 55) || !whole && in.Min.X != snapPad {
+				t.Error(c.name, "khổ 80 phải giữ lề của GHN:", b, in)
 			}
 		}
 		if len(seen) != c.want {

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.120.1",
+		Fixed: []string{
+			"📐 Tem in ra giữ đúng cỡ và lề như in trên web GHN, không phóng chữ ra sát mép giấy nên không mất dòng đầu.",
+		},
+	},
 	{Ver: "2.120.0",
 		New: []string{
 			"📄 In tem theo đúng cách GHN chia trang, như lúc bấm in trên web: GHN ra mấy trang thì in mấy tờ, bot không tự cắt nữa. Trang nào không chia được thì mới dùng cách cắt cũ.",

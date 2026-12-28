@@ -36,6 +36,7 @@ const (
 	trangMark  = 8         // vạch đen dưới cùng: có vạch là đã vẽ xong hết
 	trangLow   = .6        // tờ tem thấp hơn bấy nhiêu lần bề ngang là mẩu tràn trang
 	trangSame  = .85       // các tờ của 1 đơn rộng gần bằng nhau
+	trangPaper = 80        // khổ giấy của máy in (mm)
 	trangFails = 3         // hỏng liền mấy đơn thì nghỉ thử, khỏi làm chậm từng tem
 	trangRest  = time.Hour // … trong bấy lâu
 )
@@ -87,6 +88,12 @@ func pdfPages(pdf []byte) (n int, w, h float64, err error) {
 		return 0, 0, 0, fmt.Errorf("%d trang khổ %.0f × %.0f mm, không giống tem", n, w, h)
 	}
 	return n, w, h, nil
+}
+
+// paperSize: thuần — trang đúng khổ giấy: in nguyên trang, giữ lề GHN đã chừa. Cắt lề rồi phóng ra thì dòng đầu sát mép giấy, dễ mất.
+func paperSize(w, h float64) bool {
+	near := func(v float64) bool { return v > trangPaper-2 && v < trangPaper+2 }
+	return near(w) && near(h)
 }
 
 // oneSheet: thuần — mỗi ảnh có đúng là 1 tờ tem không: gần vuông, rộng như nhau.
@@ -211,6 +218,11 @@ var ghnSheets = func(link string) ([]image.Image, error) { // test thay được
 	if err := oneSheet(box); err != nil {
 		return nil, err
 	}
+	if !paperSize(w, h) { // không phải khổ giấy của mình: lấy phần có chữ, phóng vừa giấy như trước
+		for i := range out {
+			out[i] = padWhite(out[i])
+		}
+	}
 	logf("[in] GHN chia %d trang khổ %.0f × %.0f mm", len(out), w, h)
 	return out, nil
 }
@@ -246,6 +258,9 @@ func temSheets(link string, now time.Time) ([]image.Image, error) {
 		return nil, err
 	}
 	l := sheetSplit(img)
+	for i := range l {
+		l[i] = padWhite(l[i])
+	}
 	logf("[in] Tự cắt được %d tờ", len(l))
 	return l, nil
 }
