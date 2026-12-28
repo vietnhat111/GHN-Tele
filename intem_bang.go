@@ -176,7 +176,7 @@ func stationOrder(cfg Config, c inproto.Cmd, now time.Time) {
 		listMu.Lock()
 		j := listJobs[c.ID]
 		listMu.Unlock()
-		if msg := qRush(j); msg != "" {
+		if msg := qRush(j, stationWho); msg != "" {
 			boardSay(msg)
 		}
 	case inproto.DoBack:

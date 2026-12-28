@@ -120,6 +120,7 @@ type printJob struct {
 	codes  []string // các mã sẽ in
 	again  bool     // đã đồng ý in lại mã in rồi
 	rush   bool     // được chen lên trước
+	rushBy string   // ai cho chen
 	queued time.Time
 	done   int
 	last   string   // tem vừa ra
@@ -551,7 +552,7 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		}
 		answer("🖨 Em in tiếp…")
 	case listRush:
-		if msg := qRush(j); msg != "" {
+		if msg := qRush(j, friendlyName(cb.From.display())); msg != "" {
 			answer(msg)
 			return
 		}
@@ -574,30 +575,7 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 			answer(listOld)
 			return
 		}
-		listMu.Lock()
-		if j.state == jobCard && !j.long && notSender(j.From, from, owner) {
-			listMu.Unlock()
-			answer(notYours)
-			return
-		}
-		if j.state == jobCard {
-			j.codes, j.again = j.L.Codes, j.again || len(j.Rest) < len(j.L.Codes)
-			if act == listRest {
-				j.codes, j.again = j.Rest, false
-			}
-			j.cfg, j.to, j.taken = cfg, chat, true
-			if j.From == "" && !j.long { // danh sách từ điện thoại: của người bấm. Chủ app bấm giúp thì vẫn là của người gửi
-				j.From = from
-				if s := friendlyName(cb.From.display()); s != "" {
-					j.Name = s
-				}
-			}
-		}
-		listMu.Unlock()
-		if msg := qSubmit(j, owner, now); msg != "" {
-			listMu.Lock()
-			j.taken = j.state != jobCard
-			listMu.Unlock()
+		if msg := cardGo(cfg, j, act, chat, from, friendlyName(cb.From.display()), owner, now); msg != "" {
 			answer(msg)
 			return
 		}
@@ -605,6 +583,36 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 	default:
 		answer("")
 	}
+}
+
+// cardGo: đưa 1 thẻ mã vào hàng in. msg khác rỗng = chưa nhận.
+func cardGo(cfg Config, j *printJob, act string, to chatTarget, from, name string, owner bool, now time.Time) string {
+	listMu.Lock()
+	if j.state == jobCard && !j.long && notSender(j.From, from, owner) {
+		listMu.Unlock()
+		return notYours
+	}
+	if j.state == jobCard {
+		j.codes, j.again = j.L.Codes, j.again || len(j.Rest) < len(j.L.Codes)
+		if act == listRest {
+			j.codes, j.again = j.Rest, false
+		}
+		j.cfg, j.to, j.taken = cfg, to, true
+		if j.From == "" && !j.long { // danh sách từ điện thoại: của người bấm. Chủ app bấm giúp thì vẫn là của người gửi
+			j.From = from
+			if name != "" {
+				j.Name = name
+			}
+		}
+	}
+	listMu.Unlock()
+	msg := qSubmit(j, owner, now)
+	if msg != "" {
+		listMu.Lock()
+		j.taken = j.state != jobCard
+		listMu.Unlock()
+	}
+	return msg
 }
 
 func listEdit(cfg Config, to chatTarget, id int64, text string, keys map[string]interface{}) {

@@ -221,23 +221,29 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		return
 	}
 	team := chat.chat != cfg.TelegramPersonal
+	who := intemWho{chat: chat, owner: owner, inTeam: cfg.PrintGroup && chat.chat == cfg.TelegramChat, name: friendlyName(cb.From.display()), from: rawIDString(cb.From.ID)}
 	if id == photoAct && team {
-		if msg := photoTake(key, now); msg != "" {
+		p := peek{user: who.from, code: code, from: from, name: who.name, group: chat, card: int64(cb.Message.MessageID), at: now}
+		if msg := photoTake(p.key(), now); msg != "" {
 			menuDone(key)
 			answer(msg)
 			return
 		}
+		menuWG.Add(1)
+		safeGo("xem tem", func() {
+			defer menuWG.Done()
+			defer menuDone(key)
+			groupPeek(freshCfg(cfg), cb, p, answer)
+		})
+		return
 	}
 	answer("⏳ Đợi em chút…")
-	who := intemWho{chat: chat, owner: owner, inTeam: cfg.PrintGroup && chat.chat == cfg.TelegramChat, name: friendlyName(cb.From.display()), from: rawIDString(cb.From.ID)}
 	menuWG.Add(1)
 	safeGo("nút /in", func() {
 		defer menuWG.Done()
 		defer menuDone(key)
 		text, cfg := "", freshCfg(cfg)
 		switch {
-		case id == photoAct && team:
-			teamPhoto(cfg, chat, code, key)
 		case id == menuMore:
 			text = teamPrint(cfg, who, args, true, time.Now())
 		default:

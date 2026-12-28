@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.119.0",
+		New: []string{
+			"👀 Xem tem ở nhóm: ảnh vào chat riêng của người bấm, nhóm chỉ có một câu báo rồi tự xoá sau 2 phút. Dưới ảnh có nút 🖨 In giấy. Ai chưa mở bot thì bấm Start một lần là có ảnh.",
+			"⚡ In trước: tin đang chờ và /in cho ghi rõ ai cho in trước.",
+		},
+	},
 	{Ver: "2.118.1",
 		Fixed: []string{
 			"🔒 Gửi mã hay ảnh lên nhóm: nút In giấy, Xem tem, In thêm, Bỏ chỉ người gửi và chủ app bấm được. Người khác cần thì gửi lại mã.",

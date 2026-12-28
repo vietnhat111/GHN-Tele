@@ -438,15 +438,38 @@ func qSubmit(j *printJob, owner bool, now time.Time) string {
 }
 
 // qRush: cho 1 lượt đang chờ chen lên. Hàng đang dừng thì lúc chạy lại nó đi trước.
-func qRush(j *printJob) string {
+func qRush(j *printJob, who string) string {
 	listMu.Lock()
 	defer listMu.Unlock()
 	switch {
 	case j == nil || j.state != jobWait:
 		return "Lượt này không còn chờ nữa."
+	case j.rush:
+		return "Lượt này đang được in trước rồi."
 	}
-	j.rush = true
+	j.rush, j.rushBy = true, who
+	listWG.Add(1)
+	safeGo("báo in trước", func() { defer listWG.Done(); j.sayRush() })
 	return ""
+}
+
+// sayRush: ghi ai cho in trước lên tin đang chờ, cả nhóm thấy. Tới lượt rồi thì thôi.
+func (j *printJob) sayRush() {
+	j.msg.Lock()
+	defer j.msg.Unlock()
+	listMu.Lock()
+	wait, paused, by := j.state == jobWait, qPause != "", j.rushBy
+	listMu.Unlock()
+	if !wait {
+		return
+	}
+	text := fmt.Sprintf("⏳ Đã nhận %d tem của <b>%s</b>.\n⚡ <b>%s</b> cho in trước.", len(j.codes), esc(j.Name), esc(by))
+	keys := []btn{j.btn("✖️ Bỏ", listDrop)}
+	if paused {
+		text += " Hàng in đang dừng, bấm In tiếp là lượt này đi đầu."
+		keys = []btn{j.btn("▶️ In tiếp", listResume), keys[0]}
+	}
+	j.sayLocked(freshCfg(j.cfg), text, kb(keys))
 }
 
 // qDrop: bỏ 1 lượt đang chờ hoặc 1 thẻ chưa bấm in. Chỉ người gửi hoặc chủ app.
@@ -524,7 +547,11 @@ func qText() string {
 			l = append(l, fmt.Sprintf("… và %d lượt nữa", len(qWait)-i))
 			break
 		}
-		l = append(l, fmt.Sprintf("%d. %s · %d tem", i+1, esc(j.Name), len(j.codes)))
+		s := fmt.Sprintf("%d. %s · %d tem", i+1, esc(j.Name), len(j.codes))
+		if j.rushBy != "" {
+			s += " · ⚡ " + esc(j.rushBy) + " cho in trước"
+		}
+		l = append(l, s)
 	}
 	for _, j := range parkedLocked(time.Now()) {
 		l = append(l, fmt.Sprintf("⏸ %s còn %d tem chưa in, bấm In tiếp ở tin kết quả.", esc(j.Name), len(j.codes)))

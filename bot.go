@@ -442,6 +442,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	if m.Date > 0 && now.Sub(time.Unix(m.Date, 0)) > 3*time.Minute {
 		return // tin cũ (app vừa bật lại) — không thực hiện
 	}
+	if peekOpen(cfg, m, now) { // 👀 mở chat riêng từ nút Xem tem ở nhóm
+		return
+	}
 	chatID := rawIDString(m.Chat.ID)
 	owner := isOwner(cfg, m.From)
 	if handlePending(cfg, m, now) { // đang chờ chủ app gõ key / PIN / tên

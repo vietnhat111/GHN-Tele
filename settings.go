@@ -374,6 +374,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		menuCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, peekPrefix) && cb.Message != nil && cb.From != nil { // 👀 in tem đang xem trong chat riêng
+		peekCallback(cfg, cb, answer, now)
+		return
+	}
 	if strings.HasPrefix(cb.Data, listPrefix) && cb.Message != nil { // 📋 in theo danh sách
 		listCallback(cfg, cb, answer, now)
 		return

@@ -1,7 +1,7 @@
 package main
 
 // 👥 In trong nhóm kho. 2.104.0: gửi /in MÃ là ra giấy. 2.105.0: gửi trơn mã đơn thì hiện nút 🖨 In giấy, 👀 Xem tem.
-// Ảnh tem có tên, SĐT, địa chỉ khách: chỉ gửi vào nhóm khi có người bấm, chặn chuyển tiếp / lưu, tự xoá sau photoLife.
+// Ảnh tem có tên, SĐT, địa chỉ khách: chỉ gửi khi có người bấm, vào chat riêng (intem_rieng.go), chặn chuyển tiếp / lưu, tự xoá sau photoLife.
 // Ảnh tem giữ tạm trong bộ nhớ (temGet), không bao giờ ghi ra đĩa.
 
 import (
@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	photoLife    = 10 * time.Minute // ảnh tem nằm trong nhóm bao lâu
+	photoLife    = 10 * time.Minute // ảnh tem nằm trong chat bao lâu
 	photoTeamMax = 40               // ảnh / giờ cả nhóm
 	photoAct     = "anh"
 
@@ -103,10 +103,10 @@ func temSweep(now time.Time) {
 
 var (
 	photoMu   sync.Mutex
-	photoLive = map[string]time.Time{} // chat|mã → gửi lúc nào
+	photoLive = map[string]time.Time{} // người xem|mã → gửi lúc nào
 )
 
-// photoTake: thuần (trừ sổ photoLive) — được gửi ảnh mã này vào nhóm không. msg khác rỗng = không.
+// photoTake: thuần (trừ sổ photoLive) — được gửi ảnh mã này cho người này không. msg khác rỗng = không.
 func photoTake(key string, now time.Time) (msg string) {
 	photoMu.Lock()
 	defer photoMu.Unlock()
@@ -120,9 +120,9 @@ func photoTake(key string, now time.Time) (msg string) {
 	}
 	switch at, ok := photoLive[key]; {
 	case ok && now.Sub(at) < photoLife:
-		return "Ảnh tem này em mới gửi, anh em kéo xem trong nhóm nha."
+		return "Ảnh tem này em mới gửi, xem trong chat riêng với em nha."
 	case hour >= photoTeamMax:
-		return "Nhóm xem nhiều ảnh quá rồi, chờ chút nha."
+		return "Anh em xem nhiều ảnh quá rồi, chờ chút nha."
 	}
 	photoLive[key] = now
 	return ""
@@ -132,30 +132,6 @@ func photoFree(key string) {
 	photoMu.Lock()
 	defer photoMu.Unlock()
 	delete(photoLive, key)
-}
-
-// teamPhoto: gửi ảnh tem vào nhóm, hẹn xoá.
-func teamPhoto(cfg Config, to chatTarget, code, key string) {
-	fail := func(err error) {
-		photoFree(key)
-		logf("[in] Ảnh tem %s trong nhóm: %v", code, err)
-		menuSend(cfg, to, "⚠️ <b>"+esc(code)+"</b>: chưa xem được ảnh tem, "+esc(err.Error()), nil)
-	}
-	shot, err := temGet(cfg, code)
-	if err != nil {
-		fail(err)
-		return
-	}
-	to.secret = true
-	now := time.Now()
-	ids, err := tgSendPhotos(cfg.TelegramToken, to, []temShot{shot}, "👀 Tem <b>"+esc(code)+"</b>"+shot.tag()+"\n🧹 Ảnh tự xoá sau 10 phút", nil)
-	if err != nil {
-		fail(err)
-		return
-	}
-	for _, id := range ids {
-		rememberDelAfter(to.chat, id, photoLife, now)
-	}
 }
 
 // oneCode: thuần — tin chỉ có đúng 1 mã đơn. Chặt hơn orderCode để biển số, mã chuyến gửi trơn không hiện nút in.

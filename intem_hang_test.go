@@ -175,24 +175,24 @@ func TestOneCodeCardAndPhoto(t *testing.T) {
 		t.Error("chưa bấm thì chưa in, chưa có ảnh")
 	}
 	r.menu("inm:anh:GRLTST01", "99", "-100")
-	if len(to) != 1 || to[0].chat != "-100" || !to[0].secret {
+	if len(to) != 1 || to[0].chat != "99" || !to[0].secret { // vào chat riêng người bấm, không ra nhóm
 		t.Fatal(to)
 	}
 	delMu.Lock()
 	l := loadDelLocked()
 	delMu.Unlock()
 	now := time.Now()
-	if due, _ := dueDeletes(l, 0, now.Add(9*time.Minute)); len(due) != 0 {
-		t.Error("chưa tới hạn")
+	if due, _ := dueDeletes(l, 0, now.Add(9*time.Minute)); len(due) != 1 || due[0].Chat != "-100" {
+		t.Error("9 phút: mới chỉ xoá câu báo ở nhóm", due)
 	}
-	if due, _ := dueDeletes(ownTTL(l), 0, now.Add(photoLife+time.Second)); len(due) != 1 {
+	if due, _ := dueDeletes(ownTTL(l), 0, now.Add(photoLife+time.Second)); len(due) != 2 {
 		t.Errorf("10 phút phải xoá: %+v", l)
 	}
 	menuMu.Lock()
 	menuBusy = map[string]time.Time{}
 	menuMu.Unlock()
 	if s := r.menu("inm:anh:GRLTST01", "99", "-100"); !strings.Contains(s, "mới gửi") || len(to) != 1 {
-		t.Error("ảnh còn trong nhóm thì không gửi nữa:", s)
+		t.Error("ảnh còn trong chat thì không gửi nữa:", s)
 	}
 	if s := r.menu("inm:anh:GRLTST01", "99", "-200"); !strings.Contains(s, "Chưa được mở quyền") {
 		t.Error(s)
