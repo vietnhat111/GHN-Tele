@@ -322,6 +322,10 @@ func newCode(s *station) {
 
 func remove(s *station) {
 	s.report("gỡ trạm in khỏi máy")
+	if s.desk.holding() { // không còn trạm in thì không ai bấm Tiếp tục được
+		s.hold(false, "")
+		time.Sleep(spoolIdle)
+	}
 	s.box.flush(deliverWait)
 	if err := winkit.Admin(scriptClose); err != nil {
 		say(kBad, "Chưa gỡ được luật tường lửa", err.Error())
@@ -411,7 +415,7 @@ func main() {
 		beam: func() { radio.beam(s) }, beaming: radio.beaming,
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
 		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
-		board:    func() (*inproto.Board, bool) { return s.desk.get(time.Now()) }, order: s.order, orderCheck: s.orderCheck,
+		board:    func() (*inproto.Board, bool, bool) { return s.desk.shown(time.Now()) }, order: s.press, orderCheck: s.orderCheck,
 		settings: s.get, canReset: func() bool { return s.canReset(time.Now()) }, trouble: func() string { return s.trouble(s.get().Printer) },
 	}, hidden) {
 		fail("Không mở được cửa sổ trạm in.")

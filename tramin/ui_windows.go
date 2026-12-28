@@ -208,7 +208,7 @@ type actions struct {
 	phone                          func(on bool)
 	beam                           func()        // phát Bluetooth cho điện thoại tìm
 	beaming                        func() string // đang phát với tên gì, "" = không
-	board                          func() (b *inproto.Board, asking bool)
+	board                          func() (b *inproto.Board, linked, asking bool)
 	order                          func(do, id string) // nhờ bot làm
 	orderCheck                     func()
 }
@@ -368,10 +368,10 @@ func appIcon(inst uintptr) uintptr {
 func (u *ui) view() view {
 	st := u.act.settings()
 	now := time.Now()
-	board, asking := u.act.board()
+	board, linked, asking := u.act.board()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return view{Board: board, Asking: asking, St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
+	return view{Board: board, Linked: linked, Asking: asking, St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
 		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad, Beam: u.act.beaming()}
 }
 
@@ -391,7 +391,7 @@ func (u *ui) tick() {
 	u.askPrinter()
 	u.act.orderCheck()
 	// phải có biểu tượng rồi mới tự ẩn: người dùng máy luôn thấy trạm in đang chạy
-	if u.added.Load() && u.visible() && tuckNow(u.act.settings(), u.held || u.busy.Load() || u.act.beaming() != "", time.Since(u.touched)) {
+	if u.added.Load() && u.visible() && tuckNow(u.act.settings(), u.held || u.busy.Load() || u.act.settings().Held || u.act.beaming() != "", time.Since(u.touched)) {
 		u.told = true // tự ẩn thì im, khỏi hiện bong bóng
 		u.tuck()
 	}

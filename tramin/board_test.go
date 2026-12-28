@@ -16,7 +16,7 @@ func boardView(paused bool) view {
 		b.By, b.Eta = "Hùng", 0
 	}
 	ev := []event{{noon, kGood, "Tem GRLTST02", "Đã in"}, {noon, kBad, "Tem GRLTST03", "Máy in hết giấy"}, {noon, kGood, "Đã ghép nối với bot", ""}, {noon, kGood, "Tem GRLTST01", "Đã in"}, {noon, kGood, "Tem GRLTST04", "Đã in"}, {noon, kGood, "Tem GRLTST05", "Đã in"}}
-	return view{St: settings{Printer: "HPRT LPQ80", Paired: true, Opened: true, Day: dayOf(noon), Count: 452, Roll: roll{Size: 500, Used: 120}}, Today: dayOf(noon), Events: ev, Board: b}
+	return view{St: settings{Printer: "HPRT LPQ80", Paired: true, Opened: true, Day: dayOf(noon), Count: 452, Roll: roll{Size: 500, Used: 120}}, Today: dayOf(noon), Events: ev, Board: b, Linked: true}
 }
 
 func TestBoardView(t *testing.T) {
@@ -63,7 +63,7 @@ func TestBoardView(t *testing.T) {
 	if strings.Join(again, " ") != "GRLTST02 GRLTST01 GRLTST04 GRLTST05" {
 		t.Error("chỉ tem bot đã in mới có nút In lại:", again)
 	}
-	v.Board = nil
+	v.Board, v.Linked = nil, false
 	if s := texts(v.compose()); strings.Contains(s, "In lại") || !strings.Contains(s, "Sẵn sàng in") {
 		t.Error("mất bot thì về màn hình cũ", s)
 	}

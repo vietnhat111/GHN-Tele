@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.116.0",
+		New: []string{
+			"🗂 Trình quản lý in ở trạm hiện thêm lệnh in thẳng từ máy đó và danh sách máy kho đang ra giấy; dừng, chạy tiếp, xóa được cả hai.",
+		},
+		Fixed: []string{
+			"⏸ Trạm in đang tạm dừng thì mọi lệnh đều đợi, kể cả lệnh in thẳng. Bấm In tiếp ở Telegram hay Tiếp tục ở trạm đều chạy lại cả máy.",
+		},
+	},
 	{Ver: "2.115.0",
 		New: []string{
 			"🗂 Cửa sổ trạm in thành trình quản lý in: thấy đang in tới tem mấy, còn bao lâu, ai đang chờ; bấm Tạm dừng, Tiếp tục, Xóa, In lại ngay tại máy in.",

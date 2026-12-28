@@ -31,6 +31,8 @@ type fakeMachine struct {
 	instErr error
 	pack    string
 	imgs    []image.Image
+	ctl     []string
+	ctlErr  error
 }
 
 func (f *fakeMachine) PC() string                           { return "MAY2" }
@@ -56,6 +58,10 @@ func (f *fakeMachine) PackDriver(string) (string, error) {
 func (f *fakeMachine) Raw(_, title string, data []byte) error {
 	f.titles, f.raw = append(f.titles, title), string(data)
 	return f.err
+}
+func (f *fakeMachine) Control(_ string, id uint32, cmd uintptr) error {
+	f.ctl = append(f.ctl, fmt.Sprint(id, ":", cmd))
+	return f.ctlErr
 }
 func (f *fakeMachine) Who() string           { return "kho" }
 func (f *fakeMachine) Save(s settings) error { f.saved = s; return nil }

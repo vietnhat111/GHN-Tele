@@ -73,6 +73,7 @@ type BoardJob struct {
 	Name  string `json:"name"`
 	Done  int    `json:"done,omitempty"`
 	Total int    `json:"total,omitempty"` // 0 = không rõ mấy tem
+	Busy  bool   `json:"busy,omitempty"`  // lệnh máy kho đang chuyển sang trạm
 }
 
 // Left: số tem còn lại.
@@ -226,11 +227,13 @@ type Request struct {
 	Last  bool   `json:"last,omitempty"`
 	Roll  string `json:"roll,omitempty"` // OpRoll
 	Board *Board `json:"board,omitempty"`
+	Go    int64  `json:"go,omitempty"` // lần cuối có người bấm In tiếp ở bot; tăng dần
 	Size  int    `json:"size,omitempty"`
 }
 
 type Reply struct {
 	OK      bool        `json:"ok"`
+	Held    bool        `json:"held,omitempty"`   // máy đang bị tạm dừng ở trạm
 	Queued  bool        `json:"queued,omitempty"` // đã gửi vào hàng đợi, chưa rõ giấy ra chưa
 	Msg     string      `json:"msg,omitempty"`
 	PC      string      `json:"pc,omitempty"`

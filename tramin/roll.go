@@ -206,7 +206,7 @@ type spoolWatch struct {
 
 // ownDoc: tên lệnh do trạm in đặt.
 func ownDoc(doc string) bool {
-	return doc == testTitle || doc == rawTitle || strings.HasPrefix(doc, "Tem ")
+	return doc == testTitle || strings.HasPrefix(doc, rawTitle) || strings.HasPrefix(doc, temPrefix)
 }
 
 // update: danh sách hiện có trong hàng đợi → các lệnh vừa xong. isOwn: trạm in đã tạo lệnh id sau lúc since chưa.
@@ -242,6 +242,15 @@ func (w *spoolWatch) update(jobs []spoolJob, now time.Time, isOwn func(id uint32
 	}
 	w.started = true
 	return done
+}
+
+// own: lệnh đang trong hàng đợi có phải của trạm in không.
+func (w *spoolWatch) own(isOwn func(id uint32, since time.Time) bool, now time.Time) func(spoolJob) bool {
+	return func(j spoolJob) bool {
+		e := w.seen[j.ID]
+		return e != nil && (e.own || isOwn(j.ID, e.first.Add(-ownSlack))) ||
+			ownDoc(j.Doc) && (e == nil || now.Sub(e.first) < ownSlack) // vừa vào hàng đợi, trạm chưa kịp ghi số
+	}
 }
 
 func (w *spoolWatch) busy() bool { return len(w.seen) > 0 }

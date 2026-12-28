@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.20.0
+- Hàng đợi hiện thêm lệnh in thẳng từ máy này và danh sách máy kho đang ra giấy. Tạm dừng, Tiếp tục, Xóa được cả hai loại.
+- Đang tạm dừng thì lệnh in mới cũng đứng đợi, cửa sổ không tự ẩn. Tắt mở lại trạm in vẫn giữ trạng thái dừng.
+- Máy in có thể ra thêm vài tem đã nhận trước lúc dừng hay xóa. Xóa danh sách máy kho đang in thì số tem trong ngày và giấy còn lại có thể lệch.
+
 ## 1.19.0
 - Cửa sổ thành trình quản lý in: thấy lượt đang in tới tem mấy, còn khoảng bao lâu, ai đang chờ, tem nào vừa in.
 - Tạm dừng là dừng cả máy sau tem đang in, Tiếp tục thì chạy nốt lượt dở rồi tới lượt sau. Ai cũng bấm được.

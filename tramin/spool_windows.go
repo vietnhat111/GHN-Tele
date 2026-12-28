@@ -109,7 +109,7 @@ func parseJobs(buf []uint64, count uint32) ([]spoolJob, bool) {
 }
 
 // watchSpool: theo dõi hàng đợi của máy in đang chọn, tới khi đổi máy in hoặc mất máy in.
-func watchSpool(s *station, name string, stop <-chan struct{}) {
+func watchSpool(s *station, name string, hold *spoolHold, stop <-chan struct{}) {
 	h, err := openPrinter(name)
 	if err != nil {
 		return
@@ -126,10 +126,12 @@ func watchSpool(s *station, name string, stop <-chan struct{}) {
 		jobs, ok := listJobs(h)
 		if !ok {
 			s.spoolLost()
+			s.desk.blind()
 			return // dịch vụ in khởi động lại → mở lại từ đầu
 		}
 		s.spoolFails.Store(0)
 		s.direct(w.update(jobs, time.Now(), isOwnJob))
+		hold.step(s, name, jobs, w.own(isOwnJob, time.Now()), time.Now())
 		s.listDone(w.busy(), time.Now())
 		wait := spoolIdle
 		if w.busy() || bell == 0 {
@@ -156,10 +158,14 @@ func watchSpool(s *station, name string, stop <-chan struct{}) {
 
 // countDirect: chạy suốt đời trạm in.
 func countDirect(s *station, stop <-chan struct{}) {
+	var hold spoolHold // nhớ qua các lần dịch vụ in khởi động lại
 	for {
 		name := s.get().Printer
 		if name != "" {
-			watchSpool(s, name, stop)
+			watchSpool(s, name, &hold, stop)
+		}
+		if s.get().Printer != name {
+			hold.free(s, name)
 		}
 		s.listDone(false, time.Now()) // không đọc được hàng đợi thì dựa vào giờ
 		wait := spoolRetry

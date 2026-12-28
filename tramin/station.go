@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.19.0"
+const version = "1.20.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -36,8 +36,9 @@ type machine interface {
 	Raw(printer, title string, data []byte) error // dữ liệu driver làm sẵn
 	Driver(printer string) string
 	Probe(printer string) *inproto.DriverInfo
-	Mode(printer string) ([]byte, inproto.Area, error)  // cài đặt in, khổ giấy
-	PackDriver(printer string) (file string, err error) // nén bộ driver ra tệp tạm
+	Mode(printer string) ([]byte, inproto.Area, error)     // cài đặt in, khổ giấy
+	PackDriver(printer string) (file string, err error)    // nén bộ driver ra tệp tạm
+	Control(printer string, job uint32, cmd uintptr) error // dừng, chạy tiếp, xoá 1 lệnh trong hàng đợi Windows
 	Save(settings) error
 	SaveNotices([]inproto.Notice) error
 	Who() string                          // tài khoản Windows đang dùng
@@ -55,6 +56,7 @@ type settings struct {
 	Direct  int    `json:"direct,omitempty"` // trong đó in thẳng từ máy này
 	Roll    roll   `json:"roll,omitempty"`
 	Phone   bool   `json:"phone,omitempty"` // nhận in từ điện thoại qua Bluetooth
+	Held    bool   `json:"held,omitempty"`  // cả máy đang tạm dừng
 }
 
 // station: nhận lệnh từ bot, in lần lượt từng tem.
@@ -96,6 +98,7 @@ func newStation(m machine, st settings, log func(k kind, title, note string)) *s
 	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}, linked: func() {}, fresh: func() {}}
 	s.box = newInbox(nil, m.SaveNotices)
 	s.box.more = s.desk.waiting
+	s.desk.held, s.desk.heldBy = st.Held, holdHere // heldAt rỗng: dừng từ lần chạy trước
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))
 	return s
@@ -131,7 +134,14 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		}
 		s.log(kGood, "Đã ghép nối với bot", "")
 	}
-	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version, Locked: st.PIN != ""}
+	if s.desk.went(q.Go) {
+		s.hold(false, "")
+	}
+	r := inproto.Reply{PC: s.m.PC(), Printer: st.Printer, Ver: version, Locked: st.PIN != "", Held: s.desk.holding()}
+	if (q.Op == inproto.OpPrint || q.Op == inproto.OpRaw) && s.desk.refuse(time.Now()) {
+		r.Msg = msgHeld
+		return r
+	}
 	switch q.Op {
 	case inproto.OpHello:
 		r.Msg, r.Driver = s.trouble(st.Printer), s.m.Driver(st.Printer)
@@ -168,7 +178,7 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		r.OK, r.Notices = true, s.box.take(q.Ack, noticeWait)
 		r.Cmds = s.desk.pop(time.Now())
 	case inproto.OpBoard:
-		s.setBoard(&r, q.Board)
+		s.setBoard(&r, q.Board, q.Go)
 	case inproto.OpLock:
 		r.Msg = s.setPIN(q.PIN)
 		r.OK, r.Locked = r.Msg == "", s.get().PIN != ""
@@ -241,12 +251,16 @@ func (s *station) rawOut(r *inproto.Reply, data []byte, title string, list bool)
 	n, sure, _ := tem.Done()
 	n = max(n, 1)
 	s.warnShort(n, sure)
+	doc := title
+	if list && sure { // để cửa sổ biết lệnh này mấy tem
+		doc = fmt.Sprintf("%s %d tem", title, n)
+	}
 	done := func() {
 		if list {
 			s.batch.add(n, sure, time.Now())
 		}
 	}
-	switch err := s.m.Raw(r.Printer, title, data); {
+	switch err := s.m.Raw(r.Printer, doc, data); {
 	case errors.Is(err, errQueued):
 		r.OK, r.Queued = true, true
 		s.used(n, !sure, true, false)

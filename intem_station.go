@@ -21,7 +21,12 @@ const (
 )
 
 var (
-	stationCall = inproto.Call // test thay được
+	stationCall = func(addr string, key inproto.Key, q inproto.Request, wait time.Duration) (inproto.Reply, error) { // test thay được
+		if q.Go == 0 {
+			q.Go = qGoAt.Load()
+		}
+		return inproto.Call(addr, key, q, wait)
+	}
 	stationScan = func() []string {
 		return lan.Find(lan.Targets(lan.OwnIPs()), func(h string) bool { return lan.Open(h, inproto.Port) })
 	}

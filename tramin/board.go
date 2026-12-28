@@ -31,6 +31,14 @@ type desk struct {
 	asked  time.Time // vừa bấm, đang đợi bot; zero = không
 	said   int64     // câu báo đã hiện
 	orders []order
+
+	spool  []spoolJob // hàng đợi của Windows
+	held   bool       // cả máy đang dừng
+	heldBy string
+	heldAt time.Time
+	botBy  string // bot đang dừng theo lệnh của ai (bảng trước)
+	goAt   int64
+	goSeen bool
 }
 
 // set: bot vừa gửi bảng mới. say = câu cần hiện.
@@ -48,10 +56,25 @@ func (d *desk) set(b *inproto.Board, now time.Time) (say string) {
 func (d *desk) get(now time.Time) (b *inproto.Board, asking bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.live(now), !d.asked.IsZero()
+}
+
+// live: bảng của bot nếu còn mới (giữ mu).
+func (d *desk) live(now time.Time) *inproto.Board {
 	if d.board == nil || now.Sub(d.at) > boardLife {
-		return nil, false
+		return nil
 	}
-	return d.board, !d.asked.IsZero()
+	return d.board
+}
+
+func (d *desk) busy() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.asked.IsZero() }
+
+// shown: bảng để hiện: của bot gộp với hàng đợi Windows. linked = có bot, in lại được.
+func (d *desk) shown(now time.Time) (b *inproto.Board, linked, asking bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	b = d.live(now)
+	return merge(b, d.spool, d.held, d.heldBy), b != nil, !d.asked.IsZero()
 }
 
 // push: thêm 1 việc. false = việc trước chưa xong (bấm 2 lần liền).
@@ -106,12 +129,25 @@ func (s *station) orderCheck() {
 	}
 }
 
-func (s *station) setBoard(r *inproto.Reply, b *inproto.Board) {
+func (s *station) setBoard(r *inproto.Reply, b *inproto.Board, goAt int64) {
 	if b == nil {
 		r.Msg = "thiếu bảng hàng đợi"
 		return
 	}
 	r.OK = true
+	s.desk.mu.Lock()
+	by, was := "", s.desk.botBy
+	if b.Paused {
+		by = b.By
+	}
+	old := goAt < s.desk.goAt // chụp trước khi có người bấm In tiếp
+	if !old {
+		s.desk.botBy = by
+	}
+	s.desk.mu.Unlock()
+	if !old && by != "" && was == "" { // bấm Tạm dừng trong Telegram: lệnh in thẳng cũng dừng
+		s.hold(true, by)
+	}
 	if say := s.desk.set(b, time.Now()); say != "" {
 		s.log(kWarn, upperFirst(say), "")
 	}
@@ -154,7 +190,7 @@ func (v view) items() (l []row) {
 
 // again: mã in lại được ở dòng này, "" = không. Chỉ tem in qua bot: bot lấy tem mới từ GHN, trạm không giữ hình.
 func (v view) again(e *event) string {
-	if v.Board == nil || e.Kind != kGood {
+	if !v.Linked || e.Kind != kGood {
 		return ""
 	}
 	code, ok := strings.CutPrefix(e.Title, temPrefix)

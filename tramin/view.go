@@ -120,6 +120,7 @@ type view struct {
 	Today   string         // ngày hôm nay (dayOf)
 	Pad     *pinPad        // khác nil: đang hỏi PIN
 	Board   *inproto.Board // hàng đợi in của bot, nil = chưa biết
+	Linked  bool           // đang nối với bot
 	Asking  bool           // vừa bấm, đợi bot
 	Beam    string         // khác rỗng: đang phát Bluetooth với tên này
 }
@@ -149,6 +150,9 @@ func (v view) headline() (k kind, head, sub string) {
 	case v.busyNow() && v.Board.Paused:
 		if v.Board.By == "" {
 			return kWarn, "Đang dừng", "Xem lại máy in rồi bấm Tiếp tục"
+		}
+		if v.Board.By == holdHere {
+			return kWarn, "Đang tạm dừng", "bấm Tiếp tục để in tiếp"
 		}
 		return kWarn, "Đang tạm dừng", v.Board.By + " bấm"
 	case v.busyNow():

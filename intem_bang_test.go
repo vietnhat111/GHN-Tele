@@ -176,3 +176,32 @@ func TestListenTakesOrders(t *testing.T) {
 		t.Error(r.got(), boardVer.Load())
 	}
 }
+
+// Trạm đang tự dừng (chỉ có lệnh in thẳng): có người gửi danh sách thì đợi, bấm In tiếp ở Telegram mới chạy và trạm được báo.
+func TestStationHeldAlone(t *testing.T) {
+	r := newListRig(t)
+	old := stationCall
+	defer func() { stationCall = old }()
+	from := qGoAt.Load()
+	stationCall = func(a string, k inproto.Key, q inproto.Request, w time.Duration) (inproto.Reply, error) {
+		held := qGoAt.Load() == from
+		if held && q.Op == inproto.OpPrint {
+			return inproto.Reply{Msg: "đang tạm dừng ở máy in", Held: true}, nil
+		}
+		p, err := old(a, k, q, w)
+		p.Held = held
+		return p, err
+	}
+	listOpen(r.cfg, as("Nhật", "1"), listText{Codes: []string{"GRLTST01", "GRLTST02"}}, true, false, time.Now())
+	listWG.Wait()
+	listOpen(r.cfg, as("Nam", "2"), listText{Codes: []string{"GRLTST03"}}, true, false, time.Now())
+	listWG.Wait()
+	if s := r.log(); r.got() != "" || strings.Count(s, "chưa in giấy được") != 2 {
+		t.Error("đang dừng thì không thử in lại khi có người gửi thêm:", r.got(), strings.Count(s, "chưa in giấy được"), s)
+	}
+	r.press(r.lastKey(listResume), "2", "-100")
+	listWG.Wait()
+	if r.got() != "GRLTST01 GRLTST02 GRLTST03" {
+		t.Error(r.got())
+	}
+}

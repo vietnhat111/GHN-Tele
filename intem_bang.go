@@ -80,7 +80,7 @@ func boardOf(now time.Time) (b inproto.Board) {
 	}
 	var lines []inproto.BoardJob
 	for _, v := range raw {
-		x := inproto.BoardJob{ID: rawPrefix + strconv.FormatInt(v.ID, 10), Name: rawName, Total: v.Tem}
+		x := inproto.BoardJob{ID: rawPrefix + strconv.FormatInt(v.ID, 10), Name: rawName, Total: v.Tem, Busy: v.Busy}
 		if v.Busy && len(qRun) == 0 {
 			l = append(l, x)
 		} else {
@@ -114,6 +114,7 @@ func boardOnce(cfg Config, now time.Time) time.Duration {
 	if ver == "" || cfg.StationKey == "" || stationpkg.Newer(boardMinVer, ver) {
 		return boardEvery
 	}
+	goAt := max(qGoAt.Load(), 1) // lấy trước khi chụp: trạm biết bảng này cũ hay mới hơn lần bấm In tiếp
 	b := boardOf(now)
 	boardMu.Lock()
 	b.Say, b.SayID = boardText, boardID
@@ -127,7 +128,7 @@ func boardOnce(cfg Config, now time.Time) time.Duration {
 	if err != nil {
 		return boardFail
 	}
-	if r, err := stationCall(cfg.StationAddr, key, inproto.Request{Op: inproto.OpBoard, Board: &b}, stationHello); err != nil || !r.OK {
+	if r, err := stationCall(cfg.StationAddr, key, inproto.Request{Op: inproto.OpBoard, Board: &b, Go: goAt}, stationHello); err != nil || !r.OK {
 		boardMu.Lock()
 		boardForce = true
 		boardMu.Unlock()

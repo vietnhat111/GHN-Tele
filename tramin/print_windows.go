@@ -53,7 +53,6 @@ const (
 	paperTenthMM                                                   = paperMM * 10
 
 	srcCopy           = 0x00CC0020
-	jobDelete         = 5
 	errInvalidParam   = 87
 	jobWait, jobEvery = 15 * time.Second, 400 * time.Millisecond
 )
@@ -291,6 +290,19 @@ func draw(h uintptr, printer, title string, img image.Image, t inproto.Tune) (ui
 	return job, nil
 }
 
+// Control: như bấm Pause / Resume / Cancel ở cửa sổ hàng đợi của Windows.
+func (win) Control(printer string, job uint32, cmd uintptr) error {
+	h, err := openPrinter(printer)
+	if err != nil {
+		return err
+	}
+	defer pClosePrinter.Call(h)
+	if ok, _, e := pSetJob.Call(h, uintptr(job), 0, 0, cmd); ok == 0 {
+		return fmt.Errorf("Windows không cho (%v)", e)
+	}
+	return nil
+}
+
 type jobInfo1 struct {
 	ID     uint32
 	ptrs   [6]uintptr
@@ -304,7 +316,7 @@ func watchJob(h uintptr, job uint32) error {
 	if err == nil || err == errQueued {
 		return err
 	}
-	if ok, _, _ := pSetJob.Call(h, uintptr(job), 0, 0, jobDelete); ok == 0 {
+	if ok, _, _ := pSetJob.Call(h, uintptr(job), 0, 0, jobCtlDelete); ok == 0 {
 		return fmt.Errorf("%v; lệnh in còn trong hàng đợi, sửa xong máy in có thể tự in", errors.Unwrap(err))
 	}
 	return errors.Unwrap(err)

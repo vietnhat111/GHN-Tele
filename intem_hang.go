@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,6 +29,7 @@ var (
 	qPause  string // khác rỗng = hàng đang dừng, vì sao (HTML)
 	qHeld   bool   // … vì có người bấm Tạm dừng: chỉ bấm In tiếp mới chạy lại
 	qHeldBy string
+	qGoAt   atomic.Int64 // lần cuối có người bấm In tiếp: trạm in đang tự dừng thì thôi dừng
 )
 
 // listIdle: không có gì đang in hay sắp in → được cập nhật bot, nâng cấp trạm in.
@@ -115,6 +117,7 @@ func qResume(cfg Config) bool {
 			j.long = true
 		}
 	}
+	qGoAt.Store(time.Now().UnixNano())
 	qPause, qHeld, qHeldBy = "", false, ""
 	qKickLocked(cfg)
 	return true
@@ -132,7 +135,7 @@ func qWork(cfg Config) {
 	if paused != "" { // có người gửi thêm lúc hàng đang dừng: máy in sẵn sàng lại rồi thì chạy luôn
 		_, _, r, err := stationOpen(freshCfg(cfg))
 		listMu.Lock()
-		if err != nil || !r.OK || qHeld {
+		if err != nil || !r.OK || r.Held || qHeld {
 			if qPause != "" {
 				qWorker = false
 				listMu.Unlock()
