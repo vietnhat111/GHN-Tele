@@ -94,7 +94,47 @@ func sheetStep(prof []int, width int) int {
 	return bestP
 }
 
+// toGray: ảnh xám, đọc từng điểm nhanh hơn nhiều so với ảnh màu.
+func toGray(img image.Image) *image.Gray {
+	if g, ok := img.(*image.Gray); ok {
+		return g
+	}
+	b := img.Bounds()
+	g := image.NewGray(b)
+	switch m := img.(type) {
+	case *image.NRGBA:
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			in, out := m.Pix[m.PixOffset(b.Min.X, y):], g.Pix[g.PixOffset(b.Min.X, y):]
+			for x := 0; x < b.Dx(); x++ {
+				a := uint32(in[x*4+3])
+				v := (19595*uint32(in[x*4]) + 38470*uint32(in[x*4+1]) + 7471*uint32(in[x*4+2]) + 1<<15) >> 16
+				out[x] = uint8((v*a + 255*(255-a) + 127) / 255) // trong suốt = giấy trắng
+			}
+		}
+	case *image.RGBA:
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			in, out := m.Pix[m.PixOffset(b.Min.X, y):], g.Pix[g.PixOffset(b.Min.X, y):]
+			for x := 0; x < b.Dx(); x++ {
+				out[x] = uint8((19595*uint32(in[x*4]) + 38470*uint32(in[x*4+1]) + 7471*uint32(in[x*4+2]) + 1<<15) >> 16)
+			}
+		}
+	default:
+		draw.Draw(g, b, img, b.Min, draw.Src)
+	}
+	return g
+}
+
+// pngFast: PNG nén nhẹ, để không chờ nén.
+func pngFast(img image.Image) ([]byte, error) {
+	var buf bytes.Buffer
+	err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, img)
+	return buf.Bytes(), err
+}
+
 func grayAt(img image.Image, x, y int) uint8 {
+	if g, ok := img.(*image.Gray); ok {
+		return g.Pix[g.PixOffset(x, y)]
+	}
 	return color.GrayModel.Convert(img.At(x, y)).(color.Gray).Y
 }
 
@@ -143,11 +183,11 @@ func widestGap(prof []int, at, reach, hi int) int {
 
 // sheetSplit: thuần — cắt trang thành từng tờ, từ trên xuống.
 func sheetSplit(img image.Image) (out []image.Image) {
-	img = cropWhitePad(img, 0)
+	img = cropWhitePad(toGray(img), 0)
 	b := img.Bounds()
 	prof, width := rowInk(img)
 	for _, r := range sheetRows(prof, width, 0, len(prof)) {
-		s := image.NewRGBA(image.Rect(0, 0, b.Dx(), r[1]-r[0]))
+		s := image.NewGray(image.Rect(0, 0, b.Dx(), r[1]-r[0]))
 		draw.Draw(s, s.Bounds(), img, image.Pt(b.Min.X, b.Min.Y+r[0]), draw.Src)
 		out = append(out, s)
 	}
@@ -166,6 +206,7 @@ func temPage(link string) (image.Image, error) {
 	if err != nil {
 		return nil, errors.New("ảnh chụp tem hỏng")
 	}
+	img = toGray(img)
 	in, all := inkBox(img), img.Bounds()
 	if in.Empty() {
 		return nil, errBlankTem
@@ -193,14 +234,14 @@ func temLoad(cfg Config, code string) (s temShot, err error) {
 	}
 	s.code = code
 	for i, p := range sheets {
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, p); err != nil {
+		b, err := pngFast(p)
+		if err != nil {
 			return s, err
 		}
 		if i == 0 {
-			s.png = buf.Bytes()
+			s.png = b
 		} else {
-			s.more = append(s.more, buf.Bytes())
+			s.more = append(s.more, b)
 		}
 	}
 	return s, nil

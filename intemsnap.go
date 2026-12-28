@@ -38,7 +38,7 @@ func cropWhitePad(img image.Image, pad int) image.Image {
 		return img
 	}
 	r := image.Rect(in.Min.X-pad, in.Min.Y-pad, in.Max.X+pad, in.Max.Y+pad).Intersect(b)
-	out := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+	out := image.NewGray(image.Rect(0, 0, r.Dx(), r.Dy()))
 	draw.Draw(out, out.Bounds(), img, r.Min, draw.Src)
 	return out
 }
@@ -65,7 +65,7 @@ func inkBox(img image.Image) image.Rectangle {
 func padWhite(img image.Image) image.Image {
 	t := cropWhitePad(img, 0)
 	b := t.Bounds()
-	out := image.NewRGBA(image.Rect(0, 0, b.Dx()+2*snapPad, b.Dy()+2*snapPad))
+	out := image.NewGray(image.Rect(0, 0, b.Dx()+2*snapPad, b.Dy()+2*snapPad))
 	draw.Draw(out, out.Bounds(), image.White, image.Point{}, draw.Src)
 	draw.Draw(out, image.Rect(snapPad, snapPad, snapPad+b.Dx(), snapPad+b.Dy()), t, b.Min, draw.Src)
 	return out
@@ -121,6 +121,7 @@ func viewPNG(data []byte) []byte {
 	if err != nil {
 		return data
 	}
+	img = toGray(img)
 	b, in := img.Bounds(), inkBox(img)
 	if in.Empty() {
 		return data
@@ -131,14 +132,13 @@ func viewPNG(data []byte) []byte {
 		return data
 	}
 	left := (w - b.Dx()) / 2
-	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	out := image.NewGray(image.Rect(0, 0, w, h))
 	draw.Draw(out, out.Bounds(), image.White, image.Point{}, draw.Src)
 	draw.Draw(out, image.Rect(left, 0, left+b.Dx(), b.Dy()), img, b.Min, draw.Src)
-	var buf bytes.Buffer
-	if png.Encode(&buf, out) != nil {
-		return data
+	if small, err := pngFast(out); err == nil {
+		return small
 	}
-	return buf.Bytes()
+	return data
 }
 
 // tgSendPhotosHTTP: 1 ảnh → sendPhoto, nhiều ảnh → sendMediaGroup (chú thích ở ảnh đầu). Trả id các tin.

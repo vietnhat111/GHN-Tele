@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.120.2",
+		Fixed: []string{
+			"⚡ Lấy tem nhanh hơn nhiều: Chrome ẩn mở sẵn một lần rồi dùng lại, không mở lại cho từng tem. Có người gửi mã là máy chuẩn bị luôn.",
+		},
+	},
 	{Ver: "2.120.1",
 		Fixed: []string{
 			"📐 Tem in ra giữ đúng cỡ và lề như in trên web GHN, không phóng chữ ra sát mép giấy nên không mất dòng đầu.",

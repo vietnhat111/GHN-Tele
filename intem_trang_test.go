@@ -90,7 +90,7 @@ func TestTrangReal(t *testing.T) {
 	}
 	defer botTestDir(t)()
 	snapExtra = []string{"--no-sandbox"}
-	defer func() { snapExtra = nil }()
+	defer func() { snapExtra = nil; tabDrop(false) }()
 	write := func(css string, n int) string {
 		doc := `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px Arial}.t{box-sizing:border-box;width:70mm;height:71mm;margin:4mm 5mm;border:2px solid;padding:3mm;position:relative}` + css + `</style>`
 		for i := 1; i <= n; i++ {
@@ -110,31 +110,115 @@ func TestTrangReal(t *testing.T) {
 		{"không ghi khổ, có ngắt trang", ".t{break-after:page}", 4, 4},
 		{"không ngắt trang", ".t{margin:0 5mm}", 4, 0},
 	} {
+		for way, get := range map[string]func(string) ([]image.Image, error){"nhanh": func(p string) ([]image.Image, error) {
+			l, w, h, err := tabSheets(p)
+			if err != nil {
+				t.Fatal("Chrome mở sẵn: ", err)
+			}
+			return pickSheets(l, w, h)
+		}, "từng lần": slowSheets} {
+			if way == "nhanh" && c.want == 0 {
+				continue // khổ giấy đặt sẵn 80 × 80 như hộp thoại in: Chrome chia trang giống lúc in trên web
+			}
+			start := time.Now()
+			l, err := get(write(c.css, c.n))
+			if len(l) != c.want || (err == nil) != (c.want > 0) {
+				t.Errorf("%s: %d tờ, %v", c.name, len(l), err)
+				continue
+			}
+			seen := map[int]bool{}
+			for _, s := range l { // chữ số to dần: không tờ nào trùng hay mất
+				ink, _ := rowInk(s)
+				n := 0
+				for _, k := range ink {
+					n += k
+				}
+				seen[n] = true
+				in, b := inkBox(s), s.Bounds()
+				if in.Dx() < 1110 || in.Dy() < 1125 {
+					t.Error(c.name, "tờ bị cụt hay nhỏ:", in)
+				}
+				if whole := strings.Contains(c.css, "@page") || way == "nhanh"; whole && (b.Dx() < 1279 || b.Dx() > 1283 || b.Dy() != b.Dx() || in.Min.X < 70 || in.Min.Y < 55) || !whole && in.Min.X != snapPad {
+					t.Error(c.name, "khổ 80 phải giữ lề của GHN:", b, in)
+				}
+			}
+			if len(seen) != c.want {
+				t.Error(c.name, "có tờ trùng:", len(seen))
+			}
+			fmt.Println(c.name, way, time.Since(start).Round(100*time.Millisecond))
+		}
+	}
+}
+
+// Chrome mở sẵn bị tắt ngang, bot tắt mở: tự mở lại; trang tem hiện hộp thoại hay không mở được thì không treo.
+func TestTabReal(t *testing.T) {
+	if os.Getenv("GHN_TEST_CHROME") == "" {
+		t.Skip("chưa đặt GHN_TEST_CHROME")
+	}
+	defer botTestDir(t)()
+	snapExtra = []string{"--no-sandbox"}
+	defer func() { tabDrop(false); snapExtra = nil }()
+	p := t.TempDir() + "/t.html"
+	_ = os.WriteFile(p, []byte(`<style>@page{size:80mm 80mm;margin:0}body{margin:4mm;font-size:30px}div{height:70mm;border:2px solid}</style><script>alert(1);window.print()</script><div id=d></div><script>setTimeout(()=>d.textContent='TEM',150)</script>`), 0o600)
+	link := fileURL(p)
+	get := func(what string) {
 		start := time.Now()
-		l, err := ghnSheets(write(c.css, c.n))
-		if len(l) != c.want || (err == nil) != (c.want > 0) {
-			t.Errorf("%s: %d tờ, %v", c.name, len(l), err)
-			continue
+		l, _, _, err := tabSheets(link)
+		if err != nil || len(l) != 1 {
+			t.Fatal(what, err)
 		}
-		seen := map[int]bool{}
-		for _, s := range l { // chữ số to dần: không tờ nào trùng hay mất
-			ink, _ := rowInk(s)
-			n := 0
-			for _, k := range ink {
-				n += k
-			}
-			seen[n] = true
-			in, b := inkBox(s), s.Bounds()
-			if in.Dx() < 1110 || in.Dy() < 1125 {
-				t.Error(c.name, "tờ bị cụt hay nhỏ:", in)
-			}
-			if whole := strings.Contains(c.css, "@page"); whole && (b.Dx() != 1282 || b.Dy() != 1282 || in.Min.X < 70 || in.Min.Y < 55) || !whole && in.Min.X != snapPad {
-				t.Error(c.name, "khổ 80 phải giữ lề của GHN:", b, in)
+		ink, _ := rowInk(l[0])
+		if inkBox(l[0]).Empty() || ink[150] < 10 {
+			t.Error(what, "chụp trước khi trang vẽ xong", ink[150])
+		}
+		fmt.Println(what, time.Since(start).Round(10*time.Millisecond))
+	}
+	get("lần đầu")
+	get("lần hai")
+	_ = tab.c.cmd.Process.Kill()
+	get("Chrome bị tắt ngang")
+	left := tab.c
+	tab.c = nil // như bot bị tắt ngang: Chrome cũ còn chạy
+	get("bot mở lại")
+	done := make(chan struct{})
+	go func() { _ = left.cmd.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("Chrome cũ còn sót")
+	}
+	if _, _, _, err := tabSheets("file:///khong/co.html"); err == nil {
+		t.Error("trang không có mà không báo lỗi")
+	}
+	tabDrop(true)
+	if _, _, _, err := tabSheets(link); err == nil {
+		t.Error("bot dừng rồi thì không mở lại Chrome")
+	}
+	tab.closed = false
+}
+
+func TestToGray(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(3, 2, 9, 6))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(i * 37)
+		if i%4 == 3 {
+			src.Pix[i] = 255
+		}
+	}
+	rgba := image.NewRGBA(src.Bounds())
+	copy(rgba.Pix, src.Pix)
+	for _, img := range []image.Image{src, rgba} {
+		g := toGray(img)
+		for y := 2; y < 6; y++ {
+			for x := 3; x < 9; x++ {
+				if a, b := grayAt(g, x, y), grayAt(img, x, y); max(a, b)-min(a, b) > 1 {
+					t.Fatal(x, y, a, b)
+				}
 			}
 		}
-		if len(seen) != c.want {
-			t.Error(c.name, "có tờ trùng:", len(seen))
-		}
-		fmt.Println(c.name, time.Since(start).Round(100*time.Millisecond))
+	}
+	src.Pix[3] = 0
+	if toGray(src).Pix[0] != 255 {
+		t.Error("chỗ trong suốt phải là giấy trắng")
 	}
 }

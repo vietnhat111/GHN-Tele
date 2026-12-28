@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -44,24 +45,23 @@ const (
 //go:embed pdfjs/pdf.min.js.bin pdfjs/pdf.worker.min.js.bin
 var pdfjsFS embed.FS
 
-var pdfjsCode = sync.OnceValues(func() (string, error) {
-	var out bytes.Buffer
+var pdfjsCode = sync.OnceValues(func() (out []string, err error) {
 	for _, f := range []string{"pdf.worker", "pdf"} { // có sẵn worker trong trang thì pdf.js chạy luôn, không cần tải tệp
 		z, err := pdfjsFS.Open("pdfjs/" + f + ".min.js.bin")
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		r, err := gzip.NewReader(z)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		out.WriteString("<script>")
-		if _, err := io.Copy(&out, r); err != nil {
-			return "", err
+		b, err := io.ReadAll(r)
+		if err != nil {
+			return nil, err
 		}
-		out.WriteString("</script>")
+		out = append(out, string(b))
 	}
-	return out.String(), nil
+	return out, nil
 })
 
 var (
@@ -136,7 +136,7 @@ func trangHTML(pdf []byte, from, to, w, h int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}canvas{display:block}</style><body>` + js +
+	return `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}canvas{display:block}</style><body><script>` + strings.Join(js, "</script><script>") + `</script>` +
 		fmt.Sprintf(`<script>(async()=>{const b=Uint8Array.from(atob('%s'),c=>c.charCodeAt(0)),d=await pdfjsLib.getDocument({data:b,isEvalSupported:false}).promise,W=%d,H=%d;
 for(let i=%d;i<=%d;i++){const p=await d.getPage(i),v=p.getViewport({scale:W*2/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
 c.width=W*2;c.height=H*2;c.style.width=W+'px';c.style.height=H+'px';document.body.append(c);
@@ -184,15 +184,24 @@ func trangShot(pdf []byte, from, to, w, h int) (out []image.Image, err error) {
 		return nil, errors.New("chưa vẽ xong các trang tem")
 	}
 	for i := 0; i <= to-from; i++ {
-		s := image.NewRGBA(image.Rect(0, 0, 2*w, 2*h))
+		s := image.NewGray(image.Rect(0, 0, 2*w, 2*h))
 		draw.Draw(s, s.Bounds(), img, image.Pt(b.Min.X, b.Min.Y+2*h*i), draw.Src)
 		out = append(out, s)
 	}
 	return out, nil
 }
 
-// ghnSheets: các tờ tem đúng như GHN chia trang.
+// ghnSheets: các tờ tem đúng như GHN chia trang. Chrome mở sẵn trước, không được thì mở riêng cho tem này.
 var ghnSheets = func(link string) ([]image.Image, error) { // test thay được
+	l, w, h, err := tabSheets(link)
+	if err != nil {
+		logf("[in] Chrome mở sẵn không dùng được: %v", err)
+		return slowSheets(link)
+	}
+	return pickSheets(l, w, h)
+}
+
+func slowSheets(link string) ([]image.Image, error) {
 	pdf, err := pagePDF(link)
 	if err != nil {
 		return nil, err
@@ -205,7 +214,11 @@ var ghnSheets = func(link string) ([]image.Image, error) { // test thay được
 	if err != nil {
 		return nil, err
 	}
-	var out []image.Image
+	return pickSheets(l, w, h)
+}
+
+// pickSheets: bỏ trang trắng, kiểm mỗi trang đúng là 1 tờ.
+func pickSheets(l []image.Image, w, h float64) (out []image.Image, err error) {
 	var box []image.Rectangle
 	for _, p := range l {
 		if in := inkBox(p); !in.Empty() { // trang trắng ở cuối: không có gì để in

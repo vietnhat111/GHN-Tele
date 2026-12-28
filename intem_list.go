@@ -164,6 +164,7 @@ type listHit struct {
 }
 
 func listPut(j *printJob, now time.Time) {
+	tabWarm()
 	listMu.Lock()
 	defer listMu.Unlock()
 	listSeq++
