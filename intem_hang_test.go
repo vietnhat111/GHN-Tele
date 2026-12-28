@@ -293,6 +293,10 @@ func TestViewPNG(t *testing.T) {
 	if b, in := img.Bounds(), inkBox(img); b.Dx() != 500 || b.Max.Y-in.Max.Y != 50 || in != image.Rect(20, 20, 480, 390) {
 		t.Error("chỉ được thêm trắng bên dưới:", b, in)
 	}
+	tall, _ := png.Decode(bytes.NewReader(viewPNG(pngOf(700, 800, image.Rect(24, 24, 676, 776)))))
+	if b, in := tall.Bounds(), inkBox(tall); b.Dx() < b.Dy() || in.Dx() != 652 || in.Dy() != 752 || b.Max.Y-in.Max.Y < 70 || in.Min.X-(b.Max.X-in.Max.X) > 1 {
+		t.Error("tem cao phải thành vuông, không mất nét:", b, in)
+	}
 	for name, p := range map[string][]byte{"đủ trắng rồi": pngOf(100, 100, image.Rect(5, 5, 60, 60)), "trắng tinh": pngOf(50, 50, image.Rectangle{}), "hỏng": []byte("x")} {
 		if !bytes.Equal(viewPNG(p), p) {
 			t.Error(name)

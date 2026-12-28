@@ -114,20 +114,26 @@ const captionTop = "show_caption_above_media"
 // clockRoom: Telegram đè giờ gửi lên góc dưới bên phải ảnh, cao chừng này phần bề ngang.
 const clockRoom = .1
 
-// viewPNG: thuần — tem để xem trên điện thoại: chừa trắng bên dưới cho giờ gửi, khỏi che số kiện. Ảnh đem in không qua đây.
+// viewPNG: thuần — tem để xem trên điện thoại: chừa trắng bên dưới cho giờ gửi, khỏi che số kiện; thêm trắng 2 bên cho
+// vuông, vì ảnh cao hơn bề ngang thì Telegram cắt mất đầu và đáy ở khung chat. Ảnh đem in không qua đây.
 func viewPNG(data []byte) []byte {
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		return data
 	}
-	b := img.Bounds()
-	more := int(float64(b.Dx())*clockRoom) - (b.Max.Y - inkBox(img).Max.Y)
-	if more <= 0 || inkBox(img).Empty() {
+	b, in := img.Bounds(), inkBox(img)
+	if in.Empty() {
 		return data
 	}
-	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()+more))
+	w := b.Dx()
+	h := b.Dy() + max(int(float64(max(w, b.Dy()))*clockRoom)-(b.Max.Y-in.Max.Y), 0)
+	if w = max(w, h); w == b.Dx() && h == b.Dy() {
+		return data
+	}
+	left := (w - b.Dx()) / 2
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(out, out.Bounds(), image.White, image.Point{}, draw.Src)
-	draw.Draw(out, image.Rect(0, 0, b.Dx(), b.Dy()), img, b.Min, draw.Src)
+	draw.Draw(out, image.Rect(left, 0, left+b.Dx(), b.Dy()), img, b.Min, draw.Src)
 	var buf bytes.Buffer
 	if png.Encode(&buf, out) != nil {
 		return data

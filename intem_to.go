@@ -36,7 +36,7 @@ func (s temShot) pages() [][]byte { return append([][]byte{s.png}, s.more...) }
 // tag: ghi thêm sau mã trong tin nhắn.
 func (s temShot) tag() string {
 	if n := len(s.more) + 1; n > 1 {
-		return fmt.Sprintf(" (%d tem)", n)
+		return fmt.Sprintf(" · GHN trả %d tờ", n)
 	}
 	return ""
 }

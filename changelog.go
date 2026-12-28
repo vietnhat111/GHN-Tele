@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.116.1",
+		Fixed: []string{
+			"👀 Xem tem: tem cao không còn bị Telegram cắt mất dòng đầu ở khung chat.",
+			"📦 Đơn GHN trả nhiều tờ (như CK) thì ghi rõ «GHN trả 2 tờ», khỏi nhầm với số kiện 1/1 trên tem.",
+		},
+	},
 	{Ver: "2.116.0",
 		New: []string{
 			"🗂 Trình quản lý in ở trạm hiện thêm lệnh in thẳng từ máy đó và danh sách máy kho đang ra giấy; dừng, chạy tiếp, xóa được cả hai.",
