@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.120.0",
+		New: []string{
+			"📄 In tem theo đúng cách GHN chia trang, như lúc bấm in trên web: GHN ra mấy trang thì in mấy tờ, bot không tự cắt nữa. Trang nào không chia được thì mới dùng cách cắt cũ.",
+		},
+	},
 	{Ver: "2.119.2",
 		Fixed: []string{
 			"📦 Đơn nhiều kiện mà mỗi kiện 2 tờ: in đủ từng tờ một giấy, đúng cỡ. Trước đó 2 tờ bị dồn vào 1 giấy nên nhỏ và mờ.",

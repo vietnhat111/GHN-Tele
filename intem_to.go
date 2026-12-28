@@ -1,5 +1,6 @@
 package main
 
+// Dự phòng cho intem_trang.go (từ 2.120.0).
 // 📦 GHN trả về mấy tờ thì in đúng mấy tờ (2.107.1). Cồng kềnh, nhiều kiện: GHN tự lo, bot không tự thêm bớt. Phần ở đây chỉ cắt trang tem thành từng tờ để máy in in lần lượt.
 // Lõi thuần: sheetRows, sheetStep, sheetSplit.
 
@@ -12,6 +13,7 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"time"
 )
 
 const (
@@ -185,12 +187,12 @@ func temLoad(cfg Config, code string) (s temShot, err error) {
 	if err != nil {
 		return s, err
 	}
-	img, err := temPage(link)
+	sheets, err := temSheets(link, time.Now())
 	if err != nil {
 		return s, fmt.Errorf("chưa chụp được tem: %w", err)
 	}
 	s.code = code
-	for i, p := range sheetSplit(img) {
+	for i, p := range sheets {
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, padWhite(p)); err != nil {
 			return s, err

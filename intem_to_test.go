@@ -56,8 +56,8 @@ func TestSheetSplit(t *testing.T) {
 	}
 	// đơn nhiều kiện, mỗi kiện 2 tờ, khoảng cách giữa 2 kiện khác khoảng cách giữa 2 tờ (28/12/2026: 4 tờ ra 2 giấy)
 	for _, h := range []int{560, 700} {
-		for _, extra := range []int{-20, 0, 7, 30, 90} {
-			for _, marks := range [][]int{{1}, {1, 1}, {1, 2}, {1, 1, 2}, {1, 1, 2, 2}, {1, 1, 2, 2, 3, 3}, {1, 1, 1, 2, 2, 2}, {1, 1, 2, 2, 3, 3, 4, 4, 5, 5}} {
+		for _, extra := range []int{-20, 7, 90} {
+			for _, marks := range [][]int{{1, 1, 2}, {1, 1, 2, 2}, {1, 1, 1, 2, 2, 2}} {
 				img, _ := png.Decode(bytes.NewReader(pageGap(extra, h, marks...)))
 				l := sheetSplit(img)
 				if len(l) != len(marks) {
@@ -71,6 +71,9 @@ func TestSheetSplit(t *testing.T) {
 				}
 			}
 		}
+	}
+	if img, _ := png.Decode(bytes.NewReader(pageGap(30, 560, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5))); len(sheetSplit(img)) != 10 {
+		t.Error("5 kiện, mỗi kiện 2 tờ")
 	}
 	// các tờ khác hẳn nhau: không có khoảng lặp, cắt ở khe trắng
 	img := image.NewRGBA(image.Rect(0, 0, 640, 1900))

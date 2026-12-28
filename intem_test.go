@@ -83,6 +83,9 @@ func intemTestSetup(t *testing.T) (opened *[]string, photos chan string, body *m
 		}
 		return ids, nil
 	}
+	oldG := ghnSheets
+	ghnSheets = func(string) ([]image.Image, error) { return nil, errors.New("test không có Chrome") }
+	t.Cleanup(func() { ghnSheets = oldG; trangBad.n, trangBad.until = 0, time.Time{} })
 	t.Cleanup(func() { intemBase, intemOpen, intemSnap, tgSendPhotos, intemMenuSync = oldB, oldO, oldS, oldP, oldM })
 	temKeepMu.Lock()
 	temKeeps = map[string]temKept{}
