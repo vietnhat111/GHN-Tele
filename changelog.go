@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.119.2",
+		Fixed: []string{
+			"📦 Đơn nhiều kiện mà mỗi kiện 2 tờ: in đủ từng tờ một giấy, đúng cỡ. Trước đó 2 tờ bị dồn vào 1 giấy nên nhỏ và mờ.",
+		},
+	},
 	{Ver: "2.119.1",
 		Fixed: []string{
 			"🗂 Bot khởi động lại hay cập nhật xong, thẻ mã chưa bấm vẫn dùng được nút In, Xem mã, Bỏ, khỏi gửi lại mã. Thẻ giữ 2 giờ từ lúc gửi như trước.",

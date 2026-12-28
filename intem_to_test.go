@@ -16,15 +16,22 @@ import (
 )
 
 // pageOf: trang tem giả, mỗi tờ 600×560, cách nhau 40; mark khác nhau = số kiện khác nhau (chỉ lệch 1 ô nhỏ như 1 chữ số).
-func pageOf(marks ...int) []byte {
-	const w, h, gap = 600, 560, 40
-	img := image.NewRGBA(image.Rect(0, 0, w+100, len(marks)*(h+gap)+200))
+func pageOf(marks ...int) []byte { return pageGap(0, 560, marks...) }
+
+// pageGap: như pageOf, tờ cao h, giữa 2 kiện (mark đổi) cách thêm extra.
+func pageGap(extra, h int, marks ...int) []byte {
+	const w, gap = 600, 40
+	img := image.NewRGBA(image.Rect(0, 0, w+100, len(marks)*(h+gap+extra)+200))
 	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
 	fill := func(x, y, dx, dy int) {
 		draw.Draw(img, image.Rect(x, y, x+dx, y+dy), image.Black, image.Point{}, draw.Src)
 	}
+	y := 100 - h - gap
 	for i, m := range marks {
-		x, y := 50, 100+i*(h+gap)
+		x := 50
+		if y += h + gap; i > 0 && marks[i-1] != m {
+			y += extra
+		}
 		fill(x, y, w, 3)
 		fill(x, y+h-3, w, 3)
 		fill(x+30, y+40, 300, 40)
@@ -45,6 +52,24 @@ func TestSheetSplit(t *testing.T) {
 		img, _ := png.Decode(bytes.NewReader(pageOf(marks...)))
 		if n := len(sheetSplit(img)); n != len(marks) {
 			t.Errorf("%v: cắt được %d tờ", marks, n)
+		}
+	}
+	// đơn nhiều kiện, mỗi kiện 2 tờ, khoảng cách giữa 2 kiện khác khoảng cách giữa 2 tờ (28/12/2026: 4 tờ ra 2 giấy)
+	for _, h := range []int{560, 700} {
+		for _, extra := range []int{-20, 0, 7, 30, 90} {
+			for _, marks := range [][]int{{1}, {1, 1}, {1, 2}, {1, 1, 2}, {1, 1, 2, 2}, {1, 1, 2, 2, 3, 3}, {1, 1, 1, 2, 2, 2}, {1, 1, 2, 2, 3, 3, 4, 4, 5, 5}} {
+				img, _ := png.Decode(bytes.NewReader(pageGap(extra, h, marks...)))
+				l := sheetSplit(img)
+				if len(l) != len(marks) {
+					t.Errorf("tờ cao %d, cách thêm %d, %v: cắt được %d tờ", h, extra, marks, len(l))
+					continue
+				}
+				for i, s := range l {
+					if in := inkBox(s); in.Dy() != h || in.Dx() != 600 {
+						t.Errorf("tờ cao %d, cách thêm %d, %v: tờ %d còn %v", h, extra, marks, i+1, in)
+					}
+				}
+			}
 		}
 	}
 	// các tờ khác hẳn nhau: không có khoảng lặp, cắt ở khe trắng
