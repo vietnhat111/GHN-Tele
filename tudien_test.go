@@ -7,7 +7,7 @@ import (
 )
 
 func TestApplyDict(t *testing.T) {
-	d := []alias{{"Quảng Bình", "QB"}, {"xe lớn", "xe MT"}, {"bình", "BINH"}}
+	d := []alias{{From: "Quảng Bình", To: "QB"}, {From: "xe lớn", To: "xe MT"}, {From: "bình", To: "BINH"}}
 	for q, want := range map[string]string{
 		"xe Quảng Bình mấy kiện":       "xe QB mấy kiện",
 		"xe quang binh tới chưa":       "xe QB tới chưa",
@@ -60,7 +60,7 @@ func TestDictCommand(t *testing.T) {
 func TestDictFeedsXeQuestion(t *testing.T) {
 	now := time.Date(2026, 12, 7, 18, 3, 0, 0, time.Local)
 	s := xeSnap(now)
-	d := []alias{{"xe Đà Nẵng", "xe QB_HU_DN_01"}}
+	d := []alias{{From: "xe Đà Nẵng", To: "xe QB_HU_DN_01"}}
 	q := applyDict("xe đà nẵng mấy giờ tới", d)
 	a, sel, ok := xeMatch(Config{}, q, s, now)
 	if !ok || len(sel.List) != 1 || sel.List[0].RouteScheduleName != "QB_HU_DN_01" || !a.Time {

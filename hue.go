@@ -100,6 +100,9 @@ func hueNote(said, q string, taught []alias) string {
 			hue = true
 		}
 	}
+	for _, s := range sayMeans(said, taught) {
+		mean = append(mean, "- Ý CẢ CÂU (chủ app dạy, theo ý này trước hết): "+s)
+	}
 	for _, w := range hueWords {
 		if w.re.MatchString(probe) {
 			mean = append(mean, "- "+w.mean)

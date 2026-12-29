@@ -2,11 +2,13 @@ package main
 
 // 📖 Từ điển riêng của kho (tudien.json): dạy bot cách anh em gọi xe / tuyến / ca.
 //   /day Quảng Bình = QB   → hỏi "xe Quảng Bình mấy kiện" bot hiểu là "xe QB mấy kiện"
+//   Trả lời vào 1 câu, gõ «/day đây là câu giỡn» → nhớ ý của cả câu đó (tudien_cau.go).
 //   /tudien (xem) · /boday 2 (xoá mục 2). Thêm / xoá chỉ chủ app.
 // Lõi thuần: parseDictLine (đọc "A = B"), applyDict (thay cụm từ trong câu hỏi, không phân biệt dấu / hoa thường).
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,8 +26,9 @@ const (
 )
 
 type alias struct {
-	From string `json:"from"` // cách anh em gọi
-	To   string `json:"to"`   // bot hiểu là
+	From string `json:"from"`          // cách anh em gọi
+	To   string `json:"to"`            // bot hiểu là
+	Say  bool   `json:"say,omitempty"` // From là cả câu, To là ý của câu: chỉ để hiểu, không thay chữ
 }
 
 var dictMu sync.Mutex
@@ -74,7 +77,7 @@ func applyDict(q string, d []alias) string {
 	list := append([]alias{}, d...)
 	sort.SliceStable(list, func(i, j int) bool { return len([]rune(list[i].From)) > len([]rune(list[j].From)) })
 	for _, a := range list {
-		if a.dialect() { // từ địa phương: applyTaught lo (phân biệt dấu)
+		if a.Say || a.dialect() { // từ địa phương: applyTaught lo (phân biệt dấu)
 			continue
 		}
 		key := []rune(foldVi(a.From))
@@ -112,12 +115,14 @@ func dictList() string {
 	b.WriteString("📖 <b>TỪ ĐIỂN KHO</b> — cách anh em gọi → bot hiểu là\n")
 	for i, a := range d {
 		mark := ""
-		if a.dialect() {
+		if a.Say {
+			mark = " 💬"
+		} else if a.dialect() {
 			mark = " 🗣"
 		}
 		b.WriteString(strconv.Itoa(i+1) + ". " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + mark + "\n")
 	}
-	b.WriteString("\n<i>🗣 = từ địa phương · Thêm: /day cụm từ = nghĩa · Xoá: /boday số</i>")
+	b.WriteString("\n<i>🗣 = từ địa phương · 💬 = ý cả câu\nThêm: /day cụm từ = nghĩa, hoặc trả lời vào 1 câu rồi gõ /day kèm ý của câu đó · Xoá: /boday số</i>")
 	return b.String()
 }
 
@@ -134,23 +139,9 @@ func dictCommand(cmd string, args []string, owner bool) string {
 	case "day":
 		a, ok := parseDictLine(strings.Join(args, " "))
 		if !ok {
-			return "Gõ theo dạng: <code>/day Quảng Bình = QB</code> (cụm anh em hay gọi = mã / tên bot đang dùng) hoặc <code>/day ốt dột = xấu hổ</code> (tiếng Huế), mỗi vế tối đa 40 ký tự."
+			return "Gõ theo dạng: <code>/day Quảng Bình = QB</code> (cụm anh em hay gọi = mã / tên bot đang dùng) hoặc <code>/day ốt dột = xấu hổ</code> (tiếng Huế), mỗi vế tối đa 40 ký tự.\nMuốn dạy ý của cả câu: trả lời vào câu đó rồi gõ <code>/day đây là câu giỡn</code>"
 		}
-		for i := range d {
-			if foldVi(d[i].From) == foldVi(a.From) { // đã có → sửa
-				d[i] = a
-				saveDict(d)
-				needLearned(a.From)
-				return "📖 Đã sửa: " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + taughtHint(a)
-			}
-		}
-		if len(d) >= dictMax {
-			return "📖 Từ điển đầy (60 mục) — xoá bớt bằng /boday số"
-		}
-		d = append(d, a)
-		saveDict(d)
-		needLearned(a.From)
-		return "📖 Đã học (mục " + strconv.Itoa(len(d)) + "): " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + taughtHint(a)
+		return dictPut(d, a)
 	case "boday":
 		if len(args) == 0 {
 			return "Gõ <code>/boday 3</code> để xoá mục 3 (xem số mục: /tudien)"
@@ -167,6 +158,25 @@ func dictCommand(cmd string, args []string, owner bool) string {
 	return ""
 }
 
+// dictPut: thêm 1 mục, đã có thì sửa.
+func dictPut(d []alias, a alias) string {
+	for i := range d {
+		if foldVi(d[i].From) == foldVi(a.From) {
+			d[i] = a
+			saveDict(d)
+			needLearned(a.From)
+			return "📖 Đã sửa: " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + taughtHint(a)
+		}
+	}
+	if len(d) >= dictMax {
+		return fmt.Sprintf("📖 Từ điển đầy (%d mục) — xoá bớt bằng /boday số", dictMax)
+	}
+	d = append(d, a)
+	saveDict(d)
+	needLearned(a.From)
+	return "📖 Đã học (mục " + strconv.Itoa(len(d)) + "): " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + taughtHint(a)
+}
+
 // dictAIText: từ điển cho trợ lý AI.
 func dictAIText() string {
 	d := loadDict()
@@ -176,6 +186,10 @@ func dictAIText() string {
 	var b strings.Builder
 	b.WriteString("[TỪ ĐIỂN KHO — cách anh em gọi → nghĩa đúng, dùng để hiểu câu hỏi]\n")
 	for _, a := range d {
+		if a.Say {
+			b.WriteString("- câu «" + a.From + "»: " + a.To + "\n")
+			continue
+		}
 		b.WriteString("- " + a.From + " = " + a.To)
 		if a.dialect() {
 			b.WriteString(" (tiếng địa phương)")

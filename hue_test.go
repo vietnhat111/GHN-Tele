@@ -61,9 +61,9 @@ func TestDialectMore(t *testing.T) {
 
 func TestAliasKind(t *testing.T) {
 	for a, want := range map[alias]bool{
-		{"ốt dột", "xấu hổ"}: true, {"Ốt dột", "Xấu hổ"}: true, {"mô", "đâu"}: true, {"cha là nhiều", "trời ơi nhiều quá"}: true,
-		{"Quảng Bình", "QB"}: false, {"xe lớn", "xe MT"}: false, {"Quảng Bình", "qb"}: false, {"ca khuya", "ca 3"}: false,
-		{"quang binh", "QB_HU_01"}: false, {"anh Bình", "anh Lê Bình"}: false, {"tuyến biển", "tuyến đông"}: false,
+		{From: "ốt dột", To: "xấu hổ"}: true, {From: "Ốt dột", To: "Xấu hổ"}: true, {From: "mô", To: "đâu"}: true, {From: "cha là nhiều", To: "trời ơi nhiều quá"}: true,
+		{From: "Quảng Bình", To: "QB"}: false, {From: "xe lớn", To: "xe MT"}: false, {From: "Quảng Bình", To: "qb"}: false, {From: "ca khuya", To: "ca 3"}: false,
+		{From: "quang binh", To: "QB_HU_01"}: false, {From: "anh Bình", To: "anh Lê Bình"}: false, {From: "tuyến biển", To: "tuyến đông"}: false,
 	} {
 		if a.dialect() != want {
 			t.Errorf("%v: dialect = %v, muốn %v", a, !want, want)
@@ -72,7 +72,7 @@ func TestAliasKind(t *testing.T) {
 }
 
 func TestApplyTaught(t *testing.T) {
-	d := []alias{{"Mô", "đâu"}, {"răng", "sao"}, {"chi", "gì"}, {"ốt dột", "xấu hổ"}, {"hung", "hung dữ"}, {"Quảng Bình", "QB"}}
+	d := []alias{{From: "Mô", To: "đâu"}, {From: "răng", To: "sao"}, {From: "chi", To: "gì"}, {From: "ốt dột", To: "xấu hổ"}, {From: "hung", To: "hung dữ"}, {From: "Quảng Bình", To: "QB"}}
 	for in, want := range map[string]string{
 		"xe ở mô":                "xe ở đâu",
 		"nằm mơ":                 "nằm mơ", // khác dấu → không đổi

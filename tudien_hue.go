@@ -14,6 +14,9 @@ var dictKhoWords = map[string]bool{"xe": true, "ca": true, "tuyến": true, "chu
 
 // dialect: thuần — mục này là từ địa phương? (không có mã, số, tên riêng, chữ xe / ca / tuyến…)
 func (a alias) dialect() bool {
+	if a.Say {
+		return false
+	}
 	for _, side := range []string{a.From, a.To} {
 		for i, w := range strings.Fields(side) {
 			if dictKhoWords[strings.ToLower(w)] {
@@ -37,6 +40,9 @@ func (a alias) dialect() bool {
 }
 
 func taughtHint(a alias) string {
+	if a.Say {
+		return "\n<i>💬 Lần sau gặp câu này em hiểu theo ý đó.</i>"
+	}
 	if a.dialect() {
 		return "\n<i>🗣 Em hiểu đây là từ địa phương, khớp đúng dấu.</i>"
 	}

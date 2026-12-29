@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.124.0",
+		New: []string{
+			"💬 Dạy bot bằng cách trả lời: bot hiểu sai câu nào thì trả lời vào câu đó, gõ «/day đây là câu giỡn». Bot nhớ ý của cả câu; dạy là câu giỡn thì lần sau không tra xe, không tra web.",
+			"Xem và xoá như cũ: /tudien, /boday kèm số mục.",
+		},
+	},
 	{Ver: "2.123.0",
 		New: []string{
 			"✅ Xe từng báo mất mà GHN hiện lại thì bot nhắn «đã có lại» kèm giờ dự kiến.",

@@ -188,7 +188,8 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
-	if force == "" && !hasImg && q != "" && quickAnswer(cfg, t, m, q, loose, topic, now) {
+	joke := sayJoke(said, taught) // chủ app dạy là câu giỡn: không tra xe, không tra web
+	if force == "" && !hasImg && q != "" && !joke && quickAnswer(cfg, t, m, q, loose, topic, now) {
 		return true // đã trả lời thẳng từ số liệu (lịch trực, xe, ngày cũ) hoặc đã nhận lời sửa
 	}
 	if viaExpect { // không phải câu trả lời về xe → coi như anh em nói chuyện khác, bot không chen vào
@@ -242,7 +243,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		start := time.Now()
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.display(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.display(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
-			Search: needsLive(q), MustWeb: needsWeb(q)}
+			Search: !joke && needsLive(q), MustWeb: !joke && needsWeb(q)}
 		hn := hueNote(said, q, taught)
 		if hn != "" { // tiếng Huế / viết tắt → kèm câu gốc và nghĩa từng chữ
 			req.Prompt, req.Short = req.Prompt+hn, req.Short+hn
@@ -270,10 +271,10 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		// đọc ý câu hỏi rồi mới quyết có tra web không; giá vàng, xổ số… đã có câu tìm viết sẵn thì khỏi
 		turn := webTurn{cfg: cfg, q: q, said: said, hue: hn, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
 			askLine: aiAskLine(m.From.display(), owner, q), near: chatRecent(chatID, planChatLines, planChatChars, start)}
-		if turn.fits(lucky || webQ != q || img != nil) {
+		if turn.fits(joke || lucky || webQ != q || img != nil) {
 			req = turn.before(req)
 			lean = turn.found != nil
-		} else if req.Search && !isWeatherQ(q) || req.MustWeb {
+		} else if !joke && (req.Search && !isWeatherQ(q) || req.MustWeb) {
 			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra
 			wb, note := webLookup(cfg, webQ, start)
 			if wb != "" {
