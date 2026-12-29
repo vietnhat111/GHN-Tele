@@ -277,7 +277,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		return d, err
 	}
 	d.COD, d.ReceiverPay, d.CODFail = cod, rcv, codFail
-	tenKhoLearn(cfg, d, time.Now())
+	dsKhoNeed(cfg, []string{d.PickID, d.DeliverID, d.CurrentID, d.ReturnID}, time.Now())
 	return d, nil
 }
 

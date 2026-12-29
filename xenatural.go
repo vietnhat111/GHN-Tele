@@ -337,6 +337,7 @@ var digitRunRe = regexp.MustCompile(`\d+`)
 
 // xeSaysTrue: câu AI nói lại có giữ đúng số liệu không — mọi dãy số trong câu phải có trong số liệu gốc,
 // các chữ bắt buộc (tên tài xế, biển số…) phải còn nguyên, không dài quá.
+// Giờ phải khớp nguyên cụm: xe tới 00:20 mà nói 20:00 thì từng con số vẫn có trong số liệu.
 func xeSaysTrue(ans, facts string, must []string) bool {
 	ans = strings.TrimSpace(ans)
 	if ans == "" || len([]rune(ans)) > xeAIMaxRunes {
@@ -351,12 +352,29 @@ func xeSaysTrue(ans, facts string, must []string) bool {
 			return false
 		}
 	}
+	times := clockTimes(facts)
+	for t := range clockTimes(ans) {
+		if !times[t] {
+			return false
+		}
+	}
 	for _, m := range must {
 		if m = strings.TrimSpace(m); m != "" && !strings.Contains(ans, m) {
 			return false
 		}
 	}
 	return true
+}
+
+var xeClockRe = regexp.MustCompile(`(?i)\b(\d{1,2})\s?[:hg]\s?(\d{2})\b`)
+
+// clockTimes: thuần — các giờ trong câu, «8h05», «08:05» là một.
+func clockTimes(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range xeClockRe.FindAllStringSubmatch(s, -1) {
+		out[strings.TrimLeft(m[1], "0")+":"+m[2]] = true
+	}
+	return out
 }
 
 // xeMust: những chữ câu trả lời buộc phải giữ nguyên (tuyến, tên tài xế, SĐT, biển số — tùy mục được hỏi).

@@ -466,3 +466,12 @@ func TestCommandWithAccents(t *testing.T) {
 		}
 	}
 }
+
+func TestClockTimesMustMatchWhole(t *testing.T) {
+	facts := "Xe MT_HU_01 dự kiến 00:20, vào kho 08:05."
+	for ans, want := range map[string]bool{"Xe MT_HU_01 00:20 tới": true, "Xe MT_HU_01 0h20 tới": false, "MT_HU_01 00:20 20:00": false, "xe MT_HU_01 8h05 vào kho rồi": false, "MT_HU_01 lúc 08h05": true, "MT_HU_01 lúc 20:00": false, "MT_HU_01 lúc 05:08": false} {
+		if xeSaysTrue(ans, facts, []string{"MT_HU_01"}) != want {
+			t.Errorf("%q phải %v", ans, want)
+		}
+	}
+}

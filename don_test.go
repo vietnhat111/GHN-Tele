@@ -83,17 +83,16 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 			hits++
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			_, _ = w.Write([]byte(donSample))
-		case orderInfoPath: // hỏi tên kho, không có tên thì /don vẫn hiện mã
+		case dsKhoURL: // hỏi tên kho, không có tên thì /don vẫn hiện mã
 			_, _ = w.Write([]byte(`{}`))
 		default:
 			t.Error("không được gọi API GHN đã từ chối:", r.URL.Path)
 		}
 	}))
 	defer srv.Close()
-	old, oldInfo := intemBase, orderInfoBase
-	intemBase, orderInfoBase = srv.URL, srv.URL
-	tenKhoRestAt.Store(0)
-	defer func() { intemBase, orderInfoBase = old, oldInfo; tenKhoRestAt.Store(0) }()
+	old, oldKho := intemBase, dsKhoBase
+	intemBase, dsKhoBase = srv.URL, srv.URL
+	defer func() { intemBase, dsKhoBase = old, oldKho }()
 	donMu.Lock()
 	donCache, donHits, donAny = map[string]donCached{}, nil, time.Time{}
 	donMu.Unlock()

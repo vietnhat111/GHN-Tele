@@ -40,8 +40,8 @@ func TestDonCardWithKhach(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":88}}`))
 	}))
 	defer srv.Close()
-	oi, ot, oo := intemBase, tgBase, orderInfoBase
-	intemBase, tgBase, orderInfoBase = srv.URL, srv.URL, srv.URL
+	oi, ot, oo := intemBase, tgBase, dsKhoBase
+	intemBase, tgBase, dsKhoBase = srv.URL, srv.URL, srv.URL
 	reset := func() {
 		khachMu.Lock()
 		khachHits = nil
@@ -51,7 +51,7 @@ func TestDonCardWithKhach(t *testing.T) {
 		donMu.Unlock()
 	}
 	reset()
-	defer func() { intemBase, tgBase, orderInfoBase = oi, ot, oo; tenKhoRestAt.Store(0); reset() }()
+	defer func() { intemBase, tgBase, dsKhoBase = oi, ot, oo; reset() }()
 	cfg := Config{Session: "S", LocationID: "22127000", TelegramToken: "T", TelegramChat: "-100", TelegramPersonal: "42", DonGroup: true}
 	_ = saveCfg(cfg)
 	last := func() map[string]interface{} {

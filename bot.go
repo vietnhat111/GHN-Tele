@@ -152,7 +152,7 @@ var ownerCommands = []struct{ cmd, desc string }{
 	{"don", "Tra đơn: trạng thái, tiền, tên khách · /don MÃ"},
 	{"khach", "Tên, số điện thoại khách · /khach MÃ"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},
-	{"kho", "Tên kho · dạy: /kho 1119 = Đà Nẵng"},
+	{"kho", "Tra tên kho · /kho 1119 hoặc /kho Phú Xuân"},
 	{"viec", "Việc em tự làm: nhắc giờ, canh xe"},
 	{"tuhoc", "Tự học: em dở chỗ nào, học được gì"},
 	{"dudoan", "Thói quen xe em học được"},
@@ -613,26 +613,17 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở tra đơn cho nhóm.", true)
 			return
 		}
-		if len(args) == 2 && foldVi(args[0]) == "cautruc" { // 🧩 GHN trả những mục gì (chỉ tên mục)
-			if !owner || chatID != cfg.TelegramPersonal {
-				_ = sendTelegramAt(cfg, t, "🔒 Chỉ chủ app, trong chat riêng.", true)
-				return
-			}
-			safeGo("don", func() {
-				codes, _, err := intemArgs(args[1:])
-				if err != nil || len(codes) != 1 {
-					_ = sendTelegramAt(cfg, t, "Cách dùng: <code>/don cautruc GRLTST01</code>", true)
-					return
-				}
-				_ = sendTelegramAt(cfg, t, shapeReply(freshCfg(cfg), codes[0], now), true)
-			})
-			return
-		}
 		handleDon(cfg, t, owner, args)
 		return
 	}
 	if cmd == "kho" { // 🏬 tên kho
-		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, tenKhoCommand(args, owner), true)
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		aiWG.Add(1)
+		safeGo("kho", func() { // lần đầu phải lấy danh sách, mất vài giây
+			defer aiWG.Done()
+			dsKhoRefresh(freshCfg(cfg), args, owner, now)
+			_ = sendTelegramAt(cfg, t, tenKhoCommand(args, owner), true)
+		})
 		return
 	}
 	if cmd == "in" { // 🧾 in tem nhiệt 80×80 — chủ app; anh em trong nhóm kho khi đã bật /in nhom bat

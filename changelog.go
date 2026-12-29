@@ -22,6 +22,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.134.0",
+		New: []string{
+			"🏬 Tên kho lấy thẳng từ danh sách kho của GHN, /don hiện tên thay cho mã số. Lấy 1 lần rồi nhớ, gặp mã lạ mới lấy lại, nhiều nhất 1 lần mỗi ngày.",
+			"🔎 Tra kho: /kho 1119 hoặc /kho Phú Xuân, có link bản đồ.",
+		},
+		Fixed: []string{
+			"Bot không đọc trang Thông tin đơn hàng để tìm tên kho nữa, vì trang đó có cả thông tin khách. Bỏ lệnh /don cautruc.",
+			"AI nói sai giờ xe bằng cách đảo số (00:20 thành 20:00) thì bot chặn lại, dùng giờ đúng của GHN.",
+		},
+	},
 	{Ver: "2.133.0",
 		New: []string{
 			"🏬 /don ghi rõ kho gửi, kho giao, đang ở đâu, mỗi ý 1 dòng, kèm tên kho. Bot tự học tên kho từ GHN rồi nhớ luôn; dạy hoặc sửa bằng /kho 1119 = tên kho.",
