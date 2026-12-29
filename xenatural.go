@@ -352,11 +352,8 @@ func xeSaysTrue(ans, facts string, must []string) bool {
 			return false
 		}
 	}
-	times := clockTimes(facts)
-	for t := range clockTimes(ans) {
-		if !times[t] {
-			return false
-		}
+	if len(ungroundedClocks(ans, facts)) > 0 {
+		return false
 	}
 	for _, m := range must {
 		if m = strings.TrimSpace(m); m != "" && !strings.Contains(ans, m) {
@@ -364,17 +361,6 @@ func xeSaysTrue(ans, facts string, must []string) bool {
 		}
 	}
 	return true
-}
-
-var xeClockRe = regexp.MustCompile(`(?i)\b(\d{1,2})\s?[:hg]\s?(\d{2})\b`)
-
-// clockTimes: thuần — các giờ trong câu, «8h05», «08:05» là một.
-func clockTimes(s string) map[string]bool {
-	out := map[string]bool{}
-	for _, m := range xeClockRe.FindAllStringSubmatch(s, -1) {
-		out[strings.TrimLeft(m[1], "0")+":"+m[2]] = true
-	}
-	return out
 }
 
 // xeMust: những chữ câu trả lời buộc phải giữ nguyên (tuyến, tên tài xế, SĐT, biển số — tùy mục được hỏi).
