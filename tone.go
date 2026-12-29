@@ -132,15 +132,29 @@ func friendlyName(full string) string {
 	return strings.Join(words, " ")
 }
 
+var familyNames = map[string]bool{"nguyễn": true, "trần": true, "lê": true, "phạm": true, "hoàng": true, "huỳnh": true, "phan": true, "vũ": true, "võ": true,
+	"đặng": true, "bùi": true, "đỗ": true, "hồ": true, "ngô": true, "dương": true, "lý": true, "đinh": true, "trương": true, "lương": true, "mai": true, "tôn": true, "cao": true}
+
+// givenName: thuần — tên gọi: từ cuối («Đỗ Tiến Thành» → Thành), trừ khi viết tên trước họ («Hiếu Nguyễn» → Hiếu).
+func givenName(n string) string {
+	w := strings.Fields(n)
+	if len(w) < 2 {
+		return n
+	}
+	first, last := strings.ToLower(w[0]), strings.ToLower(w[len(w)-1])
+	if familyNames[last] && !familyNames[first] {
+		return w[0]
+	}
+	return w[len(w)-1]
+}
+
 // callName: cách gọi — tên riêng (từ cuối) với tên 3 chữ trở lên: "Đỗ Tiến Thành" → "anh/chị Thành".
 func callName(full string) string {
 	n := friendlyName(full)
 	if n == "" || n == "?" || strings.HasPrefix(n, "@") {
 		return "anh/chị"
 	}
-	if w := strings.Fields(n); len(w) >= 3 {
-		n = w[len(w)-1]
-	}
+	n = givenName(n)
 	return "anh/chị " + n + " (viết ĐÚNG NGUYÊN chữ \"" + n + "\", không viết tắt, không đổi chữ; biết chắc là nam thì gọi anh " + n + ", nữ thì chị " + n + ")"
 }
 

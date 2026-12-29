@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.124.1",
+		Fixed: []string{
+			"❔ Xe mất khỏi danh sách bị báo trễ tới 2 tiếng vì GHN không trả lời mục Đã rời kho. Giờ quét 3 lần không thấy là báo, ghi rõ «chưa chắc».",
+			"⏱ Gemini bận thì không bắt chờ 50 giây nữa: khoảng 14 giây là chuyển, thử Gemini bản nhẹ trước rồi mới tới Groq.",
+			"💬 Tám chuyện: hiểu ai nhờ gì rồi mới đùa, bỏ chơi chữ gượng. Bị chê «hỏng rồi», «sai rồi» thì trả lời lại, không hỏi ngược. Gọi tên gọn «anh Hiếu».",
+			"Bản cũ hơn trên GitHub không còn bị ghi nhầm là lỗi chữ ký.",
+		},
+	},
 	{Ver: "2.124.0",
 		New: []string{
 			"💬 Dạy bot bằng cách trả lời: bot hiểu sai câu nào thì trả lời vào câu đó, gõ «/day đây là câu giỡn». Bot nhớ ý của cả câu; dạy là câu giỡn thì lần sau không tra xe, không tra web.",

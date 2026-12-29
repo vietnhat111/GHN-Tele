@@ -445,8 +445,8 @@ func TestGroqProviderAndOrder(t *testing.T) {
 	if err != nil || !strings.Contains(ans, "Groq đây") || u.In != 900 {
 		t.Fatalf("ask: %v %v %+v", ans, err, u)
 	}
-	if !strings.Contains(lastBody, `"content":"ngắn"`) || !strings.Contains(lastBody, `"reasoning_effort":"low"`) {
-		t.Errorf("Groq dùng prompt rút gọn + nghĩ ít: %s", lastBody)
+	if !strings.Contains(lastBody, `"content":"ngắn"`) || !strings.Contains(lastBody, `"reasoning_effort":"medium"`) {
+		t.Errorf("Groq dùng prompt rút gọn, nghĩ vừa: %s", lastBody)
 	}
 	if _, err := (groqAI{"gsk_test", "old-model"}).ask(aiRequest{Prompt: "x"}); !errors.Is(err, errModelGone) {
 		t.Errorf("model bị gỡ → dò lại: %v", err)

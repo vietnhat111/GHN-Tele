@@ -228,6 +228,9 @@ func (s *streamCollect) fallBack(err error) bool {
 	if errors.As(err, &he) {
 		return he.Code == 400
 	}
+	if transient(err) { // chờ lâu mà không có chữ nào: hỏi lại kiểu cũ cũng chờ y vậy → để AI khác trả lời
+		return false
+	}
 	return !errors.Is(err, errModelGone)
 }
 
@@ -241,7 +244,7 @@ func (s *streamCollect) resetUsage() {
 func (g geminiAI) stream(r aiRequest, body map[string]interface{}, hdr map[string]string) (ans string, ok bool, err error) {
 	s := &streamCollect{r: r}
 	finish := ""
-	err = aiPostStream(geminiBase+"/v1beta/models/"+g.model+":streamGenerateContent?alt=sse", hdr, body, geminiTimeout, func(d []byte) bool {
+	err = aiPostStream(geminiBase+"/v1beta/models/"+g.model+":streamGenerateContent?alt=sse", hdr, body, geminiChatWait(r), func(d []byte) bool {
 		t, _, in, out, f := geminiDelta(d)
 		if r.Usage != nil && (in > 0 || out > 0) { // Gemini gửi tổng dồn → lấy số mới nhất
 			r.Usage.In, r.Usage.Out = in, out

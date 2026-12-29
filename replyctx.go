@@ -3,7 +3,10 @@ package main
 // 💬 Ngữ cảnh tin được trả lời: anh em trả lời vào 1 tin ("Theo bot" dưới tin con số may mắn) → AI phải biết tin đó nói gì,
 // hiểu câu ngắn là phản hồi tin đó — không tự kể tình hình xe. Lõi thuần: replyContext.
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 const replyCtxMax = 400 // trích tin được trả lời dài tối đa (ký tự)
 
@@ -23,6 +26,20 @@ func replyContext(text string, fromBot bool, who string) string {
 		who = "một người trong nhóm"
 	}
 	return "[ĐANG TRẢ LỜI TIN CỦA " + who + ": «" + clip(text, replyCtxMax) + "»] — hiểu câu hỏi theo ngữ cảnh tin này.\n"
+}
+
+// gripeRe: chê câu bot vừa nói.
+var gripeRe = regexp.MustCompile(`(?i)^\W*(?:bot\W+)?(?:hỏng|hong|hư|sai|trật|nhầm|lộn|bậy|tào lao|xàm|nhảm|vô duyên|ngu|dở|chán|nói (?:chi|gì|cái chi|cái gì)|không hiểu|ko hiểu|khó hiểu)(?:[^\p{L}]|$)`)
+
+const gripeMax = 6 // câu dài hơn là có nội dung riêng, để AI tự hiểu
+
+// gripeNote: thuần — bị chê thì trả lời lại cho đúng, đừng hỏi ngược. "" = không phải câu chê.
+func gripeNote(q string, byBot bool) string {
+	if !byBot || len(strings.Fields(q)) > gripeMax || !gripeRe.MatchString(q) {
+		return ""
+	}
+	return "[NGƯỜI NÀY CHÊ câu em vừa nói là sai hoặc khó hiểu. Xem lại câu họ hỏi trước đó trong đoạn chat, nhận sai đúng 1 vế ngắn rồi TRẢ LỜI LẠI câu đó cho đúng ý. " +
+		"Không hỏi ngược «sao vậy», không giải thích dài.]\n"
 }
 
 // repliedText: chữ của tin đang được trả lời.

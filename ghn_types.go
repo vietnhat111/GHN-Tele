@@ -96,7 +96,7 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 			return out, 0, fmt.Errorf("Đã rời kho: phản hồi lạ (http %d)", code)
 		}
 		if r.Status != "OK" {
-			return out, 0, fmt.Errorf("Đã rời kho: %s (http %d)", r.Message, code)
+			return out, 0, fmt.Errorf("Đã rời kho: %s %s (http %d)", r.Status, r.Message, code)
 		}
 		for _, t := range r.Data {
 			if t.PartnerTransportationCode == "" {

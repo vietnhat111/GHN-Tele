@@ -248,8 +248,13 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		if hn != "" { // tiếng Huế / viết tắt → kèm câu gốc và nghĩa từng chữ
 			req.Prompt, req.Short = req.Prompt+hn, req.Short+hn
 		}
+		gripe := false
 		if rc := replyContextOf(m); rc != "" { // đang trả lời 1 tin → AI phải biết tin đó nói gì
 			req.Prompt, req.Short = rc+req.Prompt, rc+req.Short
+			if gn := gripeNote(said, m.ReplyTo.From != nil && m.ReplyTo.From.IsBot); gn != "" {
+				gripe = true
+				req.Prompt, req.Short = gn+req.Prompt, gn+req.Short
+			}
 		}
 		webQ, lean := q, false
 		if lq := lottoResultQ(q, start); lq != "" {
@@ -271,7 +276,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		// đọc ý câu hỏi rồi mới quyết có tra web không; giá vàng, xổ số… đã có câu tìm viết sẵn thì khỏi
 		turn := webTurn{cfg: cfg, q: q, said: said, hue: hn, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
 			askLine: aiAskLine(m.From.display(), owner, q), near: chatRecent(chatID, planChatLines, planChatChars, start)}
-		if turn.fits(joke || lucky || webQ != q || img != nil) {
+		if turn.fits(joke || gripe || lucky || webQ != q || img != nil) {
 			req = turn.before(req)
 			lean = turn.found != nil
 		} else if !joke && (req.Search && !isWeatherQ(q) || req.MustWeb) {

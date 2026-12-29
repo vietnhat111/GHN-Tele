@@ -25,6 +25,7 @@ var (
 const (
 	aiTimeout           = 45 * time.Second // Claude (câu khó, có ảnh) — được nghĩ lâu hơn
 	geminiTimeout       = 25 * time.Second // quá lâu thì chuyển AI khác thay vì bắt người hỏi chờ
+	geminiQuick         = 14 * time.Second // chat thường
 	geminiPatientWait   = 60 * time.Second // lời bình cuối ngày: nghĩ kỹ, không ai ngồi chờ
 	geminiSearchTimeout = 40 * time.Second // có tra Google thì chờ lâu hơn chút
 	aiMaxImage          = 4 << 20          // 4 MB
@@ -353,8 +354,17 @@ var aiRetryWait = 2 * time.Second
 // askRobust: lỗi tạm → chờ chút thử lại 1 lần; Gemini vẫn quá tải → thử model Flash dự phòng.
 func askRobust(p aiProvider, r aiRequest, hasNext bool) (string, error) {
 	ans, err := p.ask(r)
-	if !transient(err) || hasNext {
-		return ans, err // còn AI khác → để aiAnswer chuyển ngay
+	if !transient(err) {
+		return ans, err
+	}
+	if hasNext { // còn AI khác → chuyển ngay; riêng Gemini thử bản nhẹ trước vì nói tiếng Việt tự nhiên hơn
+		if g, ok := p.(geminiAI); ok && g.model != planGeminiModel && !r.Search && r.Image == nil {
+			if lite, e := (geminiAI{g.key, planGeminiModel}).ask(r); e == nil {
+				logf("[ai] %s bận → dùng %s", g.model, planGeminiModel)
+				return lite, nil
+			}
+		}
+		return ans, err
 	}
 	time.Sleep(aiRetryWait)
 	r.Patient = false // lần đầu nghĩ kỹ không xong → các lần sau nghĩ ít cho chắc có câu trả lời

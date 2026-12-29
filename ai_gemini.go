@@ -142,6 +142,14 @@ func geminiThinkMore(model string) map[string]interface{} {
 	return map[string]interface{}{"thinkingLevel": "medium"}
 }
 
+// geminiChatWait: tám chuyện mà quá ngần này chưa xong thì chuyển AI khác, đừng bắt người hỏi đợi.
+func geminiChatWait(r aiRequest) time.Duration {
+	if r.Think || r.Image != nil {
+		return geminiTimeout
+	}
+	return geminiQuick
+}
+
 // geminiThinking: chat trong nhóm không cần nghĩ sâu → nghĩ ít, trả lời nhanh.
 func geminiThinking(model string) map[string]interface{} {
 	if strings.HasPrefix(model, "gemini-2") {

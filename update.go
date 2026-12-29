@@ -167,7 +167,11 @@ func fetchManifest(cfg Config) (updateManifest, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return m, errors.New("update.json không đọc được")
 	}
-	return m, verifyManifest(m, updatePubKey)
+	err = verifyManifest(m, updatePubKey)
+	if _, bad := semver(m.Version); err != nil && bad == nil && !isNewer(m.Version, version) {
+		return updateManifest{}, errNoRelease // bản cũ hơn, ký bằng khoá cũ: đằng nào cũng không cài
+	}
+	return m, err
 }
 
 // ---------------------------------------------------------------- trạng thái (file)

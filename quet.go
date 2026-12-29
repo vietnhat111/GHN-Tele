@@ -12,7 +12,7 @@ import (
 const (
 	gapTrust     = 3               // lệch với tổng của GHN y hệt từng này lần liền → GHN đếm kiểu khác, không phải thiếu
 	emptySure    = 3               // đang theo dõi từ ngần này xe mà danh sách bỗng rỗng → đợi thêm 1 lần cho chắc
-	vanishGiveUp = 12              // chừng 1 giờ không tra được «Đã rời kho» thì báo, ghi rõ là chưa chắc
+	vanishGiveUp = 3               // ngần này lần quét không thấy xe mà vẫn không tra được «Đã rời kho» thì báo, ghi rõ là chưa chắc
 	upAlertAfter = 5 * time.Minute // tab Sắp đến lỗi lâu hơn mới báo
 	shiftHoldMax = 20 * time.Minute
 )
