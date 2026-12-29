@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -95,6 +96,12 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 		if err := json.Unmarshal(data, &r); err != nil {
 			return out, 0, fmt.Errorf("Đã rời kho: phản hồi lạ (http %d)", code)
 		}
+		if r.Status == "NOT_FOUND" { // GHN trả vậy khi không còn dòng nào
+			if offset > 0 {
+				return out, 0, nil
+			}
+			return out, 0, errDepartedNone
+		}
 		if r.Status != "OK" {
 			return out, 0, fmt.Errorf("Đã rời kho: %s %s (http %d)", r.Status, r.Message, code)
 		}
@@ -117,6 +124,9 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 	}
 	return out, 1, nil
 }
+
+// errDepartedNone: GHN nói mục «Đã rời kho» không có gì. Không phải lỗi, nhưng cũng chưa đủ để quả quyết xe bị huỷ.
+var errDepartedNone = errors.New("Đã rời kho: GHN báo không có xe nào")
 
 // departedBack: danh sách đã lùi tới ngần này giờ trước thì đủ cho các xe đang theo dõi, khỏi lấy hết.
 const departedBack = 12 * time.Hour

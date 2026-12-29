@@ -202,12 +202,13 @@ var trackAutoLast atomic.Int64
 // (đã đăng nhập tracuunoibo.ghn.vn), dùng được thì lưu (mã hoá) cho lần sau.
 var trackFetch = func(cfg Config, code string) (trackResult, error) {
 	saved, _ := openSecret(cfg.TrackToken)
-	if saved != "" {
+	if saved != "" && !trackDead.has(saved) {
 		res, err := trackCall(saved, code)
 		if !errors.Is(err, errTrackAuth) {
 			res.Tok = saved
 			return res, err
 		}
+		trackDead.add(saved)
 	}
 	now := time.Now()
 	if last := trackAutoLast.Load(); last != 0 && now.Sub(time.Unix(0, last)) < trackAutoGap {
@@ -217,9 +218,10 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 		return trackResult{}, errTrackAuth
 	}
 	trackAutoLast.Store(now.UnixNano())
-	tried := 0
+	tried, dead := 0, 0
 	for _, tok := range trackBrowserTokens(cfg) {
-		if tok == saved {
+		if trackDead.has(tok) { // GHN đã từ chối: chờ anh đăng nhập lại để có token mới
+			dead++
 			continue
 		}
 		if tried >= trackAutoMax {
@@ -232,7 +234,7 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 		res, err := trackCall(tok, code)
 		res.Tok = tok
 		if errors.Is(err, errTrackAuth) {
-			logf("[don] token %s từ trình duyệt bị từ chối: %v", maskToken(tok), err)
+			trackDead.add(tok)
 			continue
 		}
 		if err == nil {
@@ -243,18 +245,36 @@ var trackFetch = func(cfg Config, code string) (trackResult, error) {
 		}
 		return res, err
 	}
-	logf("[don] dò token xong: thử %d ứng viên, không cái nào dùng được", tried)
-	if saved == "" && tried == 0 {
-		return trackResult{}, errTrackNone
+	if tried > 0 {
+		logf("[don] GHN từ chối %d token tra cứu nội bộ trong trình duyệt (hết hạn). Đăng nhập lại tracuunoibo.ghn.vn thì bot tự lấy token mới", tried)
 	}
-	if tried > 0 { // token lấy từ trình duyệt mà GHN vẫn từ chối → nghỉ dò 1 giờ (khỏi gọi vô ích bằng token thật của anh)
-		trackAutoLast.Store(now.Add(trackRejectRest - trackAutoGap).UnixNano())
+	if tried+dead > 0 {
 		return trackResult{}, errTrackRejected
+	}
+	if saved == "" {
+		return trackResult{}, errTrackNone
 	}
 	return trackResult{}, errTrackAuth
 }
 
-const trackRejectRest = time.Hour
+// tokenSet: các token GHN đã từ chối, chỉ nhớ trong RAM. Gọi lại bằng token chết là vô ích.
+type tokenSet struct {
+	mu sync.Mutex
+	m  map[string]bool
+}
+
+func (s *tokenSet) has(t string) bool { s.mu.Lock(); defer s.mu.Unlock(); return s.m[t] }
+func (s *tokenSet) reset()            { s.mu.Lock(); defer s.mu.Unlock(); s.m = nil }
+func (s *tokenSet) add(t string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[string]bool{}
+	}
+	s.m[t] = true
+}
+
+var trackDead tokenSet
 
 // errTrackRejected: token lấy từ Chrome (trình duyệt dùng được) nhưng GHN từ chối khi bot gọi.
 var errTrackRejected = fmt.Errorf("%w: GHN từ chối bot dù trình duyệt dùng được", errTrackAuth)
@@ -274,6 +294,7 @@ func tokenTraCommand(cfg Config, args []string, private bool) string {
 	}
 	if k := foldVi(args[0]); k == "quet" || k == "lay" { // /tokentra quet [MÃ] — dò lại token trong Chrome ngay, khỏi đợi 5 phút
 		trackAutoLast.Store(0)
+		trackDead.reset()
 		if len(args) < 2 {
 			return "🔄 Đã cho dò lại token trong Chrome máy kho ngay. Gõ <code>/don MÃĐƠN</code> (hoặc <code>/tokentra quet MÃĐƠN</code> để thử luôn)."
 		}
@@ -293,6 +314,7 @@ func tokenTraCommand(cfg Config, args []string, private bool) string {
 	if err != nil {
 		return "❌ Không mã hoá được token trên máy kho: " + esc(err.Error())
 	}
+	trackDead.reset() // chủ app tự gửi thì cứ thử
 	if err := updateCfg(func(c *Config) { c.TrackToken = sealed }); err != nil {
 		return "⚠️ Không lưu được: " + esc(err.Error())
 	}

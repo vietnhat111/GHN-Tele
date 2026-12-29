@@ -140,7 +140,7 @@ func TestLsOriginAndTokens(t *testing.T) {
 func TestTrackFetchAutoToken(t *testing.T) {
 	defer botTestDir(t)()
 	oldC, oldB := trackCall, trackBrowserTokens
-	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0) }()
+	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0); trackDead.reset() }()
 	trackAutoLast.Store(0)
 	good := "74f3740b-640f-4681-9dc8-3582ae95fddd"
 	var used []string
@@ -278,7 +278,7 @@ func TestTokenTraQuet(t *testing.T) {
 func TestTrackRejectedBacksOff(t *testing.T) {
 	defer botTestDir(t)()
 	oldC, oldB := trackCall, trackBrowserTokens
-	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0) }()
+	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0); trackDead.reset() }()
 	trackAutoLast.Store(0)
 	calls := 0
 	trackCall = func(tok, code string) (trackResult, error) { calls++; return trackResult{}, errTrackAuth }
@@ -292,7 +292,7 @@ func TestTrackRejectedBacksOff(t *testing.T) {
 	if calls != n {
 		t.Error("nghỉ 1 giờ: không gọi GHN nữa")
 	}
-	trackAutoLast.Store(0) // /tokentra quet
+	tokenTraCommand(Config{}, []string{"quet"}, true) // thử lại cả token đã bị từ chối
 	trackBrowserTokens = func(Config) []string { return []string{"a-token-from-chrome-aaaa"} }
 	_, _ = trackFetch(Config{}, "X")
 	if calls == n {

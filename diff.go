@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -228,20 +229,29 @@ func settleGone(seen *SeenStore, code string, now time.Time) {
 	delete(seen.Missing, code)
 }
 
-// checkGone: đối chiếu các chuyến biến mất với tab Đã rời kho. sure = tab đó xem được hết.
+// departedLook: lần này xem được tab Đã rời kho tới đâu.
+type departedLook int
+
+const (
+	departedFull departedLook = iota // xem được hết: không thấy là chắc chắn không có
+	departedNone                     // GHN báo trống: báo luôn nhưng ghi «chưa chắc»
+	departedFail                     // lỗi hoặc thiếu: để lần quét sau tra lại
+)
+
+// checkGone: đối chiếu các chuyến biến mất với tab Đã rời kho.
 // Chưa chắc thì chưa kết luận: để lần quét sau tra lại, quá vanishGiveUp lần mới báo kèm lời «chưa chắc».
-func checkGone(seen *SeenStore, d *scanDiff, list []Transport, dep map[string]DepartedTrip, sure bool, now time.Time) {
+func checkGone(seen *SeenStore, d *scanDiff, list []Transport, dep map[string]DepartedTrip, look departedLook, now time.Time) {
 	for _, it := range list {
 		code := it.PartnerTransportationCode
 		t, ok := dep[code]
 		hit := ok && departedFresh(t, seen.Visit[code])
-		if !hit && !sure && seen.Missing[code] < vanishGiveUp {
+		if !hit && look == departedFail && seen.Missing[code] < vanishGiveUp {
 			continue
 		}
 		settleGone(seen, code, now)
 		if !hit {
 			d.Gone = append(d.Gone, it)
-			d.Unsure = d.Unsure || !sure
+			d.Unsure = d.Unsure || look != departedFull
 			continue
 		}
 		delete(seen.Gone, code)
@@ -516,10 +526,17 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 	if !silent && !gap.any() && cfg.upcomingOn() {
 		if list := findVanished(seen, arr, up, now); len(list) > 0 {
 			dep, miss, err := fetchDeparted(*cfg)
-			if err != nil {
+			look := departedFull
+			switch {
+			case errors.Is(err, errDepartedNone):
+				look = departedNone
+			case err != nil:
 				logf("[watch] Lỗi tra Đã rời kho: %v", err)
+				look = departedFail
+			case !depState.trust(miss):
+				look = departedFail
 			}
-			checkGone(seen, &d, list, dep, err == nil && depState.trust(miss), now)
+			checkGone(seen, &d, list, dep, look, now)
 			logf("[watch] Chuyến biến mất: %d (đã rời kho: %d, chờ tra lại: %d)", len(list), len(d.Departed), len(list)-len(d.Departed)-len(d.Gone))
 		}
 	}

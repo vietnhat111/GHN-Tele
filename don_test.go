@@ -241,8 +241,8 @@ func TestGhnReasonAndHistBlock(t *testing.T) {
 	now := time.Now()
 	donHistBlockedAt.Store(now.UnixNano())
 	defer donHistBlockedAt.Store(0)
-	if !donHistBlocked(now.Add(time.Minute)) || donHistBlocked(now.Add(61*time.Minute)) {
-		t.Error("bị chặn thì nghỉ 1 giờ")
+	if !donHistBlocked(now.Add(time.Minute)) || donHistBlocked(now.Add(donHistRest+time.Minute)) {
+		t.Error("bị chặn thì nghỉ một lúc")
 	}
 }
 
@@ -260,7 +260,7 @@ func TestDonMaybeOutAndDeliverRest(t *testing.T) {
 	now := time.Now()
 	donDeliverBlockedAt.Store(now.UnixNano())
 	defer donDeliverBlockedAt.Store(0)
-	if !donRested(&donDeliverBlockedAt, now.Add(time.Minute)) || donRested(&donDeliverBlockedAt, now.Add(61*time.Minute)) {
-		t.Error("nghỉ 1 giờ sau 401")
+	if !donRested(&donDeliverBlockedAt, now.Add(time.Minute)) || donRested(&donDeliverBlockedAt, now.Add(donHistRest+time.Minute)) {
+		t.Error("nghỉ sau 401")
 	}
 }

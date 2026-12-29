@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.124.2",
+		Fixed: []string{
+			"❔ GHN báo mục «Đã rời kho» trống thì không coi là lỗi nữa: xe mất được báo ngay sau 2 lần quét, kèm chữ «chưa chắc».",
+			"🛡 Tự bật lại: tài khoản Windows không có quyền admin vẫn có tác vụ canh mỗi 5 phút.",
+			"🔎 Tra đơn: phần GHN không cho bot xem thì nghỉ hỏi 12 giờ; token tra cứu đã bị từ chối thì không gọi lại, có token mới là thử ngay.",
+			"Hết báo nhầm lỗi chữ ký do bản phát hành đời cũ trên GitHub.",
+		},
+	},
 	{Ver: "2.124.1",
 		Fixed: []string{
 			"❔ Xe mất khỏi danh sách bị báo trễ tới 2 tiếng vì GHN không trả lời mục Đã rời kho. Giờ quét 3 lần không thấy là báo, ghi rõ «chưa chắc».",

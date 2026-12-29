@@ -25,6 +25,8 @@ import (
 const (
 	taskWatch = "GHN-DenKho-Watch"
 	taskGuard = "GHN-DenKho-Guard"
+	// tác vụ cũ do quyền admin tạo thì tài khoản thường không sửa được → tạo tên riêng
+	taskGuardUser = "GHN-DenKho-Guard-User"
 )
 
 func runningFlagPath() string { return filepath.Join(exeDir, "running.flag") }
@@ -119,12 +121,40 @@ func ensureTasks(cfg Config) {
 			out, err = out2, err2
 		}
 	}
+	if err != nil && accessDenied(out) {
+		var how string
+		if how, out, err = guardWithoutAdmin(func(args ...string) (string, error) {
+			b, e := quietCmd("schtasks", args...).CombinedOutput()
+			return string(b), e
+		}); err == nil {
+			guardFallbackOnce.Do(func() { logf("[guard] %s", how) })
+			return
+		}
+	}
 	if err != nil {
 		logf("[guard] Không tạo được tác vụ tự bật lại: %v %s", err, strings.TrimSpace(out))
 	}
 }
 
 var guardFallbackOnce sync.Once
+
+// guardWithoutAdmin: tác vụ canh đã có mà tài khoản này không sửa được. Còn chạy tốt thì để yên, không xem được
+// hoặc đang tắt thì tạo tác vụ canh thứ hai tên khác. Hai tác vụ cùng chạy cũng không sao: --ensure thấy app đang chạy thì thôi.
+func guardWithoutAdmin(schtasks func(args ...string) (string, error)) (how, out string, err error) {
+	if x, e := schtasks("/Query", "/TN", taskGuard, "/XML"); e == nil && guardTaskOK(x) {
+		return "Tác vụ tự bật lại đã có sẵn (tạo bằng quyền admin), dùng tiếp", "", nil
+	}
+	out, err = schtasks("/Create", "/F", "/TN", taskGuardUser, "/TR", guardRun(), "/SC", "MINUTE", "/MO", "5")
+	return "Đã tạo tác vụ tự bật lại cho tài khoản Windows này (mỗi 5 phút)", out, err
+}
+
+// guardTaskOK: thuần — đọc XML của tác vụ: đang bật và gọi đúng app.
+func guardTaskOK(x string) bool {
+	x = strings.ToLower(strings.ReplaceAll(x, "\x00", ""))
+	return !strings.Contains(x, "<enabled>false</enabled>") && (strings.Contains(x, "--ensure") || strings.Contains(x, "guard.vbs"))
+}
+
+func guardRun() string { return `wscript.exe "` + guardVbsPath() + `"` }
 
 // accessDenied: thuần — schtasks báo thiếu quyền (tiếng Anh/Việt).
 func accessDenied(out string) bool {
@@ -148,7 +178,7 @@ func createTasks(exe string, atLogon bool) (string, error) {
 	if err := os.WriteFile(guardVbsPath(), []byte(content), 0644); err != nil {
 		return "", err
 	}
-	tr := `wscript.exe "` + guardVbsPath() + `"`
+	tr := guardRun()
 	if out, err := quietCmd("schtasks", "/Create", "/F", "/TN", taskWatch, "/TR", tr,
 		"/SC", "ONLOGON", "/DELAY", "0001:00").CombinedOutput(); err != nil && !accessDenied(string(out)) {
 		return string(out), err
@@ -165,6 +195,7 @@ func deleteTasks() {
 	}
 	_ = quietCmd("schtasks", "/Delete", "/TN", taskWatch, "/F").Run()
 	_ = quietCmd("schtasks", "/Delete", "/TN", taskGuard, "/F").Run()
+	_ = quietCmd("schtasks", "/Delete", "/TN", taskGuardUser, "/F").Run()
 }
 
 // refreshStopShortcut: phím Ctrl+Alt+S cũ chạy ẩn (không nhập được PIN) →

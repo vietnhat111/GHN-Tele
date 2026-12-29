@@ -354,6 +354,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		trip, drv, typ string
 		start, end     time.Time
 		codFail        int64
+		noDeliver      bool
 	)
 	oc := map[string]string{"orderCode": code}
 	wg.Add(2)
@@ -372,11 +373,9 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		if st, data, err := donPost(cfg, donDeliverPath, oc); err == nil {
 			var ok bool
 			if trip, drv, typ, start, end, ok = donParseDeliver(st, data); !ok && st != 200 {
-				logf("[don] %s: thông tin giao http %d%s", code, st, ghnReason(st, data))
+				logf("[don] %s: thông tin giao http %d%s%s", code, st, ghnReason(st, data), restNote(st))
 			}
-			if st == 401 || st == 403 {
-				donDeliverBlockedAt.Store(time.Now().UnixNano())
-			}
+			noDeliver = refused(st)
 		}
 	}()
 	st, data, err := donPost(cfg, donPath, map[string]string{"order_code": code})
@@ -390,6 +389,9 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 	}
 	d.COD, d.ReceiverPay, d.Trip, d.Driver, d.TripType, d.Started, d.Finished = cod, rcv, trip, drv, typ, start, end
 	d.CODFail = codFail
+	if noDeliver { // phiên vẫn tra được đơn mà riêng phần này bị từ chối → nghỉ; phiên hết hạn thì đã dừng ở trên
+		donDeliverBlockedAt.Store(time.Now().UnixNano())
+	}
 	if d.Trip == "" && !donHistBlocked(time.Now()) { // đang giao: get-delivery-info chưa có → lấy chuyến từ lịch sử thao tác
 		body := map[string]interface{}{"orderCode": code, "paging": map[string]int{"offset": 0, "limit": 1000}}
 		st, data, err := donPost(cfg, donHistPath, body)
@@ -397,10 +399,10 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			d.Trip, d.TripAdded = donLatestTrip(st, data, cfg.LocationID)
 		}
 		if d.Trip == "" { // ghi nhật ký để chủ app xem /nhatky khi đơn thiếu dòng 🚚
-			logf("[don] %s: không thấy chuyến (lịch sử http %d, %d byte, lỗi %v)%s", code, st, len(data), err, ghnReason(st, data))
+			logf("[don] %s: không thấy chuyến (lịch sử http %d, %d byte, lỗi %v)%s%s", code, st, len(data), err, ghnReason(st, data), restNote(st))
 		}
-		if st == 401 || st == 403 {
-			donHistBlockedAt.Store(time.Now().UnixNano()) // bị chặn → nghỉ gọi lịch sử 1 giờ
+		if refused(st) {
+			donHistBlockedAt.Store(time.Now().UnixNano()) // bị chặn → nghỉ gọi lịch sử
 		}
 	}
 	{ // tra cứu nội bộ: NV giao + nhật ký các bước (mỗi đơn 1 lần gọi, có nhớ 10 phút)
@@ -410,7 +412,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 			case d.Driver != "" || !(d.Trip != "" || donMaybeOut(d.Status)):
 				// đơn chưa tới bước giao / đã biết NV → không nhắc token
 			case errors.Is(err, errTrackRejected):
-				d.Note = "🔑 GHN từ chối bot gọi tra cứu nội bộ dù token trong Chrome vẫn dùng được (GHN có vẻ chỉ cho trình duyệt thật). Chưa lấy được NV giao; bot nghỉ thử 1 giờ."
+				d.Note = "🔑 GHN từ chối bot gọi tra cứu nội bộ dù token trong Chrome vẫn dùng được (GHN có vẻ chỉ cho trình duyệt thật). Chưa lấy được NV giao. Đăng nhập lại trang đó thì bot tự thử token mới."
 			case errors.Is(err, errTrackAuth):
 				d.Note = "🔑 Token tra cứu nội bộ hết hạn — mở tracuunoibo.ghn.vn trên Chrome máy kho đăng nhập lại (bot tự lấy), hoặc gửi /tokentra."
 			case errors.Is(err, errTrackNone):
@@ -655,7 +657,17 @@ func handleDon(cfg Config, t chatTarget, owner bool, args []string) {
 // donHistBlockedAt: lần cuối API lịch sử trả 401/403 (UnixNano). Bị chặn thì nghỉ 1 giờ, khỏi gọi vô ích.
 var donHistBlockedAt atomic.Int64
 
-const donHistRest = time.Hour
+const donHistRest = 12 * time.Hour // GHN đã không cho thì hỏi lại mỗi đơn cũng vậy
+
+func refused(st int) bool { return st == 401 || st == 403 }
+
+// restNote: thuần — ghi kèm nhật ký để khỏi tưởng là hỏng: phần chính của đơn vẫn tra được.
+func restNote(st int) string {
+	if !refused(st) {
+		return ""
+	}
+	return fmt.Sprintf(" → GHN không cho bot xem phần này, nghỉ hỏi %d giờ", int(donHistRest.Hours()))
+}
 
 func donHistBlocked(now time.Time) bool { return donRested(&donHistBlockedAt, now) }
 
