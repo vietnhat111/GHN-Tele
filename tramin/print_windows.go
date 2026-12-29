@@ -51,6 +51,7 @@ const (
 	paperUser                                                      = 256
 	portrait                                                       = 1
 	paperTenthMM                                                   = paperMM * 10
+	roundSlack                                                     = 3 // chấm in đổi ra mm bị làm tròn
 
 	srcCopy           = 0x00CC0020
 	errInvalidParam   = 87
@@ -180,8 +181,29 @@ func (win) Raw(printer, title string, data []byte) error {
 	return waitJob(h, uint32(job))
 }
 
-// paper80: cài đặt của máy in, đổi khổ giấy thành 80×80 mm cho riêng lệnh in này. nil = dùng cài đặt sẵn.
-func paper80(h uintptr, name *uint16) []uint64 {
+// labelMode: cài đặt giấy cho tem của bot. Khổ có sẵn trong driver in đủ 80×80 thì giữ (khổ đó đã tính khe giữa hai tem),
+// không thì xin khổ 80×80 riêng. nil = để driver tự lo.
+func labelMode(h uintptr, name *uint16) []uint64 {
+	stock := editMode(h, name, false)
+	if stock == nil {
+		return editMode(h, name, true)
+	}
+	have := measure(name, stock)
+	if have.Is80() && min(have.InW, have.InH) >= paperTenthMM-roundSlack { // đủ cỡ rồi, khỏi hỏi thêm
+		return stock
+	}
+	custom := editMode(h, name, true)
+	if custom == nil || have.Fits(measure(name, custom)) {
+		if have.Is80() {
+			return stock
+		}
+		return nil
+	}
+	return custom
+}
+
+// editMode: chép cài đặt của máy in cho riêng lệnh in này: in dọc, 1 bản; paper = đổi khổ giấy thành 80×80 mm.
+func editMode(h uintptr, name *uint16, paper bool) []uint64 {
 	n, _, _ := pDocProps.Call(0, h, uintptr(unsafe.Pointer(name)), 0, 0, 0)
 	if int32(n) <= offCopies {
 		return nil
@@ -193,11 +215,15 @@ func paper80(h uintptr, name *uint16) []uint64 {
 	}
 	set := func(off uintptr, v int16) { *(*int16)(unsafe.Add(p, off)) = v }
 	set(offOrient, portrait)
-	set(offPaper, paperUser)
-	set(offLength, paperTenthMM)
-	set(offWidth, paperTenthMM)
 	set(offCopies, 1)
-	*(*uint32)(unsafe.Add(p, offFields)) |= fldOrient | fldPaper | fldLength | fldWidth | fldCopies
+	fields := uint32(fldOrient | fldCopies)
+	if paper {
+		set(offPaper, paperUser)
+		set(offLength, paperTenthMM)
+		set(offWidth, paperTenthMM)
+		fields |= fldPaper | fldLength | fldWidth
+	}
+	*(*uint32)(unsafe.Add(p, offFields)) |= fields
 	if r, _, _ := pDocProps.Call(0, h, uintptr(unsafe.Pointer(name)), uintptr(p), uintptr(p), dmIn|dmOut); int32(r) != idOK {
 		return nil
 	}
@@ -242,7 +268,7 @@ func draw(h uintptr, printer, title string, img image.Image, t inproto.Tune) (ui
 		return 0, err
 	}
 	var mode unsafe.Pointer
-	dm := paper80(h, name)
+	dm := labelMode(h, name)
 	if dm != nil {
 		mode = unsafe.Pointer(&dm[0])
 	}

@@ -12,10 +12,10 @@ import (
 
 const (
 	driverMinVer = "1.11.0"
-	labelTenthMM = 800 // tem 80 mm
-	labelSlack   = 20  // lệch dưới 2 mm coi như đúng
-
-	lptPaperEmpty = 0x20 // chuẩn máy in USB
+	// chuẩn máy in USB
+	lptPaperEmpty, lptNoError = 0x20, 0x08
+	// trả lời kiểu ESC/POS: 0x04 là chân ngăn kéo đựng tiền, không liên quan giấy
+	escNormal, escDrawer = 0x12, 0x04
 )
 
 func driverCommand(cfg Config) string {
@@ -43,14 +43,14 @@ func mm(tenth int) string {
 	return strings.TrimSuffix(strings.Replace(fmt.Sprintf("%.1f", float64(tenth)/10), ".", ",", 1), ",0")
 }
 
-// is80: vùng in được đúng cỡ tem. Khổ giấy của driver thường tính cả khe giữa hai tem nên hay dài hơn.
-func is80(a inproto.Area) bool {
-	near := func(n int) bool { return n >= labelTenthMM-labelSlack && n <= labelTenthMM+labelSlack }
-	return near(a.InW) && near(a.InH)
-}
-
 // escReply: máy in trả lời kiểu ESC/POS (byte luôn dạng 0xx1xx10), không phải TSPL.
 func escReply(b int) bool { return b&0x93 == 0x12 }
+
+// escFine: thuần — máy in kiểu ESC/POS đang bình thường. Có cờ ngăn kéo thì phải thêm cờ USB báo không lỗi mới tin.
+func escFine(d inproto.DriverInfo) bool {
+	usbOK := d.HasLPT && d.LPT&lptNoError != 0 && d.LPT&lptPaperEmpty == 0
+	return d.TSPL == escNormal || d.TSPL == escNormal|escDrawer && usbOK
+}
 
 // tsplStatus: byte trả lời lệnh hỏi tình trạng TSPL.
 func tsplStatus(b int) string {
@@ -92,7 +92,7 @@ func driverText(pc, printer string, d inproto.DriverInfo) string {
 		l = append(l, "⚠️ Driver không trả lời khổ giấy.")
 	default:
 		mark := "⚠️"
-		if is80(d.Set) {
+		if d.Set.Is80() {
 			mark = "✅"
 		}
 		s := fmt.Sprintf("%s Đang đặt %s × %s mm", mark, mm(d.Set.W), mm(d.Set.H))
@@ -100,19 +100,25 @@ func driverText(pc, printer string, d inproto.DriverInfo) string {
 			s += " («" + esc(d.Form) + "»)"
 		}
 		l = append(l, s, fmt.Sprintf("Vùng in được %s × %s mm · %d dpi", mm(d.Set.InW), mm(d.Set.InH), d.Set.DPI))
-		if !is80(d.Set) {
+		if !d.Set.Is80() {
 			l = append(l, "In thẳng từ phần mềm sẽ theo khổ này. Tem 80 × 80 thì chỉnh lại trong Printing preferences.")
 		}
 	}
-	if d.Got.DPI > 0 && !is80(d.Got) {
-		l = append(l, fmt.Sprintf("⚠️ Em xin khổ 80 × 80 mà driver đưa %s × %s mm.", mm(d.Got.W), mm(d.Got.H)))
+	if d.Got.DPI > 0 {
+		s := fmt.Sprintf("Tem của em in trong vùng %s × %s mm", mm(d.Got.InW), mm(d.Got.InH))
+		if d.Got.Is80() {
+			s = "✅ " + s
+		} else {
+			s = "⚠️ " + s + ", không đúng cỡ tem 80 × 80."
+		}
+		l = append(l, s)
 	}
 
 	l = append(l, "", "🩺 <b>Tình trạng máy in</b>")
 	if d.HasTSPL {
 		said := tsplStatus(d.TSPL)
 		if escReply(d.TSPL) {
-			if said = "bình thường"; d.TSPL != 0x12 {
+			if said = "bình thường"; !escFine(d) {
 				said = "có gì đó khác thường, xem giấy và nắp máy"
 			}
 		}

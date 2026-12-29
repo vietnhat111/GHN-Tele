@@ -65,7 +65,7 @@ func probe(name string) *inproto.DriverInfo {
 	return d
 }
 
-// readPaper: khổ giấy đang đặt trong driver, và khổ driver nhận khi trạm in xin 80 × 80.
+// readPaper: khổ giấy đang đặt trong driver, và khổ trạm in dùng cho tem của bot.
 func readPaper(h uintptr, name *uint16, d *inproto.DriverInfo) {
 	runtime.LockOSThread() // GDI gắn với luồng
 	defer runtime.UnlockOSThread()
@@ -78,7 +78,7 @@ func readPaper(h uintptr, name *uint16, d *inproto.DriverInfo) {
 			d.Set = measure(name, buf)
 		}
 	}
-	d.Got = measure(name, paper80(h, name))
+	d.Got = measure(name, labelMode(h, name))
 }
 
 func measure(name *uint16, dm []uint64) (a inproto.Area) {

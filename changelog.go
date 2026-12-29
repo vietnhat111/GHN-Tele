@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.121.2",
+		Fixed: []string{
+			"📏 Tem in đủ 80 × 80: dùng đúng khổ giấy có sẵn trong driver, không tự xin khổ khác làm tem bị co.",
+			"🩺 /in driver ghi rõ vùng in của tem, thôi báo nhầm «có gì đó khác thường» khi máy in vẫn bình thường.",
+			"⏸ Máy in không báo xong 2 tem liền thì dừng danh sách, không dồn hết vào hàng đợi.",
+		},
+	},
 	{Ver: "2.121.1",
 		Fixed: []string{
 			"📦 Tin in xong gọn hơn: đơn nhiều tờ ghi số tờ ngay sau tên, danh sách gom còn một dòng.",

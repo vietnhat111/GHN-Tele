@@ -129,6 +129,22 @@ type Area struct {
 	DPI int `json:"dpi"`
 }
 
+const (
+	labelTenthMM = 800 // tem 80 mm
+	labelSlack   = 20  // lệch dưới 2 mm coi như đúng
+)
+
+// Is80: vùng in được đúng cỡ tem. Khổ giấy của driver thường tính cả khe giữa hai tem nên hay dài hơn.
+func (a Area) Is80() bool {
+	near := func(n int) bool { return n >= labelTenthMM-labelSlack && n <= labelTenthMM+labelSlack }
+	return near(a.InW) && near(a.InH)
+}
+
+// Fits: khổ a in tem 80 × 80 tốt ít nhất bằng khổ b.
+func (a Area) Fits(b Area) bool {
+	return a.Is80() && (!b.Is80() || min(a.InW, a.InH) >= min(b.InW, b.InH))
+}
+
 // DriverInfo: kết quả khám driver và máy in (OpDriver).
 type DriverInfo struct {
 	Name    string `json:"name"`
@@ -139,7 +155,7 @@ type DriverInfo struct {
 	Status  uint32 `json:"status,omitempty"` // PRINTER_STATUS_… lúc hỏi
 	Form    string `json:"form,omitempty"`
 	Set     Area   `json:"set"` // khổ đang đặt trong driver
-	Got     Area   `json:"got"` // khổ driver nhận khi xin 80 × 80
+	Got     Area   `json:"got"` // khổ trạm in dùng cho tem của bot
 	Counted bool   `json:"counted,omitempty"`
 	Pages   int    `json:"pages,omitempty"` // Windows đếm từ lúc dịch vụ in khởi động
 	Jobs    int    `json:"jobs,omitempty"`

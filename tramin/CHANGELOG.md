@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.23.1
+- Sửa: khổ giấy có sẵn trong driver đã in đủ 80 × 80 thì dùng luôn khổ đó. Trước đây luôn xin khổ riêng, driver trừ khe giữa hai tem nên vùng in bị hụt, tem bị co nhỏ.
+
 ## 1.23.0
 - Mã vạch được vẽ lại cho mỗi vạch rộng tròn chấm in, không còn vạch to vạch nhỏ do co tem theo tỉ lệ lẻ. Mã không đọc được thì để nguyên.
 - Tem sau được gửi ngay khi tem trước xong: bớt tới 0,4 giây mỗi tờ.
