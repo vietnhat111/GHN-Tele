@@ -81,6 +81,11 @@ var hueWords = []hueWord{
 }
 
 // bỏ qua khi nghĩa phổ thông rõ ràng
+// hueCurse: «rứa mả cha mi», «mã mẹ m»: chửi đùa, hay gõ nhầm dấu thành «mã» nên dễ bị hiểu là mã đơn.
+var hueCurse = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:m[ảãa]|tiên sư|tổ sư|tổ)\s+(?:cha|mạ|mẹ)\s+(?:nhà\s+)?(?:mi|mày|m|bây|bot)(?:[^\p{L}]|$)`)
+
+const hueCurseMean = "- câu này là CHỬI ĐÙA kiểu Huế («mả cha mi»), không phải mã đơn hàng, không phải câu hỏi → đáp lại 1 câu ngắn, vui, hơi nhún, không chửi lại, không nhắc lệnh"
+
 var hueNotHue = regexp.MustCompile(`(?i)(chi) (tiết|tiền|nhánh|phí|trả|tiêu|viện)|(mô) (hình|tả|tô|phỏng)|(bây) giờ|(đau|nhổ|đánh|chải|trám|niềng|sâu) (răng)|mùa hè|hè (này|năm)|khôn (ngoan|lỏi|khéo)|móc (răng)|(anh|chị|bé|cô|em|chú|bác) (ni|chi|mi|hung|ôn)|[0-9]+ ?[mta]`)
 
 // hueNote: thuần — phần kèm sau câu hỏi: câu gốc + nghĩa các chữ có trong câu ("" nếu câu phổ thông).
@@ -100,6 +105,9 @@ func hueNote(said, q string, taught []alias) string {
 			mean = append(mean, "- "+w.mean)
 			hue = hue || w.hue
 		}
+	}
+	if hueCurse.MatchString(said) {
+		mean, hue = append(mean, hueCurseMean), true
 	}
 	if len(mean) == 0 {
 		return ""

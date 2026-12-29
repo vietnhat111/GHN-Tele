@@ -112,6 +112,15 @@ func holdOffShift(cfg Config, seen *SeenStore, d *scanDiff, now time.Time) {
 		keepGone = append(keepGone, it)
 	}
 	d.Gone = keepGone
+	keepBack := d.Back[:0:0]
+	for _, it := range d.Back { // chưa kịp nói là mất thì cũng khỏi nói là có lại
+		if _, untold := seen.HeldGone[it.PartnerTransportationCode]; untold {
+			delete(seen.HeldGone, it.PartnerTransportationCode)
+			continue
+		}
+		keepBack = append(keepBack, it)
+	}
+	d.Back = keepBack
 	for _, it := range d.Arrived { // đã vào kho thì hết "mới thêm" / "huỷ"
 		delete(seen.HeldNew, it.PartnerTransportationCode)
 		delete(seen.HeldGone, it.PartnerTransportationCode)

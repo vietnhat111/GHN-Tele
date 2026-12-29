@@ -41,7 +41,7 @@ func TestPlanParse(t *testing.T) {
 }
 
 func TestChooseSearch(t *testing.T) {
-	yes, no := webPlan{Search: true}, webPlan{}
+	yes, no := webPlan{Search: true, Vi: "x"}, webPlan{}
 	for _, c := range []struct {
 		order, must, live, planned bool
 		p                          webPlan
@@ -51,7 +51,8 @@ func TestChooseSearch(t *testing.T) {
 		{false, true, false, true, no, true, true},   // «tin tức…» vẫn bắt buộc
 		{false, false, true, true, no, false, false}, // «hôm nay mệt ghê»: AI biết là tám
 		{false, false, false, true, yes, true, false},
-		{false, false, true, false, no, true, false}, // AI đọc ý hỏng → dò từ khoá như cũ
+		{false, false, false, true, webPlan{Search: true}, false, false}, // không biết tìm gì thì đừng tìm
+		{false, false, true, false, no, true, false},                     // AI đọc ý hỏng → dò từ khoá như cũ
 	} {
 		if s, n := chooseSearch(c.order, c.must, c.live, c.planned, c.p); s != c.search || n != c.need {
 			t.Errorf("%+v: %v %v", c, s, n)
@@ -89,7 +90,11 @@ func TestStaleAndSources(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 29, 10, 24, 0, 0, time.Local)
 	f := []webFound{{Hits: []webHit{{URL: "https://www.bbc.com/a"}, {URL: "https://bbc.com/b"}, {URL: "https://tuoitre.vn/c"}}}}
-	if s := withSources("Chưa có dấu hiệu.", f, now); s != "Chưa có dấu hiệu.\n\n🔎 Em đọc ở: bbc.com, tuoitre.vn · 10:24 29/12" {
+	long := strings.Repeat("Chưa có dấu hiệu. ", 10) + "Hết."
+	if s := withSources("Em chịu thua anh 😅", f, now); s != "Em chịu thua anh 😅" {
+		t.Error("câu đáp vui không được gắn nguồn:", s)
+	}
+	if s := withSources(long, f, now); s != long+"\n\n🔎 Em đọc ở: bbc.com, tuoitre.vn · 10:24 29/12" {
 		t.Error(s)
 	}
 	if s := "Theo tuoitre.vn thì chưa."; withSources(s, f, now) != s {
@@ -131,7 +136,7 @@ func webRig(t *testing.T, cfg *Config) (asked func() []map[string]interface{}) {
 func TestAskFollowUpSearches(t *testing.T) {
 	f, cfg := setupAI(t)
 	asked := webRig(t, &cfg)
-	f.gemText = "Chưa có dấu hiệu xung đột."
+	f.gemText = "• Chưa có dấu hiệu xung đột."
 	prompt := ""
 	planAsk = func(_ Config, p string, _ time.Time) (string, error) {
 		prompt = p
@@ -296,5 +301,35 @@ func TestNewestNewsFirst(t *testing.T) {
 	}
 	if s := viDates("27 Dec 2026 – A. 3 December 2025: B. 2026-12-24 C. 99 Dec 2026", now); s != "27/12 – A. 03/12/2025: B. 24/12 C. 99 Dec 2026" {
 		t.Error(s)
+	}
+}
+
+// Đúng đoạn chat 11:12 ngày 29/12: chửi đùa mà bot tưởng mã đơn, đi tra web rồi trích trang matcha.
+func TestCurseIsNotAQuestion(t *testing.T) {
+	for _, q := range []string{"Rứa mã cha mi", "rứa mả cha mi", "mả mẹ m", "ma cha mi bot", "tổ cha mi"} {
+		w := webTurn{q: q, said: q, now: time.Now()}
+		if w.fits(false) || !strings.Contains(hueNote(q, q, nil), "CHỬI ĐÙA") {
+			t.Errorf("%q là chửi đùa, không tra web", q)
+		}
+	}
+	for _, q := range []string{"mã đơn này của ai", "cha mẹ anh khoẻ", "mẹ m khoẻ không", "mã m gửi là chi", "tra mã GRLTST01", "Mạ em nấu chi", "mai mấy giờ có xe"} {
+		if hueCurse.MatchString(q) {
+			t.Errorf("%q không phải chửi", q)
+		}
+	}
+}
+
+func TestDropTail(t *testing.T) {
+	for in, want := range map[string]string{
+		"Dạ, em nói luôn nhé anh Quang 😁 rứa.": "Dạ, em nói luôn nhé anh Quang 😁",
+		"Dạ em hiểu rồi, rứa!":                 "Dạ em hiểu rồi!",
+		"Xe tới rồi. Hí":                       "Xe tới rồi.",
+		"Dạ đúng rứa.":                         "Dạ đúng rứa.",
+		"Dạ em hiểu rồi anh nờ.":               "Dạ em hiểu rồi anh nờ.",
+		"Răng rứa?":                            "Răng rứa?",
+	} {
+		if g := dropTail(in); g != want {
+			t.Errorf("%q → %q, muốn %q", in, g, want)
+		}
 	}
 }

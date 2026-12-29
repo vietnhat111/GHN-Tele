@@ -34,8 +34,13 @@ func TestFindVanishedNeedsTwoScans(t *testing.T) {
 		t.Error("biến mất phải ghi vào danh sách ❔")
 	}
 	// GHN hiện lại chuyến → không báo 🔵 lại
-	if d := diffScan(s, nil, []Transport{a}, now, false, 30); len(d.NewTrips) != 0 {
-		t.Error("chuyến đã chốt không được báo 🔵 lại")
+	if d := diffScan(s, nil, []Transport{a}, now, false, 30); len(d.NewTrips) != 0 || len(d.Back) != 1 {
+		t.Error("chuyến đã chốt không được báo 🔵 lại, chỉ nói là đã có lại")
+	} else if m := diffMessages(d, now); len(m) != 1 || !strings.Contains(m[0].Text, "✅ Xe <b>A</b> đã có lại, dự kiến 11:00") || m[0].Kind != "mat" {
+		t.Errorf("%+v", m)
+	}
+	if d := diffScan(s, nil, []Transport{a}, now, false, 30); len(d.Back) != 0 {
+		t.Error("chỉ nói có lại 1 lần")
 	}
 }
 

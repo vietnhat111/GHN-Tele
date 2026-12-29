@@ -116,6 +116,13 @@ func TestHoldOffShift(t *testing.T) {
 		t.Error("chuyến có lại thì không báo huỷ")
 	}
 
+	// mất rồi có lại khi chưa ai được báo → im; đã báo mất thì phải nói là có lại
+	d = scanDiff{Back: []Transport{goneLater, goneNow}}
+	holdOffShift(cfg, seen, &d, now)
+	if len(d.Back) != 1 || d.Back[0].PartnerTransportationCode != "GN" || len(seen.HeldGone) != 0 {
+		t.Errorf("có lại: %+v %v", d.Back, seen.HeldGone)
+	}
+
 	// tắt chia ca → không dồn
 	d = scanDiff{NewTrips: []Transport{later}, Gone: []Transport{goneLater}}
 	holdOffShift(Config{Shifts: "off"}, newSeen(), &d, now)

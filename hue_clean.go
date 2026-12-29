@@ -12,12 +12,26 @@ import (
 var (
 	// bot nói "mi / mày / tau / tao": sai xưng hô (chỉ bắt chữ thường, "chị Mi" là tên người)
 	huePronoun = regexp.MustCompile(`(?:^|[\s,.!?;:(«“"])(?:[Mm]ày|[Tt]au|[Tt]ao|mi)(?:[\s,.!?;:)»”"]|$)`)
-	hueTailRua = regexp.MustCompile(`(?i),\s*rứa(\s*[.!…]*\s*)$`)
+	// «…anh Quang 😁 rứa.»: tiếng đệm đứng trơ một mình sau dấu câu hay biểu tượng
+	hueTail    = regexp.MustCompile(`(?i)([,.!?…\p{So}\x{FE0F}\x{200D}])\s*(?:rứa|hí|hỉ|nờ|chừ)\s*([.!…]*)\s*$`)
 	hueSegRe   = regexp.MustCompile(`[^.!?…\n\p{So}]+[.!?…\s\p{So}\x{FE0F}\x{200D}]*`)
 	hueQuoteRe = regexp.MustCompile(`[“"]([^“”"\n]{1,40})[”"]`)
 	// hỏi nghĩa của từ → được phép nhắc "mi", "tau", trích chữ
 	hueAskMean = regexp.MustCompile(`(?i)nghĩa|dịch|là gì|là chi|nói răng|nói sao`)
 )
+
+// dropTail: thuần — bỏ tiếng đệm lạc cuối câu. Trước nó là dấu phẩy thì thay bằng dấu kết câu.
+func dropTail(ans string) string {
+	m := hueTail.FindStringSubmatchIndex(ans)
+	if m == nil {
+		return strings.TrimSpace(ans)
+	}
+	keep, end := ans[m[2]:m[3]], ""
+	if keep == "," {
+		keep, end = "", ans[m[4]:m[5]]
+	}
+	return strings.TrimSpace(ans[:m[2]] + keep + end)
+}
 
 // hueClean: thuần — bỏ câu xưng hô sai, "rứa" lạc cuối câu, ngoặc kép trích lại chữ người hỏi.
 // ok = false: câu nào cũng xưng hô sai, không cắt được → cần hỏi lại AI.
@@ -45,7 +59,7 @@ func hueClean(ans, said string) (string, bool) {
 		}
 		ans = strings.TrimSpace(cut)
 	}
-	return strings.TrimSpace(hueTailRua.ReplaceAllString(ans, "$1")), true
+	return dropTail(ans), true
 }
 
 // hueRecheck: soát câu trả lời; không cắt được thì hỏi lại AI 1 lần, vẫn sai thì dùng câu đầu.

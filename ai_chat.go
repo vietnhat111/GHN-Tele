@@ -268,7 +268,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 		}
 		// đọc ý câu hỏi rồi mới quyết có tra web không; giá vàng, xổ số… đã có câu tìm viết sẵn thì khỏi
-		turn := webTurn{cfg: cfg, q: q, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
+		turn := webTurn{cfg: cfg, q: q, said: said, hue: hn, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
 			askLine: aiAskLine(m.From.display(), owner, q), near: chatRecent(chatID, planChatLines, planChatChars, start)}
 		if turn.fits(lucky || webQ != q || img != nil) {
 			req = turn.before(req)
@@ -320,7 +320,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			}
 			reply(msg)
 		default:
-			ans = dropPromises(scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From)) // Telegram không hiểu **đậm** kiểu markdown
+			ans = dropTail(dropPromises(scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From))) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))

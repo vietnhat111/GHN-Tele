@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.123.0",
+		New: []string{
+			"✅ Xe từng báo mất mà GHN hiện lại thì bot nhắn «đã có lại» kèm giờ dự kiến.",
+		},
+		Fixed: []string{
+			"Câu chửi đùa kiểu «rứa mả cha mi» không còn bị hiểu là mã đơn hay đem đi tra web. Chọc ghẹo, tám chuyện thì không tra; câu đáp vui không gắn nguồn.",
+			"Bỏ tiếng đệm «rứa», «hí», «hỉ», «nờ», «chừ» đứng trơ ở cuối câu.",
+		},
+	},
 	{Ver: "2.122.3",
 		Fixed: []string{
 			"❌ Xe mất khỏi danh sách mà dự kiến tới trong 3 tiếng thì báo ngay, dù thuộc ca sau. Xa hơn mới để tin đầu ca nhắc.",

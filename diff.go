@@ -26,6 +26,7 @@ type scanDiff struct {
 	Stuck    []Transport       // trong kho quá handoverMin chưa bàn giao xong
 	Done     []doneHit         // xe vừa bàn giao xong
 	StuckMin int
+	Back     []Transport       // từng báo biến mất, GHN hiện lại
 	Unsure   bool              // trong Gone có xe chưa tra được ở "Đã rời kho"
 	Surge    map[string]string // mã chuyến → dòng "➕ XE TĂNG CƯỜNG" (điền trong pollLive)
 }
@@ -92,7 +93,10 @@ func diffScan(seen *SeenStore, arr, up []Transport, now time.Time, silent bool, 
 		}
 		sig := pkgSig(it.WillDropOff)
 		if _, g := seen.Gone[code]; g {
-			// từng báo ❔ rồi GHN hiện lại → theo dõi tiếp, không báo 🔵 lần nữa
+			// từng báo ❔ rồi GHN hiện lại → theo dõi tiếp, nói là đã có lại, không báo 🔵 lần nữa
+			if !silent {
+				d.Back = append(d.Back, it)
+			}
 			delete(seen.Gone, code)
 			seen.Sig[code], seen.SigAt[code], seen.Last[code] = sig, ms, it
 			continue
@@ -306,6 +310,19 @@ func goneMsg(list []Transport, unsure bool) string {
 	return b.String()
 }
 
+// backMsg: xe từng báo biến mất nay có lại — tin im lặng, mỗi xe 1 dòng.
+func backMsg(list []Transport) string {
+	var l []string
+	for i, it := range list {
+		if i >= 10 {
+			l = append(l, fmt.Sprintf("… và %d xe khác", len(list)-i))
+			break
+		}
+		l = append(l, fmt.Sprintf("✅ Xe %s đã có lại, dự kiến %s · %d kiện", xeName(it), fmtTimeShort(it.ExpectedArrivalTime), totalPkg(it.WillDropOff)))
+	}
+	return strings.Join(l, "\n")
+}
+
 // arrivedGroupMin: từ ngần này xe vào kho cùng vòng thì gộp 1 tin
 // (vd. sáng ra bù các xe vào trong đêm). Ít hơn thì vẫn báo chi tiết từng xe.
 const arrivedGroupMin = 4
@@ -391,6 +408,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 		m := quiet(goneMsg(d.Gone, d.Unsure)).as("mat")
 		m.Mood = "huy"
 		out = append(out, m)
+	}
+	if len(d.Back) > 0 {
+		out = append(out, quiet(backMsg(d.Back)).as("mat"))
 	}
 	if len(d.Done) > 0 {
 		out = append(out, outMsg{Done: d.Done, Kind: "den"}) // sửa tin xe đến kho (không tin mới, không chuông)
