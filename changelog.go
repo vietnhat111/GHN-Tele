@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.131.1",
+		New: []string{
+			"⚠️ Gửi lại danh sách vừa in xong chưa tới 10 phút thì bot nhắc rõ ai vừa in, lúc mấy giờ. Vẫn bấm In lại được như cũ.",
+			"♻️ Tin kết quả của lượt in lần nữa ghi «In lại xong», nhìn vào là biết có tem ra 2 lần.",
+		},
+	},
 	{Ver: "2.131.0",
 		New: []string{
 			"👤 /don MÃ trong chat riêng chủ app hiện luôn tên khách, bấm nút là số điện thoại hiện ngay trong tin đó. Tin tự xoá sau 10 phút. Trong nhóm không bao giờ có thông tin khách.",

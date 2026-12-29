@@ -144,3 +144,59 @@ func TestOnlySenderPresses(t *testing.T) {
 		}
 	}
 }
+
+func TestJustPrintedAndRedo(t *testing.T) {
+	now := time.Date(2026, 12, 29, 17, 50, 0, 0, time.Local)
+	at := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
+	two := []printedCode{{Code: "A", Who: "Tí<", At: at(3)}, {Code: "B", Who: "Tí<", At: at(1)}}
+	if s := justPrinted(two, 2, now); !strings.Contains(s, "Cả danh sách này <b>Tí&lt;</b> vừa in xong lúc <b>17:49</b>") {
+		t.Error(s)
+	}
+	if s := justPrinted(two, 3, now); s != "" {
+		t.Error("còn mã chưa in thì không nhắc:", s)
+	}
+	if s := justPrinted(two, 2, now.Add(justPrintedFor)); s != "" {
+		t.Error("in lâu rồi thì thôi:", s)
+	}
+	two[1].Who = "Nam"
+	if s := justPrinted(two, 2, now); strings.Contains(s, "Nam") || strings.Contains(s, "Tí") {
+		t.Error("2 người in thì không kể tên:", s)
+	}
+	if s := justPrinted(two[:1], 1, now); !strings.HasPrefix(s, "⚠️ Mã này") {
+		t.Error(s)
+	}
+	for want, r := range map[string]listResult{
+		"♻️ <b>In lại xong danh sách của Tí</b>: 6/6": {Total: 6, Done: 6, Redo: 6},
+		"✅ <b>In xong danh sách của Tí</b>: 6/6":      {Total: 6, Done: 6, Redo: 2},
+		"⏸ <b>Tạm dừng danh sách của Tí</b>":          {Total: 6, Done: 1, Redo: 6, Why: "hết giấy"},
+		"♻️ Đã in lại <b>GRLTST01</b> cho Tí":         {Total: 1, Done: 1, Redo: 1, One: "GRLTST01"},
+		"✅ Đã in <b>GRLTST01</b> cho Tí":              {Total: 1, Done: 1, One: "GRLTST01"},
+	} {
+		s := listDoneText(r, "Tí")
+		if !strings.HasPrefix(s, want) || strings.Contains(s, "Trong đó 2 mã là in lại") != (r.Redo == 2) {
+			t.Errorf("%q", s)
+		}
+	}
+}
+
+// Gửi 2 lần: lần 2 chỉ nhắc; gõ «lai» thì in luôn và tin kết quả ghi rõ là in lại.
+func TestListTwiceThenRedo(t *testing.T) {
+	r := newListRig(t)
+	codes := codesN(3)
+	who := intemWho{chat: chatTarget{chat: "-100", thread: 7}, inTeam: true, name: "Nam"}
+	send := func(args []string) {
+		if s := intemReply(r.cfg, who, args, time.Now()); s != "" {
+			t.Fatal(s)
+		}
+		listWG.Wait()
+	}
+	send(codes)
+	send(codes)
+	if s := r.log(); len(strings.Fields(r.got())) != 3 || !strings.Contains(s, "vừa in xong lúc") || !strings.Contains(s, "In lại cả 3 tem") || strings.Contains(s, "In lại xong") {
+		t.Error("gửi lại thì nhắc chứ không in:", r.got())
+	}
+	send(append(append([]string{}, codes...), "lai"))
+	if len(strings.Fields(r.got())) != 6 || !strings.Contains(r.log(), "In lại xong danh sách của Nam") {
+		t.Error("gõ lai thì in luôn, ghi rõ là in lại:", r.got())
+	}
+}

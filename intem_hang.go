@@ -216,6 +216,7 @@ func qPrint(j, host *printJob) {
 			return
 		}
 	}
+	redo := len(codes) - len(listLeft(codes, loadSoIn(), start)) // đếm trước khi in, in xong thì mã nào cũng có trong sổ
 	res.Total, res.Rest = len(codes), codes
 	beat := -1
 	show := func(n int, code string) string {
@@ -270,7 +271,7 @@ func qPrint(j, host *printJob) {
 		qSave() // ghi trước khi in: bot tắt ngang thì biết tem nào phải nhìn lại giấy
 		return ""
 	})
-	res.Skipped = len(j.codes) - len(codes)
+	res.Skipped, res.Redo = len(j.codes)-len(codes), redo
 	if res.Held = held && res.Halt; cut {
 		res.Why += fmt.Sprintf(" Bỏ %d tem chưa in.", len(res.Rest))
 		res.Cut, res.Halt, res.Held, res.Rest = true, false, false, nil

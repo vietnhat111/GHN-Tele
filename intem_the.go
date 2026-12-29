@@ -1,7 +1,7 @@
 package main
 
 // 📋 Thẻ in kể rõ mã nào hôm nay đã in, ai in, lúc mấy giờ; nút Xem mã mở đủ danh sách ngay trên thẻ (2.113.0).
-// Lõi thuần: printedOf, printedLines, codePage.
+// Lõi thuần: printedOf, justPrinted, printedLines, codePage.
 
 import (
 	"fmt"
@@ -13,6 +13,8 @@ import (
 const (
 	listView = "xem" // xem0, xem1…: mở trang thứ mấy
 	listFold = "thu"
+
+	justPrintedFor = 10 * time.Minute // in xong chưa quá chừng này thì nhắc đậm
 
 	printedShow = 10 // số mã đã in kể tên
 	pageCodes   = 50
@@ -56,6 +58,34 @@ func (j *printJob) setPrinted(log []soInLine, now time.Time) {
 }
 
 func (p printedCode) when() string { return p.At.In(time.Local).Format("15:04") }
+
+// justPrinted: thuần — cả danh sách vừa ra giấy xong ít phút trước: nhắc rõ để khỏi bấm in lại theo quán tính. "" = không phải.
+func justPrinted(l []printedCode, total int, now time.Time) string {
+	if total == 0 || len(l) != total {
+		return ""
+	}
+	last := l[0]
+	for _, p := range l[1:] {
+		if p.At.After(last.At) {
+			last.At = p.At
+		}
+		if p.Who != last.Who {
+			last.Who = ""
+		}
+	}
+	if now.Sub(last.At) > justPrintedFor {
+		return ""
+	}
+	what := "Mã này"
+	if total > 1 {
+		what = "Cả danh sách này"
+	}
+	who := ""
+	if last.Who != "" {
+		who = " <b>" + esc(last.Who) + "</b>"
+	}
+	return "⚠️ " + what + who + " vừa in xong lúc <b>" + last.when() + "</b>. Tem mờ hoặc kẹt giấy mới cần in lại."
+}
 
 // printedLines: thuần — dòng ♻️ của thẻ. one = thẻ chỉ có 1 mã.
 func printedLines(l []printedCode, one bool) []string {

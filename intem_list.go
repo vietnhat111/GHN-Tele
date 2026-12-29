@@ -288,6 +288,9 @@ func listCardText(j *printJob) string {
 		l = append([]string{photoHead(j.L)}, l...)
 	}
 	l = append(l, listSkipped(j.L)...)
+	if warn := justPrinted(j.Printed, n, j.At); warn != "" {
+		l = append(l, warn)
+	}
 	if len(j.Printed) > 0 {
 		l = append(l, printedLines(j.Printed, n == 1)...)
 	} else if n == 1 { // tin ngắn quá thì Telegram ép hẹp, chữ trên nút bị cắt
@@ -343,6 +346,7 @@ type listResult struct {
 	Halt                bool     // máy in có chuyện → cả hàng dừng
 	Skipped             int      // mã người khác vừa in, không in nữa
 	Old                 bool     // chờ quá lâu, bỏ
+	Redo                int      // mã hôm nay đã ra giấy rồi, lượt này in thêm lần nữa
 	Bad                 []string // không lấy được tem
 	BadWhy              []string // lý do của từng mã đó
 	Skip                []string // dòng bỏ qua khi đọc danh sách (HTML)
@@ -417,7 +421,10 @@ func listDoneText(r listResult, name string) string {
 	case r.Total == 0:
 		return strings.Join(append([]string{"👌 <b>Không có tem nào phải in</b> cho " + esc(name)}, r.Skip...), "\n")
 	}
-	head := "✅ <b>In xong danh sách"
+	head, redo := "✅ <b>In xong danh sách", r.Redo > 0 && r.Redo >= r.Total
+	if redo {
+		head = "♻️ <b>In lại xong danh sách"
+	}
 	if r.Cut {
 		head = "✖️ <b>Đã bỏ giữa chừng, danh sách"
 	} else if r.Why != "" || len(r.Rest) > 0 {
@@ -430,7 +437,11 @@ func listDoneText(r listResult, name string) string {
 	l := []string{fmt.Sprintf("%s của %s</b>: %d/%d đơn · %s", head, esc(name), r.Done+r.Queued, r.Total, durVi(max(r.Took, time.Minute)))}
 	sheets := r.sheetLine()
 	if r.One != "" && r.Done == 1 {
-		l[0] = "✅ Đã in <b>" + esc(r.One) + "</b> cho " + esc(name)
+		l[0] = "✅ Đã in <b>"
+		if redo {
+			l[0] = "♻️ Đã in lại <b>"
+		}
+		l[0] += esc(r.One) + "</b> cho " + esc(name)
 		if r.Sheets > 1 {
 			l[0] += fmt.Sprintf(" · <b>%d tờ</b>", r.Sheets)
 		}
@@ -441,6 +452,9 @@ func listDoneText(r listResult, name string) string {
 	}
 	if sheets != "" {
 		l = append(l, sheets)
+	}
+	if r.Redo > 0 && !redo {
+		l = append(l, fmt.Sprintf("♻️ Trong đó %d mã là in lại.", r.Redo))
 	}
 	if r.Queued > 0 {
 		l = append(l, fmt.Sprintf("Có %d tem máy in chưa báo xong, nhìn giấy giúp em.", r.Queued))
