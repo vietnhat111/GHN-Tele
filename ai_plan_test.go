@@ -182,34 +182,65 @@ func TestAskChatAndSecondTry(t *testing.T) {
 	}
 }
 
-// Hết lượt tự tra trong ngày: câu thường thì thôi, bảo tra thẳng vẫn tra.
-func TestAskAutoLimit(t *testing.T) {
+// Tavily hết lượt: các AI tự tra được thì thử lần lượt; không ai tra được thì câu thường vẫn trả lời, câu bảo tra thì nói thật.
+func TestAskWhenSearchRunsOut(t *testing.T) {
 	f, cfg := setupAI(t)
 	asked := webRig(t, &cfg)
-	f.gemText = "Dạ."
 	planAsk = func(Config, string, time.Time) (string, error) {
 		return `{"hoi":"x","tra":true,"vi":"tin thử","en":"","moi":""}`, nil
 	}
-	now := time.Now()
-	for aiUse(useWebAuto, webAutoDaily, now) {
+	for i := 0; i < 40; i++ { // không còn giới hạn số câu mỗi ngày
+		w := webTurn{cfg: cfg, q: "chuyện đó sao rồi", now: time.Now()}
+		w.fits(false)
+		webCache = map[string]webCached{}
+		if w.before(aiRequest{Prompt: "P", Short: "S"}); w.found == nil {
+			t.Fatal("câu thứ", i+1, "không tra")
+		}
 	}
-	turn := webTurn{cfg: cfg, q: "chuyện đó sao rồi", now: now}
-	if !turn.fits(false) {
-		t.Fatal("phải đọc ý")
+	n := len(asked())
+	setWebOff("tavily", time.Now())
+	defer func() { webOffUntil = map[string]time.Time{} }()
+	ask := func(text string) string {
+		maybeAI(cfg, &tgIncoming{MessageID: 9, Text: text, From: user("42"), Chat: tgChat{ID: json.RawMessage("42"), Type: "private"}}, time.Now())
+		aiWG.Wait()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.sent[len(f.sent)-1]
 	}
-	if r := turn.before(aiRequest{Prompt: "P", Short: "S"}); r.Search || !strings.Contains(r.Prompt, noFreshNote) || len(asked()) != 0 {
-		t.Errorf("%+v", r)
+	f.gemText = "Theo em biết thì vậy."
+	if s := ask("bot ơi chuyện đó sao rồi"); !strings.Contains(s, "Theo em biết") || !strings.Contains(f.lastGem, "BOT CHƯA TRA") {
+		t.Errorf("câu thường vẫn phải trả lời: %q %s", s, f.lastGem)
 	}
-	turn = webTurn{cfg: cfg, q: "tra đi", order: true, now: now}
-	turn.fits(false)
-	if r := turn.before(aiRequest{Prompt: "P", Short: "S"}); turn.found == nil || !strings.Contains(r.Prompt, "KẾT QUẢ TRA WEB") || len(asked()) != 1 {
-		t.Errorf("bảo tra thì vẫn tra: %+v", r)
+	if s := ask("bot ơi tra đi"); !strings.Contains(s, "chưa tra web được") {
+		t.Errorf("bảo tra mà không tra được thì nói thật: %q", s)
+	}
+	if len(asked()) != n {
+		t.Error("Tavily hết lượt thì đừng gọi nữa")
 	}
 	for q, want := range map[string]bool{"giá vàng hôm nay": false, "vì sao giá vàng tăng": true, "mai trời mưa không": false} {
-		w := webTurn{q: q, now: now}
+		w := webTurn{q: q, now: time.Now()}
 		if w.fits(false) != want {
 			t.Error(q)
 		}
+	}
+}
+
+// Groq hết lượt model chính thì còn model nhỏ, luôn đứng cuối và không dùng cho câu cần tra web.
+func TestGroqSpareLast(t *testing.T) {
+	_, cfg := setupAI(t)
+	webRig(t, &cfg)
+	k, _ := sealSecret("gsk_groq-key-123456789")
+	cfg.GroqKey = k
+	l, err := aiProvidersLive(cfg, "chào em", false, "", false)
+	if err != nil || len(l) != 3 || l[2].key != groqSpare || l[2].p.(groqAI).model != planGroqModel {
+		t.Errorf("%+v %v", l, err)
+	}
+	if l, _ = aiProvidersLive(cfg, "chào em", false, "", true); len(l) != 2 {
+		t.Errorf("%+v", l)
+	}
+	cfg.GroqModel = planGroqModel
+	if l, _ = aiProvidersLive(cfg, "chào em", false, "", false); len(l) != 2 {
+		t.Errorf("model chính đã là model nhỏ: %+v", l)
 	}
 }
 

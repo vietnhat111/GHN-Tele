@@ -197,6 +197,13 @@ func aiProvidersLive(cfg Config, q string, hasImage bool, force string, live boo
 		}
 		all["claude"] = &aiChoice{claudeAI{k, m}, cfg.claudeDaily(), "claude"}
 	}
+	spare := []string(nil)
+	if g := all["groq"]; g != nil && !live { // hết lượt model chính thì model nhỏ còn hạn mức riêng
+		if p := g.p.(groqAI); p.model != planGroqModel {
+			all[groqSpare] = &aiChoice{groqAI{p.key, planGroqModel}, g.limit, groqSpare}
+			spare = []string{groqSpare}
+		}
+	}
 	if len(all) == 0 {
 		if hasImage && cfg.GroqKey != "" {
 			return nil, errors.New("Groq không đọc được ảnh — cần key Gemini hoặc Claude")
@@ -214,7 +221,7 @@ func aiProvidersLive(cfg Config, q string, hasImage bool, force string, live boo
 	}
 	now := time.Now()
 	var good, bad []aiChoice
-	for _, k := range order {
+	for _, k := range append(order, spare...) {
 		if c := all[k]; c != nil {
 			if aiIsBad(k, now) && force != k {
 				bad = append(bad, *c)
@@ -225,6 +232,9 @@ func aiProvidersLive(cfg Config, q string, hasImage bool, force string, live boo
 	}
 	return append(good, bad...), nil
 }
+
+// groqSpare: Groq bằng model nhỏ, đứng cuối hàng. Groq tính lượt miễn phí riêng cho từng model.
+const groqSpare = "groq-du-phong"
 
 // aiFirst: thuần — đưa AI có khoá key lên đầu, giữ thứ tự phần còn lại.
 func aiFirst(list []aiChoice, key string) []aiChoice {

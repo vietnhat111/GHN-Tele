@@ -467,20 +467,20 @@ func TestGroqProviderAndOrder(t *testing.T) {
 	aiHealthMu.Lock()
 	aiBadUntil = map[string]time.Time{}
 	aiHealthMu.Unlock()
-	if o := order("chào bot", false, ""); o != "gemini,groq,claude" {
+	if o := order("chào bot", false, ""); o != "gemini,groq,claude,groq-du-phong" {
 		t.Errorf("câu dễ: %s", o)
 	}
-	if o := order("tính tổng kiện", false, ""); o != "claude,gemini,groq" {
+	if o := order("tính tổng kiện", false, ""); o != "claude,gemini,groq,groq-du-phong" {
 		t.Errorf("câu khó: %s", o)
 	}
 	if o := order("xem ảnh", true, ""); o != "claude,gemini" {
 		t.Errorf("có ảnh bỏ Groq: %s", o)
 	}
-	if o := order("x", false, "groq"); o != "groq,gemini,claude" {
+	if o := order("x", false, "groq"); o != "groq,gemini,claude,groq-du-phong" {
 		t.Errorf("/groq: %s", o)
 	}
 	aiMarkBad("gemini", time.Now())
-	if o := order("chào bot", false, ""); o != "groq,claude,gemini" {
+	if o := order("chào bot", false, ""); o != "groq,claude,groq-du-phong,gemini" {
 		t.Errorf("Gemini vừa quá tải → xuống cuối 2 phút: %s", o)
 	}
 	aiHealthMu.Lock()

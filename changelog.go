@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.122.1",
+		Fixed: []string{
+			"🔋 Bỏ giới hạn 15 câu tự tra web mỗi ngày.",
+			"🔁 Hết lượt tra của Tavily thì lần lượt thử Gemini, Groq, Claude tự tra. Groq hết lượt model chính thì dùng model nhỏ. Không AI nào tra được thì trả lời theo hiểu biết chung và nói rõ là chưa tra được.",
+		},
+	},
 	{Ver: "2.122.0",
 		New: []string{
 			"🧭 Trợ lý hiểu câu cụt: đọc tin đang được trả lời và đoạn chat để biết anh em hỏi gì, rồi tự quyết có cần tra web không.",

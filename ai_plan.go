@@ -19,16 +19,13 @@ const (
 	planGroqModel   = "openai/gpt-oss-20b" // hạn mức riêng, không ăn vào model trả lời
 	planGeminiModel = "gemini-flash-lite-latest"
 	planTimeout     = 6 * time.Second
-	planDaily       = 90 // Groq miễn phí 100 lượt / ngày cho mỗi model
 	planChatLines   = 8
 	planChatChars   = 1500
 	planQueryMax    = 160
 	planAskMax      = 300
 
-	webAutoDaily = 15 // câu bot tự thấy cần tra; bảo tra thẳng thì không tính. Tavily miễn phí 1.000 lượt / tháng, mỗi câu 2 lượt
-	useWebAuto   = "tra"
-	usePlan      = "hieu"
-	usePlanLite  = "hieu-lite"
+	usePlan     = "hieu"
+	usePlanLite = "hieu-lite"
 
 	newsHits, newsChars           = 5, 600 // mỗi câu tìm lấy mấy bài, mỗi bài mấy chữ
 	newsHitsShort, newsCharsShort = 3, 350 // cho AI giới hạn token
@@ -171,7 +168,7 @@ var errNoPlan = errors.New("không có AI nào rảnh")
 var planAsk = func(cfg Config, prompt string, now time.Time) (string, error) {
 	r := aiRequest{Usage: &aiUsage{}}
 	err := errNoPlan
-	if k, e := openSecret(cfg.GroqKey); e == nil && k != "" && !aiIsBad(usePlan, now) && aiUse(usePlan, planDaily, now) {
+	if k, e := openSecret(cfg.GroqKey); e == nil && k != "" && !aiIsBad(usePlan, now) {
 		var data []byte
 		data, err = aiPostT(groqBase+"/chat/completions", groqHeaders(k), map[string]interface{}{"model": planGroqModel,
 			"messages":   []map[string]string{{"role": "system", "content": planSystem}, {"role": "user", "content": prompt}},
@@ -262,7 +259,7 @@ var staleRe = regexp.MustCompile(`(?i)((không|chưa) (có|cập nhật|nắm|tr
 func staleAnswer(ans string) bool { return staleRe.MatchString(ans) }
 
 // noFreshNote: lần này bot không đưa được kết quả tra web cho AI.
-const noFreshNote = "\n[BOT CHƯA TRA ĐƯỢC WEB cho câu này. Bạn có công cụ tra thì tra. Không có thì trả lời theo hiểu biết chung và nói rõ trong 1 câu " +
+const noFreshNote = "\n[BOT CHƯA TRA ĐƯỢC WEB cho câu này. Trả lời theo hiểu biết chung và nói rõ trong 1 câu " +
 	"là em chưa tra được tin mới nên có thể đã cũ; không đưa ngày giờ, con số mới nhất như thể vừa tra.]\n"
 
 // ---------------------------------------------------------------- 1 lượt hỏi
@@ -276,6 +273,7 @@ type webTurn struct {
 	order                          bool // người hỏi bảo tra thẳng
 	on                             bool // câu này đi đường «đọc ý rồi tra»
 	plan                           webPlan
+	soft                           bool // bot tự thấy nên tra: không AI nào tra được thì trả lời theo hiểu biết chung
 	found                          []webFound
 }
 
@@ -293,18 +291,13 @@ func (w *webTurn) before(req aiRequest) aiRequest {
 	w.plan, planned = makePlan(w.cfg, planPrompt(w.near, w.replied, w.q, w.now), w.now)
 	req.Search, req.MustWeb = chooseSearch(w.order, req.MustWeb, req.Search, planned, w.plan)
 	head := askNote(w.plan.Ask)
-	auto := req.Search && !req.MustWeb
-	if auto && !aiUse(useWebAuto, webAutoDaily, w.now) {
-		logf("[web] Hôm nay đã tự tra %d câu, để dành lượt", webAutoDaily)
-		req.Search, auto = false, false
-		head += noFreshNote
-	}
 	if req.Search {
-		if r, note, ok := w.search(req); ok {
+		r, note, ok := w.search(req)
+		if ok {
 			return r
-		} else if req.PreNote = note; auto {
-			head += noFreshNote
 		}
+		// Tavily không tra được (hết lượt, chưa có key): các AI tự tra được thì lần lượt thử
+		req.PreNote, w.soft, req.MustWeb = note, !req.MustWeb, true
 	}
 	req.Prompt, req.Short = head+req.Prompt, head+req.Short
 	return req
@@ -326,8 +319,15 @@ func (w *webTurn) search(req aiRequest) (out aiRequest, note string, ok bool) {
 
 // after: soát câu trả lời. AI tự nhận là không có tin mới → tra rồi trả lời lại, đừng để người hỏi phải bảo «tra đi».
 func (w *webTurn) after(req aiRequest, ans, who string) (string, string) {
-	if w.on && w.found == nil && !req.Search && w.cfg.TavilyKey != "" && staleAnswer(ans) && !strings.Contains(req.Prompt, noFreshNote) &&
-		aiUse(useWebAuto, webAutoDaily, w.now) {
+	if w.soft && ans == noWebAnswer {
+		req.Search, req.MustWeb, req.OnText = false, false, nil
+		req.Prompt, req.Short = noFreshNote+req.Prompt, noFreshNote+req.Short
+		if again, by, err := aiAnswer(w.cfg, req, w.q, w.force, w.now); err == nil {
+			return again, by
+		}
+		return ans, who
+	}
+	if w.on && w.found == nil && !req.Search && w.cfg.TavilyKey != "" && staleAnswer(ans) {
 		if r, _, ok := w.search(req); ok {
 			r.OnText = nil
 			if again, by, err := aiAnswer(w.cfg, r, w.q, w.force, w.now); err == nil {
