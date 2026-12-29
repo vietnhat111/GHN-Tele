@@ -7,7 +7,7 @@ import (
 
 func TestShiftHistOngoingAndLabel(t *testing.T) {
 	past := []int{110, 119, 120, 125, 118}
-	if h := shiftHist(0, past, true); strings.Contains(h.Cmp, "%") || !strings.Contains(h.Cmp, "thường khoảng 119") || h.Rate != shiftNotDone {
+	if h := shiftHist(0, past, true); strings.Contains(h.Cmp, "%") || !strings.Contains(h.Cmp, "mức thường ngày của ca này là khoảng 119") || h.Rate != shiftNotDone {
 		t.Errorf("0 kiện, ca chưa hết: %+v", h)
 	}
 	if h := shiftHist(0, past, false); h.Cmp != "" {

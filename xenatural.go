@@ -457,18 +457,34 @@ func shiftHist(today int, past []int, ongoing bool) xeHist {
 	usual, ok := usualKien(past)
 	if !ok || today <= 0 {
 		if ok && ongoing {
-			return xeHist{Cmp: fmt.Sprintf("mọi ngày ca này thường khoảng %d kiện", usual), Rate: shiftNotDone}
+			return xeHist{Cmp: fmt.Sprintf("mức thường ngày của ca này là khoảng %d kiện", usual), Rate: shiftNotDone}
 		}
 		return xeHist{}
 	}
 	if ongoing && today < usual {
-		return xeHist{Cmp: fmt.Sprintf("mọi ngày ca này thường khoảng %d kiện", usual), Rate: shiftNotDone}
+		return xeHist{Cmp: fmt.Sprintf("mức thường ngày của ca này là khoảng %d kiện", usual), Rate: shiftNotDone}
 	}
 	h := xeHist{Cmp: shiftCompare(today, past), Rate: shiftRate(today, past)}
 	if ongoing && h.Cmp != "" { // ca chưa hết giờ thì còn có thể thêm xe → nói rõ là số tính tới lúc này
 		h.Cmp = "tính tới giờ thì " + h.Cmp
 	}
 	return h
+}
+
+// lostLine: thuần — xe của ca được hỏi đã mất khỏi danh sách GHN. "" = không có.
+func lostLine(sel xeSel) string {
+	if len(sel.Lost) == 0 {
+		return ""
+	}
+	var l []string
+	for i, it := range sel.Lost {
+		if i >= xeListMax {
+			l = append(l, fmt.Sprintf("và %d xe khác", len(sel.Lost)-i))
+			break
+		}
+		l = append(l, xeName(it)+" (dự kiến "+fmtTimeShort(it.ExpectedArrivalTime)+")")
+	}
+	return "\n❌ Đã mất khỏi danh sách GHN, em không thấy vào kho: " + strings.Join(l, ", ") + "."
 }
 
 // xeEmptyShift: ca được hỏi không có xe nào → nói rõ "chưa có" (ca chưa hết giờ) hay "không có", kèm xe sắp đến gần nhất.

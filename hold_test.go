@@ -84,14 +84,28 @@ func TestHoldOffShift(t *testing.T) {
 		t.Error("báo xong phải hết mục chờ")
 	}
 
-	// xe mới đang chờ mà biến mất → không báo gì cả
+	// xe mới đang chờ mà biến mất: còn xa giờ tới → tin đầu ca vẫn có dòng ❌
 	seen = newSeen()
 	d = scanDiff{NewTrips: []Transport{later}}
 	holdOffShift(cfg, seen, &d, now)
 	d = scanDiff{Gone: []Transport{later}}
 	holdOffShift(cfg, seen, &d, now.Add(10*time.Minute))
-	if len(d.Gone) != 0 || len(seen.HeldNew) != 0 || len(seen.HeldGone) != 0 {
-		t.Fatalf("xe chưa từng báo biến mất phải im: %+v %v %v", d.Gone, seen.HeldNew, seen.HeldGone)
+	if len(d.Gone) != 0 || len(seen.HeldNew) != 0 || len(seen.HeldGone) != 1 {
+		t.Fatalf("xe mới thêm rồi mất phải để tin đầu ca nhắc: %+v %v %v", d.Gone, seen.HeldNew, seen.HeldGone)
+	}
+
+	// đúng ca ngày 29/12: 10:55, xe ca 2 dự kiến 11:30 mất → báo ngay, không đợi tin đầu ca 11:00
+	near := now.Add(4*time.Hour + 55*time.Minute)
+	for _, held := range []bool{false, true} {
+		seen = newSeen()
+		if held {
+			seen.HeldNew = map[string]int64{"SOON": near.UnixMilli()}
+		}
+		d = scanDiff{Gone: []Transport{holdTrip("SOON", now.Add(5*time.Hour+30*time.Minute), 5)}}
+		holdOffShift(cfg, seen, &d, near)
+		if len(d.Gone) != 1 || len(seen.HeldGone) != 0 || len(seen.HeldNew) != 0 {
+			t.Fatalf("xe sắp tới mà mất phải báo ngay (mới thêm=%v): %+v %v", held, d.Gone, seen.HeldGone)
+		}
 	}
 
 	// chuyến "huỷ" xuất hiện lại → không ghi ❌

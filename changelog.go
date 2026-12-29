@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.122.3",
+		Fixed: []string{
+			"❌ Xe mất khỏi danh sách mà dự kiến tới trong 3 tiếng thì báo ngay, dù thuộc ca sau. Xa hơn mới để tin đầu ca nhắc.",
+			"❌ Xe ca sau vừa thêm rồi mất: trước đây im luôn, giờ tin đầu ca vẫn có dòng «Không còn».",
+			"🚚 Hỏi theo ca: xe đã mất không còn bị đếm là «hiện có», ghi riêng một dòng. Mức kiện thường ngày ghi đúng nguyên văn, không để AI nói lại sai nghĩa.",
+		},
+	},
 	{Ver: "2.122.2",
 		Fixed: []string{
 			"🚨 Hỏi tình hình mà sót chuyện lớn vừa xảy ra: giờ tìm riêng tin 24 giờ qua, đọc bài mới trước, chuyện lớn phải nói ngay câu đầu.",

@@ -194,7 +194,7 @@ func TestShiftHistoryFeedsAnswer(t *testing.T) {
 		noteShiftLoads(cfg, snapshot{Up: []Transport{it}, At: at})
 	}
 	a, sel, _ = xeMatch(cfg, "ca 3 thế nào", s, now)
-	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ca chưa hết nên còn có thể thêm, mọi ngày ca này thường khoảng 40 kiện:") {
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ca chưa hết nên còn có thể thêm, mức thường ngày của ca này là khoảng 40 kiện:") {
 		t.Errorf("ca chưa hết giờ:\n%s", g)
 	}
 	// hỏi 1 xe cụ thể thì không so theo ca
@@ -379,5 +379,30 @@ func TestShiftReportQuestion(t *testing.T) {
 		if _, _, ok := xeMatch(cfg, q, s, now); ok != want {
 			t.Errorf("xeMatch(%q) = %v, muốn %v", q, ok, want)
 		}
+	}
+}
+
+// Đúng câu "Ca2" lúc 10:58 ngày 29/12: xe duy nhất của ca đã mất → không được nói «hiện có 1 xe».
+func TestShiftAnswerLostTruck(t *testing.T) {
+	now := time.Date(2026, 12, 29, 10, 58, 0, 0, time.Local)
+	iso := func(h, m int) string {
+		return time.Date(2026, 12, 29, h, m, 0, 0, time.Local).UTC().Format("2006-01-02T15:04:05Z")
+	}
+	lost := Transport{PartnerTransportationCode: "E261228AAAA1111", RouteScheduleName: "QB_HU_01", ExpectedArrivalTime: iso(11, 30)}
+	left := Transport{PartnerTransportationCode: "E261228BBBB2222", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(11, 0), ArrivalTime: iso(11, 5), WillDropOff: WillDropOff{NumOfPkg: 9}}
+	s := snapshot{At: now, Gone: []Transport{lost}}
+	_, sel, ok := xeMatch(Config{}, "Ca2", s, now)
+	if !ok || len(sel.List) != 0 || len(sel.Lost) != 1 {
+		t.Fatalf("%v %+v", ok, sel)
+	}
+	if g := plain(xeEmptyShift(Config{}, sel, s, now) + lostLine(sel)); g != "Dạ, ca 2 (11:00–14:00) chưa có xe nào.\n❌ Đã mất khỏi danh sách GHN, em không thấy vào kho: QB_HU_01 (E261228AAAA1111) (dự kiến 11:30)." {
+		t.Error(g)
+	}
+	s.Gone = append(s.Gone, left) // xe đã vào rồi rời kho vẫn tính là xe của ca
+	if _, sel, _ = xeMatch(Config{}, "ca 2", s, now); len(sel.List) != 1 || len(sel.Lost) != 1 {
+		t.Errorf("%+v", sel)
+	}
+	if _, sel, _ = xeMatch(Config{}, "xe QB_HU_01", s, now); len(sel.List) != 1 || lostLine(sel) != "" {
+		t.Errorf("hỏi đích danh thì vẫn trả lời về xe đó: %+v", sel)
 	}
 }

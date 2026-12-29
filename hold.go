@@ -4,6 +4,7 @@ package main
 //   - Đổi số kiện: chỉ báo khi TĂNG MẠNH so với con số đã báo gần nhất (cộng dồn các lần tăng nhỏ).
 //   - Xe mới thêm / xe biến mất mà giờ dự kiến thuộc CA SAU: không báo lẻ, gộp vào tin đầu ca kế tiếp
 //     (🆕 mới thêm · ❌ huỷ). Xe của ca đang chạy (hoặc tới trước tin đầu ca kế) vẫn báo ngay.
+//   - Xe biến mất mà dự kiến tới trong goneSoon thì báo ngay dù thuộc ca nào (2.122.3).
 // Phần quyết định là hàm thuần; trạng thái chờ nằm trong SeenStore (ghi đĩa, sống qua khởi động lại).
 
 import (
@@ -11,7 +12,10 @@ import (
 	"time"
 )
 
-const heldMaxAge = 36 * time.Hour // mục chờ quá lâu (bot tắt qua ngày…) thì bỏ
+const (
+	heldMaxAge = 36 * time.Hour // mục chờ quá lâu (bot tắt qua ngày…) thì bỏ
+	goneSoon   = 3 * time.Hour  // xe sắp tới mà mất thì anh em cần biết ngay
+)
 
 // heldGone: chuyến biến mất đang chờ báo ở tin đầu ca.
 type heldGone struct {
@@ -46,6 +50,12 @@ func waitsForShift(it Transport, next time.Time, hasNext bool) bool {
 	}
 	eta, ok := parseISO(it.ExpectedArrivalTime)
 	return ok && !eta.Before(next)
+}
+
+// goneWaits: thuần — xe biến mất này để tin đầu ca nhắc (true) hay báo ngay.
+func goneWaits(it Transport, now, next time.Time, hasNext bool) bool {
+	eta, ok := parseISO(it.ExpectedArrivalTime)
+	return ok && eta.Sub(now) > goneSoon && waitsForShift(it, next, hasNext)
 }
 
 // bigChangesOnly: lọc các lần đổi kiện — chỉ giữ lần tăng mạnh so với con số ĐÃ BÁO (told).
@@ -94,11 +104,8 @@ func holdOffShift(cfg Config, seen *SeenStore, d *scanDiff, now time.Time) {
 	keepGone := d.Gone[:0:0]
 	for _, it := range d.Gone {
 		code := it.PartnerTransportationCode
-		if _, never := seen.HeldNew[code]; never { // chưa từng báo xe này → biến mất cũng khỏi báo
-			delete(seen.HeldNew, code)
-			continue
-		}
-		if waitsForShift(it, next, hasNext) {
+		delete(seen.HeldNew, code) // chưa kịp báo là xe mới thì vẫn phải nói là mất: anh em có thể đã thấy nó khi hỏi bot
+		if goneWaits(it, now, next, hasNext) {
 			seen.HeldGone[code] = heldGone{Code: code, Route: it.RouteScheduleName, ETA: it.ExpectedArrivalTime, At: ms}
 			continue
 		}

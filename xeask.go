@@ -294,9 +294,9 @@ func xeQuickAnswer(cfg Config, data string, phoneOK bool, now time.Time) string 
 		return xeAskBack(s, "", topicAll, now)
 	}
 	if e := xeEmptyShift(cfg, sel, s, now); e != "" {
-		return e + staleNote(s, now)
+		return e + lostLine(sel) + staleNote(s, now)
 	}
-	return xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now) + staleNote(s, now)
+	return xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now) + lostLine(sel) + staleNote(s, now)
 }
 
 // xeCmdQuestion: phần gõ sau lệnh → câu hỏi đầy đủ ("/kien MT" → "xe MT mấy kiện, nhiều không"; "/caxe 2" → "xe ca 2").

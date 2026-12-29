@@ -13,14 +13,16 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 		}
 	}()
 	xeRemember(t.chat, sel, now)
-	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), xeHistOf(cfg, sel, now), now)
+	hist := xeHistOf(cfg, sel, now)
+	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), hist, now)
 	if e := xeEmptyShift(cfg, sel, s, now); e != "" { // ca không có xe → nói rõ, kèm xe sắp đến gần nhất
 		html = e
 	}
-	if len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
+	// có mức thường ngày của ca: để nguyên câu tự ghép, AI từng nói lại thành «còn 81 kiện có thể xếp thêm»
+	if hist.Cmp == "" && len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
 		html = xeSay(cfg, t, m, q, html, xeMust(a, sel.List, phoneOK), sel.List, now)
 	}
-	html += staleNote(s, now)
+	html += lostLine(sel) + staleNote(s, now)
 	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
 	aiReply(cfg, t, m.MessageID, html)
 }

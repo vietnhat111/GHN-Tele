@@ -69,6 +69,7 @@ type xeSel struct {
 	Named bool            // câu hỏi có chỉ rõ xe (mã / tuyến / giờ / ca / nhóm)
 	Label string          // vd. "Ca 2 (11:00–18:00)"
 	Ca    int             // hỏi theo ca: số thứ tự ca (1, 2, …); 0 = không
+	Lost  []Transport     // hỏi theo ca: xe của ca đã mất khỏi danh sách GHN mà không thấy vào kho — không tính vào List
 }
 
 // "ca 2" — khớp trên chữ gốc để không nhầm với "cả 2 xe".
@@ -144,9 +145,14 @@ func pickXe(cfg Config, q string, s snapshot, now time.Time) xeSel {
 	segs := surgeSegs(cfg)
 	if i := shiftIndex(strings.ToLower(q), f, segs, now); i >= 0 {
 		for _, it := range all {
-			if segOf(segs, it, now) == i {
-				sel.List = append(sel.List, it)
+			if segOf(segs, it, now) != i {
+				continue
 			}
+			if sel.Gone[it.PartnerTransportationCode] && blank(it.ArrivalTime) {
+				sel.Lost = append(sel.Lost, it)
+				continue
+			}
+			sel.List = append(sel.List, it)
 		}
 		sel.Named, sel.Ca = true, i+1
 		sel.Label = strings.ToUpper(segs[i].Name[:1]) + segs[i].label()[1:]
@@ -450,6 +456,9 @@ func xeCard(cfg Config, arg string, s snapshot, now time.Time) string {
 		return "Chưa có số liệu — app chưa quét lần nào từ lúc bật."
 	}
 	sel := pickXe(cfg, arg, s, now)
+	if len(sel.List) == 0 && len(sel.Lost) > 0 {
+		return xeEmptyShift(cfg, sel, s, now) + lostLine(sel)
+	}
 	if !sel.Named || len(sel.List) == 0 {
 		return "Không thấy xe nào khớp “" + esc(clip(arg, 40)) + "”. Gõ /xe để xem tất cả, rồi /xe + 4 ký tự cuối mã chuyến, tên tuyến (QB, MT…), giờ (19h30) hoặc ca (ca 2)."
 	}
@@ -465,6 +474,9 @@ func xeCard(cfg Config, arg string, s snapshot, now time.Time) string {
 		}
 		one := xeSel{List: []Transport{it}, InKho: sel.InKho, Gone: sel.Gone, Named: true}
 		out = append(out, xeAnswer(all, one, true, cfg.reactHot(), now))
+	}
+	if l := lostLine(sel); l != "" {
+		out = append(out, strings.TrimSpace(l))
 	}
 	return strings.Join(out, "\n\n")
 }
