@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.122.2",
+		Fixed: []string{
+			"🚨 Hỏi tình hình mà sót chuyện lớn vừa xảy ra: giờ tìm riêng tin 24 giờ qua, đọc bài mới trước, chuyện lớn phải nói ngay câu đầu.",
+			"📅 Ngày trong câu trả lời viết kiểu 28/12, mỗi ý 1 dòng có dấu chấm, nguồn chỉ ghi ở cuối.",
+		},
+	},
 	{Ver: "2.122.1",
 		Fixed: []string{
 			"🔋 Bỏ giới hạn 15 câu tự tra web mỗi ngày.",

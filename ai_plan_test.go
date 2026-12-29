@@ -61,8 +61,11 @@ func TestChooseSearch(t *testing.T) {
 
 func TestPlanQueries(t *testing.T) {
 	q := planQueries(webPlan{Vi: "Mỹ Cuba", En: "US Cuba", Range: "week"}, "", "")
-	if len(q) != 2 || q[0].Country != "" || !q[1].News || !q[0].Basic || !q[1].Basic {
+	if len(q) != 3 || q[0].Country != "" || q[0].Range != webDay || !q[1].News || q[1].Range != webDay || q[2].Range != webWeek || !q[0].Basic {
 		t.Errorf("chuyện nước ngoài: %+v", q)
+	}
+	if q = planQueries(webPlan{Vi: "bão số 9", Range: "day"}, "", ""); len(q) != 2 || q[0].Range != webDay || q[1].Range != webWeek || q[0].Country != webHome {
+		t.Errorf("tin nóng trong nước: %+v", q)
 	}
 	if q = planQueries(webPlan{Vi: "nghỉ Tết 2027"}, "", ""); len(q) != 1 || q[0].Country != webHome {
 		t.Errorf("chuyện trong nước: %+v", q)
@@ -143,8 +146,8 @@ func TestAskFollowUpSearches(t *testing.T) {
 	if !strings.Contains(prompt, "áp lực kinh tế lên Cuba") || !strings.Contains(prompt, "Sắp đập nhau") {
 		t.Error("AI đọc ý phải thấy tin đang được trả lời:", prompt)
 	}
-	if q := asked(); len(q) != 2 {
-		t.Fatalf("phải tìm 2 câu: %+v", q)
+	if q := asked(); len(q) != 3 {
+		t.Fatalf("phải tìm 3 câu: %+v", q)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -270,5 +273,28 @@ func TestPlanAskFallback(t *testing.T) {
 	}
 	if _, err := planAsk(Config{}, "x", now); !errors.Is(err, errNoPlan) {
 		t.Error(err)
+	}
+}
+
+// Lỗi ngày 29/12: hỏi tình hình, bot kể tin cũ mà sót chuyện lớn vừa xảy ra hôm trước.
+func TestNewestNewsFirst(t *testing.T) {
+	now := time.Date(2026, 12, 29, 10, 56, 0, 0, time.Local)
+	f := []webFound{
+		{Hits: []webHit{{Title: "Cũ A", Date: "Wed, 23 Dec 2026 08:00:00 GMT"}, {Title: "Không ngày"}, {Title: "Cũ B", Date: "2026-12-24"}}},
+		{Hits: []webHit{{Title: "Chuyện lớn", Date: "Mon, 28 Dec 2026 08:00:00 GMT"}, {Title: "Chuyện lớn 2", Date: "2026-12-28T09:00:00Z"}}},
+	}
+	var l []string
+	for _, h := range newestFirst(f) {
+		l = append(l, h.Title)
+	}
+	if s := strings.Join(l, ","); s != "Chuyện lớn,Chuyện lớn 2,Cũ B,Cũ A,Không ngày" {
+		t.Error(s)
+	}
+	b := newsBlock(f, now, 2, 100)
+	if !strings.Contains(b, "1. Chuyện lớn (") || !strings.Contains(b, "28/12/2026") || strings.Contains(b, "Cũ A") {
+		t.Error("AI ít token vẫn phải thấy tin mới nhất:", b)
+	}
+	if s := viDates("27 Dec 2026 – A. 3 December 2025: B. 2026-12-24 C. 99 Dec 2026", now); s != "27/12 – A. 03/12/2025: B. 24/12 C. 99 Dec 2026" {
+		t.Error(s)
 	}
 }

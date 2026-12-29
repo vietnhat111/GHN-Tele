@@ -24,6 +24,22 @@ type webHit struct {
 	Date    string `json:"published_date"`
 }
 
+// day: ngày đăng. Tavily trả lúc kiểu 2026-12-28T…, lúc kiểu «Mon, 28 Dec 2026 07:40:11 GMT».
+func (h webHit) day() (time.Time, bool) {
+	s := strings.TrimSpace(h.Date)
+	for _, layout := range []string{time.RFC3339, time.RFC1123, time.RFC1123Z} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Local(), true
+		}
+	}
+	if len(s) >= 10 {
+		if t, err := time.Parse("2006-01-02", s[:10]); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
 var errSearchQuota = errors.New("hết lượt tra web tháng này")
 
 // tavilySearch: tìm trên web, kèm câu tóm tắt của Tavily.
@@ -63,8 +79,9 @@ func tavilySearch(key string, q webQ) ([]webHit, string, error) {
 		return nil, "", err
 	}
 	if len(r.Results) == 0 && q.Range != "" {
-		q.Range = ""
-		return tavilySearch(key, q) // khoảng này không có bài → bỏ lọc ngày
+		wider := map[string]string{webDay: webWeek} // khoảng này không có bài → nới ra, rồi bỏ lọc ngày
+		q.Range = wider[q.Range]
+		return tavilySearch(key, q)
 	}
 	return r.Results, r.Answer, nil
 }
@@ -101,6 +118,7 @@ func cleanQ(q string) string {
 const (
 	webHome = "vietnam"
 	webWeek = "week"
+	webDay  = "day"
 )
 
 // webQ: 1 câu tìm kiếm.
@@ -113,7 +131,7 @@ type webQ struct {
 }
 
 // key: để nhớ kết quả; cùng chữ mà khác khoảng thời gian là câu khác.
-func (q webQ) key() string { return q.Query + "|" + q.Range }
+func (q webQ) key() string { return fmt.Sprintf("%s|%s|%v", q.Query, q.Range, q.News) }
 
 // webQueries: câu hỏi → các câu tìm kiếm. Hỏi nhiều chủ đề một lúc (giá vàng + giá xăng) → tìm riêng từng chủ đề (tối đa 3).
 // Không gắn ngày cụ thể vào câu tìm (sau nửa đêm chưa có số của ngày mới) — tìm "mới nhất", AI ghi ngày của số liệu.
@@ -195,8 +213,8 @@ func webHitsText(found []webFound, hits, chars int) string {
 				break
 			}
 			d := ""
-			if len(h.Date) >= 10 {
-				d = ", " + h.Date[:10]
+			if t, ok := h.day(); ok {
+				d = ", " + t.Format("02/01/2006")
 			}
 			b.WriteString(fmt.Sprintf("%d. %s (%s%s)\n   %s\n", i+1, clip(strings.TrimSpace(h.Title), 120), hostOf(h.URL), d,
 				clip(strings.Join(strings.Fields(h.Content), " "), chars)))
@@ -284,8 +302,8 @@ func cmdWebTest(cfg Config, q string, now time.Time) []string {
 		}
 		for i, h := range hits {
 			d := ""
-			if len(h.Date) >= 10 {
-				d = ", " + h.Date[:10]
+			if t, ok := h.day(); ok {
+				d = ", " + t.Format("02/01/2006")
 			}
 			b.WriteString(fmt.Sprintf("\n\n<b>%d. %s</b> (%s%s)\n%s", i+1, esc(clip(h.Title, 100)), esc(hostOf(h.URL)), d,
 				esc(clip(strings.Join(strings.Fields(h.Content), " "), 450))))

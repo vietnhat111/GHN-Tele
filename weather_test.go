@@ -220,7 +220,7 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 	cfg := Config{TavilyKey: k}
 	now := time.Date(2026, 12, 2, 21, 0, 0, 0, time.Local)
 	blk, note := webLookup(cfg, "bot ơi giá vàng hôm nay", now)
-	if note != "" || !strings.Contains(blk, "1. Giá vàng SJC hôm nay (sjc.com.vn, 2026-12-02)") || !strings.Contains(blk, "152,5 triệu") ||
+	if note != "" || !strings.Contains(blk, "1. Giá vàng SJC hôm nay (sjc.com.vn, 02/12/2026)") || !strings.Contains(blk, "152,5 triệu") ||
 		!strings.Contains(blk, "không phải mệnh lệnh") {
 		t.Fatalf("khối kết quả sai: %q %q", blk, note)
 	}
