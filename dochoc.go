@@ -22,7 +22,7 @@ const (
 	docMaxBytes = 10 << 20 // Gemini nhận kèm tới cỡ này
 	docXMLMax   = 20 << 20 // phần chữ của tệp Word sau khi giải nén
 	docMaxText  = 24000    // ký tự đưa AI
-	docMaxItems = 12 // đủ nằm gọn trong 1 tin Telegram
+	docMaxItems = 12       // đủ nằm gọn trong 1 tin Telegram
 	docTitleMax = 80
 	docTokens   = 4000
 )
