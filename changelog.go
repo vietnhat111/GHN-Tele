@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.131.0",
+		New: []string{
+			"👤 /don MÃ trong chat riêng chủ app hiện luôn tên khách, bấm nút là số điện thoại hiện ngay trong tin đó. Tin tự xoá sau 10 phút. Trong nhóm không bao giờ có thông tin khách.",
+		},
+		Fixed: []string{
+			"🧹 /don bỏ hẳn phần GHN không cho bot xem: nhân viên giao, chuyến, hành trình, nhắc token. Mục nào không có dữ liệu thì không ghi. Tra nhanh hơn vì bớt các lần gọi bị từ chối.",
+			"Bỏ lệnh /tokentra và xoá token cũ đã lưu.",
+		},
+	},
 	{Ver: "2.130.0",
 		New: []string{
 			"📞 Tra số điện thoại khách: sau /khach MÃ bấm nút «Hiện số điện thoại», hoặc nhắn «sđt khách MÃ». Chỉ chủ app, chỉ chat riêng, tin tự xoá sau 10 phút, bot không lưu số.",

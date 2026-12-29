@@ -68,7 +68,6 @@ type Config struct {
 	NoChatReact      bool            `json:"noChatReact,omitempty"` // tắt thả cảm xúc vào tin của anh em (/camxuc tat)      // tắt thả cảm xúc theo tình hình xe
 	ReactHot         int             `json:"reactHot,omitempty"`    // mốc "nhiều kiện" (🔥), mặc định 150
 	NoAdapt          bool            `json:"noAdapt,omitempty"`
-	TrackToken       string          `json:"trackToken,omitempty"`      // token tracuunoibo (mã hoá) cho /don biết NV giao (/tokentra)
 	DonGroup         bool            `json:"donGroup,omitempty"`        // anh em trong nhóm kho dùng /don tra đơn (/don nhom bat)
 	PrintGroup       bool            `json:"printGroup,omitempty"`      // anh em trong nhóm kho in tem, không có ảnh (/in nhom bat)
 	PhoneAuto        bool            `json:"phoneAuto,omitempty"`       // danh sách từ app GHN trên điện thoại: đủ mã là in luôn (/in dt bat)

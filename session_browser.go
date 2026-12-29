@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -344,102 +343,4 @@ func debugSession(arg string) {
 		}
 	}
 	waitEnter()
-}
-
-// ---- token tra cứu nội bộ (tracuunoibo.ghn.vn) — 2.71.1
-
-var uuidRe = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
-
-// lsOriginOf: thuần — khoá localStorage «_https://host\x00\x01tên» → host + tên.
-func lsOriginOf(k string) (host, name string) {
-	i := strings.Index(k, "\x00")
-	if !strings.HasPrefix(k, "_") || i < 0 {
-		return "", ""
-	}
-	origin := k[1:i]
-	name = k[i+1:]
-	if len(name) > 0 && (name[0] == 0 || name[0] == 1) {
-		name = name[1:]
-	}
-	origin = strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
-	return origin, name
-}
-
-// trackTokensIn: thuần — từ các mục localStorage của tracuunoibo, các chuỗi giống token (UUID).
-// Ưu tiên khoá có chữ token/auth/session; giá trị có thể là chuỗi trơn hoặc JSON chứa token.
-func trackTokensIn(items map[string]string) []string {
-	var top, hi, lo []string
-	seen := map[string]bool{}
-	names := make([]string, 0, len(items))
-	for k := range items {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	// khoá đúng tên token / access_token: lấy nguyên giá trị (không nhất thiết là UUID)
-	for _, name := range names {
-		switch strings.ToLower(name) {
-		case "token", "access_token", "accesstoken":
-			v := strings.Trim(strings.TrimSpace(items[name]), `"'`)
-			if len(v) >= 20 && len(v) <= 4096 && !strings.ContainsAny(v, " \t\r\n<>{}") && !seen[v] {
-				seen[v] = true
-				top = append(top, v)
-			}
-		}
-	}
-	for name, val := range items {
-		for _, t := range uuidRe.FindAllString(val, -1) {
-			if seen[t] {
-				continue
-			}
-			seen[t] = true
-			n := strings.ToLower(name)
-			if strings.Contains(n, "token") || strings.Contains(n, "auth") || strings.Contains(n, "session") || strings.Contains(strings.ToLower(val), "token") {
-				hi = append(hi, t)
-			} else {
-				lo = append(lo, t)
-			}
-		}
-	}
-	sort.Strings(hi)
-	sort.Strings(lo)
-	return append(append(top, hi...), lo...)
-}
-
-// browserTrackTokens: token ứng viên của tracuunoibo.ghn.vn trong các profile Chrome/Edge/Cốc Cốc (mới dùng trước).
-// Chỉ đọc tệp leveldb, không sửa gì.
-func browserTrackTokens(cfg Config) []string {
-	dbs := findBrowserDBs()
-	if strings.TrimSpace(cfg.ChromeDir) != "" {
-		dbs = append([]browserDB{{browser: "Chrome (chỉ định)", profile: "custom", dir: cfg.ChromeDir, mod: levelDBMod(cfg.ChromeDir)}}, dbs...)
-	}
-	sort.SliceStable(dbs, func(i, j int) bool { return dbs[i].mod.After(dbs[j].mod) })
-	var out []string
-	seen := map[string]bool{}
-	for _, db := range dbs {
-		all, _, err := readLevelDB(db.dir)
-		if err != nil {
-			continue
-		}
-		items := map[string]string{}
-		for k, v := range all {
-			if host, name := lsOriginOf(k); host == "tracuunoibo.ghn.vn" && name != "" {
-				items[name] = decodeLSValue(v)
-			}
-		}
-		if len(items) > 0 { // chỉ ghi TÊN khoá (không phải bí mật) để chẩn đoán khi token không dùng được
-			keys := make([]string, 0, len(items))
-			for k := range items {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			logf("[don] dò token: %s/%s có %d mục tracuunoibo: %s", db.browser, db.profile, len(items), clip(strings.Join(keys, ","), 160))
-		}
-		for _, t := range trackTokensIn(items) {
-			if !seen[t] {
-				seen[t] = true
-				out = append(out, t)
-			}
-		}
-	}
-	return out
 }

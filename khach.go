@@ -18,7 +18,7 @@ import (
 const (
 	khachPath    = "/api/lastmile/order/search/receiver-info"
 	khachLife    = 10 * time.Minute
-	khachGap     = 3 * time.Second
+	khachGap     = 2 * time.Second
 	khachHourMax = 30
 	khachNameMax = 80
 	khachPrefix  = "kh:" // nút «Hiện số điện thoại»
@@ -91,26 +91,32 @@ func khachGate(now time.Time) string {
 	return ""
 }
 
+// khachGet: hỏi GHN người nhận của 1 đơn. Mọi nơi cần tên / số đều đi qua đây để chung một giới hạn.
+func khachGet(cfg Config, code string, phone bool, now time.Time) (name, tel string, err error) {
+	if cfg.Session == "" || cfg.LocationID == "" {
+		return "", "", errors.New("app chưa có phiên đăng nhập GHN hoặc mã kho")
+	}
+	if why := khachGate(now); why != "" {
+		return "", "", errors.New(why)
+	}
+	st, data, err := donPost(cfg, khachPath, map[string]string{"order_code": code})
+	if err != nil {
+		return "", "", errors.New(friendlyNetErr(err))
+	}
+	if name, tel, err = khachParse(st, data, phone); err != nil {
+		logf("[khach] %s: http %d, không lấy được tên", code, st) // không ghi nội dung GHN trả
+	}
+	return name, tel, err
+}
+
 // khachReply: found = tin có tên khách, phải bảo vệ và tự xoá.
 func khachReply(cfg Config, codes []string, phone bool, now time.Time) (html string, found bool) {
 	if len(codes) != 1 {
 		return "👤 Mỗi lần tra 1 mã: <code>/khach GRLTST01</code>", false
 	}
-	warn := "⚠️ <b>" + esc(codes[0]) + "</b>: "
-	if cfg.Session == "" || cfg.LocationID == "" {
-		return warn + "app chưa có phiên đăng nhập GHN hoặc mã kho", false
-	}
-	if why := khachGate(now); why != "" {
-		return warn + why, false
-	}
-	st, data, err := donPost(cfg, khachPath, map[string]string{"order_code": codes[0]})
+	name, tel, err := khachGet(cfg, codes[0], phone, now)
 	if err != nil {
-		return warn + esc(friendlyNetErr(err)), false
-	}
-	name, tel, err := khachParse(st, data, phone)
-	if err != nil {
-		logf("[khach] %s: http %d, không lấy được tên", codes[0], st) // không ghi nội dung GHN trả
-		return warn + esc(err.Error()), false
+		return "⚠️ <b>" + esc(codes[0]) + "</b>: " + esc(err.Error()), false
 	}
 	html = "👤 <b>" + esc(codes[0]) + "</b>: " + esc(name)
 	switch {
@@ -154,20 +160,29 @@ func handleKhach(cfg Config, m *tgIncoming, args []string, phone bool) {
 			_ = sendTelegramAt(cfg, t, html, true)
 			return
 		}
-		p := tgSendParams(t.chat, t.thread, html, true)
-		p["protect_content"] = true
+		var markup map[string]interface{}
 		if !phone {
-			p["reply_markup"] = kb([]btn{{"📞 Hiện số điện thoại", khachPrefix + codes[0]}})
+			markup = kb([]btn{{"📞 Hiện số điện thoại", khachPrefix + codes[0]}})
 		}
-		res, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
-		if err != nil {
-			logf("[khach] Gửi trả lời lỗi: %v", err)
-			return
-		}
-		var r struct {
-			ID int64 `json:"message_id"`
-		}
-		_ = json.Unmarshal(res, &r)
-		rememberDelAfter(t.chat, r.ID, khachLife, now)
+		sendSecretMsg(cfg, t, html, markup, now)
 	})
+}
+
+// sendSecretMsg: gửi tin có thông tin khách: cấm chuyển tiếp, tự xoá sau khachLife.
+func sendSecretMsg(cfg Config, t chatTarget, html string, markup map[string]interface{}, now time.Time) {
+	p := tgSendParams(t.chat, t.thread, html, true)
+	p["protect_content"] = true
+	if markup != nil {
+		p["reply_markup"] = markup
+	}
+	res, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
+	if err != nil {
+		logf("[khach] Gửi trả lời lỗi: %v", err)
+		return
+	}
+	var r struct {
+		ID int64 `json:"message_id"`
+	}
+	_ = json.Unmarshal(res, &r)
+	rememberDelAfter(t.chat, r.ID, khachLife, now)
 }

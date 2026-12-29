@@ -149,7 +149,7 @@ var botCommands = []struct{ cmd, desc string }{
 
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
-	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
+	{"don", "Tra đơn: trạng thái, tiền, tên khách · /don MÃ"},
 	{"khach", "Tên, số điện thoại khách · /khach MÃ"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},
 	{"viec", "Việc em tự làm: nhắc giờ, canh xe"},
@@ -597,16 +597,9 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 		return
 	}
-	if cmd == "tokentra" { // 🔑 token tracuunoibo — chủ app, chat riêng; luôn xoá tin chứa token
-		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-		if len(args) > 0 {
-			_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
-		}
-		if !owner {
-			_ = sendTelegramAt(cfg, t, "🔒 Chỉ chủ app.", true)
-			return
-		}
-		_ = sendTelegramAt(cfg, t, tokenTraCommand(freshCfg(cfg), args, chatID == cfg.TelegramPersonal), true)
+	if cmd == "tokentra" { // lệnh cũ, đã bỏ: vẫn xoá tin vì có thể chứa token
+		_ = tgCall(cfg.TelegramToken, "deleteMessage", map[string]interface{}{"chat_id": chatID, "message_id": m.MessageID})
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, "🔑 Lệnh này bỏ rồi, bot không cần token đó nữa.", true)
 		return
 	}
 	if cmd == "khach" { // 👤 tên người nhận — chủ app, chat riêng

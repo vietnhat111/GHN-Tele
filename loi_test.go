@@ -89,35 +89,3 @@ func TestGuardWithoutAdmin(t *testing.T) {
 		t.Error("vẫn bị cấm thì phải báo lỗi")
 	}
 }
-
-// Token GHN đã từ chối thì không gọi lại; đăng nhập lại có token mới thì thử ngay.
-func TestTrackDeadTokens(t *testing.T) {
-	defer botTestDir(t)()
-	oldC, oldB := trackCall, trackBrowserTokens
-	defer func() { trackCall, trackBrowserTokens = oldC, oldB; trackAutoLast.Store(0); trackDead.reset() }()
-	const dead, fresh = "00000000-0000-4000-8000-00000000dead", "00000000-0000-4000-8000-0000000fresh"
-	var used []string
-	trackCall = func(tok, code string) (trackResult, error) {
-		used = append(used, tok)
-		if tok == fresh {
-			return trackResult{Emp: 3000001}, nil
-		}
-		return trackResult{}, errTrackAuth
-	}
-	list := []string{dead}
-	trackBrowserTokens = func(Config) []string { return list }
-	for i := 0; i < 3; i++ {
-		trackAutoLast.Store(0)
-		if _, err := trackFetch(Config{}, "X"); !errors.Is(err, errTrackRejected) {
-			t.Error(err)
-		}
-	}
-	if len(used) != 1 {
-		t.Errorf("token chết chỉ gọi 1 lần: %v", used)
-	}
-	trackAutoLast.Store(0)
-	list = []string{dead, fresh}
-	if r, err := trackFetch(Config{}, "X"); err != nil || r.Emp != 3000001 || len(used) != 2 {
-		t.Errorf("token mới phải được thử: %v %v", used, err)
-	}
-}
