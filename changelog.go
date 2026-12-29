@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.134.3",
+		Fixed: []string{
+			"/don bỏ chữ «đi xe tải»: đó là mã loại vận chuyển đường bộ của GHN, đơn nhỏ cũng có, dễ hiểu nhầm là phải giao bằng xe tải.",
+		},
+	},
 	{Ver: "2.134.2",
 		Fixed: []string{
 			"/don: đơn đã giao hoặc đã trả shop không còn ghi «Đang ở kho»; kho mình hiện tên thay vì mã số.",

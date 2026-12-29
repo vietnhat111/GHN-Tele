@@ -103,7 +103,7 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLTST01" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	want := "📦 GRLTST01 · Đã giao\n📤 Kho gửi: 1119\n📥 Kho giao: 22127000 (kho mình)\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · đi xe tải, cồng kềnh\nℹ️ Khai giá 3.000.000đ"
+	want := "📦 GRLTST01 · Đã giao\n📤 Kho gửi: 1119\n📥 Kho giao: 22127000 (kho mình)\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · cồng kềnh\nℹ️ Khai giá 3.000.000đ"
 	if plain(r) != want {
 		t.Errorf("5 dòng, không có phần GHN từ chối:\n%s", plain(r))
 	}

@@ -421,8 +421,9 @@ func refused(st int) bool { return st == 401 || st == 403 }
 
 // ---------------------------------------------------------------- hàng hoá (2.74.0)
 
+// «truck» không dịch: đó là loại vận chuyển đường bộ (trans_type của GHN), đơn 0,5 kg cũng có, không nói gì về hàng.
 var donTagVi = map[string]string{
-	"bulky": "cồng kềnh", "truck": "đi xe tải", "fragile": "dễ vỡ", "high_value": "giá trị cao",
+	"bulky": "cồng kềnh", "fragile": "dễ vỡ", "high_value": "giá trị cao",
 	"liquid": "chất lỏng", "food": "thực phẩm", "document": "tài liệu", "cold": "hàng lạnh",
 }
 
