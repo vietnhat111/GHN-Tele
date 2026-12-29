@@ -390,6 +390,15 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		remarkCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, teachPrefix) && cb.Message != nil { // 🎓 duyệt bài dạy bằng lời
+		toast, text := teachCallback(cb.Data, isOwner(cfg, cb.From), now)
+		answer(toast)
+		if text != "" {
+			_ = tgCall(cfg.TelegramToken, "editMessageText", map[string]interface{}{"chat_id": rawIDString(cb.Message.Chat.ID),
+				"message_id": cb.Message.MessageID, "text": text, "parse_mode": "HTML"})
+		}
+		return
+	}
 	if strings.HasPrefix(cb.Data, fixPrefix) && cb.Message != nil { // ✅ / ❌ dưới lời đề nghị ghi sổ tay
 		toast, text := fixCallback(cb.Data, isOwner(cfg, cb.From), now)
 		answer(toast)

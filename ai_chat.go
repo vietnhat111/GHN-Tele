@@ -182,14 +182,22 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		return false
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-	said := q // câu gốc, để AI nghe đúng giọng người hỏi
+	said := q                                                                                                      // câu gốc, để AI nghe đúng giọng người hỏi
+	if lsn, teach := teachIntent(q); teach && !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) { // "dạy em nè: …", "từ nay … thì …"
+		startTeach(cfg, t, m, lsn, now)
+		return true
+	}
 	taught := loadDict()
 	q = dialectVi(applyTaught(q, taught)) // tiếng Huế: "ngày ni số chi", "ca 2 răng rồi", "xe tới mô rồi"
+	known, isKnown := lessonExact(said, taught)
+	if isKnown && known.Ask != "" { // chủ app đã dạy câu này là hỏi gì → trả lời như câu hỏi chuẩn
+		q = known.Ask
+	}
 	uid := rawIDString(m.From.ID)
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
 	joke := sayJoke(said, taught) // chủ app dạy là câu giỡn: không tra xe, không tra web
-	if force == "" && !hasImg && q != "" && !joke && quickAnswer(cfg, t, m, q, loose, topic, now) {
+	if force == "" && !hasImg && q != "" && !joke && !(isKnown && known.Ask == "" && known.Rule) && quickAnswer(cfg, t, m, q, loose, topic, now) {
 		return true // đã trả lời thẳng từ số liệu (lịch trực, xe, ngày cũ) hoặc đã nhận lời sửa
 	}
 	if viaExpect { // không phải câu trả lời về xe → coi như anh em nói chuyện khác, bot không chen vào
@@ -277,7 +285,12 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		turn := webTurn{cfg: cfg, q: q, said: said, hue: hn, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
 			askLine: aiAskLine(m.From.display(), owner, q), near: chatRecent(chatID, planChatLines, planChatChars, start)}
 		if turn.fits(joke || gripe || lucky || webQ != q || img != nil) {
+			turn.taught = taught
 			req = turn.before(req)
+			if a := turn.lesson; a.Ask != "" && !isKnown && turn.plan.Ask != "" && !hasImg && quickAnswer(cfg, t, m, turn.plan.Ask, false, "", now) {
+				logf("[ai] Câu này cùng ý bài đã dạy → trả lời như «%s»", turn.plan.Ask)
+				return
+			}
 			lean = turn.found != nil
 		} else if !joke && (req.Search && !isWeatherQ(q) || req.MustWeb) {
 			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra

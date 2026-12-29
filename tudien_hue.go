@@ -40,6 +40,9 @@ func (a alias) dialect() bool {
 }
 
 func taughtHint(a alias) string {
+	if a.Rule {
+		return "\n<i>📐 Lần sau gặp chuyện này em làm theo, kể cả khi hỏi bằng câu khác.</i>"
+	}
 	if a.Say {
 		return "\n<i>💬 Lần sau gặp câu này em hiểu theo ý đó.</i>"
 	}

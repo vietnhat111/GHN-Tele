@@ -13,6 +13,7 @@ func TestTeachByReply(t *testing.T) {
 	chat := tgChat{ID: json.RawMessage("-100"), Type: "supergroup"}
 	send := func(who, text string, to *tgIncoming) string {
 		handleMessage(cfg, &tgIncoming{MessageID: 9, Text: text, From: user(who), Chat: chat, ReplyTo: to}, time.Now())
+		aiWG.Wait() // lời dạy đọc ở luồng nền; AI trả lời lạ thì nhớ nguyên văn
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		return f.sent[len(f.sent)-1]

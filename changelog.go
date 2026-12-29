@@ -22,6 +22,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.126.0",
+		New: []string{
+			"🎓 Dạy bot bằng lời thường: gõ /day rồi nói sao cũng được, bot nói lại điều đã hiểu, bấm ✅ mới nhớ. Dạy được cả quy tắc «khi… thì…».",
+			"Không cần lệnh: «bot ơi từ nay ai hỏi… thì…», «bot ơi dạy em nè: …». Trả lời vào câu bot nói sai rồi gõ /day cũng được.",
+			"Anh em hỏi bằng câu khác mà cùng ý thì bot vẫn áp dụng bài đã dạy.",
+		},
+		Fixed: []string{
+			"Dạy «đây không phải câu giỡn» không còn bị hiểu ngược thành câu giỡn.",
+			"Lời dạy dài hoặc khó hiểu: bot hỏi lại, không báo «Đã học» khi chưa hiểu.",
+		},
+	},
 	{Ver: "2.125.0",
 		New: []string{
 			"🚫 Qua đầu ca 1 tiếng mà không có xe nào thì bot nói thẳng «ca 2 hôm nay off». Hỏi «ca 2 off phải ko» thì trả lời đúng hay không ngay câu đầu.",

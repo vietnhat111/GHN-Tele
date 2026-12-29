@@ -60,12 +60,15 @@ func TestDialectMore(t *testing.T) {
 }
 
 func TestAliasKind(t *testing.T) {
-	for a, want := range map[alias]bool{
-		{From: "ốt dột", To: "xấu hổ"}: true, {From: "Ốt dột", To: "Xấu hổ"}: true, {From: "mô", To: "đâu"}: true, {From: "cha là nhiều", To: "trời ơi nhiều quá"}: true,
-		{From: "Quảng Bình", To: "QB"}: false, {From: "xe lớn", To: "xe MT"}: false, {From: "Quảng Bình", To: "qb"}: false, {From: "ca khuya", To: "ca 3"}: false,
-		{From: "quang binh", To: "QB_HU_01"}: false, {From: "anh Bình", To: "anh Lê Bình"}: false, {From: "tuyến biển", To: "tuyến đông"}: false,
+	for _, c := range []struct {
+		a    alias
+		want bool
+	}{
+		{alias{From: "ốt dột", To: "xấu hổ"}, true}, {alias{From: "Ốt dột", To: "Xấu hổ"}, true}, {alias{From: "mô", To: "đâu"}, true}, {alias{From: "cha là nhiều", To: "trời ơi nhiều quá"}, true},
+		{alias{From: "Quảng Bình", To: "QB"}, false}, {alias{From: "xe lớn", To: "xe MT"}, false}, {alias{From: "Quảng Bình", To: "qb"}, false}, {alias{From: "ca khuya", To: "ca 3"}, false},
+		{alias{From: "quang binh", To: "QB_HU_01"}, false}, {alias{From: "anh Bình", To: "anh Lê Bình"}, false}, {alias{From: "tuyến biển", To: "tuyến đông"}, false},
 	} {
-		if a.dialect() != want {
+		if a, want := c.a, c.want; a.dialect() != want {
 			t.Errorf("%v: dialect = %v, muốn %v", a, !want, want)
 		}
 	}

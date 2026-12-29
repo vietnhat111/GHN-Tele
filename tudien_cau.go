@@ -26,11 +26,25 @@ func (a alias) sayMatch(said string) bool {
 	if !a.Say {
 		return false
 	}
-	key, in := sayKey(a.From), sayKey(cleanQ(said))
-	if key == "" {
-		return false
+	in := sayKey(cleanQ(said))
+	for _, m := range a.samples() {
+		key := sayKey(m)
+		if key != "" && (key == in || len(strings.Fields(key)) >= sayPartMin && strings.Contains(" "+in+" ", " "+key+" ")) {
+			return true
+		}
 	}
-	return key == in || len(strings.Fields(key)) >= sayPartMin && strings.Contains(" "+in+" ", " "+key+" ")
+	return false
+}
+
+// samples: thuần — các câu mẫu của 1 bài. Quy tắc thì From là lời tả tình huống, không phải câu người ta gõ.
+func (a alias) samples() []string {
+	switch {
+	case !a.Say:
+		return nil
+	case a.Rule:
+		return a.Asks
+	}
+	return append([]string{a.From}, a.Asks...)
 }
 
 // sayMeans: thuần — ý của các câu đã dạy có trong said.
@@ -43,12 +57,19 @@ func sayMeans(said string, d []alias) (out []string) {
 	return out
 }
 
-var sayJokeRe = regexp.MustCompile(`(?i)giỡn|đùa|chọc|ghẹo|tám|chửi|trêu|cho vui|nói chơi`)
+var (
+	sayJokeRe    = regexp.MustCompile(`(?i)giỡn|đùa|chọc|ghẹo|tám|chửi|trêu|cho vui|nói chơi`)
+	sayNotJokeRe = regexp.MustCompile(`(?i)(không|ko|chẳng|chứ) (phải |phải là |có )?(câu |nói |chuyện )?(giỡn|đùa|chọc|ghẹo|tám|chửi|trêu)`) // «hỏi thật, không phải giỡn»
+)
+
+func (a alias) joke() bool {
+	return a.Say && !a.Rule && a.Ask == "" && sayJokeRe.MatchString(sayNotJokeRe.ReplaceAllString(a.To, " "))
+}
 
 // sayJoke: thuần — câu này chủ app đã dạy là câu giỡn.
 func sayJoke(said string, d []alias) bool {
-	for _, m := range sayMeans(said, d) {
-		if sayJokeRe.MatchString(m) {
+	for _, a := range d {
+		if a.joke() && a.sayMatch(said) {
 			return true
 		}
 	}

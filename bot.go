@@ -635,6 +635,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 	}
 	if cmd == "day" || cmd == "tudien" || cmd == "boday" { // từ điển kho
 		text, mean := "", strings.Join(args, " ")
+		if cmd == "day" && owner && teachMode(mean, m.ReplyTo != nil && repliedText(m) != "") {
+			startTeach(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, m, mean, now)
+			return
+		}
 		if cmd == "day" && m.ReplyTo != nil && mean != "" && !strings.Contains(mean, dictSeparator) {
 			text = sayTeach(repliedText(m), mean, m.ReplyTo.From != nil && m.ReplyTo.From.IsBot, owner)
 		} else {

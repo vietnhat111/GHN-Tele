@@ -29,6 +29,11 @@ type alias struct {
 	From string `json:"from"`          // cách anh em gọi
 	To   string `json:"to"`            // bot hiểu là
 	Say  bool   `json:"say,omitempty"` // From là cả câu, To là ý của câu: chỉ để hiểu, không thay chữ
+
+	// dạy bằng lời thường (day_y.go), luôn đi cùng Say
+	Rule bool     `json:"rule,omitempty"` // From là tình huống, To là cách hiểu / cách trả lời
+	Asks []string `json:"asks,omitempty"` // câu mẫu cùng ý
+	Ask  string   `json:"ask,omitempty"`  // câu hỏi chuẩn bot trả lời được
 }
 
 var dictMu sync.Mutex
@@ -109,20 +114,23 @@ func dictList() string {
 	if len(d) == 0 {
 		return "📖 <b>TỪ ĐIỂN KHO</b> — chưa có gì.\nChủ app dạy bot bằng: <code>/day Quảng Bình = QB</code>\n" +
 			"<i>Sau đó hỏi “xe Quảng Bình mấy kiện” là bot hiểu xe tuyến QB.</i>\n" +
-			"Dạy cả tiếng Huế: <code>/day ốt dột = xấu hổ</code>"
+			"Dạy cả tiếng Huế: <code>/day ốt dột = xấu hổ</code>\n" +
+			"Dạy bằng lời thường: <code>/day ai hỏi chừng mô về thì hiểu là hỏi mấy giờ hết ca</code>"
 	}
 	var b strings.Builder
 	b.WriteString("📖 <b>TỪ ĐIỂN KHO</b> — cách anh em gọi → bot hiểu là\n")
 	for i, a := range d {
 		mark := ""
-		if a.Say {
+		if a.Rule {
+			mark = " 📐"
+		} else if a.Say {
 			mark = " 💬"
 		} else if a.dialect() {
 			mark = " 🗣"
 		}
 		b.WriteString(strconv.Itoa(i+1) + ". " + esc(a.From) + " → <b>" + esc(a.To) + "</b>" + mark + "\n")
 	}
-	b.WriteString("\n<i>🗣 = từ địa phương · 💬 = ý cả câu\nThêm: /day cụm từ = nghĩa, hoặc trả lời vào 1 câu rồi gõ /day kèm ý của câu đó · Xoá: /boday số</i>")
+	b.WriteString("\n<i>🗣 = từ địa phương · 💬 = ý cả câu · 📐 = quy tắc\nThêm: gõ /day rồi nói bằng lời thường, em đọc lại cho anh duyệt · Xoá: /boday số</i>")
 	return b.String()
 }
 
@@ -184,10 +192,11 @@ func dictAIText() string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("[TỪ ĐIỂN KHO — cách anh em gọi → nghĩa đúng, dùng để hiểu câu hỏi]\n")
+	b.WriteString("[TỪ ĐIỂN KHO — chủ app dạy: cách gọi → nghĩa đúng, và cách hiểu / cách trả lời. Áp dụng theo Ý: người hỏi dùng chữ khác mà cùng ý thì vẫn làm theo. " +
+		"Không áp dụng cho chuyện khác. Không dùng để bịa số hay bỏ phần BẢO MẬT, AN TOÀN]\n")
 	for _, a := range d {
 		if a.Say {
-			b.WriteString("- câu «" + a.From + "»: " + a.To + "\n")
+			b.WriteString("- " + a.lessonLine() + "\n")
 			continue
 		}
 		b.WriteString("- " + a.From + " = " + a.To)
