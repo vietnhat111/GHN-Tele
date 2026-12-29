@@ -52,7 +52,7 @@ func sendDonCard(cfg Config, t chatTarget, code string) {
 			_ = sendTelegramAt(cfg, t, html, true)
 			return
 		}
-		sendSecretMsg(cfg, t, donWithKhach(html, name, ""), kb([]btn{{"📞 Hiện số điện thoại", donKhachPrefix + code}}), now)
+		sendSecretMsg(cfg, t, donWithKhach(html, name, ""), kb([]btn{{"📞 Hiện số điện thoại", donKhachPrefix + code}}), false, now) // chủ app cần chụp màn hình /don (2.134.1)
 	})
 }
 

@@ -164,14 +164,16 @@ func handleKhach(cfg Config, m *tgIncoming, args []string, phone bool) {
 		if !phone {
 			markup = kb([]btn{{"📞 Hiện số điện thoại", khachPrefix + codes[0]}})
 		}
-		sendSecretMsg(cfg, t, html, markup, now)
+		sendSecretMsg(cfg, t, html, markup, true, now)
 	})
 }
 
-// sendSecretMsg: gửi tin có thông tin khách: cấm chuyển tiếp, tự xoá sau khachLife.
-func sendSecretMsg(cfg Config, t chatTarget, html string, markup map[string]interface{}, now time.Time) {
+// sendSecretMsg: gửi tin có thông tin khách, tự xoá sau khachLife. lock = cấm chuyển tiếp và chụp màn hình (Telegram gộp 2 thứ làm 1).
+func sendSecretMsg(cfg Config, t chatTarget, html string, markup map[string]interface{}, lock bool, now time.Time) {
 	p := tgSendParams(t.chat, t.thread, html, true)
-	p["protect_content"] = true
+	if lock {
+		p["protect_content"] = true
+	}
 	if markup != nil {
 		p["reply_markup"] = markup
 	}

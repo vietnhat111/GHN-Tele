@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.134.1",
+		Fixed: []string{
+			"/don trong chat riêng của chủ app chụp màn hình được. Tin vẫn tự xoá sau 10 phút. /khach vẫn khoá như cũ.",
+		},
+	},
 	{Ver: "2.134.0",
 		New: []string{
 			"🏬 Tên kho lấy thẳng từ danh sách kho của GHN, /don hiện tên thay cho mã số. Lấy 1 lần rồi nhớ, gặp mã lạ mới lấy lại, nhiều nhất 1 lần mỗi ngày.",

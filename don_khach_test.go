@@ -74,7 +74,7 @@ func TestDonCardWithKhach(t *testing.T) {
 	say("42", "/don GRLTST01")
 	p := last()
 	txt := htmlToPlain(p["text"].(string))
-	if !strings.HasPrefix(txt, "📦 GRLTST01 · Đã giao\n👤 Khách <Mẫu>\n📤 ") || strings.Contains(txt, "0900") || p["protect_content"] != true || p["reply_markup"] == nil {
+	if !strings.HasPrefix(txt, "📦 GRLTST01 · Đã giao\n👤 Khách <Mẫu>\n📤 ") || strings.Contains(txt, "0900") || p["protect_content"] == true || p["reply_markup"] == nil {
 		t.Fatalf("%q %v", txt, p)
 	}
 	if l := loadDelLocked(); len(l) != 1 || l[0].Mins != 10 {
