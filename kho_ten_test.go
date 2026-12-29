@@ -36,15 +36,26 @@ func TestDsKhoParseSearch(t *testing.T) {
 }
 
 func TestKhoLines(t *testing.T) {
+	mine := func(d donInfo) string {
+		if d.CurrentID == "2220" {
+			return "2220"
+		}
+		return "1"
+	}
 	defer botTestDir(t)()
-	_ = tenKhoSet(map[string]string{"1119": "Bưu cục Mẫu 1"})
+	_ = tenKhoSet(map[string]string{"1119": "Bưu cục Mẫu 1", "2220": "Bưu cục Mẫu 2"})
 	for want, d := range map[string]donInfo{
 		"📤 Kho gửi: Bưu cục Mẫu 1 (1119)|📥 Kho giao: 1 (kho mình)|📍 Đang ở: đã về kho giao": {PickID: "1119", DeliverID: "1", CurrentID: "1"},
 		"📤 Kho gửi: Bưu cục Mẫu 1 (1119)|📥 Kho giao: 1 (kho mình)|📍 Đang ở: còn ở kho gửi":  {PickID: "1119", DeliverID: "1", CurrentID: "1119"},
 		"📥 Kho giao: 7|📍 Đang ở: 1 (kho mình)":                                              {DeliverID: "7", CurrentID: "1"},
 		"": {CurrentID: "0"},
+		// đã giao / đã trả: hàng không còn ở kho, không ghi «Đang ở»
+		"📥 Kho giao: 1 (kho mình)": {DeliverID: "1", CurrentID: "1", Status: "DELIVERED"},
+		"📥 Kho giao: 8":            {DeliverID: "8", CurrentID: "8", Status: "returned"},
+		// kho mình có tên thì hiện tên
+		"📥 Kho giao: 7|📍 Đang ở: Bưu cục Mẫu 2 (kho mình)": {DeliverID: "7", CurrentID: "2220", Status: "storing"},
 	} {
-		if s := strings.Join(tenKhoLines(d, "1"), "|"); s != want {
+		if s := strings.Join(tenKhoLines(d, mine(d)), "|"); s != want {
 			t.Errorf("%q", s)
 		}
 	}

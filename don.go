@@ -191,13 +191,16 @@ func donStatusGuess(k string) string {
 
 // donHub: thuần — mã kho → chữ (kho mình ghi rõ).
 func donHub(id, mine string) string {
-	switch {
-	case id == "" || id == "0":
+	if id == "" || id == "0" {
 		return "—"
+	}
+	n := tenKhoName(id)
+	switch {
+	case id == mine && n != "":
+		return n + " (kho mình)"
 	case id == mine:
 		return id + " (kho mình)"
-	}
-	if n := tenKhoName(id); n != "" {
+	case n != "":
 		return n + " (" + id + ")"
 	}
 	return id
@@ -518,6 +521,12 @@ func donGoodsText(d donInfo, mine string) string {
 func donMaybeReturn(status string) bool {
 	k := strings.ToLower(status)
 	return strings.Contains(k, "return") || strings.Contains(k, "fail")
+}
+
+// donHandedOver: hàng đã tới tay người nhận hoặc trả lại shop → không còn ở kho nào.
+func donHandedOver(status string) bool {
+	k := strings.ToLower(strings.TrimSpace(status))
+	return k == "delivered" || k == "returned"
 }
 
 // donFinished: đơn đã xong (giao / trả / huỷ) → không ghi thao tác đang chờ.

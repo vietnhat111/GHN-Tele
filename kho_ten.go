@@ -107,7 +107,7 @@ func tenKhoLines(d donInfo, mine string) (l []string) {
 	if has(d.DeliverID) {
 		l = append(l, "📥 Kho giao: "+donHub(d.DeliverID, mine))
 	}
-	if !has(d.CurrentID) {
+	if !has(d.CurrentID) || donHandedOver(d.Status) {
 		return l
 	}
 	at := donHub(d.CurrentID, mine)

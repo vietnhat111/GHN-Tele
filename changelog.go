@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.134.2",
+		Fixed: []string{
+			"/don: đơn đã giao hoặc đã trả shop không còn ghi «Đang ở kho»; kho mình hiện tên thay vì mã số.",
+		},
+	},
 	{Ver: "2.134.1",
 		Fixed: []string{
 			"/don trong chat riêng của chủ app chụp màn hình được. Tin vẫn tự xoá sau 10 phút. /khach vẫn khoá như cũ.",
