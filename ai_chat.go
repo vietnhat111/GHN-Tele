@@ -182,8 +182,8 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		return false
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-	said := q                                                                                                      // câu gốc, để AI nghe đúng giọng người hỏi
-	if lsn, teach := teachIntent(q); teach && !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) { // "dạy em nè: …", "từ nay … thì …"
+	said := q                                                                              // câu gốc, để AI nghe đúng giọng người hỏi
+	if lsn, teach := teachIntent(q); teach && !viaExpect && force == "" && cfg.AIEnabled && (isOwner(cfg, m.From) || hasAnyFold(" "+foldVi(lsn)+" ", " thi ")) { // "dạy em nè: …", "từ nay … thì …"
 		startTeach(cfg, t, m, lsn, now)
 		return true
 	}

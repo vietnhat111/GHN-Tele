@@ -391,11 +391,14 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		return
 	}
 	if strings.HasPrefix(cb.Data, teachPrefix) && cb.Message != nil { // 🎓 duyệt bài dạy bằng lời
-		toast, text := teachCallback(cb.Data, isOwner(cfg, cb.From), now)
+		toast, text, back := teachCallback(cb.Data, isOwner(cfg, cb.From), now)
 		answer(toast)
 		if text != "" {
 			_ = tgCall(cfg.TelegramToken, "editMessageText", map[string]interface{}{"chat_id": rawIDString(cb.Message.Chat.ID),
 				"message_id": cb.Message.MessageID, "text": text, "parse_mode": "HTML"})
+		}
+		if back != nil {
+			aiReply(cfg, back.Ask.At, back.Ask.Msg, back.Text)
 		}
 		return
 	}

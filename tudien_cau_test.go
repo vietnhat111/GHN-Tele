@@ -22,8 +22,8 @@ func TestTeachByReply(t *testing.T) {
 	if s := send("42", "/day đây là câu giỡn, không phải hỏi mã đơn", joke); !strings.Contains(s, "Đã học (mục 1): Hết nước chấm luôn 🤣 → <b>đây là câu giỡn, không phải hỏi mã đơn</b>") {
 		t.Error(s)
 	}
-	if s := send("7", "/day x y", joke); !strings.Contains(s, "Chỉ chủ app") {
-		t.Error("người khác không dạy được:", s)
+	if s := send("7", "/day x y", joke); strings.Contains(s, "Đã học") || len(loadDict()) != 1 {
+		t.Error("người khác dạy thì phải chờ duyệt:", s)
 	}
 	mine := &tgIncoming{MessageID: 7, Text: "Dạ em đây", From: &tgUser{ID: json.RawMessage("999"), IsBot: true}}
 	if s := send("42", "/day câu giỡn", mine); !strings.Contains(s, "câu của anh em") {

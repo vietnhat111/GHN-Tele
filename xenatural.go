@@ -502,15 +502,25 @@ func shiftOff(segs []surgeSeg, i int, s snapshot, now time.Time) bool {
 	if min(now) < segs[i].Start+offAfter || min(s.At) < segs[i].Start+offFresh {
 		return false
 	}
+	have, _ := shiftTrucks(segs, i, s, now)
+	return len(have) == 0
+}
+
+// shiftTrucks: thuần — xe của 1 ca: have = đã vào kho hoặc sắp tới, lost = mất khỏi danh sách GHN trước khi tới.
+func shiftTrucks(segs []surgeSeg, i int, s snapshot, now time.Time) (have, lost []Transport) {
 	for _, l := range [][]Transport{s.Arr, s.Up, s.Gone} {
 		for _, it := range l {
-			lost := blank(it.ArrivalTime) && inList(s.Gone, it) && !inList(s.Up, it) && !inList(s.Arr, it)
-			if segOf(segs, it, now) == i && !lost {
-				return false
+			if segOf(segs, it, now) != i || inList(have, it) || inList(lost, it) {
+				continue
+			}
+			if blank(it.ArrivalTime) && inList(s.Gone, it) && !inList(s.Up, it) && !inList(s.Arr, it) {
+				lost = append(lost, it)
+			} else {
+				have = append(have, it)
 			}
 		}
 	}
-	return true
+	return have, lost
 }
 
 func inList(l []Transport, it Transport) bool {
@@ -531,6 +541,24 @@ func offAIText(cfg Config, s snapshot, now time.Time) string {
 		}
 	}
 	return b
+}
+
+// nextTruck: thuần — «Xe kế tiếp: MT_HU_01, dự kiến 19:30 (ca 3).»; không còn xe nào → "".
+func nextTruck(segs []surgeSeg, ca int, s snapshot, now time.Time) string {
+	up := sortedByETA(s.Up)
+	if len(up) == 0 {
+		return ""
+	}
+	next := up[0]
+	when := fmtTimeShort(next.ExpectedArrivalTime)
+	if t, ok := parseISO(next.ExpectedArrivalTime); ok && dayKey(t.Local()) != dayKey(now) {
+		when = fmtTime(next.ExpectedArrivalTime)
+	}
+	out := "Xe kế tiếp: <b>" + esc(routeName(next)) + "</b>, dự kiến " + when
+	if i := segOf(segs, next, now); i >= 0 && i != ca {
+		out += " (" + segs[i].Name + ")"
+	}
+	return out + "."
 }
 
 // xeEmptyShift: ca được hỏi không có xe nào → nói thẳng «off» hay «chưa có», kèm xe kế tiếp.
@@ -555,17 +583,8 @@ func xeEmptyShift(cfg Config, sel xeSel, s snapshot, now time.Time) string {
 	default:
 		out = "Dạ, " + seg.label() + " không có xe nào."
 	}
-	if up := sortedByETA(s.Up); len(up) > 0 {
-		next := up[0]
-		when := fmtTimeShort(next.ExpectedArrivalTime)
-		if t, ok := parseISO(next.ExpectedArrivalTime); ok && dayKey(t.Local()) != dayKey(now) {
-			when = fmtTime(next.ExpectedArrivalTime)
-		}
-		out += " Xe kế tiếp: <b>" + esc(routeName(next)) + "</b>, dự kiến " + when
-		if i := segOf(segs, next, now); i >= 0 && i != sel.Ca-1 {
-			out += " (" + segs[i].Name + ")"
-		}
-		out += "."
+	if next := nextTruck(segs, sel.Ca-1, s, now); next != "" {
+		out += " " + next
 	} else if len(s.Arr) > 0 {
 		out += fmt.Sprintf(" Hiện trong kho đang có <b>%d</b> xe.", len(s.Arr))
 	}

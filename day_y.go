@@ -5,6 +5,7 @@ package main
 //   trả lời vào 1 câu, gõ /day câu này là hỏi hôm nay mấy xe  (ý của câu)
 //   «bot ơi từ nay ai hỏi … thì …», «dạy em nè: …»            (không cần lệnh)
 // Lúc trả lời: câu trùng câu mẫu thì hiểu ngay; câu khác chữ mà cùng ý thì AI đọc ý (ai_plan.go) chỉ ra bài đã dạy.
+// Anh em trong nhóm cũng dạy được (2.127.0): bot đọc ý rồi gửi chủ app, chủ app bấm ✅ mới nhớ, bot báo lại người đề nghị.
 // Lõi thuần: plainWord, teachIntent, teachPrompt, teachParse, teachText, lessonExact, lessonsText, lessonNote.
 
 import (
@@ -20,6 +21,8 @@ const (
 	teachPrefix     = "dy:" // tiền tố dữ liệu nút bấm
 	teachTTL        = 24 * time.Hour
 	teachMaxWait    = 20
+	teachPerUser    = 3           // mỗi người tối đa bấy nhiêu bài đang chờ duyệt
+	teachCooldown   = time.Minute // mỗi người đề nghị cách nhau
 	teachTokens     = 1500
 	teachInMax      = 600 // lời dạy dài tối đa
 	teachMeanMax    = 240
@@ -100,6 +103,14 @@ type lesson struct {
 	Replace string // From của bài cũ bị thay
 	Back    string
 	At      time.Time
+	Ask     *teachAsk // anh em đề nghị; nil = chủ app tự dạy
+}
+
+// teachAsk: ai đề nghị, nói nguyên văn gì, ở tin nào — để chủ app xem và báo lại người đó.
+type teachAsk struct {
+	UID, Name, Raw string
+	At             chatTarget
+	Msg            int
 }
 
 // teachParse: thuần — đọc JSON AI trả về. said = câu được trả lời (rỗng nếu không có, hoặc là câu của bot).
@@ -164,7 +175,11 @@ func teachParse(s, said string, d []alias) (lesson, bool) {
 func teachText(l lesson) string {
 	a := l.A
 	var b strings.Builder
-	b.WriteString("🎓 Em hiểu vầy, đúng ý anh chưa?\n\n")
+	if l.Ask != nil {
+		b.WriteString("🎓 <b>" + esc(l.Ask.Name) + "</b> đề nghị dạy em. Anh duyệt không?\n<i>«" + esc(clip(l.Ask.Raw, teachMeanMax)) + "»</i>\n\nEm hiểu là:\n")
+	} else {
+		b.WriteString("🎓 Em hiểu vầy, đúng ý anh chưa?\n\n")
+	}
 	switch {
 	case a.Rule:
 		b.WriteString("<b>Khi:</b> " + esc(a.From) + "\n<b>Thì:</b> " + esc(a.To))
@@ -194,6 +209,7 @@ var (
 	teachMu   sync.Mutex
 	teachSeq  int
 	teachPend = map[string]lesson{}
+	teachLast = map[string]time.Time{} // người đề nghị → lần gần nhất
 )
 
 func teachPut(l lesson, now time.Time) string {
@@ -225,21 +241,60 @@ func teachTake(id string, now time.Time) (lesson, bool) {
 	return l, ok && now.Sub(l.At) <= teachTTL
 }
 
-// teachCallback: bấm nút dưới bài chờ duyệt. text = chữ thay cho tin đó.
-func teachCallback(data string, owner bool, now time.Time) (toast, text string) {
+// teachAllow: thuần theo thời gian — người này đề nghị thêm được không. Không thì trả lời vì sao.
+func teachAllow(uid string, now time.Time) string {
+	teachMu.Lock()
+	defer teachMu.Unlock()
+	n := 0
+	for _, l := range teachPend {
+		if l.Ask != nil && l.Ask.UID == uid && now.Sub(l.At) <= teachTTL {
+			n++
+		}
+	}
+	if n >= teachPerUser {
+		return "Mấy bài trước của mình còn đang chờ chủ app duyệt, đợi duyệt xong rồi dạy tiếp nha 🙏"
+	}
+	for k, at := range teachLast {
+		if now.Sub(at) >= teachCooldown {
+			delete(teachLast, k)
+		}
+	}
+	if _, soon := teachLast[uid]; soon {
+		return "Từ từ thôi, 1 phút nữa dạy tiếp giúp em nha 😅"
+	}
+	teachLast[uid] = now
+	return ""
+}
+
+// teachBack: tin báo lại cho người đề nghị sau khi chủ app bấm nút.
+type teachBack struct {
+	Ask  teachAsk
+	Text string
+}
+
+// teachCallback: bấm nút dưới bài chờ duyệt. text = chữ thay cho tin đó, back = báo lại người đề nghị (nil = không cần).
+func teachCallback(data string, owner bool, now time.Time) (toast, text string, back *teachBack) {
 	if !owner {
-		return "🔒 Chỉ chủ app dạy được bot.", ""
+		return "🔒 Chỉ chủ app duyệt được.", "", nil
 	}
 	act, id, ok := strings.Cut(strings.TrimPrefix(data, teachPrefix), ":")
 	if !ok {
-		return "", ""
+		return "", "", nil
 	}
 	l, ok := teachTake(id, now)
+	tell := func(html string) {
+		if l.Ask != nil {
+			back = &teachBack{Ask: *l.Ask, Text: html}
+		}
+	}
 	switch {
 	case !ok:
-		return "Hết hạn rồi anh.", teachNoCallback
+		return "Hết hạn rồi anh.", teachNoCallback, nil
+	case act != "ok" && l.Ask != nil:
+		tell("🙏 Chủ app chưa duyệt bài này nên em chưa nhớ nha.")
+		return "Dạ, em không nhớ.", "👌 Dạ, em không nhớ bài của " + esc(l.Ask.Name) + ".", back
 	case act != "ok":
-		return "Dạ, em không nhớ.", "👌 Dạ, em không nhớ bài này. Anh nói lại rõ hơn chút giúp em: <code>/day …</code>"
+		return "Dạ, em không nhớ.", "👌 Dạ, em không nhớ bài này. Anh nói lại rõ hơn chút giúp em: <code>/day …</code>", nil
 	}
 	d := loadDict()
 	if l.Replace != "" {
@@ -250,7 +305,22 @@ func teachCallback(data string, owner bool, now time.Time) (toast, text string) 
 			}
 		}
 	}
-	return "Đã học", dictPut(d, l.A) + "\n<i>Xem / xoá: /tudien · /boday số</i>"
+	text = dictPut(d, l.A)
+	if !dictHas(l.A) { // từ điển đầy
+		return "Chưa nhớ được", text, nil
+	}
+	tell("✅ Chủ app duyệt rồi, em nhớ bài này: " + esc(l.A.From) + " → <b>" + esc(l.A.To) + "</b>")
+	return "Đã học", text + "\n<i>Xem / xoá: /tudien · /boday số</i>", back
+}
+
+// dictHas: bài này đã nằm trong từ điển chưa.
+func dictHas(a alias) bool {
+	for _, x := range loadDict() {
+		if x.From == a.From && x.To == a.To {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------------------------------------------------------------- nhận lời dạy
@@ -266,10 +336,23 @@ func teachMode(text string, reply bool) bool {
 	return reply || len(strings.Fields(text)) > 1
 }
 
-// startTeach: chủ app dạy bằng lời → AI đọc ý ở luồng nền rồi gửi lại cho chủ app duyệt.
+// startTeach: dạy bằng lời → AI đọc ý ở luồng nền rồi gửi chủ app duyệt. Anh em khác dạy thì thành lời đề nghị.
 func startTeach(cfg Config, t chatTarget, m *tgIncoming, text string, now time.Time) {
 	byBot := m.ReplyTo != nil && m.ReplyTo.From != nil && m.ReplyTo.From.IsBot
 	replied := strings.Join(strings.Fields(repliedText(m)), " ")
+	to, ask := t, (*teachAsk)(nil)
+	if !isOwner(cfg, m.From) {
+		boss, ok := cfg.techTarget()
+		if !ok {
+			aiReply(cfg, t, m.MessageID, "🔒 Chỉ chủ app dạy được bot. Xem: /tudien")
+			return
+		}
+		if why := teachAllow(rawIDString(m.From.ID), now); why != "" {
+			aiReply(cfg, t, m.MessageID, why)
+			return
+		}
+		to, ask = boss, &teachAsk{UID: rawIDString(m.From.ID), Name: friendlyName(m.From.display()), Raw: text, At: t, Msg: m.MessageID}
+	}
 	aiWG.Add(1)
 	go func() {
 		defer aiWG.Done()
@@ -285,30 +368,50 @@ func startTeach(cfg Config, t chatTarget, m *tgIncoming, text string, now time.T
 		if byBot {
 			said = ""
 		}
-		l, ok := readLesson(cfg, teachPrompt(loadDict(), chatRecent(t.chat, teachChatLines, teachChatChars, now), replied, byBot, text), said, now)
+		l, ok := wordLesson(text)
+		if !ok {
+			l, ok = readLesson(cfg, teachPrompt(loadDict(), chatRecent(t.chat, teachChatLines, teachChatChars, now), replied, byBot, text), said, now)
+		}
 		if !ok {
 			msg := teachBusy
 			if !cfg.AIEnabled {
 				msg = teachNeedAI
 			}
-			if replied != "" { // dạy ý của 1 câu thì không có AI vẫn nhớ nguyên văn được
+			if replied != "" && ask == nil { // dạy ý của 1 câu thì không có AI vẫn nhớ nguyên văn được
 				msg = sayTeach(replied, text, byBot, true)
 			}
 			aiReply(cfg, t, m.MessageID, msg)
 			return
 		}
 		if l.Back != "" {
-			aiReply(cfg, t, m.MessageID, "🤔 "+esc(l.Back)+"\n\n<i>Anh gõ lại <code>/day …</code> cho rõ giúp em, em chưa nhớ gì.</i>")
+			aiReply(cfg, t, m.MessageID, "🤔 "+esc(l.Back)+"\n\n<i>Gõ lại <code>/day …</code> cho rõ giúp em, em chưa nhớ gì.</i>")
 			return
 		}
+		l.Ask = ask
 		id := teachPut(l, now)
-		p := tgSendParams(t.chat, t.thread, teachText(l), true)
-		p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
+		p := tgSendParams(to.chat, to.thread, teachText(l), true)
+		if ask == nil {
+			p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
+		}
 		p["reply_markup"] = kb([]btn{{"✅ Đúng, nhớ đi", teachPrefix + "ok:" + id}, {"❌ Chưa đúng", teachPrefix + "no:" + id}})
 		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
 			logf("[tudien] Gửi bài chờ duyệt lỗi: %v", err)
+			teachTake(id, now)
+			if ask != nil {
+				aiReply(cfg, t, m.MessageID, "🤕 Em chưa gửi được cho chủ app, lát dạy lại giúp em nha.")
+			}
+			return
+		}
+		if ask != nil {
+			aiReply(cfg, t, m.MessageID, "🎓 Cảm ơn "+esc(ask.Name)+"! Em gửi chủ app duyệt rồi, duyệt xong là em nhớ.")
 		}
 	}()
+}
+
+// wordLesson: thuần — «Quảng Bình = QB» thì khỏi cần AI đọc.
+func wordLesson(text string) (lesson, bool) {
+	a, ok := parseDictLine(text)
+	return lesson{A: a}, ok && plainWord(a)
 }
 
 // readLesson: nhờ AI đọc lời dạy.

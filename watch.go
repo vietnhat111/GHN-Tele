@@ -204,6 +204,9 @@ func watch() {
 					heldClear(seen)
 					commitMsgs(seen, []outMsg{quiet(msg).as("ca")}) // qua hàng đợi để đúng thứ tự
 				}
+				if out := offTick(cfg, seen, getSnapshot(), time.Now()); len(out) > 0 { // 🚫 12:30 mà ca 2 không có xe
+					commitMsgs(seen, out)
+				}
 			}
 			// quét lỗi: không đổi ca, không gửi tóm tắt rỗng — vòng sau thử lại
 		}
@@ -501,6 +504,7 @@ func sleepFor(cfg Config, seen *SeenStore, up []Transport, now time.Time) time.D
 	if failing := netFailing(); failing {
 		return netRetrySleep(d, failing) // đang mất kết nối → thử lại sớm để báo / hết báo đúng lúc
 	}
+	d = offSleep(cfg, d, now) // có 1 lần quét đúng giờ báo ca 2 off
 	if stretched != lastStretched {
 		lastStretched = stretched
 		if stretched {

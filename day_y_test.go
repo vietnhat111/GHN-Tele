@@ -83,9 +83,6 @@ func TestTeachThenUse(t *testing.T) {
 		return last()
 	}
 	f.gemText = strings.ReplaceAll(lessonJSON, `"`, `\"`)
-	if s := say("7", "/day ai hỏi chừng mô về thì là hỏi ca 2 mấy xe"); !strings.Contains(s, "Chỉ chủ app") {
-		t.Error(s)
-	}
 	if s := say("42", "/dạy ai hỏi chừng mô về thì là hỏi ca 2 mấy xe"); !strings.Contains(s, "Em hiểu vầy") {
 		t.Fatal(s)
 	}
@@ -98,13 +95,13 @@ func TestTeachThenUse(t *testing.T) {
 		id = k
 	}
 	teachMu.Unlock()
-	if toast, text := teachCallback(teachPrefix+"ok:"+id, false, now); !strings.Contains(toast, "Chỉ chủ app") || text != "" {
+	if toast, text, _ := teachCallback(teachPrefix+"ok:"+id, false, now); !strings.Contains(toast, "Chỉ chủ app") || text != "" {
 		t.Error("người khác không duyệt được")
 	}
-	if _, text := teachCallback(teachPrefix+"ok:"+id, true, now); !strings.Contains(text, "Đã học") {
+	if _, text, _ := teachCallback(teachPrefix+"ok:"+id, true, now); !strings.Contains(text, "Đã học") {
 		t.Fatal(text)
 	}
-	if _, text := teachCallback(teachPrefix+"ok:"+id, true, now); text != teachNoCallback {
+	if _, text, _ := teachCallback(teachPrefix+"ok:"+id, true, now); text != teachNoCallback {
 		t.Error("bấm 2 lần:", text)
 	}
 	d := loadDict()
@@ -172,4 +169,60 @@ func TestTeachPending(t *testing.T) {
 		t.Error("bài mới nhất phải còn")
 	}
 	teachPend = map[string]lesson{}
+}
+
+// Anh em đề nghị → gửi chủ app kèm lời gốc → duyệt mới nhớ, có tin báo lại.
+func TestTeachSuggest(t *testing.T) {
+	f, cfg := setupAI(t)
+	webRig(t, &cfg)
+	teachPend, teachLast = map[string]lesson{}, map[string]time.Time{}
+	t.Cleanup(func() { teachPend, teachLast = map[string]lesson{}, map[string]time.Time{} })
+	now := time.Now()
+	say := func(text string, at time.Time) []string {
+		f.mu.Lock()
+		f.sent = nil
+		f.mu.Unlock()
+		handleMessage(cfg, &tgIncoming{MessageID: 9, Text: text, From: user("7"), Chat: tgChat{ID: json.RawMessage("-100"), Type: "supergroup"}}, at)
+		aiWG.Wait()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return append([]string(nil), f.sent...)
+	}
+	pend := func() (id string) {
+		for k := range teachPend {
+			id = k
+		}
+		return id
+	}
+	f.gemText = strings.ReplaceAll(strings.Replace(lessonJSON, `"thay":1`, `"thay":0`, 1), `"`, `\"`)
+	s := say("bot ơi từ nay ai hỏi chừng mô về thì là hỏi ca 2 mấy xe", now)
+	if len(s) != 2 || !strings.Contains(s[0], "đề nghị dạy em") || !strings.Contains(s[0], "«từ nay ai hỏi chừng mô về") || !strings.Contains(s[1], "gửi chủ app duyệt rồi") {
+		t.Fatalf("%q", s)
+	}
+	if len(loadDict()) != 0 {
+		t.Fatal("chưa duyệt mà đã nhớ")
+	}
+	if s := say("/day Quảng Bình = QB", now.Add(10*time.Second)); len(s) != 1 || !strings.Contains(s[0], "1 phút nữa") {
+		t.Errorf("%q", s)
+	}
+	_, text, back := teachCallback(teachPrefix+"ok:"+pend(), true, now)
+	if !strings.Contains(text, "Đã học") || back == nil || back.Ask.Msg != 9 || back.Ask.At.chat != "-100" || !strings.Contains(back.Text, "duyệt rồi") {
+		t.Fatalf("%s %+v", text, back)
+	}
+	n := len(loadDict())
+	if s := say("/day Quảng Bình = QB", now.Add(2*time.Minute)); len(s) != 2 || len(loadDict()) != n { // dạy từ cũng phải duyệt
+		t.Errorf("%q", s)
+	}
+	if _, _, back = teachCallback(teachPrefix+"no:"+pend(), true, now); back == nil || !strings.Contains(back.Text, "chưa duyệt") || len(loadDict()) != n {
+		t.Errorf("%+v", back)
+	}
+	for i := 0; i < teachPerUser; i++ {
+		teachPut(lesson{Ask: &teachAsk{UID: "7"}}, now)
+	}
+	if teachAllow("7", now.Add(time.Hour)) == "" || teachAllow("8", now.Add(time.Hour)) != "" {
+		t.Error("mỗi người chỉ được mấy bài chờ duyệt")
+	}
+	if s := say("/boday 1", now.Add(time.Hour)); !strings.Contains(s[0], "Chỉ chủ app") || len(loadDict()) != n {
+		t.Errorf("anh em không xoá được bài: %q", s)
+	}
 }

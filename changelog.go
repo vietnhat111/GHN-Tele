@@ -22,6 +22,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.127.0",
+		New: []string{
+			"🚫 12:30 mà ca 2 vẫn không có xe nào thì bot tự báo nhóm «CA 2 HÔM NAY OFF», không chuông, mỗi ngày 1 lần. GHN trả thiếu hoặc xe vừa mất chưa chắc thì đợi, tới 14:30 vẫn chưa chắc thì thôi.",
+			"🔔 Đã báo off mà sau đó có xe thì bot báo lại «CA 2 CÓ XE LẠI», có chuông.",
+			"🎓 Anh em trong nhóm đề nghị dạy bot được bằng /day hoặc «bot ơi từ nay… thì…». Bot gửi chủ app duyệt bằng nút, duyệt xong mới nhớ và báo lại người đề nghị.",
+		},
+		Team: []string{
+			"🚫 12:30 mà ca 2 không có xe thì em tự báo ca 2 off, có xe lại em báo ngay",
+			"🎓 Em hiểu sai câu nào thì trả lời vào câu đó, gõ /day kèm ý đúng. Chủ app duyệt là em nhớ",
+		},
+	},
 	{Ver: "2.126.0",
 		New: []string{
 			"🎓 Dạy bot bằng lời thường: gõ /day rồi nói sao cũng được, bot nói lại điều đã hiểu, bấm ✅ mới nhớ. Dạy được cả quy tắc «khi… thì…».",
