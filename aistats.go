@@ -106,6 +106,9 @@ func aiRecordUser(name string, now time.Time) {
 // aiQuotaWatch: gọi sau mỗi lượt dùng — tới 80% hoặc hết lượt thì báo chủ app (mỗi mốc 1 lần/ngày).
 func aiQuotaWatch(provider string, used, limit int, now time.Time) {
 	name := map[string]string{"gemini": "Gemini", "claude": "Claude", "groq": "Groq"}[provider]
+	if name == "" { // bộ đếm nội bộ, không phải lượt AI trả lời
+		return
+	}
 	var key, msg string
 	switch {
 	case used >= limit:

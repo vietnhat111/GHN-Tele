@@ -30,7 +30,7 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		"generationConfig": map[string]interface{}{"maxOutputTokens": max(r.MaxToken, 8192),
 			"thinkingConfig": geminiThinking(g.model)},
 	}
-	if r.Patient {
+	if r.Patient || r.Think {
 		body["generationConfig"].(map[string]interface{})["thinkingConfig"] = geminiThinkMore(g.model)
 	}
 	url := geminiBase + "/v1beta/models/" + g.model + ":generateContent"
@@ -41,6 +41,9 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 		}
 	}
 	timeout := geminiTimeout
+	if r.Think {
+		timeout = geminiSearchTimeout
+	}
 	if r.Patient {
 		timeout = geminiPatientWait
 	}

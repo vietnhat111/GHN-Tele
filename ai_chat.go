@@ -255,9 +255,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			webQ = lq // "hôm nay về con gì" sau giờ quay → tra kết quả xổ số
 			req.Search, req.MustWeb = true, true
 		}
-		if lucky := luckyBlock(q, m.From.display(), start); lucky != "" {
+		lucky := false
+		if lb := luckyBlock(q, m.From.display(), start); lb != "" {
+			lucky = true
 			// xin "con số đẹp" cho vui → đưa số may mắn, không đi tra kết quả xổ số
-			req.Prompt, req.Short = lucky+"\n"+req.Prompt, lucky+"\n"+req.Short
+			req.Prompt, req.Short = lb+"\n"+req.Prompt, lb+"\n"+req.Short
 			req.Search, req.MustWeb = false, false
 		}
 		if isWeatherQ(q) {
@@ -265,7 +267,13 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 				req.Prompt, req.Short = wb+"\n"+req.Prompt, wb+"\n"+req.Short
 			}
 		}
-		if req.Search && !isWeatherQ(q) || req.MustWeb {
+		// đọc ý câu hỏi rồi mới quyết có tra web không; giá vàng, xổ số… đã có câu tìm viết sẵn thì khỏi
+		turn := webTurn{cfg: cfg, q: q, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
+			askLine: aiAskLine(m.From.display(), owner, q), near: chatRecent(chatID, planChatLines, planChatChars, start)}
+		if turn.fits(lucky || webQ != q || img != nil) {
+			req = turn.before(req)
+			lean = turn.found != nil
+		} else if req.Search && !isWeatherQ(q) || req.MustWeb {
 			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra
 			wb, note := webLookup(cfg, webQ, start)
 			if wb != "" {
@@ -295,7 +303,10 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		if err == nil && !lean && !isWeatherQ(q) {
 			ans = recheckClocks(cfg, req, q, force, start, ans)
 		}
-		if err == nil && hn != "" {
+		if err == nil {
+			ans, who = turn.after(req, ans, who)
+		}
+		if err == nil && hn != "" && turn.found == nil {
 			ans = hueRecheck(cfg, req, q, said, force, start, ans)
 		}
 		switch {
@@ -440,7 +451,7 @@ func webDiagReport(cfg Config, q string, notes []string, now time.Time) {
 }
 
 // noWebAnswer: câu cần số liệu trên mạng mà không AI nào tra được → nói thật, KHÔNG đưa con số (AI không tra web hay bịa số + bịa nguồn).
-const noWebAnswer = "Dạ, câu này cần số liệu mới trên mạng mà hiện em chưa tra web được, nên em không dám đưa con số kẻo sai 😅 Anh xem giúp trên trang chính thức (giá vàng: sjc.com.vn, tỷ giá: app ngân hàng) nha."
+const noWebAnswer = "Dạ, câu này cần tin mới trên mạng mà hiện em chưa tra web được, nên em không dám nói đại kẻo sai 😅"
 
 // AI nào không tra web được (gói miễn phí, tài khoản không có model) → nghỉ thử 6 tiếng cho đỡ tốn lượt.
 var (

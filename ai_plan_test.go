@@ -1,0 +1,243 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestSearchOrder(t *testing.T) {
+	for _, q := range []string{"Tra đi, cuba bị mỹ gõ đầu sao rồi", "tra di", "tìm giúp anh lịch SEA Games", "search coi", "lên mạng coi thử", "check tin Ukraine", "Google giùm cái"} {
+		if !searchOrder(q) {
+			t.Errorf("%q là bảo tra", q)
+		}
+	}
+	for _, q := range []string{"sắp đập nhau chưa", "tra đơn GRLTST01", "tra giúp đơn này", "kiểm tra xe tới chưa", "thanh tra tới kho", "uống trà đi", "kiểm tra lại giúp anh", "điều tra lại đi", "GRLTST01 tra giúp"} {
+		if searchOrder(q) {
+			t.Errorf("%q không phải bảo tra web", q)
+		}
+	}
+}
+
+func TestPlanParse(t *testing.T) {
+	p, ok := planParse("```json\n" + `{"hoi":"Mỹ và Cuba có sắp xung đột quân sự không?","tra":true,"vi":"Mỹ Cuba xung đột quân sự 0900000001 GRLTST01","en":"US Cuba military conflict","moi":"tuần"}` + "\n```")
+	if !ok || !p.Search || p.Vi != "Mỹ Cuba xung đột quân sự" || p.En != "US Cuba military conflict" || p.Range != "week" || !strings.Contains(p.Ask, "Cuba") {
+		t.Errorf("%+v %v", p, ok)
+	}
+	for _, s := range []string{"", "không biết", `{"hoi":"x"}`, `{"tra":"có"}`, "}{"} {
+		if _, ok := planParse(s); ok {
+			t.Errorf("%q phải bị bỏ qua", s)
+		}
+	}
+	if q := scrubQuery("iPhone17 COVID19 SEA Games 33 giá 2026"); q != "iPhone17 COVID19 SEA Games 33 giá 2026" {
+		t.Error("xoá nhầm:", q)
+	}
+}
+
+func TestChooseSearch(t *testing.T) {
+	yes, no := webPlan{Search: true}, webPlan{}
+	for _, c := range []struct {
+		order, must, live, planned bool
+		p                          webPlan
+		search, need               bool
+	}{
+		{true, false, false, true, no, true, true},   // bảo tra là tra
+		{false, true, false, true, no, true, true},   // «tin tức…» vẫn bắt buộc
+		{false, false, true, true, no, false, false}, // «hôm nay mệt ghê»: AI biết là tám
+		{false, false, false, true, yes, true, false},
+		{false, false, true, false, no, true, false}, // AI đọc ý hỏng → dò từ khoá như cũ
+	} {
+		if s, n := chooseSearch(c.order, c.must, c.live, c.planned, c.p); s != c.search || n != c.need {
+			t.Errorf("%+v: %v %v", c, s, n)
+		}
+	}
+}
+
+func TestPlanQueries(t *testing.T) {
+	q := planQueries(webPlan{Vi: "Mỹ Cuba", En: "US Cuba", Range: "week"}, "", "")
+	if len(q) != 2 || q[0].Country != "" || !q[1].News || !q[0].Basic || !q[1].Basic {
+		t.Errorf("chuyện nước ngoài: %+v", q)
+	}
+	if q = planQueries(webPlan{Vi: "nghỉ Tết 2027"}, "", ""); len(q) != 1 || q[0].Country != webHome {
+		t.Errorf("chuyện trong nước: %+v", q)
+	}
+	if q = planQueries(webPlan{}, "bot ơi tra đi", "Cuba đang gặp khó khăn kinh tế"); len(q) != 1 || q[0].Query != "Cuba đang gặp khó khăn kinh tế" {
+		t.Errorf("không có AI đọc ý thì lấy theo tin đang trả lời: %+v", q)
+	}
+	if q = planQueries(webPlan{}, "tra đi", ""); q != nil {
+		t.Errorf("không có gì để tìm: %+v", q)
+	}
+}
+
+func TestStaleAndSources(t *testing.T) {
+	for _, s := range []string{"Em chưa có thông tin mới nhất về vụ này.", "Kiến thức của em chỉ đến năm 2025", "em có thể tra cứu trên các trang tin quốc tế"} {
+		if !staleAnswer(s) {
+			t.Errorf("%q: phải đi tra", s)
+		}
+	}
+	if staleAnswer("Dạ chưa có xe nào tới anh.") || staleAnswer("Chưa có số này trong dữ liệu kho.") {
+		t.Error("câu về kho không phải đi tra")
+	}
+	now := time.Date(2026, 12, 29, 10, 24, 0, 0, time.Local)
+	f := []webFound{{Hits: []webHit{{URL: "https://www.bbc.com/a"}, {URL: "https://bbc.com/b"}, {URL: "https://tuoitre.vn/c"}}}}
+	if s := withSources("Chưa có dấu hiệu.", f, now); s != "Chưa có dấu hiệu.\n\n🔎 Em đọc ở: bbc.com, tuoitre.vn · 10:24 29/12" {
+		t.Error(s)
+	}
+	if s := "Theo tuoitre.vn thì chưa."; withSources(s, f, now) != s {
+		t.Error("đã ghi nguồn thì thôi")
+	}
+	if s := dropPromises("Cuba đang khó khăn. Nếu muốn biết tin tức chi tiết hơn (ví dụ: số liệu), em có thể tra cứu trên các trang tin quốc tế như BBC. 🌍"); strings.Contains(s, "BBC") {
+		t.Error("còn câu hứa suông:", s)
+	}
+}
+
+// webRig: Tavily giả, ghi lại các câu tìm.
+func webRig(t *testing.T, cfg *Config) (asked func() []map[string]interface{}) {
+	var mu sync.Mutex
+	var l []map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var q map[string]interface{}
+		_ = json.Unmarshal(b, &q)
+		mu.Lock()
+		l = append(l, q)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"results":[{"title":"Tin thử","url":"https://bao.example/a","content":"Nội dung thử","published_date":"2026-12-28"}]}`))
+	}))
+	old := tavilyBase
+	tavilyBase, webCache, webOffUntil = srv.URL, map[string]webCached{}, map[string]time.Time{}
+	t.Cleanup(func() { srv.Close(); tavilyBase, webCache = old, map[string]webCached{} })
+	k, _ := sealSecret("tvly-test-key-1234567890")
+	g, _ := sealSecret("AIzaGEMINI-test-key-1234567890")
+	cfg.TavilyKey, cfg.GeminiKey, cfg.AIEnabled = k, g, true
+	_ = saveCfg(*cfg)
+	return func() []map[string]interface{} {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]map[string]interface{}(nil), l...)
+	}
+}
+
+// Đúng đoạn chat ở nhóm: trả lời vào tin nói về Cuba bằng câu cụt → bot hiểu, tra, trả lời theo kết quả.
+func TestAskFollowUpSearches(t *testing.T) {
+	f, cfg := setupAI(t)
+	asked := webRig(t, &cfg)
+	f.gemText = "Chưa có dấu hiệu xung đột."
+	prompt := ""
+	planAsk = func(_ Config, p string, _ time.Time) (string, error) {
+		prompt = p
+		return `{"hoi":"Mỹ và Cuba có sắp xung đột không?","tra":true,"vi":"Mỹ Cuba xung đột","en":"US Cuba conflict","moi":"tuan"}`, nil
+	}
+	m := &tgIncoming{MessageID: 9, Text: "Sắp đập nhau chuwq", From: user("42"), Chat: tgChat{ID: json.RawMessage("-100"), Type: "supergroup"},
+		ReplyTo: &tgIncoming{MessageID: 8, Text: "Mỹ vẫn duy trì áp lực kinh tế lên Cuba", From: &tgUser{ID: json.RawMessage("999"), IsBot: true}}}
+	if !maybeAI(cfg, m, time.Now()) {
+		t.Fatal("trả lời tin của bot là đang hỏi bot")
+	}
+	aiWG.Wait()
+	if !strings.Contains(prompt, "áp lực kinh tế lên Cuba") || !strings.Contains(prompt, "Sắp đập nhau") {
+		t.Error("AI đọc ý phải thấy tin đang được trả lời:", prompt)
+	}
+	if q := asked(); len(q) != 2 {
+		t.Fatalf("phải tìm 2 câu: %+v", q)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !strings.Contains(f.lastGem, "Nội dung thử") || !strings.Contains(f.lastGem, "CÁCH TRẢ LỜI") || !strings.Contains(f.lastGem, "áp lực kinh tế") || strings.Contains(f.lastGem, "[DỮ LIỆU KHO —") {
+		t.Error("câu đưa AI trả lời:", f.lastGem)
+	}
+	if n := len(f.sent); n != 1 || !strings.Contains(f.sent[0], "Chưa có dấu hiệu") || !strings.Contains(f.sent[0], "Em đọc ở: bao.example") {
+		t.Errorf("%q", f.sent)
+	}
+}
+
+// Tám chuyện thì không tra. AI tự nhận chưa có tin mới thì tự tra rồi trả lời lại.
+func TestAskChatAndSecondTry(t *testing.T) {
+	f, cfg := setupAI(t)
+	asked := webRig(t, &cfg)
+	planAsk = func(Config, string, time.Time) (string, error) {
+		return `{"hoi":"","tra":false,"vi":"","en":"","moi":""}`, nil
+	}
+	ask := func(text string) {
+		maybeAI(cfg, &tgIncoming{MessageID: 9, Text: text, From: user("42"), Chat: tgChat{ID: json.RawMessage("42"), Type: "private"}}, time.Now())
+		aiWG.Wait()
+	}
+	f.gemText = "Dạ mệt thì nghỉ chút anh."
+	ask("bot ơi hôm nay mệt ghê")
+	if q := asked(); len(q) != 0 {
+		t.Errorf("tám chuyện không được tốn lượt tra: %+v", q)
+	}
+	f.gemText = "Em chưa có thông tin mới nhất về chuyện này."
+	ask("bot ơi hãng đó ra máy mới chưa")
+	if q := asked(); len(q) != 1 {
+		t.Errorf("AI nhận chưa có tin mới thì phải tra: %+v", q)
+	}
+	if f.gemini != 3 {
+		t.Errorf("trả lời lại đúng 1 lần, Gemini gọi %d lần", f.gemini)
+	}
+}
+
+// Hết lượt tự tra trong ngày: câu thường thì thôi, bảo tra thẳng vẫn tra.
+func TestAskAutoLimit(t *testing.T) {
+	f, cfg := setupAI(t)
+	asked := webRig(t, &cfg)
+	f.gemText = "Dạ."
+	planAsk = func(Config, string, time.Time) (string, error) {
+		return `{"hoi":"x","tra":true,"vi":"tin thử","en":"","moi":""}`, nil
+	}
+	now := time.Now()
+	for aiUse(useWebAuto, webAutoDaily, now) {
+	}
+	turn := webTurn{cfg: cfg, q: "chuyện đó sao rồi", now: now}
+	if !turn.fits(false) {
+		t.Fatal("phải đọc ý")
+	}
+	if r := turn.before(aiRequest{Prompt: "P", Short: "S"}); r.Search || !strings.Contains(r.Prompt, noFreshNote) || len(asked()) != 0 {
+		t.Errorf("%+v", r)
+	}
+	turn = webTurn{cfg: cfg, q: "tra đi", order: true, now: now}
+	turn.fits(false)
+	if r := turn.before(aiRequest{Prompt: "P", Short: "S"}); turn.found == nil || !strings.Contains(r.Prompt, "KẾT QUẢ TRA WEB") || len(asked()) != 1 {
+		t.Errorf("bảo tra thì vẫn tra: %+v", r)
+	}
+	for q, want := range map[string]bool{"giá vàng hôm nay": false, "vì sao giá vàng tăng": true, "mai trời mưa không": false} {
+		w := webTurn{q: q, now: now}
+		if w.fits(false) != want {
+			t.Error(q)
+		}
+	}
+}
+
+// Đọc ý câu hỏi: Groq hỏng thì sang Gemini Lite; cả hai hỏng thì báo lỗi để dùng cách cũ.
+func TestPlanAskFallback(t *testing.T) {
+	real := planAsk
+	_, cfg := setupAI(t)
+	planAsk = real
+	webRig(t, &cfg)
+	hit := 0
+	q := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit++
+		w.WriteHeader(429)
+	}))
+	defer q.Close()
+	old := groqBase
+	groqBase = q.URL
+	defer func() { groqBase = old }()
+	k, _ := sealSecret("gsk_groq-key-123456789")
+	cfg.GroqKey = k
+	now := time.Now()
+	if s, err := planAsk(cfg, "x", now); err != nil || !strings.Contains(s, "Hôm nay 1 xe") {
+		t.Errorf("%q %v", s, err)
+	}
+	if _, _ = planAsk(cfg, "x", now); hit != 1 {
+		t.Errorf("Groq vừa hỏng thì nghỉ một lát, gọi %d lần", hit)
+	}
+	if _, err := planAsk(Config{}, "x", now); !errors.Is(err, errNoPlan) {
+		t.Error(err)
+	}
+}

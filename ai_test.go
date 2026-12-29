@@ -181,6 +181,9 @@ func setupAI(t *testing.T) (*aiFake, Config) {
 		chatData = nil
 		chatMu.Unlock()
 	})
+	oldPlan := planAsk // đọc ý câu hỏi có test riêng (ai_plan_test.go)
+	planAsk = func(Config, string, time.Time) (string, error) { return "", errNoPlan }
+	t.Cleanup(func() { planAsk = oldPlan })
 	botSelf.ID, botSelf.User = "999", "BaoCaoxebot"
 	oldWait, oldGap, oldYield := aiRetryWait, aiGroupGap, aiYieldMax
 	aiRetryWait, aiGroupGap, aiYieldMax = 0, 0, 0

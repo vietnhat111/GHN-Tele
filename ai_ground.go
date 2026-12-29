@@ -155,7 +155,7 @@ func ungroundedClocks(ans, ground string) []string {
 	return bad
 }
 
-var promiseRe = regexp.MustCompile(`(?i)(sẽ báo (ngay|lại|liền)|em sẽ báo|có cập nhật (mới )?(thì |là )?em|khi có (thông tin|cập nhật)|sẽ cập nhật (cho|ngay)|báo lại cho (anh|chị|bạn))`)
+var promiseRe = regexp.MustCompile(`(?i)(sẽ báo (ngay|lại|liền)|em sẽ báo|có cập nhật (mới )?(thì |là )?em|khi có (thông tin|cập nhật)|sẽ cập nhật (cho|ngay)|báo lại cho (anh|chị|bạn)|em có thể (tra|tìm)[^.!?\n]*(mạng|web|trang|báo|cập nhật|thêm)|nếu [^.!?\n]{0,12}muốn (biết|xem|tìm hiểu) (thêm|chi tiết|tin))`)
 
 // dropPromises: thuần — bỏ câu hứa hão. Bỏ hết thì giữ nguyên câu cũ.
 func dropPromises(ans string) string {

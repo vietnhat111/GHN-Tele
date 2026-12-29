@@ -22,6 +22,18 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.122.0",
+		New: []string{
+			"🧭 Trợ lý hiểu câu cụt: đọc tin đang được trả lời và đoạn chat để biết anh em hỏi gì, rồi tự quyết có cần tra web không.",
+			"🔎 Bảo «tra đi», «tìm giúp», «search» là tra thật. Chuyện thời sự, giá cả, thể thao… tự tra dù không có chữ «tin tức». Chuyện nước ngoài tìm cả báo tiếng Việt lẫn tiếng Anh.",
+			"📚 Câu cần tra: trả lời thẳng trước, rồi các ý chính kèm ngày, bối cảnh và nguồn. Viết tiếng phổ thông.",
+			"🔋 Mỗi ngày bot tự tra tối đa 15 câu để không hết lượt miễn phí; bảo tra thẳng thì không tính vào đó.",
+		},
+		Fixed: []string{
+			"Hết kiểu nói «em có thể tra cứu trên…» rồi không tra. AI tự nhận chưa có tin mới thì bot tra rồi trả lời lại.",
+			"Câu có tra web trước đây quên mất tin đang được trả lời.",
+		},
+	},
 	{Ver: "2.121.3",
 		Fixed: []string{
 			"▶️ Bỏ việc tự dừng danh sách khi 2 tem liền máy in chưa báo xong, tránh dừng nhầm. Máy in báo tắt, hết giấy, kẹt giấy thì vẫn dừng như trước.",

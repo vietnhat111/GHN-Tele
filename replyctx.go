@@ -25,6 +25,14 @@ func replyContext(text string, fromBot bool, who string) string {
 	return "[ĐANG TRẢ LỜI TIN CỦA " + who + ": «" + clip(text, replyCtxMax) + "»] — hiểu câu hỏi theo ngữ cảnh tin này.\n"
 }
 
+// repliedText: chữ của tin đang được trả lời.
+func repliedText(m *tgIncoming) string {
+	if m == nil || m.ReplyTo == nil {
+		return ""
+	}
+	return strings.TrimSpace(m.ReplyTo.Text + " " + m.ReplyTo.Caption)
+}
+
 // replyContextOf: ngữ cảnh từ tin Telegram đang được trả lời.
 func replyContextOf(m *tgIncoming) string {
 	if m == nil || m.ReplyTo == nil {

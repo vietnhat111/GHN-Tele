@@ -234,7 +234,7 @@ func TestTavilyLookupFeedsAI(t *testing.T) {
 	if qs := webQueries("giá vàng 18K hôm nay", now); len(qs) != 1 || !strings.HasPrefix(qs[0].Query, "giá vàng 18K") {
 		t.Errorf("hỏi rõ loại thì giữ câu hỏi: %+v", qs)
 	}
-	if qs := webQueries("bot ơi tối nay Việt Nam đá với ai", now); len(qs) != 1 || qs[0].Topic != "" || !qs[0].Fresh {
+	if qs := webQueries("bot ơi tối nay Việt Nam đá với ai", now); len(qs) != 1 || qs[0].Topic != "" || qs[0].Range != webWeek {
 		t.Errorf("câu chung: %+v", qs)
 	}
 	if !strings.Contains(blk, "— Chủ đề: giá vàng —") || !strings.Contains(blk, "ĐƯA SỐ MỚI NHẤT") {

@@ -26,15 +26,20 @@ type webHit struct {
 
 var errSearchQuota = errors.New("hết lượt tra web tháng này")
 
-// tavilySearch: tìm trên web, kèm câu tóm tắt của Tavily. country trống → không giới hạn nước; fresh → chỉ lấy bài trong tuần.
-func tavilySearch(key, query, country string, fresh bool) ([]webHit, string, error) {
-	// advanced (2 lượt/lần): lấy đúng đoạn có con số trong trang thay vì đoạn giới thiệu chung
-	body := map[string]interface{}{"query": query, "search_depth": "advanced", "max_results": 4, "topic": "general"}
-	if country != "" {
-		body["country"] = country
+// tavilySearch: tìm trên web, kèm câu tóm tắt của Tavily.
+func tavilySearch(key string, q webQ) ([]webHit, string, error) {
+	// advanced (2 lượt/lần): lấy đúng đoạn có con số trong trang. basic (1 lượt): đủ cho tin tức, lấy được nhiều bài hơn
+	body := map[string]interface{}{"query": q.Query, "search_depth": "advanced", "max_results": 4, "topic": "general", "include_published_date": true}
+	if q.Basic {
+		body["search_depth"], body["max_results"] = "basic", 6
 	}
-	if fresh {
-		body["time_range"] = "week"
+	if q.News {
+		body["topic"] = "news"
+	} else if q.Country != "" { // chỉ kiểu tìm chung mới nhận tên nước
+		body["country"] = q.Country
+	}
+	if q.Range != "" {
+		body["time_range"] = q.Range
 	}
 	hdr := map[string]string{"Authorization": "Bearer " + key}
 	code, data, err := httpJSONTimeout("POST", tavilyBase+"/search", hdr, body, tavilyTimeout)
@@ -44,8 +49,9 @@ func tavilySearch(key, query, country string, fresh bool) ([]webHit, string, err
 	switch {
 	case code == 432 || code == 433:
 		return nil, "", errSearchQuota
-	case (code == 400 || code == 422) && country != "":
-		return tavilySearch(key, query, "", fresh) // nước không hợp lệ → tìm chung
+	case (code == 400 || code == 422) && q.Country != "":
+		q.Country = ""
+		return tavilySearch(key, q) // nước không hợp lệ → tìm chung
 	case code != 200:
 		return nil, "", aiHTTPError{code, clip(string(data), 160)}
 	}
@@ -56,8 +62,9 @@ func tavilySearch(key, query, country string, fresh bool) ([]webHit, string, err
 	if err := json.Unmarshal(data, &r); err != nil {
 		return nil, "", err
 	}
-	if len(r.Results) == 0 && fresh {
-		return tavilySearch(key, query, country, false) // tuần này không có bài → bỏ lọc ngày
+	if len(r.Results) == 0 && q.Range != "" {
+		q.Range = ""
+		return tavilySearch(key, q) // khoảng này không có bài → bỏ lọc ngày
 	}
 	return r.Results, r.Answer, nil
 }
@@ -91,10 +98,22 @@ func cleanQ(q string) string {
 	return q
 }
 
+const (
+	webHome = "vietnam"
+	webWeek = "week"
+)
+
+// webQ: 1 câu tìm kiếm.
 type webQ struct {
 	Topic, Query string
-	Fresh        bool
+	Range        string // chỉ lấy bài trong day, week, month, year; rỗng = không giới hạn
+	Country      string // ưu tiên nguồn của nước nào; rỗng = khắp nơi
+	News         bool   // chỉ báo chí
+	Basic        bool   // tìm nhanh, tốn 1 lượt thay vì 2
 }
+
+// key: để nhớ kết quả; cùng chữ mà khác khoảng thời gian là câu khác.
+func (q webQ) key() string { return q.Query + "|" + q.Range }
 
 // webQueries: câu hỏi → các câu tìm kiếm. Hỏi nhiều chủ đề một lúc (giá vàng + giá xăng) → tìm riêng từng chủ đề (tối đa 3).
 // Không gắn ngày cụ thể vào câu tìm (sau nửa đêm chưa có số của ngày mới) — tìm "mới nhất", AI ghi ngày của số liệu.
@@ -108,14 +127,17 @@ func webQueries(q string, now time.Time) []webQ {
 			continue
 		}
 		seen[h[1]] = true
-		out = append(out, webQ{Topic: h[0], Query: h[0] + " hôm nay mới nhất " + h[1], Fresh: true})
+		out = append(out, webQ{Topic: h[0], Query: h[0] + " hôm nay mới nhất " + h[1], Range: webWeek, Country: webHome})
 	}
 	if len(out) == 1 && hasAny(q, strings.Fields(strings.ToLower(webHintOf(out[0].Topic)[2]))) {
 		out[0].Query = q + " hôm nay mới nhất" // người hỏi đã nêu rõ loại (18K, yên…) → giữ câu của họ
 	}
 	if len(out) == 0 {
-		fresh := hasAny(q, []string{"hôm nay", "bây giờ", "hiện tại", "hiện nay", "mới nhất", "tối nay", "hôm qua", "tuần này"})
-		out = append(out, webQ{Query: clip(q, 300), Fresh: fresh})
+		wq := webQ{Query: clip(q, 300), Country: webHome}
+		if hasAny(q, []string{"hôm nay", "bây giờ", "hiện tại", "hiện nay", "mới nhất", "tối nay", "hôm qua", "tuần này"}) {
+			wq.Range = webWeek
+		}
+		out = append(out, wq)
 	}
 	return out
 }
@@ -154,6 +176,13 @@ func webBlock(found []webFound, now time.Time) string {
 		"(giá vàng → vàng miếng SJC và vàng nhẫn 9999, cả giá MUA VÀO lẫn BÁN RA; tỷ giá → USD/VND mua–bán; giá xăng → RON 95, E5 RON 92). " +
 		"Giá vàng ghi theo triệu đồng/lượng (1 lượng = 10 chỉ; 13.530.000 đồng/chỉ = 135,3 triệu/lượng). " +
 		"Hỏi mấy chủ đề thì trả lời đủ từng chủ đề, mỗi chủ đề 1–2 dòng. Trả lời ngắn gọn, vào thẳng con số.]\n")
+	b.WriteString(webHitsText(found, 4, 600))
+	return b.String()
+}
+
+// webHitsText: thuần — các bài tìm được, mỗi câu tìm lấy tối đa hits bài, mỗi bài chars chữ.
+func webHitsText(found []webFound, hits, chars int) string {
+	var b strings.Builder
 	for _, f := range found {
 		if f.Topic != "" {
 			b.WriteString("— Chủ đề: " + f.Topic + " —\n")
@@ -162,12 +191,15 @@ func webBlock(found []webFound, now time.Time) string {
 			b.WriteString("Tóm tắt của công cụ tìm kiếm (đối chiếu với các nguồn bên dưới): " + clip(strings.Join(strings.Fields(a), " "), 500) + "\n")
 		}
 		for i, h := range f.Hits {
+			if i >= hits {
+				break
+			}
 			d := ""
 			if len(h.Date) >= 10 {
 				d = ", " + h.Date[:10]
 			}
 			b.WriteString(fmt.Sprintf("%d. %s (%s%s)\n   %s\n", i+1, clip(strings.TrimSpace(h.Title), 120), hostOf(h.URL), d,
-				clip(strings.Join(strings.Fields(h.Content), " "), 600)))
+				clip(strings.Join(strings.Fields(h.Content), " "), chars)))
 		}
 	}
 	return b.String()
@@ -175,70 +207,19 @@ func webBlock(found []webFound, now time.Time) string {
 
 // webLookup: có key Tavily + câu cần tin mới → khối kết quả ("" nếu không tra được). note: lý do cho chủ app.
 func webLookup(cfg Config, q string, now time.Time) (block string, note string) {
-	key, err := openSecret(cfg.TavilyKey)
-	if err != nil || key == "" {
-		return "", ""
-	}
-	if webOff("tavily", now) {
-		return "", "Tavily: đã hết lượt tra web miễn phí tháng này"
-	}
-	var found []webFound
-	qs := webQueries(q, now)
-	type res struct {
-		hits []webHit
-		ans  string
-		err  error
-	}
-	rs := make([]res, len(qs))
-	var wg sync.WaitGroup
-	for i, wq := range qs { // các chủ đề tìm song song cho nhanh
-		wg.Add(1)
-		go func(i int, wq webQ) {
-			defer wg.Done()
-			defer func() {
-				if r := recover(); r != nil {
-					rs[i].err = fmt.Errorf("lỗi nội bộ: %v", r)
-				}
-			}()
-			if h, ok := webCacheGet(wq.Query, now); ok {
-				rs[i].hits = h
-				return
-			}
-			rs[i].hits, rs[i].ans, rs[i].err = tavilySearch(key, wq.Query, "vietnam", wq.Fresh)
-			if rs[i].err == nil && len(rs[i].hits) > 0 {
-				webCachePut(wq.Query, rs[i].hits, now)
-			}
-		}(i, wq)
-	}
-	wg.Wait()
-	for i, wq := range qs {
-		hits, ans, err := rs[i].hits, rs[i].ans, rs[i].err
-		switch {
-		case errors.Is(err, errSearchQuota):
-			setWebOff("tavily", now)
-			note = "Tavily: hết lượt tra web miễn phí tháng này (1.000 lượt/tháng)"
-		case err != nil:
-			logf("[web] Tavily lỗi: %v", err)
-			note = "Tavily lỗi: " + clip(err.Error(), 160)
-		case len(hits) == 0:
-			note = "Tavily không tìm thấy kết quả cho: " + clip(wq.Query, 80)
-		default:
-			logf("[web] Tavily: %d kết quả cho %q", len(hits), clip(wq.Query, 80))
-			found = append(found, webFound{Topic: wq.Topic, Answer: ans, Hits: hits})
-		}
-	}
-	if len(found) == 0 {
-		return "", note
-	}
-	return webBlock(found, now), ""
+	found, note := webRun(cfg, webQueries(q, now), now)
+	return webBlock(found, now), note
 }
+
+// webTopic: câu hỏi có chủ đề quen (giá vàng, tỷ giá, xổ số…) đã có câu tìm viết sẵn.
+func webTopic(q string, now time.Time) bool { return webQueries(q, now)[0].Topic != "" }
 
 // saveSearchKey: thử key bằng 1 lượt tìm → mã hoá → lưu.
 func saveSearchKey(key string) string {
 	if len(key) < 15 {
 		return "❌ Key có vẻ không đúng (quá ngắn)."
 	}
-	if _, _, err := tavilySearch(key, "giá vàng hôm nay", "vietnam", false); err != nil && !errors.Is(err, errSearchQuota) {
+	if _, _, err := tavilySearch(key, webQ{Query: "giá vàng hôm nay", Country: webHome}); err != nil && !errors.Is(err, errSearchQuota) {
 		var he aiHTTPError
 		if errors.As(err, &he) && (he.Code == 401 || he.Code == 403) {
 			return "❌ Key Tavily bị từ chối. Kiểm tra lại key rồi nhập lại."
@@ -292,7 +273,7 @@ func cmdWebTest(cfg Config, q string, now time.Time) []string {
 	var out []string
 	for _, wq := range webQueries(q, now) {
 		t0 := time.Now()
-		hits, ans, err := tavilySearch(key, wq.Query, "vietnam", wq.Fresh)
+		hits, ans, err := tavilySearch(key, wq)
 		var b strings.Builder
 		b.WriteString("🔎 <b>Câu tìm:</b> " + esc(wq.Query) + fmt.Sprintf("\n⏱ %.1fs · %d kết quả", time.Since(t0).Seconds(), len(hits)))
 		if err != nil {

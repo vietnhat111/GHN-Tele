@@ -16,6 +16,7 @@ var groqBase = "https://api.groq.com/openai/v1"
 const (
 	defGroqModel  = "openai/gpt-oss-120b"
 	defGroqDaily  = 1000
+	thinkTemp     = 0.3 // bám nguồn, bớt bay bổng
 	groqTimeout   = 25 * time.Second
 	groqChatChars = 3000 // Groq miễn phí giới hạn token/phút → gửi ít trò chuyện hơn
 )
@@ -51,6 +52,12 @@ func (g groqAI) ask(r aiRequest) (string, error) {
 	}
 	if strings.Contains(g.model, "gpt-oss") {
 		body["reasoning_effort"] = "low" // nghĩ ít → trả lời nhanh
+		if r.Think {
+			body["reasoning_effort"] = "medium"
+		}
+	}
+	if r.Think {
+		body["temperature"] = thinkTemp
 	}
 	if streamable(r) {
 		if ans, ok, err := g.stream(r, body); ok {
