@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.129.0",
+		New: []string{
+			"👤 Tra tên khách của 1 đơn: /khach MÃ hoặc nhắn «tên khách MÃ». Chỉ chủ app, chỉ trong chat riêng. Tin cấm chuyển tiếp, tự xoá sau 10 phút. Không hiện số điện thoại, không lưu lại.",
+		},
+	},
 	{Ver: "2.128.0",
 		New: []string{
 			"🩹 Bot tự ghi câu bị chê, câu không biết, câu phải hỏi lại. Sau tổng kết mỗi ngày soạn tối đa 5 bài học gửi riêng chủ app, bấm ✅ mới nhớ. Chủ nhật báo tuần này khôn lên hay dở đi.",

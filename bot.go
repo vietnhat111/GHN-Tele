@@ -150,6 +150,7 @@ var botCommands = []struct{ cmd, desc string }{
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
 	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
+	{"khach", "Tên khách của 1 đơn · /khach MÃ"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},
 	{"viec", "Việc em tự làm: nhắc giờ, canh xe"},
 	{"tuhoc", "Tự học: em dở chỗ nào, học được gì"},
@@ -495,6 +496,12 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		if cmd == "" && photoIn(cfg, m, now) { // 📷 ảnh chụp tem → đọc mã, hiện nút in
 			return
 		}
+		if q, _, called := aiTrigger(cfg, m); called && cmd == "" { // "tên khách GRLTST01" → /khach, không qua AI
+			if codes := khachIntent(q); len(codes) > 0 {
+				handleKhach(cfg, m, codes)
+				return
+			}
+		}
 		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
 			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
 			return
@@ -600,6 +607,10 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			return
 		}
 		_ = sendTelegramAt(cfg, t, tokenTraCommand(freshCfg(cfg), args, chatID == cfg.TelegramPersonal), true)
+		return
+	}
+	if cmd == "khach" { // 👤 tên người nhận — chủ app, chat riêng
+		handleKhach(cfg, m, args)
 		return
 	}
 	if cmd == "don" { // 📦 tra đơn — chủ app; anh em trong nhóm kho khi đã bật /don nhom bat
