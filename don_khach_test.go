@@ -40,8 +40,8 @@ func TestDonCardWithKhach(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":88}}`))
 	}))
 	defer srv.Close()
-	oi, ot := intemBase, tgBase
-	intemBase, tgBase = srv.URL, srv.URL
+	oi, ot, oo := intemBase, tgBase, orderInfoBase
+	intemBase, tgBase, orderInfoBase = srv.URL, srv.URL, srv.URL
 	reset := func() {
 		khachMu.Lock()
 		khachHits = nil
@@ -51,7 +51,7 @@ func TestDonCardWithKhach(t *testing.T) {
 		donMu.Unlock()
 	}
 	reset()
-	defer func() { intemBase, tgBase = oi, ot; reset() }()
+	defer func() { intemBase, tgBase, orderInfoBase = oi, ot, oo; tenKhoRestAt.Store(0); reset() }()
 	cfg := Config{Session: "S", LocationID: "22127000", TelegramToken: "T", TelegramChat: "-100", TelegramPersonal: "42", DonGroup: true}
 	_ = saveCfg(cfg)
 	last := func() map[string]interface{} {
@@ -74,7 +74,7 @@ func TestDonCardWithKhach(t *testing.T) {
 	say("42", "/don GRLTST01")
 	p := last()
 	txt := htmlToPlain(p["text"].(string))
-	if !strings.HasPrefix(txt, "📦 GRLTST01 · Đã giao\n👤 Khách <Mẫu>\n📍 ") || strings.Contains(txt, "0900") || p["protect_content"] != true || p["reply_markup"] == nil {
+	if !strings.HasPrefix(txt, "📦 GRLTST01 · Đã giao\n👤 Khách <Mẫu>\n📤 ") || strings.Contains(txt, "0900") || p["protect_content"] != true || p["reply_markup"] == nil {
 		t.Fatalf("%q %v", txt, p)
 	}
 	if l := loadDelLocked(); len(l) != 1 || l[0].Mins != 10 {

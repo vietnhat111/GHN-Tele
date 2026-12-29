@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.133.0",
+		New: []string{
+			"🏬 /don ghi rõ kho gửi, kho giao, đang ở đâu, mỗi ý 1 dòng, kèm tên kho. Bot tự học tên kho từ GHN rồi nhớ luôn; dạy hoặc sửa bằng /kho 1119 = tên kho.",
+			"🧩 /don cautruc MÃ (chủ app, chat riêng): xem trang Thông tin đơn hàng của GHN trả những mục gì. Chỉ có tên mục, không có nội dung.",
+		},
+	},
 	{Ver: "2.132.0",
 		New: []string{
 			"↩️ Trạm in 1.24.0: lúc máy rảnh cũng có dòng «In lại tem cuối» 1, 3 hoặc 5 tem, ngay dưới nút In thử. Bấm thì hỏi lại kèm các mã sẽ in, không hỏi PIN. Chỉ tính tem in qua bot trong 2 giờ gần nhất.",

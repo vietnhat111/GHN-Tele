@@ -197,6 +197,9 @@ func donHub(id, mine string) string {
 	case id == mine:
 		return id + " (kho mình)"
 	}
+	if n := tenKhoName(id); n != "" {
+		return n + " (" + id + ")"
+	}
 	return id
 }
 
@@ -208,19 +211,8 @@ func donText(d donInfo, mine string) string {
 	if d.Status != "" {
 		b.WriteString(" · " + esc(donStatusVi(d.Status)))
 	}
-	var place []string
-	if d.PickID+d.DeliverID != "" {
-		place = append(place, donHub(d.PickID, mine)+" → "+donHub(d.DeliverID, mine))
-	}
-	switch {
-	case d.CurrentID == "" || d.CurrentID == "0":
-	case d.CurrentID == d.DeliverID:
-		place = append(place, "đã về kho giao")
-	default:
-		place = append(place, "đang ở "+donHub(d.CurrentID, mine))
-	}
-	if len(place) > 0 {
-		b.WriteString("\n📍 " + esc(upperFirst(strings.Join(place, " · "))))
+	for _, l := range tenKhoLines(d, mine) {
+		b.WriteString("\n" + esc(l))
 	}
 	if d.ReceiverPay > 0 || d.COD > 0 {
 		b.WriteString("\n💰 Người nhận trả " + vndVi(d.ReceiverPay))
@@ -285,6 +277,7 @@ var donFetchHTTP = func(cfg Config, code string) (donInfo, error) {
 		return d, err
 	}
 	d.COD, d.ReceiverPay, d.CODFail = cod, rcv, codFail
+	tenKhoLearn(cfg, d, time.Now())
 	return d, nil
 }
 

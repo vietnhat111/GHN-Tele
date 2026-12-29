@@ -37,7 +37,7 @@ func TestDonParseAndText(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt := plain(donText(d, "22127000"))
-	for _, want := range []string{"GRLTST01 · Đã giao", "1119 → 22127000 (kho mình) · đã về kho giao"} {
+	for _, want := range []string{"GRLTST01 · Đã giao", "Kho gửi: 1119", "Kho giao: 22127000 (kho mình)", "đã về kho giao"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("thiếu %q:\n%s", want, txt)
 		}
@@ -83,14 +83,17 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 			hits++
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			_, _ = w.Write([]byte(donSample))
+		case orderInfoPath: // hỏi tên kho, không có tên thì /don vẫn hiện mã
+			_, _ = w.Write([]byte(`{}`))
 		default:
 			t.Error("không được gọi API GHN đã từ chối:", r.URL.Path)
 		}
 	}))
 	defer srv.Close()
-	old := intemBase
-	intemBase = srv.URL
-	defer func() { intemBase = old }()
+	old, oldInfo := intemBase, orderInfoBase
+	intemBase, orderInfoBase = srv.URL, srv.URL
+	tenKhoRestAt.Store(0)
+	defer func() { intemBase, orderInfoBase = old, oldInfo; tenKhoRestAt.Store(0) }()
 	donMu.Lock()
 	donCache, donHits, donAny = map[string]donCached{}, nil, time.Time{}
 	donMu.Unlock()
@@ -101,7 +104,7 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLTST01" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
-	want := "📦 GRLTST01 · Đã giao\n📍 1119 → 22127000 (kho mình) · đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · đi xe tải, cồng kềnh\nℹ️ Khai giá 3.000.000đ"
+	want := "📦 GRLTST01 · Đã giao\n📤 Kho gửi: 1119\n📥 Kho giao: 22127000 (kho mình)\n📍 Đang ở: đã về kho giao\n💰 Người nhận trả 2.489.996đ (thu hộ 2.370.000đ)\n⚖️ 16 kg (quy đổi 29,8 kg) · 41×46×79 cm · đi xe tải, cồng kềnh\nℹ️ Khai giá 3.000.000đ"
 	if plain(r) != want {
 		t.Errorf("5 dòng, không có phần GHN từ chối:\n%s", plain(r))
 	}
@@ -163,7 +166,7 @@ func TestDonTextSkipsUnknown(t *testing.T) {
 		t.Errorf("%q", s)
 	}
 	d = donInfo{Code: "GRLTST01", Status: "storing", CurrentID: "1"}
-	if s := plain(donText(d, "1")); s != "📦 GRLTST01 · Đang lưu kho\n📍 Đang ở 1 (kho mình)" {
+	if s := plain(donText(d, "1")); s != "📦 GRLTST01 · Đang lưu kho\n📍 Đang ở: 1 (kho mình)" {
 		t.Errorf("%q", s)
 	}
 }
