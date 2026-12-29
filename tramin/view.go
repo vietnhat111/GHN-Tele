@@ -203,6 +203,9 @@ func (v view) rows() (area box4, n int) {
 		mid = pairH
 	}
 	y := midY + mid + 12 + btnH + 12
+	if len(v.lastCodes()) > 0 {
+		y += backH + 10
+	}
 	if v.busyNow() {
 		y = headY + v.cardH() + 12 + btnH + 12
 	}
@@ -267,6 +270,7 @@ func (v view) compose() []shape {
 			shape{Type: shButton, R: box4{pad + in - 16 - 84, midY + 46, 84, 34}, Text: copyText, Style: stPlain, Act: actCopy})
 	}
 	out = append(out, v.buttons(midY+mid+12, in)...)
+	out = append(out, v.lastRow(midY+mid+12+btnH+10, in)...)
 	return append(append(out, v.list()...), v.foot(in)...)
 }
 

@@ -114,3 +114,34 @@ func TestSplitReal(t *testing.T) {
 		_ = os.WriteFile(os.Getenv("NHAN_OUT")+"/ngan"+string(rune('0'+i))+".png", b, 0o600)
 	}
 }
+
+// Máy rảnh: trạm bấm in lại 2 tem cuối thì in luôn, đúng mã, không nhắn nhóm; mã đã cũ thì bắt xem lại.
+func TestBackWhenIdle(t *testing.T) {
+	r := newListRig(t)
+	listOpen(r.cfg, as("Nhật", "1"), listText{Codes: []string{"GRLA0001", "GRLA0002", "GRLA0003"}}, true, false, time.Now())
+	listWG.Wait()
+	b := boardOf(time.Now())
+	if strings.Join(b.Last, " ") != "GRLA0001 GRLA0002 GRLA0003" || b.Back != 0 || b.Now != nil {
+		t.Fatalf("%+v", b)
+	}
+	n := len(r.log())
+	press := func(codes ...string) {
+		stationOrder(r.cfg, inproto.Cmd{Do: inproto.DoBack, N: len(codes), ID: strings.Join(codes, inproto.BackSep)}, time.Now())
+		listWG.Wait()
+	}
+	press("GRLA0001", "GRLA0002")
+	press("GRLA0009")
+	if len(strings.Fields(r.got())) != 3 || !strings.Contains(boardText, "xem lại") {
+		t.Error("không phải các tem cuối thì không in:", r.got())
+	}
+	press("GRLA0002", "GRLA0003")
+	if r.got() != "GRLA0001 GRLA0002 GRLA0003 GRLA0002 GRLA0003" || !listIdle() {
+		t.Error(r.got())
+	}
+	if strings.Contains(r.log()[n:], "sendMessage") {
+		t.Error("in lại ở trạm thì không nhắn nhóm")
+	}
+	if b := boardOf(time.Now().Add(pastLife + time.Hour)); b.Last != nil {
+		t.Error("quá 2 giờ thì thôi", b.Last)
+	}
+}

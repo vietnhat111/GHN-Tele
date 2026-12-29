@@ -139,3 +139,55 @@ func TestOrderOverHTTP(t *testing.T) {
 		t.Errorf("%+v %v", r, time.Since(start))
 	}
 }
+
+// Máy rảnh: có nút in lại tem cuối, kèm đúng mã để hỏi lại; đang in, đang dừng, mất bot thì không.
+func TestIdleBackRow(t *testing.T) {
+	idle := func(codes ...string) view {
+		v := boardView(false)
+		v.Board = &inproto.Board{Last: codes}
+		return v
+	}
+	btns := func(v view) map[action]shape {
+		m := map[action]shape{}
+		l := v.compose()
+		for _, s := range l {
+			if s.R.X < 0 || s.R.X+s.R.W > viewW || s.R.Y+s.R.H > viewH || s.R.H <= 0 {
+				t.Errorf("ra ngoài: %+v", s)
+			}
+			if s.Type == shButton {
+				if _, dup := m[s.Act]; dup || hitShape(l, s.R.X+s.R.W/2, s.R.Y+s.R.H/2) != s {
+					t.Errorf("nút trùng hay đè nhau: %+v", s)
+				}
+				m[s.Act] = s
+			}
+		}
+		return m
+	}
+	m := btns(idle("A", "B", "C", "D"))
+	if s := m[actBack+3]; s.Arg != "B,C,D" || s.Name != "In lại 3 tem cuối?\n\nB\nC\nD" {
+		t.Errorf("%+v", s)
+	}
+	if m[actBack+1].Arg != "D" || m[actBack+5].Act != 0 || m[actTest].Act == 0 {
+		t.Error("đúng số tem đang có, vẫn còn nút In thử", m)
+	}
+	if btns(idle("A", "B", "C", "D", "E"))[actBack+5].Arg != "A,B,C,D,E" {
+		t.Error("đủ 5 tem")
+	}
+	busy, held, lost := boardView(false), idle("A"), idle("A")
+	busy.Board.Last = []string{"A"}
+	held.Board.Paused = true
+	lost.Linked = false
+	for i, v := range []view{idle(), busy, held, lost} {
+		if btns(v)[actBack+1].Act != 0 {
+			t.Error("không được có nút", i)
+		}
+	}
+	if s := merge(&inproto.Board{Last: []string{"A"}}, []spoolJob{{ID: 1, Doc: "x", Pages: 1}}, false, ""); s.Now == nil {
+		t.Error("đang in thẳng từ máy này thì là bận")
+	}
+	for _, s := range boardView(true).compose() { // lúc dừng: bấm là đặt luôn như cũ, không hỏi
+		if s.Act > actBack && s.Act <= actBack+inproto.BackMax && s.Arg != "" {
+			t.Error("lúc dừng không kèm mã", s)
+		}
+	}
+}

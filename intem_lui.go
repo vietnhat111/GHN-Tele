@@ -77,6 +77,17 @@ func qBack(cfg Config, n int, now time.Time) string {
 	return ""
 }
 
+// backIdle: máy rảnh, in lại mấy tem cuối (2.132.0). codes = các mã người ở trạm đã xem và đồng ý; có tem mới ra xen vào
+// thì không còn là «mấy tem cuối» nữa, để họ xem lại cho chắc.
+func backIdle(cfg Config, codes []string, now time.Time) string {
+	if n := len(codes); n > inproto.BackMax || !slices.Equal(codes, pastLast(n, now)) {
+		return "Vừa có tem mới ra, xem lại rồi bấm lần nữa"
+	}
+	j := &printJob{L: listText{Codes: codes}, Name: stationWho, cfg: cfg, to: chatTarget{chat: cfg.TelegramPersonal}, codes: codes, again: true, quiet: true, back: true}
+	listPut(j, now)
+	return qSubmit(j, true, now)
+}
+
 // ---- tem ngăn
 
 func splitCommand(cfg Config, args []string) string {

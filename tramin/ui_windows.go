@@ -699,7 +699,10 @@ func (u *ui) press(s shape) {
 		u.phoneMenu()
 	default: // phím trên bảng PIN, nút ở từng dòng
 		if a > actBack && a <= actBack+inproto.BackMax {
-			u.send(inproto.Cmd{Do: inproto.DoBack, N: int(a - actBack)}) // không hỏi PIN: người gỡ kẹt giấy phải tự làm được, nhiều nhất 5 tem
+			if s.Arg != "" && !u.ask(s.Name) { // máy rảnh: xem lại các mã rồi mới in
+				return
+			}
+			u.send(inproto.Cmd{Do: inproto.DoBack, N: int(a - actBack), ID: s.Arg}) // không hỏi PIN: người gỡ kẹt giấy phải tự làm được, nhiều nhất 5 tem
 		} else if a >= actFirst {
 			u.order(inproto.DoFirst, s.Arg)
 		} else if a < actRow {

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.132.0",
+		New: []string{
+			"↩️ Trạm in 1.24.0: lúc máy rảnh cũng có dòng «In lại tem cuối» 1, 3 hoặc 5 tem, ngay dưới nút In thử. Bấm thì hỏi lại kèm các mã sẽ in, không hỏi PIN. Chỉ tính tem in qua bot trong 2 giờ gần nhất.",
+		},
+	},
 	{Ver: "2.131.1",
 		New: []string{
 			"⚠️ Gửi lại danh sách vừa in xong chưa tới 10 phút thì bot nhắc rõ ai vừa in, lúc mấy giờ. Vẫn bấm In lại được như cũ.",

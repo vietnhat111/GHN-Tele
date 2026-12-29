@@ -1,5 +1,8 @@
 # Trạm in GHN
 
+## 1.24.0
+- Lúc máy rảnh, dưới nút In thử có dòng «In lại tem cuối: 1, 3, 5 tem». Bấm thì hỏi lại kèm mã, không hỏi PIN. Chỉ tính tem in qua bot trong 2 giờ gần nhất. Cần bot từ 2.132.0.
+
 ## 1.23.1
 - Sửa: khổ giấy có sẵn trong driver đã in đủ 80 × 80 thì dùng luôn khổ đó. Trước đây luôn xin khổ riêng, driver trừ khe giữa hai tem nên vùng in bị hụt, tem bị co nhỏ.
 

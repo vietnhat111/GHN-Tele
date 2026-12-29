@@ -102,6 +102,9 @@ func boardOf(now time.Time) (b inproto.Board) {
 		}
 	}
 	if l = append(l, lines...); len(l) == 0 {
+		if !b.Paused {
+			b.Last = pastLast(inproto.BackMax, now)
+		}
 		return b
 	}
 	if busy || b.Paused {
@@ -180,6 +183,12 @@ func stationOrder(cfg Config, c inproto.Cmd, now time.Time) {
 			boardSay(msg)
 		}
 	case inproto.DoBack:
+		if c.ID != "" { // bấm lúc máy rảnh
+			if msg := backIdle(cfg, strings.Split(c.ID, inproto.BackSep), now); msg != "" {
+				boardSay(msg)
+			}
+			return
+		}
 		if msg := qBack(cfg, c.N, now); msg != "" {
 			boardSay(msg)
 			return

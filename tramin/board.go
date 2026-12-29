@@ -258,15 +258,40 @@ func (v view) jobCard(in int) []shape {
 	if !v.canBack() {
 		return out
 	}
+	return append(out, backRow(x, y+166, w, b.Back, nil)...)
+}
+
+// backRow: dòng «In lại tem cuối: 1 · 3 · 5». have = có mấy tem để in lại. codes khác rỗng (máy rảnh): hỏi lại kèm mã.
+func backRow(x, y, w, have int, codes []string) []shape {
 	const textW, bw, gap = 136, 72, 8
-	out = append(out, shape{Type: shText, R: box4{x, y + 166, textW, backH}, Text: "In lại tem cuối:"})
+	out := []shape{{Type: shText, R: box4{x, y, textW, backH}, Text: "In lại tem cuối:"}}
 	for i, n := range backSteps {
-		if n <= b.Back {
-			out = append(out, shape{Type: shButton, R: box4{x + w - (len(backSteps)-i)*(bw+gap) + gap, y + 166, bw, backH}, Text: fmt.Sprintf("%d tem", n), Style: stPlain,
-				Act: actBack + action(n)})
+		if n > have {
+			continue
 		}
+		s := shape{Type: shButton, R: box4{x + w - (len(backSteps)-i)*(bw+gap) + gap, y, bw, backH}, Text: fmt.Sprintf("%d tem", n), Style: stPlain, Act: actBack + action(n)}
+		if len(codes) >= n {
+			l := codes[len(codes)-n:]
+			s.Arg, s.Name = strings.Join(l, inproto.BackSep), fmt.Sprintf("In lại %d tem cuối?\n\n%s", n, strings.Join(l, "\n"))
+		}
+		out = append(out, s)
 	}
 	return out
+}
+
+// lastCodes: máy rảnh thì các mã vừa in qua bot, in lại được. Tem in thẳng từ máy này không có mã nên không tính.
+func (v view) lastCodes() []string {
+	if !v.St.Paired || !v.Linked || v.Board == nil || v.Board.Now != nil || v.Board.Paused || !v.St.Opened || v.St.Printer == "" {
+		return nil
+	}
+	return v.Board.Last
+}
+
+func (v view) lastRow(y, in int) []shape {
+	if l := v.lastCodes(); len(l) > 0 {
+		return backRow(pad, y, in, len(l), l)
+	}
+	return nil
 }
 
 var backSteps = []int{1, 3, inproto.BackMax}
