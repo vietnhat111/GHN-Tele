@@ -22,7 +22,6 @@ const (
 	listTTL       = 2 * time.Hour
 	listKeep      = 300             // số thẻ nhớ cùng lúc
 	listAhead     = 4               // lấy sẵn trước máy in ngần này tem
-	listMute      = 2               // máy in không báo xong ngần này tem liền thì dừng danh sách
 	listEditEvery = 6 * time.Second // Telegram hạn chế sửa tin dồn dập
 	listGiveUp    = 5               // ngần này mã liền không lấy được tem → lỗi chung, dừng
 	listLong      = time.Minute     // in lâu hơn thế thì nhắn tin mới lúc xong
@@ -693,7 +692,7 @@ func listRun(cfg Config, who string, codes []string, step func(done int, code st
 	})
 	defer fetching.Wait()
 	defer close(quit)
-	at, streak, mute := 0, 0, 0 // at: mã kế tiếp cần xử lý; mute: số tem liền máy in không báo xong
+	at, streak := 0, 0 // at: mã kế tiếp cần xử lý
 	for {
 		it, ok := <-ready
 		if !ok {
@@ -737,13 +736,5 @@ func listRun(cfg Config, who string, codes []string, step func(done int, code st
 		res.add(it.shot)
 		at = it.i + 1
 		step(res.Done+res.Queued, code)
-		if mute++; len(r.Queued) == 0 {
-			mute = 0
-		}
-		if mute >= listMute && at < len(codes) { // máy in im lặng: đừng dồn cả danh sách vào hàng đợi
-			res.Rest, res.Halt = codes[at:], true
-			res.Why = fmt.Sprintf("⚠️ %d tem liền máy in không báo xong, em dừng lại. Xem máy in và giấy vừa ra rồi bấm In tiếp.", mute)
-			return res
-		}
 	}
 }

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.121.3",
+		Fixed: []string{
+			"▶️ Bỏ việc tự dừng danh sách khi 2 tem liền máy in chưa báo xong, tránh dừng nhầm. Máy in báo tắt, hết giấy, kẹt giấy thì vẫn dừng như trước.",
+		},
+	},
 	{Ver: "2.121.2",
 		Fixed: []string{
 			"📏 Tem in đủ 80 × 80: dùng đúng khổ giấy có sẵn trong driver, không tự xin khổ khác làm tem bị co.",

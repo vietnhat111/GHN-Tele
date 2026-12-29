@@ -8,31 +8,26 @@ import (
 	"ghn-tele/inproto"
 )
 
-// Máy in không báo xong 2 tem liền: dừng danh sách, giữ phần còn lại. Lẻ tẻ 1 tem, hoặc đúng tem cuối, thì không dừng.
-func TestListStopsWhenPrinterSilent(t *testing.T) {
-	for name, c := range map[string]struct {
-		silent string // mã không báo xong
-		n      int
-		rest   int
-	}{
-		"2 tem liền":    {"GRLT0001 GRLT0002", 6, 3},
-		"cách quãng":    {"GRLT0001 GRLT0003", 6, 0},
-		"2 tem cuối":    {"GRLT0002 GRLT0003", 4, 0},
-		"không tem nào": {"", 4, 0},
-	} {
+// Máy in chưa báo xong thì vẫn in tiếp cả danh sách, chỉ báo số tem cần nhìn lại giấy. Máy in báo lỗi thì mới dừng.
+func TestListKeepsGoingWhenPrinterSilent(t *testing.T) {
+	for name, trouble := range map[string]bool{"im lặng": false, "hết giấy": true} {
 		t.Run(name, func(t *testing.T) {
 			r := newListRig(t)
 			old := stationCall
 			stationCall = func(a string, k inproto.Key, q inproto.Request, w time.Duration) (inproto.Reply, error) {
 				p, err := old(a, k, q, w)
-				p.Queued = q.Op == inproto.OpPrint && c.silent != "" && strings.Contains(c.silent, q.Label)
+				if q.Op == inproto.OpPrint && trouble && q.Label == "GRLT0003" {
+					return inproto.Reply{Msg: "máy in hết giấy"}, nil
+				}
+				p.Queued = q.Op == inproto.OpPrint
 				return p, err
 			}
-			res := listRun(r.cfg, "Nam", codesN(c.n), func(int, string) {}, func(int) string { return "" })
-			if len(res.Rest) != c.rest || res.Halt != (c.rest > 0) || res.Done+res.Queued != c.n-c.rest {
-				t.Errorf("%+v", res)
-			}
-			if c.rest > 0 && (res.Rest[0] != "GRLT0003" || !strings.Contains(res.Why, "không báo xong")) {
+			res := listRun(r.cfg, "Nam", codesN(6), func(int, string) {}, func(int) string { return "" })
+			if trouble {
+				if !res.Halt || len(res.Rest) != 3 || !strings.Contains(res.Why, "hết giấy") {
+					t.Errorf("%+v", res)
+				}
+			} else if res.Halt || res.Queued != 6 || !strings.Contains(listDoneText(res, "Nam"), "6 tem máy in chưa báo xong") {
 				t.Errorf("%+v", res)
 			}
 		})
