@@ -159,7 +159,7 @@ func TestListPrintsWhatGHNReturns(t *testing.T) {
 		t.Error(g)
 	}
 	s := r.log()
-	for _, w := range []string{"3/4 đơn", "GRLTSTCK: 3 tờ", "GRLTSTKK: 2 tờ", "6 tờ", "trang tem trắng", "Mã có số kiện", "dòng trùng"} {
+	for _, w := range []string{"3/4 đơn", "GRLTSTCK\\u003c/code\\u003e (3)", "GRLTSTKK\\u003c/code\\u003e (2)", "6 tờ", "trang tem trắng", "Mã có số kiện", "dòng trùng"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q", w)
 		}

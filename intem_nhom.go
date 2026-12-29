@@ -23,7 +23,7 @@ const (
 func photoBtn(code, from string) btn { return btn{"👀 Xem tem", codeData(photoAct, code, from)} }
 
 func moreBtn(code, from string) btn {
-	return btn{"🖨 In thêm 1 tem", codeData(menuMore, code, from)}
+	return btn{"🖨 In lại", codeData(menuMore, code, from)}
 }
 
 func codeData(act, code, from string) string {

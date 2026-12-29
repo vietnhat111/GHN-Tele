@@ -352,16 +352,38 @@ type listResult struct {
 	Cut                 bool     // bị xoá lúc đang in, không in phần còn lại
 	Held                bool     // dừng vì có người bấm Tạm dừng
 	Took                time.Duration
-	Sheets              int      // số tờ giấy
-	Many                []string // mã GHN trả trên 1 tờ
+	Sheets              int       // số tờ giấy
+	Many                []manyTem // mã GHN trả trên 1 tờ
+}
+
+// manyTem: mã ra trên 1 tờ và số tờ của nó.
+type manyTem struct {
+	code string
+	n    int
 }
 
 // add: ghi nhận 1 mã vừa in xong.
 func (r *listResult) add(s temShot) {
 	r.Sheets += len(s.pages())
 	if n := len(s.pages()); n > 1 {
-		r.Many = append(r.Many, fmt.Sprintf("%s: %d tờ", s.code, n))
+		r.Many = append(r.Many, manyTem{s.code, n})
 	}
+}
+
+// sheetLine: thuần — danh sách ra bao nhiêu tờ, mã nào nhiều tờ (số tờ trong ngoặc). Rỗng = mỗi đơn 1 tờ.
+func (r listResult) sheetLine() string {
+	if len(r.Many) == 0 {
+		return ""
+	}
+	var s []string
+	for i, m := range r.Many {
+		if i == listNameMax {
+			s = append(s, fmt.Sprintf("và %d mã khác", len(r.Many)-i))
+			break
+		}
+		s = append(s, fmt.Sprintf("<code>%s</code> (%d)", esc(m.code), m.n))
+	}
+	return fmt.Sprintf("📦 %d đơn ra <b>%d tờ</b>, nhiều tờ: %s", r.Done+r.Queued, r.Sheets, strings.Join(s, ", "))
 }
 
 // listBadText: thuần — các mã không lấy được tem, gom theo lý do.
@@ -406,17 +428,19 @@ func listDoneText(r listResult, name string) string {
 		head = "⚠️ <b>In còn thiếu, danh sách"
 	}
 	l := []string{fmt.Sprintf("%s của %s</b>: %d/%d đơn · %s", head, esc(name), r.Done+r.Queued, r.Total, durVi(max(r.Took, time.Minute)))}
+	sheets := r.sheetLine()
 	if r.One != "" && r.Done == 1 {
 		l[0] = "✅ Đã in <b>" + esc(r.One) + "</b> cho " + esc(name)
+		if r.Sheets > 1 {
+			l[0] += fmt.Sprintf(" · <b>%d tờ</b>", r.Sheets)
+		}
+		sheets = ""
 	}
 	if r.Why != "" {
 		l = append(l, r.Why)
 	}
-	if len(r.Many) > 0 {
-		l = append(l, "📦 GHN trả nhiều tờ: "+listNames(r.Many))
-	}
-	if r.Sheets > r.Done+r.Queued {
-		l = append(l, fmt.Sprintf("🧾 Tổng cộng <b>%d tờ</b> giấy cho %d đơn.", r.Sheets, r.Done+r.Queued))
+	if sheets != "" {
+		l = append(l, sheets)
 	}
 	if r.Queued > 0 {
 		l = append(l, fmt.Sprintf("Có %d tem máy in chưa báo xong, nhìn giấy giúp em.", r.Queued))

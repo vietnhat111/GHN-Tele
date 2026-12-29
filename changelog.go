@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.121.1",
+		Fixed: []string{
+			"📦 Tin in xong gọn hơn: đơn nhiều tờ ghi số tờ ngay sau tên, danh sách gom còn một dòng.",
+			"🖨 Nút In thêm 1 tem đổi thành In lại, vì đơn nhiều tờ thì in lại đủ mọi tờ.",
+		},
+	},
 	{Ver: "2.121.0",
 		New: []string{
 			"📶 Mã vạch in ra đều nét: mỗi vạch rộng tròn chấm in, súng dễ quét hơn.",
