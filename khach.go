@@ -1,14 +1,15 @@
 package main
 
-// 👤 /khach MÃ — tên người nhận của 1 đơn (2.129.0), đúng API mà trang Kiểm đơn trên nhanh.ghn.vn gọi khi bấm xem.
+// 👤 /khach MÃ — tên người nhận của 1 đơn (2.129.0), bấm nút mới hiện số điện thoại (2.130.0), đúng API mà trang Kiểm đơn trên nhanh.ghn.vn gọi khi bấm xem.
 // Thông tin khách nên giữ kín: CHỈ chủ app, CHỈ chat riêng, mỗi lần 1 mã, chỉ gọi khi được hỏi.
-// Chỉ đọc tên: số điện thoại GHN trả kèm thì bỏ ngay, không đưa vào biến nào. Không nhớ, không ghi đĩa, không ghi nhật ký,
-// không đưa AI. Tin trả lời cấm chuyển tiếp và tự xoá sau khachLife.
+// Hỏi tên thì không đọc số điện thoại GHN trả kèm; bấm nút thì hỏi GHN lại chứ không nhớ sẵn số. Không ghi đĩa, không ghi
+// nhật ký, không đưa AI. Tin trả lời cấm chuyển tiếp và tự xoá sau khachLife.
 // Lõi thuần: khachParse, khachIntent, khachGate.
 
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -20,37 +21,48 @@ const (
 	khachGap     = 3 * time.Second
 	khachHourMax = 30
 	khachNameMax = 80
+	khachPrefix  = "kh:" // nút «Hiện số điện thoại»
 )
 
-const khachPrivate = "🔒 Tên khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
+const khachPrivate = "🔒 Tên, số điện thoại khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
 
-// khachParse: thuần — chỉ lấy tên.
-func khachParse(httpCode int, data []byte) (string, error) {
+// khachRe: số điện thoại Việt Nam, dạng 0… hoặc 84…
+var khachRe = regexp.MustCompile(`^(?:0|\+?84)\d{8,10}$`)
+
+// khachParse: thuần — tên người nhận; phone=true mới đọc cả số điện thoại (GHN che hoặc số lạ → "").
+func khachParse(httpCode int, data []byte, phone bool) (name, tel string, err error) {
 	if refused(httpCode) {
-		return "", errors.New("GHN không cho app xem phần này, anh xem trên trang Kiểm đơn nha")
+		return "", "", errors.New("GHN không cho app xem phần này, anh xem trên trang Kiểm đơn nha")
 	}
 	var r struct {
 		Code int `json:"code"`
 		Data struct {
-			Name string `json:"receiver_name"`
+			Name  string `json:"receiver_name"`
+			Phone string `json:"receiver_phone"`
 		} `json:"data"`
 	}
 	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
-		return "", errors.New("GHN không trả tên khách của đơn này")
+		return "", "", errors.New("GHN không trả tên khách của đơn này")
 	}
-	name := oneLine(r.Data.Name, khachNameMax)
+	name = oneLine(r.Data.Name, khachNameMax)
 	if strings.Trim(name, "* ") == "" {
-		return "", errors.New("đơn này GHN che tên khách")
+		return "", "", errors.New("đơn này GHN che tên khách")
 	}
-	return name, nil
+	if p := strings.NewReplacer(" ", "", ".", "", "-", "").Replace(r.Data.Phone); phone && khachRe.MatchString(p) {
+		tel = p
+	}
+	return name, tel, nil
 }
 
-// khachIntent: thuần — «tên khách GRLTST01», «GRLTST01 khách tên gì». Trả về các mã; nil = không phải hỏi tên khách.
-func khachIntent(text string) []string {
-	if !hasAnyFold(" "+sayKey(text)+" ", " ten khach ", " khach ten ", " ten nguoi nhan ", " nguoi nhan ten ") {
-		return nil
+// khachIntent: thuần — «tên khách GRLTST01», «sđt khách GRLTST01». Trả về các mã (nil = không phải hỏi về khách) và có hỏi số không.
+func khachIntent(text string) (codes []string, phone bool) {
+	f := " " + sayKey(text) + " "
+	phone = hasAnyFold(f, " sdt khach ", " dt khach ", " dien thoai khach ", " so khach ", " khach sdt ", " khach so ",
+		" sdt nguoi nhan ", " dt nguoi nhan ", " dien thoai nguoi nhan ", " so nguoi nhan ")
+	if !phone && !hasAnyFold(f, " ten khach ", " khach ten ", " ten nguoi nhan ", " nguoi nhan ten ") {
+		return nil, false
 	}
-	return orderCodesIn(text)
+	return orderCodesIn(text), phone
 }
 
 var (
@@ -80,7 +92,7 @@ func khachGate(now time.Time) string {
 }
 
 // khachReply: found = tin có tên khách, phải bảo vệ và tự xoá.
-func khachReply(cfg Config, codes []string, now time.Time) (html string, found bool) {
+func khachReply(cfg Config, codes []string, phone bool, now time.Time) (html string, found bool) {
 	if len(codes) != 1 {
 		return "👤 Mỗi lần tra 1 mã: <code>/khach GRLTST01</code>", false
 	}
@@ -95,16 +107,34 @@ func khachReply(cfg Config, codes []string, now time.Time) (html string, found b
 	if err != nil {
 		return warn + esc(friendlyNetErr(err)), false
 	}
-	name, err := khachParse(st, data)
+	name, tel, err := khachParse(st, data, phone)
 	if err != nil {
 		logf("[khach] %s: http %d, không lấy được tên", codes[0], st) // không ghi nội dung GHN trả
 		return warn + esc(err.Error()), false
 	}
-	return "👤 <b>" + esc(codes[0]) + "</b>: " + esc(name) + "\n<i>Tin tự xoá sau 10 phút.</i>", true
+	html = "👤 <b>" + esc(codes[0]) + "</b>: " + esc(name)
+	switch {
+	case phone && tel != "":
+		html += "\n📞 " + phoneLink(tel)
+	case phone:
+		html += "\n📞 GHN không cho xem số của đơn này"
+	}
+	return html + "\n<i>Tin tự xoá sau 10 phút.</i>", true
 }
 
-// handleKhach: trả lời ở luồng nền.
-func handleKhach(cfg Config, m *tgIncoming, args []string) {
+// khachCallback: bấm «Hiện số điện thoại».
+func khachCallback(cfg Config, cb *tgCallback, answer func(string)) {
+	if !isOwner(cfg, cb.From) || rawIDString(cb.Message.Chat.ID) != cfg.TelegramPersonal {
+		answer(khachPrivate)
+		return
+	}
+	answer("Đang lấy số…")
+	handleKhach(cfg, &tgIncoming{From: cb.From, Chat: cb.Message.Chat, MessageThreadID: cb.Message.MessageThreadID},
+		[]string{strings.TrimPrefix(cb.Data, khachPrefix)}, true)
+}
+
+// handleKhach: trả lời ở luồng nền. phone=true thì hiện luôn số điện thoại.
+func handleKhach(cfg Config, m *tgIncoming, args []string, phone bool) {
 	chat := rawIDString(m.Chat.ID)
 	t := chatTarget{chat: chat, thread: m.MessageThreadID}
 	if !isOwner(cfg, m.From) || chat != cfg.TelegramPersonal {
@@ -119,13 +149,16 @@ func handleKhach(cfg Config, m *tgIncoming, args []string) {
 		if err != nil {
 			codes = nil
 		}
-		html, found := khachReply(freshCfg(cfg), codes, now)
+		html, found := khachReply(freshCfg(cfg), codes, phone, now)
 		if !found {
 			_ = sendTelegramAt(cfg, t, html, true)
 			return
 		}
 		p := tgSendParams(t.chat, t.thread, html, true)
 		p["protect_content"] = true
+		if !phone {
+			p["reply_markup"] = kb([]btn{{"📞 Hiện số điện thoại", khachPrefix + codes[0]}})
+		}
 		res, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
 		if err != nil {
 			logf("[khach] Gửi trả lời lỗi: %v", err)

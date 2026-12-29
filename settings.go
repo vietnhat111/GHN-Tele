@@ -390,6 +390,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		remarkCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, khachPrefix) && cb.Message != nil { // 📞 số điện thoại khách
+		khachCallback(cfg, cb, answer)
+		return
+	}
 	if strings.HasPrefix(cb.Data, teachPrefix) && cb.Message != nil { // 🎓 duyệt bài dạy bằng lời
 		toast, text, back := teachCallback(cb.Data, isOwner(cfg, cb.From), now)
 		answer(toast)

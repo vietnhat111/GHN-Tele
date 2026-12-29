@@ -150,7 +150,7 @@ var botCommands = []struct{ cmd, desc string }{
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
 	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
-	{"khach", "Tên khách của 1 đơn · /khach MÃ"},
+	{"khach", "Tên, số điện thoại khách · /khach MÃ"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},
 	{"viec", "Việc em tự làm: nhắc giờ, canh xe"},
 	{"tuhoc", "Tự học: em dở chỗ nào, học được gì"},
@@ -497,8 +497,8 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			return
 		}
 		if q, _, called := aiTrigger(cfg, m); called && cmd == "" { // "tên khách GRLTST01" → /khach, không qua AI
-			if codes := khachIntent(q); len(codes) > 0 {
-				handleKhach(cfg, m, codes)
+			if codes, phone := khachIntent(q); len(codes) > 0 {
+				handleKhach(cfg, m, codes, phone)
 				return
 			}
 		}
@@ -610,7 +610,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		return
 	}
 	if cmd == "khach" { // 👤 tên người nhận — chủ app, chat riêng
-		handleKhach(cfg, m, args)
+		handleKhach(cfg, m, args, false)
 		return
 	}
 	if cmd == "don" { // 📦 tra đơn — chủ app; anh em trong nhóm kho khi đã bật /don nhom bat

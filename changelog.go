@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.130.0",
+		New: []string{
+			"📞 Tra số điện thoại khách: sau /khach MÃ bấm nút «Hiện số điện thoại», hoặc nhắn «sđt khách MÃ». Chỉ chủ app, chỉ chat riêng, tin tự xoá sau 10 phút, bot không lưu số.",
+		},
+	},
 	{Ver: "2.129.0",
 		New: []string{
 			"👤 Tra tên khách của 1 đơn: /khach MÃ hoặc nhắn «tên khách MÃ». Chỉ chủ app, chỉ trong chat riêng. Tin cấm chuyển tiếp, tự xoá sau 10 phút. Không hiện số điện thoại, không lưu lại.",

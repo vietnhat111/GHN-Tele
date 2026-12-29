@@ -16,20 +16,31 @@ import (
 const khachSample = `{"code":200,"message":"Thao tác thành công","data":{"receiver_name":"Khách <Mẫu>","receiver_phone":"0900000001"},"status":"OK"}`
 
 func TestKhachParse(t *testing.T) {
-	if n, err := khachParse(200, []byte(khachSample)); err != nil || n != "Khách <Mẫu>" {
-		t.Errorf("%q %v", n, err)
+	if n, tel, err := khachParse(200, []byte(khachSample), false); err != nil || n != "Khách <Mẫu>" || tel != "" {
+		t.Errorf("hỏi tên thì không đọc số: %q %q %v", n, tel, err)
+	}
+	if _, tel, _ := khachParse(200, []byte(khachSample), true); tel != "0900000001" {
+		t.Error(tel)
+	}
+	if n, tel, err := khachParse(200, []byte(`{"code":200,"data":{"receiver_name":"A","receiver_phone":"090***001"}}`), true); err != nil || n != "A" || tel != "" {
+		t.Error("số bị che thì bỏ:", tel, err)
 	}
 	for _, c := range []struct {
 		st   int
 		body string
 	}{{401, `{}`}, {403, khachSample}, {200, `{"code":400,"message":"lỗi"}`}, {200, `{"code":200,"data":{"receiver_name":"*******"}}`}, {200, `<html>`}} {
-		if n, err := khachParse(c.st, []byte(c.body)); err == nil || n != "" {
+		if n, tel, err := khachParse(c.st, []byte(c.body), true); err == nil || n+tel != "" {
 			t.Errorf("%d %s → %q", c.st, c.body, n)
 		}
 	}
 	for in, want := range map[string]int{"tên khách GRLTST01": 1, "GRLTST01 khách tên gì": 1, "tra GRLTST01": 0, "tên khách là gì": 0, "khách GRLTST01 tới chưa": 0} {
-		if got := khachIntent(in); len(got) != want {
+		if got, phone := khachIntent(in); len(got) != want || phone {
 			t.Errorf("%q → %v", in, got)
+		}
+	}
+	for _, in := range []string{"sđt khách GRLTST01", "số điện thoại khách GRLTST01", "GRLTST01 cho xin sdt người nhận"} {
+		if got, phone := khachIntent(in); len(got) != 1 || !phone {
+			t.Errorf("%q → %v %v", in, got, phone)
 		}
 	}
 }
@@ -70,7 +81,7 @@ func TestKhachOwnerPrivateOnly(t *testing.T) {
 		return sent[len(sent)-1]
 	}
 	for _, c := range [][2]string{{"42", "-100"}, {"7", "-100"}} {
-		for _, q := range []string{"/khach GRLTST01", "bot ơi tên khách GRLTST01"} {
+		for _, q := range []string{"/khach GRLTST01", "bot ơi tên khách GRLTST01", "bot ơi sđt khách GRLTST01"} {
 			if p := say(c[0], c[1], "supergroup", q); p["text"] != khachPrivate {
 				t.Errorf("%v %q: %v", c, q, p["text"])
 			}
@@ -90,7 +101,34 @@ func TestKhachOwnerPrivateOnly(t *testing.T) {
 	if p := say("42", "42", "private", "tên khách GRLTST01"); hits != 1 || !strings.Contains(p["text"].(string), "chờ vài giây") {
 		t.Errorf("gọi dồn: %d %v", hits, p["text"])
 	}
-	if s, _ := khachReply(cfg, []string{"GRLTST01", "GRLTST02"}, time.Now()); !strings.Contains(s, "Mỗi lần tra 1 mã") {
+	press := func(who, chat string) string {
+		khachMu.Lock()
+		khachHits = nil
+		khachMu.Unlock()
+		handleCallback(cfg, &tgCallback{ID: "1", From: user(who), Data: khachPrefix + "GRLTST01", Message: &tgIncoming{MessageID: 77, Chat: tgChat{ID: json.RawMessage(chat)}}}, time.Now())
+		aiWG.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		return sent[len(sent)-1]["text"].(string)
+	}
+	if p["reply_markup"] == nil {
+		t.Error("phải có nút hiện số")
+	}
+	if s := press("7", "-100") + press("42", "-100"); hits != 1 || strings.Contains(s, "0900") {
+		t.Error("người khác / trong nhóm bấm thì không được gọi GHN", hits)
+	}
+	if s := press("42", "42"); hits != 2 || !strings.Contains(s, "0900000001") {
+		t.Error(hits, s)
+	}
+	mu.Lock()
+	if sent[len(sent)-1]["protect_content"] != true {
+		t.Error("tin có số phải cấm chuyển tiếp")
+	}
+	mu.Unlock()
+	if len(loadDelLocked()) != 2 {
+		t.Error("tin có số phải tự xoá")
+	}
+	if s, _ := khachReply(cfg, []string{"GRLTST01", "GRLTST02"}, true, time.Now()); !strings.Contains(s, "Mỗi lần tra 1 mã") {
 		t.Error(s)
 	}
 	_ = filepath.WalkDir(exeDir, func(path string, d os.DirEntry, _ error) error { // không để lại gì trên đĩa
