@@ -63,13 +63,14 @@ var (
 
 // xeSel: các xe được chọn theo câu hỏi.
 type xeSel struct {
-	List  []Transport
-	InKho map[string]bool
-	Gone  map[string]bool // đã rời kho / không còn trong danh sách (vẫn nhớ trong ngày)
-	Named bool            // câu hỏi có chỉ rõ xe (mã / tuyến / giờ / ca / nhóm)
-	Label string          // vd. "Ca 2 (11:00–18:00)"
-	Ca    int             // hỏi theo ca: số thứ tự ca (1, 2, …); 0 = không
-	Lost  []Transport     // hỏi theo ca: xe của ca đã mất khỏi danh sách GHN mà không thấy vào kho — không tính vào List
+	List   []Transport
+	InKho  map[string]bool
+	Gone   map[string]bool // đã rời kho / không còn trong danh sách (vẫn nhớ trong ngày)
+	Named  bool            // câu hỏi có chỉ rõ xe (mã / tuyến / giờ / ca / nhóm)
+	Label  string          // vd. "Ca 2 (11:00–18:00)"
+	Ca     int             // hỏi theo ca: số thứ tự ca (1, 2, …); 0 = không
+	AskOff bool            // hỏi / nói ca này có off không
+	Lost   []Transport     // hỏi theo ca: xe của ca đã mất khỏi danh sách GHN mà không thấy vào kho — không tính vào List
 }
 
 // "ca 2" — khớp trên chữ gốc để không nhầm với "cả 2 xe".
@@ -113,6 +114,10 @@ func shiftIndex(lower, folded string, segs []surgeSeg, now time.Time) int {
 	return -1
 }
 
+// offAskRe: «ca 2 off phải ko», «ca 2 hôm nay nghỉ à» (câu đã bỏ dấu). Chữ off phải đi liền tên ca:
+// «ca 2 em off nha», «ca 2 ai off» là chuyện người nghỉ.
+var offAskRe = regexp.MustCompile(`\bca ?(?:\d+|nay|sang|trua|chieu|toi|dem)(?: (?:hom nay|bua ni|ni|thi|la|coi nhu|tinh la|chac|duoc))* (?:off|nghi)\b`)
+
 // pickXe: chọn xe được nhắc trong câu hỏi (mã → ca → giờ → tuyến → nhóm). Không chỉ rõ → mọi xe đang có.
 func pickXe(cfg Config, q string, s snapshot, now time.Time) xeSel {
 	sel := xeSel{InKho: map[string]bool{}, Gone: map[string]bool{}}
@@ -154,7 +159,7 @@ func pickXe(cfg Config, q string, s snapshot, now time.Time) xeSel {
 			}
 			sel.List = append(sel.List, it)
 		}
-		sel.Named, sel.Ca = true, i+1
+		sel.Named, sel.Ca, sel.AskOff = true, i+1, offAskRe.MatchString(f)
 		sel.Label = strings.ToUpper(segs[i].Name[:1]) + segs[i].label()[1:]
 		return sel
 	}

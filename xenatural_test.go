@@ -359,7 +359,7 @@ func TestShiftReportQuestion(t *testing.T) {
 			continue
 		}
 		g := plain(xeEmptyShift(cfg, sel, s, now))
-		if g != "Dạ, ca 2 (11:00–14:00) chưa có xe nào. Xe sắp đến gần nhất là MT_HU_01 (E261206H4KL4SLS), dự kiến 19:30 tới, còn khoảng 8 tiếng 30 phút nữa — thuộc ca 3." {
+		if g != "Dạ, ca 2 (11:00–14:00) chưa có xe nào. Xe kế tiếp: MT_HU_01, dự kiến 19:30 (ca 3)." {
 			t.Errorf("%q:\n%s", q, g)
 		}
 	}
@@ -395,7 +395,7 @@ func TestShiftAnswerLostTruck(t *testing.T) {
 	if !ok || len(sel.List) != 0 || len(sel.Lost) != 1 {
 		t.Fatalf("%v %+v", ok, sel)
 	}
-	if g := plain(xeEmptyShift(Config{}, sel, s, now) + lostLine(sel)); g != "Dạ, ca 2 (11:00–14:00) chưa có xe nào.\n❌ Đã mất khỏi danh sách GHN, em không thấy vào kho: QB_HU_01 (E261228AAAA1111) (dự kiến 11:30)." {
+	if g := plain(xeEmptyShift(Config{}, sel, s, now) + lostLine(sel)); g != "Dạ, ca 2 (11:00–14:00) chưa có xe nào.\n❌ QB_HU_01 (11:30) đã mất khỏi danh sách GHN." {
 		t.Error(g)
 	}
 	s.Gone = append(s.Gone, left) // xe đã vào rồi rời kho vẫn tính là xe của ca
@@ -404,5 +404,65 @@ func TestShiftAnswerLostTruck(t *testing.T) {
 	}
 	if _, sel, _ = xeMatch(Config{}, "xe QB_HU_01", s, now); len(sel.List) != 1 || lostLine(sel) != "" {
 		t.Errorf("hỏi đích danh thì vẫn trả lời về xe đó: %+v", sel)
+	}
+}
+
+// Chủ app dặn ngày 29/12: quá 12h mà ca 2 không có xe thì nói thẳng là off.
+func TestShiftOffAnswer(t *testing.T) {
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 29, h, m, 0, 0, time.Local) }
+	iso := func(h, m int) string { return at(h, m).UTC().Format("2006-01-02T15:04:05Z") }
+	lost := Transport{PartnerTransportationCode: "E261228AAAA1111", RouteScheduleName: "QB_HU_01", ExpectedArrivalTime: iso(13, 15)}
+	next := Transport{PartnerTransportationCode: "E261228CCCC3333", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(19, 30)}
+	left := Transport{PartnerTransportationCode: "E261228BBBB2222", RouteScheduleName: "QB_HU_02", ExpectedArrivalTime: iso(11, 30), ArrivalTime: iso(11, 40)}
+	say := func(q string, s snapshot, now time.Time) string {
+		_, sel, ok := xeMatch(Config{}, q, s, now)
+		if !ok {
+			t.Fatalf("%q không hiểu là hỏi ca", q)
+		}
+		return plain(xeEmptyShift(Config{}, sel, s, now) + lostLine(sel))
+	}
+	s := snapshot{At: at(14, 0), Up: []Transport{next}, Gone: []Transport{lost}}
+	const tail = " hôm nay off, không có xe. Xe kế tiếp: MT_HU_01, dự kiến 19:30 (ca 3).\n❌ QB_HU_01 (13:15) đã mất khỏi danh sách GHN."
+	if g := say("ca 2 off phải ko bot", s, at(14, 1)); g != "Dạ đúng, ca 2"+tail {
+		t.Error(g)
+	}
+	if g := say("ca 2", s, at(14, 1)); g != "Dạ, ca 2"+tail {
+		t.Error(g)
+	}
+	if g := offAIText(Config{}, s, at(14, 1)); !strings.Contains(g, "ca 2 hôm nay OFF") || strings.Contains(g, "ca 3") {
+		t.Error("AI phải biết:", g)
+	}
+	s.At = at(11, 25)
+	if g := say("ca 2 off phải ko", s, at(11, 30)); !strings.Contains(g, "chưa có xe nào. Tới 12:00 mà vẫn chưa có thì mới tính là off.") {
+		t.Error("chưa tới 12h:", g)
+	}
+	if g := say("ca 2", s, at(14, 1)); strings.Contains(g, "off") {
+		t.Error("số liệu cũ từ 11:25 thì không dám nói off:", g)
+	}
+	s.At, s.Gap = at(14, 0), scanGap{Up: true}
+	if g := say("ca 2", s, at(14, 1)); strings.Contains(g, "off") {
+		t.Error("GHN trả thiếu thì không dám nói off:", g)
+	}
+	s.Gap, s.Gone = scanGap{}, []Transport{left}
+	if _, sel, _ := xeMatch(Config{}, "ca 2 off phải ko", s, at(14, 1)); len(sel.List) != 1 || !sel.AskOff || shiftOff(surgeSegs(Config{}), 1, s, at(14, 1)) {
+		t.Errorf("có xe đã vào rồi rời thì không off: %+v", sel)
+	}
+	for _, q := range []string{"ca 2 ai off", "ca 2 em off nha", "anh Tí off ca 2"} {
+		if _, sel, ok := xeMatch(Config{}, q, s, at(14, 1)); ok || sel.AskOff {
+			t.Errorf("%q: chuyện người nghỉ, không phải chuyện xe", q)
+		}
+	}
+	for _, q := range []string{"Ko có xe tức là ca 2 off", "ca 2 hôm nay off à", "ca 2 nghỉ phải không"} {
+		if _, sel, ok := xeMatch(Config{}, q, s, at(14, 1)); !ok || !sel.AskOff {
+			t.Errorf("%q: đang hỏi ca có off không", q)
+		}
+	}
+}
+
+func TestCommandWithAccents(t *testing.T) {
+	for in, want := range map[string]string{"/dạy a = b": "day", "/Đơn X": "don", "/in X": "in", "/day@BaoCaoxebot x": "day"} {
+		if c, _ := cmdArgs(in); c != want {
+			t.Errorf("%q → %q", in, c)
+		}
 	}
 }

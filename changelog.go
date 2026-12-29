@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.125.0",
+		New: []string{
+			"🚫 Qua đầu ca 1 tiếng mà không có xe nào thì bot nói thẳng «ca 2 hôm nay off». Hỏi «ca 2 off phải ko» thì trả lời đúng hay không ngay câu đầu.",
+		},
+		Fixed: []string{
+			"Hỏi ca không có xe: trả lời gọn 1–2 dòng, chỉ nói xe kế tiếp và xe đã mất, bỏ mã chuyến dài.",
+			"Gõ lệnh có dấu như «/dạy», «/đơn» vẫn nhận.",
+		},
+	},
 	{Ver: "2.124.2",
 		Fixed: []string{
 			"❔ GHN báo mục «Đã rời kho» trống thì không coi là lỗi nữa: xe mất được báo ngay sau 2 lần quét, kèm chữ «chưa chắc».",

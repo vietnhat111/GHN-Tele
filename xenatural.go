@@ -61,7 +61,8 @@ func xeMatch(cfg Config, q string, s snapshot, now time.Time) (xeAsk, xeSel, boo
 	a = parseXeAsk(q)
 	sel := pickXe(cfg, q, s, now)
 	if !a.any() {
-		if !xeOverviewQ(f, sel) {
+		off := hasAnyFold(f, " off ", " nghi ") // «ca 2 em off nha»: người nghỉ, không phải ca off
+		if !sel.AskOff && (off || !xeOverviewQ(f, sel)) {
 			return a, sel, false
 		}
 		a.Pkg, a.Time, a.Rate = true, true, true // "ca 2 thế nào" → giờ + kiện + nhận định ít/nhiều
@@ -482,12 +483,57 @@ func lostLine(sel xeSel) string {
 			l = append(l, fmt.Sprintf("và %d xe khác", len(sel.Lost)-i))
 			break
 		}
-		l = append(l, xeName(it)+" (dự kiến "+fmtTimeShort(it.ExpectedArrivalTime)+")")
+		l = append(l, "<b>"+esc(routeName(it))+"</b> ("+fmtTimeShort(it.ExpectedArrivalTime)+")")
 	}
-	return "\n❌ Đã mất khỏi danh sách GHN, em không thấy vào kho: " + strings.Join(l, ", ") + "."
+	return "\n❌ " + strings.Join(l, ", ") + " đã mất khỏi danh sách GHN."
 }
 
-// xeEmptyShift: ca được hỏi không có xe nào → nói rõ "chưa có" (ca chưa hết giờ) hay "không có", kèm xe sắp đến gần nhất.
+const (
+	offAfter = 60 // phút từ đầu ca mà vẫn không có xe nào → ca đó off (chủ app dặn: quá 12h là ca 2 off)
+	offFresh = 30 // lần quét gần nhất phải sau đầu ca ít nhất bấy nhiêu phút mới dám nói off
+)
+
+// shiftOff: thuần — ca này hôm nay off: đã qua đầu ca offAfter phút, không có xe nào vào hay sắp tới, số liệu đủ và còn mới.
+func shiftOff(segs []surgeSeg, i int, s snapshot, now time.Time) bool {
+	if i < 0 || i >= len(segs) || s.Gap.any() || dayKey(s.At) != dayKey(now) {
+		return false
+	}
+	min := func(t time.Time) int { return t.Hour()*60 + t.Minute() }
+	if min(now) < segs[i].Start+offAfter || min(s.At) < segs[i].Start+offFresh {
+		return false
+	}
+	for _, l := range [][]Transport{s.Arr, s.Up, s.Gone} {
+		for _, it := range l {
+			lost := blank(it.ArrivalTime) && inList(s.Gone, it) && !inList(s.Up, it) && !inList(s.Arr, it)
+			if segOf(segs, it, now) == i && !lost {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func inList(l []Transport, it Transport) bool {
+	for _, x := range l {
+		if x.PartnerTransportationCode == it.PartnerTransportationCode {
+			return true
+		}
+	}
+	return false
+}
+
+// offAIText: cho AI biết ca nào hôm nay off, khỏi tự suy.
+func offAIText(cfg Config, s snapshot, now time.Time) string {
+	segs, b := surgeSegs(cfg), ""
+	for i, seg := range segs {
+		if shiftOff(segs, i, s, now) {
+			b += seg.Name + " hôm nay OFF (quá đầu ca 1 tiếng mà không có xe nào). Ai hỏi thì nói thẳng là off, không vòng vo.\n"
+		}
+	}
+	return b
+}
+
+// xeEmptyShift: ca được hỏi không có xe nào → nói thẳng «off» hay «chưa có», kèm xe kế tiếp.
 // Không phải trường hợp này → "".
 func xeEmptyShift(cfg Config, sel xeSel, s snapshot, now time.Time) string {
 	segs := surgeSegs(cfg)
@@ -495,17 +541,29 @@ func xeEmptyShift(cfg Config, sel xeSel, s snapshot, now time.Time) string {
 		return ""
 	}
 	seg := segs[sel.Ca-1]
-	m := now.Hour()*60 + now.Minute()
-	verb := "không có xe nào"
-	if seg.End > seg.Start && m < seg.End { // ca chưa hết → còn có thể có xe
-		verb = "chưa có xe nào"
+	var out string
+	switch m := now.Hour()*60 + now.Minute(); {
+	case shiftOff(segs, sel.Ca-1, s, now) && sel.AskOff:
+		out = "Dạ đúng, " + seg.Name + " hôm nay <b>off</b>, không có xe."
+	case shiftOff(segs, sel.Ca-1, s, now):
+		out = "Dạ, " + seg.Name + " hôm nay <b>off</b>, không có xe."
+	case seg.End > seg.Start && m < seg.End: // ca chưa hết → còn có thể có xe
+		out = "Dạ, " + seg.label() + " chưa có xe nào."
+		if at := seg.Start + offAfter; sel.AskOff && m < at {
+			out += fmt.Sprintf(" Tới %02d:%02d mà vẫn chưa có thì mới tính là off.", at/60, at%60)
+		}
+	default:
+		out = "Dạ, " + seg.label() + " không có xe nào."
 	}
-	out := "Dạ, " + seg.label() + " " + verb + "."
 	if up := sortedByETA(s.Up); len(up) > 0 {
 		next := up[0]
-		out += " Xe sắp đến gần nhất là " + xeName(next) + ", " + xeWhen(next, false, false, true, now)
+		when := fmtTimeShort(next.ExpectedArrivalTime)
+		if t, ok := parseISO(next.ExpectedArrivalTime); ok && dayKey(t.Local()) != dayKey(now) {
+			when = fmtTime(next.ExpectedArrivalTime)
+		}
+		out += " Xe kế tiếp: <b>" + esc(routeName(next)) + "</b>, dự kiến " + when
 		if i := segOf(segs, next, now); i >= 0 && i != sel.Ca-1 {
-			out += " — thuộc " + segs[i].Name
+			out += " (" + segs[i].Name + ")"
 		}
 		out += "."
 	} else if len(s.Arr) > 0 {

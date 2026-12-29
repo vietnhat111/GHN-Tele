@@ -428,7 +428,7 @@ func cmdArgs(text string) (string, []string) {
 	if i := strings.IndexByte(c, '@'); i >= 0 {
 		c = c[:i]
 	}
-	return c, f[1:]
+	return foldVi(c), f[1:] // bàn phím tự thêm dấu: «/dạy» cũng là /day
 }
 
 // isOwner: người gửi là chủ app = tài khoản của chat riêng đã cài (mục 4 / cài nhanh).

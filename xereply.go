@@ -22,6 +22,9 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 	if hist.Cmp == "" && len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
 		html = xeSay(cfg, t, m, q, html, xeMust(a, sel.List, phoneOK), sel.List, now)
 	}
+	if sel.AskOff && len(sel.List) > 0 {
+		html = "Không off đâu anh em ơi. " + html
+	}
 	html += lostLine(sel) + staleNote(s, now)
 	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
 	aiReply(cfg, t, m.MessageID, html)
