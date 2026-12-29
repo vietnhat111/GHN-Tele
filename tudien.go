@@ -19,9 +19,9 @@ import (
 )
 
 const (
-	dictMax       = 60 // số mục tối đa
-	dictMaxRunes  = 40 // mỗi vế dài tối đa
-	dictMinRunes  = 2  // cụm cần dạy ngắn nhất
+	dictMax       = 120 // số mục tối đa
+	dictMaxRunes  = 40  // mỗi vế dài tối đa
+	dictMinRunes  = 2   // cụm cần dạy ngắn nhất
 	dictSeparator = "="
 )
 

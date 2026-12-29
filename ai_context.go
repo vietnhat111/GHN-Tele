@@ -85,6 +85,7 @@ func aiDataBlock(cfg Config, now time.Time) string {
 	b.WriteString(fmt.Sprintf("Từ đầu ngày: %d xe đã đến, %d kiện, %d xe trễ.\n", len(day.Arrived), pk, day.Late))
 	b.WriteString("Số xe theo ca (kho gọi chuyến thêm ngoài mức bình thường là \"xe tăng cường\"):\n" + surgeAIText(cfg, now))
 	b.WriteString(offAIText(cfg, snap, now))
+	b.WriteString(guessAIText(cfg, snap, now))
 	b.WriteString(fmt.Sprintf("Cài đặt: theo dõi %s–%s, báo trễ sau %s, báo kẹt bàn giao sau %s.\n",
 		cfg.watchFrom(), cfg.watchTo(), minOrOff(cfg.lateMin()), minOrOff(cfg.handoverMin())))
 	return b.String()
@@ -119,7 +120,7 @@ func aiPrompt(cfg Config, chatID, asker string, owner bool, q string, now time.T
 }
 
 func aiPromptN(cfg Config, chatID, asker string, owner bool, q string, now time.Time, chatChars int) string {
-	return aiFactsBlock(cfg) + "\n" + aiToolBlock(cfg, q, now) + aiDataBlock(cfg, now) + "\n" + notesAIText() + "\n" + dictAIText() + "\n" + trucAIText(now) + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
+	return aiFactsBlock(cfg) + "\n" + aiToolBlock(cfg, q, now) + aiDataBlock(cfg, now) + "\n" + notesAIText(q) + "\n" + dictAIText() + "\n" + trucAIText(now) + "\n" + aiChatBlockN(chatID, now, chatChars) + aiAskLine(asker, owner, q)
 }
 
 // aiAskLine: phần [CÂU HỎI] (ai hỏi, xưng hô thế nào, hỏi gì).

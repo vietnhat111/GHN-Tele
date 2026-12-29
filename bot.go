@@ -151,6 +151,9 @@ var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
 	{"don", "Tra đơn: trạng thái, kho · /don MÃĐƠN (nhóm: /don nhom bat)"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},
+	{"viec", "Việc em tự làm: nhắc giờ, canh xe"},
+	{"tuhoc", "Tự học: em dở chỗ nào, học được gì"},
+	{"dudoan", "Thói quen xe em học được"},
 	{"caidat", "Mọi cài đặt bằng nút bấm"},
 	{"capnhat", "Xem / cài bản mới"},
 	{"tat", "Tạm dừng báo — /tat PIN"},
@@ -172,6 +175,7 @@ func startBot(stop <-chan struct{}) {
 	bgGo("Chrome lấy tem", func() { tabLoop(stop) })
 	bgGo("hàng đợi in cũ", func() { qAskLoop(stop) })
 	bgGo("dọn tin cũ", func() { sweeper(stop) })
+	bgGo("việc chủ app giao", func() { viecLoop(stop) })
 	bgGo("in từ máy kho", func() { rawListen(stop) }) // 🖥 máy in «Tem GHN» trên máy kho → trạm in
 	bgGo("bảng hàng đợi in", func() { boardLoop(stop) })
 	bgGo("tin trạm in", func() { stationListen(stop) }) // 🔧 có người đổi cài đặt ở trạm in → báo chủ app
@@ -485,11 +489,17 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		if cmd == "" && listPlain(cfg, m, now) { // 📋 toàn mã đơn, mỗi dòng 1 mã
 			return
 		}
+		if cmd == "" && hasFile(m) && handleDocLearn(cfg, m, now) { // 📄 «/nho» kèm ảnh, tệp → đọc vào sổ tay
+			return
+		}
 		if cmd == "" && photoIn(cfg, m, now) { // 📷 ảnh chụp tem → đọc mã, hiện nút in
 			return
 		}
 		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
 			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+			return
+		}
+		if cmd == "" && m.ReplyTo != nil && handleDocLearn(cfg, m, now) {
 			return
 		}
 		if !maybeAI(cfg, m, now) && cmd != "" {
@@ -645,6 +655,35 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			text = dictCommand(cmd, args, owner)
 		}
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, text, true)
+		return
+	}
+	if cmd == "nho" && handleDocLearn(cfg, m, now) { // trả lời vào ảnh / tệp bằng /nho
+		return
+	}
+	if cmd == "viec" { // 🗓 việc chủ app giao
+		handleViec(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, m, args, now)
+		return
+	}
+	if cmd == "dudoan" { // 🔮 thói quen xe đã học
+		h := habits()
+		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, habitText(h.Log, h.Hs, surgeSegs(cfg)), true)
+		return
+	}
+	if cmd == "tuhoc" { // 🧠 tự học: báo cáo, bật / tắt, học ngay
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if !owner {
+			_ = sendTelegramAt(cfg, t, "🔒 Chỉ chủ app.", true)
+			return
+		}
+		if len(args) > 0 && foldVi(args[0]) == "ngay" {
+			safeGo("tự học", func() {
+				stop := aiTyping(cfg, t)
+				defer close(stop)
+				_ = sendTelegramAt(cfg, t, nightLearn(cfg, now, now), true)
+			})
+			return
+		}
+		_ = sendTelegramAt(cfg, t, learnCommand(cfg, args, now), true)
 		return
 	}
 	if cmd == "nho" || cmd == "quen" || cmd == "sotay" { // sổ tay kho
@@ -1005,6 +1044,9 @@ func helpText() string {
 		"/caidat — mọi cài đặt bằng nút bấm\n" +
 		"/saoluu — gửi tệp sao lưu (khoá bằng PIN); khôi phục: chuyển tiếp tệp đó cho bot\n" +
 		"/tat &lt;PIN&gt; — tạm dừng báo · /bat — báo lại\n" +
+		"/viec — giao việc bằng lời: nhắc giờ, canh xe\n" +
+		"/tuhoc — em dở chỗ nào, học được gì · /dudoan — thói quen xe\n" +
+		"/nho — ghi sổ tay; gửi kèm ảnh, PDF, Word thì em tự đọc\n" +
 		"/capnhat — xem / cài bản mới\n" +
 		"<i>Lệnh gõ tay vẫn dùng được: /gio /ca /tre /quet /bangiao /quanly /kythuat</i>"
 }

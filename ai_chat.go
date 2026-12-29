@@ -182,7 +182,12 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		return false
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
-	said := q                                                                                                                                                    // câu gốc, để AI nghe đúng giọng người hỏi
+	said := q // câu gốc, để AI nghe đúng giọng người hỏi
+	noteAsk(chatID, rawIDString(m.From.ID), said, repliedText(m), m.ReplyTo != nil && m.ReplyTo.From != nil && m.ReplyTo.From.IsBot, now)
+	if !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) && taskIntent(q) { // "mỗi thứ 7 17h nhắc dọn kho"
+		startTask(cfg, t, m.MessageID, q, now)
+		return true
+	}
 	if lsn, teach := teachIntent(q); teach && !viaExpect && force == "" && cfg.AIEnabled && (isOwner(cfg, m.From) || hasAnyFold(" "+foldVi(lsn)+" ", " thi ")) { // "dạy em nè: …", "từ nay … thì …"
 		startTeach(cfg, t, m, lsn, now)
 		return true
@@ -341,6 +346,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 		default:
 			ans = dropTail(dropPromises(scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From))) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
+			noteDunno(said, ans, start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())
 			logf("[ai] %s trả lời %s sau %v (%d ký tự)", who, m.From.name(), time.Since(start).Round(100*time.Millisecond), len(ans))
 			out := esc(ans)

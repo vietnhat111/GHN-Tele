@@ -104,7 +104,7 @@ func TestFixFlow(t *testing.T) {
 		t.Error("người khác bấm không được ghi")
 	}
 	if _, text := fixCallback(fixPrefix+"ok:"+id, true, now); !strings.Contains(text, "Đã nhớ (mục 1)") || len(loadNotes()) != 1 ||
-		!strings.Contains(notesAIText(), "Hàng cồng kềnh để khu C") {
+		!strings.Contains(notesAIText(""), "Hàng cồng kềnh để khu C") {
 		t.Errorf("bấm ✅ → ghi sổ tay, AI thấy: %s", text)
 	}
 	if _, text := fixCallback(fixPrefix+"ok:"+id, true, now); !strings.Contains(text, "hết hạn") || len(loadNotes()) != 1 {

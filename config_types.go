@@ -60,6 +60,7 @@ type Config struct {
 	CkOff            bool            `json:"ckOff,omitempty"`        // tạm tắt
 	CkUser           string          `json:"ckUser,omitempty"`       // tên tài khoản đã đăng nhập
 	AskOnly          bool            `json:"askOnly,omitempty"`      // 🤫 hỏi mới trả lời: không tự đăng tin xe vào nhóm
+	NoLearn          bool            `json:"noLearn,omitempty"`      // tắt tự học cuối ngày (/tuhoc tat)
 	XePlain          bool            `json:"xePlain,omitempty"`      // trả lời tình hình xe bằng câu tự ghép, không nhờ AI nói lại
 	AskKeep          map[string]bool `json:"askKeep,omitempty"`      // loại tin vẫn đăng nhóm khi AskOnly
 	AutoDelHours     int             `json:"autoDelHours,omitempty"` // tự dọn tin cũ sau N giờ (0 = tắt)

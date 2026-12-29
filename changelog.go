@@ -22,6 +22,19 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.128.0",
+		New: []string{
+			"🩹 Bot tự ghi câu bị chê, câu không biết, câu phải hỏi lại. Sau tổng kết mỗi ngày soạn tối đa 5 bài học gửi riêng chủ app, bấm ✅ mới nhớ. Chủ nhật báo tuần này khôn lên hay dở đi.",
+			"🧠 Tự nhặt tối đa 3 điều mới trong đoạn chat nhóm mỗi ngày, chờ duyệt rồi mới ghi sổ tay. Bỏ số điện thoại, mã đơn. Xem, tắt: /tuhoc.",
+			"📄 Gửi ảnh thông báo, PDF, Word kèm /nho thì bot đọc, tóm từng điều cho anh duyệt. Sổ tay chứa 300 mục, mỗi câu chỉ lấy phần liên quan.",
+			"🔮 Học dần thói quen xe từ sổ xe: tuyến nào hay trễ bao lâu, ca nào hay off, thứ mấy nhiều hàng. Chỉ nói giờ đoán khi đã đoán sát hơn lịch GHN. Xem: /dudoan.",
+			"🗓 Giao việc bằng lời: «thứ 7 17h nhắc dọn kho», «xe QB trên 300 kiện thì báo riêng anh». Xem, dừng, bỏ: /viec. Việc chưa làm được thì bot ghi lại.",
+		},
+		Fixed: []string{
+			"Bài chờ duyệt không mất khi bot cập nhật hay bật lại, giữ 3 ngày.",
+			"/quen xoá được nhiều mục một lần: /quen 3-9. /sotay từ khoá để tìm.",
+		},
+	},
 	{Ver: "2.127.0",
 		New: []string{
 			"🚫 12:30 mà ca 2 vẫn không có xe nào thì bot tự báo nhóm «CA 2 HÔM NAY OFF», không chuông, mỗi ngày 1 lần. GHN trả thiếu hoặc xe vừa mất chưa chắc thì đợi, tới 14:30 vẫn chưa chắc thì thôi.",

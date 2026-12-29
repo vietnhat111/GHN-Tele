@@ -137,6 +137,8 @@ func watch() {
 			// hết khung giờ (hoặc máy bật lại sau giờ / qua ngày) → tổng kết một lần
 			out := []outMsg{loud(summaryWithAI(cfg, seen.Day, now)).as("tongket")} // có chuông (chủ app chọn, 2.58.4)
 			go sendNeedDigest(cfg, now)                                            // cụm từ anh em hỏi mà bot chưa hiểu → nhờ chủ app dạy (kèm nút 🎓)
+			learnDay := dayOf(seen.Day, now)
+			safeGo("tự học", func() { nightTurn(cfg, now, learnDay) }) // 🧠 soạn bài học gửi chủ app duyệt
 			if day := dayOf(seen.Day, now); weeklyDue(day) {
 				if w := weeklyMsg(cfg, weekTotals(day), loadRoster()); w != "" {
 					out = append(out, quiet(w).as("tongket"))

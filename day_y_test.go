@@ -206,7 +206,7 @@ func TestTeachSuggest(t *testing.T) {
 		t.Errorf("%q", s)
 	}
 	_, text, back := teachCallback(teachPrefix+"ok:"+pend(), true, now)
-	if !strings.Contains(text, "Đã học") || back == nil || back.Ask.Msg != 9 || back.Ask.At.chat != "-100" || !strings.Contains(back.Text, "duyệt rồi") {
+	if !strings.Contains(text, "Đã học") || back == nil || back.Ask.Msg != 9 || back.Ask.Chat != "-100" || !strings.Contains(back.Text, "duyệt rồi") {
 		t.Fatalf("%s %+v", text, back)
 	}
 	n := len(loadDict())

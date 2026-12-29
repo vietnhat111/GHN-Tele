@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,10 +54,11 @@ const heartbeatHelp = "💓 <b>BÁO KHI MÁY KHO TẮT</b>\n" +
 type note struct {
 	Text string `json:"text"`
 	At   int64  `json:"at"`
+	Src  string `json:"src,omitempty"` // tên tài liệu, hoặc srcChat; rỗng = ghi tay
 }
 
 const (
-	notesMax   = 50
+	notesMax   = 300
 	noteMaxLen = 300
 )
 
@@ -82,24 +84,49 @@ func saveNotes(n []note) {
 	}
 }
 
-func notesList() string {
+const notesShow = 30 // /sotay hiện tối đa bấy nhiêu mục mới nhất; nhiều hơn thì tìm bằng từ khoá
+
+// notesList: /sotay (mới nhất) · /sotay từ khoá (tìm).
+func notesList(find string) string {
 	n := loadNotes()
 	if len(n) == 0 {
-		return "📒 <b>SỔ TAY KHO</b> — chưa có gì.\nChủ app thêm bằng: <code>/nho hàng cồng kềnh để khu B</code>"
+		return "📒 <b>SỔ TAY KHO</b> — chưa có gì.\nChủ app thêm bằng: <code>/nho hàng cồng kềnh để khu B</code>\n" +
+			"Hoặc gửi ảnh thông báo, tệp PDF, Word kèm chữ <code>/nho</code>, em đọc rồi ghi."
 	}
 	var b strings.Builder
-	b.WriteString("📒 <b>SỔ TAY KHO</b>\n")
-	for i, x := range n {
-		b.WriteString(strconv.Itoa(i+1) + ". " + esc(x.Text) + "\n")
+	b.WriteString("📒 <b>SỔ TAY KHO</b>")
+	pick := make([]int, 0, len(n))
+	if find != "" {
+		pick = notesRank(n, find, notesShow)
+		b.WriteString(" — tìm «" + esc(find) + "»")
+	} else {
+		for i := max(0, len(n)-notesShow); i < len(n); i++ {
+			pick = append(pick, i)
+		}
+		if len(n) > notesShow {
+			b.WriteString(fmt.Sprintf(" — %d mục, đây là %d mục mới nhất", len(n), notesShow))
+		}
 	}
-	b.WriteString("\n<i>Hỏi bot: \"bot ơi hàng cồng kềnh để đâu?\"</i>")
+	b.WriteString("\n")
+	if len(pick) == 0 {
+		b.WriteString("Không thấy mục nào khớp.\n")
+	}
+	src := ""
+	for _, i := range pick {
+		if n[i].Src != src && n[i].Src != "" {
+			b.WriteString("📄 <i>" + esc(n[i].Src) + "</i>\n")
+		}
+		src = n[i].Src
+		b.WriteString(strconv.Itoa(i+1) + ". " + esc(n[i].Text) + "\n")
+	}
+	b.WriteString("\n<i>Hỏi bot: \"bot ơi hàng cồng kềnh để đâu?\" · Tìm: /sotay từ khoá · Xoá: /quen 3 hoặc /quen 3-9</i>")
 	return b.String()
 }
 
-// noteCommand: /nho … (thêm) · /nho (xem) · /quen 3 (xoá mục 3). Thêm/xoá chỉ chủ app.
+// noteCommand: /nho … (thêm) · /nho (xem) · /quen 3, /quen 3-9 (xoá). Thêm/xoá chỉ chủ app.
 func noteCommand(cmd string, args []string, owner bool) string {
 	if cmd == "sotay" || (cmd == "nho" && len(args) == 0) {
-		return notesList()
+		return notesList(strings.Join(args, " "))
 	}
 	if !owner {
 		return "🔒 Chỉ chủ app sửa sổ tay. Xem: /sotay"
@@ -109,37 +136,79 @@ func noteCommand(cmd string, args []string, owner bool) string {
 	case "nho":
 		t := clip(strings.Join(args, " "), noteMaxLen)
 		if len(n) >= notesMax {
-			return "📒 Sổ tay đầy (50 mục) — xoá bớt bằng /quen số"
+			return fmt.Sprintf("📒 Sổ tay đầy (%d mục) — xoá bớt bằng /quen số", notesMax)
 		}
 		n = append(n, note{Text: t, At: time.Now().UnixMilli()})
 		saveNotes(n)
 		return "📒 Đã nhớ (mục " + strconv.Itoa(len(n)) + "): " + esc(t)
 	case "quen":
 		if len(args) == 0 {
-			return "Gõ <code>/quen 3</code> để xoá mục 3 (xem số mục: /sotay)"
+			return "Gõ <code>/quen 3</code> để xoá mục 3, <code>/quen 3-9</code> để xoá từ 3 tới 9 (xem số mục: /sotay)"
 		}
-		i, err := strconv.Atoi(args[0])
-		if err != nil || i < 1 || i > len(n) {
-			return "❌ Không có mục " + esc(args[0]) + " — xem /sotay"
+		a, z, ranged := strings.Cut(strings.Join(args, ""), "-")
+		if !ranged {
+			a, z = args[0], args[0]
 		}
-		t := n[i-1].Text
-		n = append(n[:i-1], n[i:]...)
+		from, e1 := strconv.Atoi(a)
+		to, e2 := strconv.Atoi(z)
+		if e1 != nil || e2 != nil || from < 1 || to > len(n) || from > to {
+			return "❌ Không có mục " + esc(strings.Join(args, " ")) + " — xem /sotay"
+		}
+		t := n[from-1].Text
+		n = append(n[:from-1], n[to:]...)
 		saveNotes(n)
+		if to > from {
+			return fmt.Sprintf("🗑 Đã quên %d mục (từ %d tới %d)", to-from+1, from, to)
+		}
 		return "🗑 Đã quên: " + esc(t)
 	}
 	return ""
 }
 
-// notesAIText: sổ tay cho trợ lý AI.
-func notesAIText() string {
-	n := loadNotes()
+// notesAdd: ghi các mục đã duyệt. Cùng tên tài liệu thì bản mới thay bản cũ; mục trùng thì bỏ qua.
+func notesAdd(add []note) string {
+	if len(add) == 0 {
+		return ""
+	}
+	var n []note
+	old := 0
+	for _, x := range loadNotes() {
+		if add[0].Src != "" && add[0].Src != srcChat && foldVi(x.Src) == foldVi(add[0].Src) {
+			old++
+			continue
+		}
+		n = append(n, x)
+	}
+	if len(n)+len(add) > notesMax {
+		return fmt.Sprintf("📒 Sổ tay chỉ còn chỗ cho %d mục mà bài này có %d mục. Anh xoá bớt bằng /quen rồi gửi lại nha.", max(0, notesMax-len(n)), len(add))
+	}
+	for _, x := range add {
+		if !noteKnown(n, x.Text) {
+			n = append(n, x)
+		}
+	}
+	saveNotes(n)
+	s := fmt.Sprintf("📒 Đã ghi %d mục vào sổ tay.", len(add))
+	if old > 0 {
+		s += fmt.Sprintf(" Bỏ %d mục của bản cũ.", old)
+	}
+	return s + "\n<i>Xem: /sotay · Xoá: /quen số</i>"
+}
+
+// notesAIText: sổ tay cho trợ lý AI — ít thì đưa hết, nhiều thì chỉ đưa mục liên quan tới câu hỏi q và mục mới ghi tay.
+func notesAIText(q string) string {
+	n := notesFor(loadNotes(), q)
 	if len(n) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("[SỔ TAY KHO — quy định / thông tin do chủ app ghi, ưu tiên dùng khi trả lời]\n")
 	for _, x := range n {
-		b.WriteString("- " + x.Text + "\n")
+		b.WriteString("- " + x.Text)
+		if x.Src != "" && x.Src != srcChat {
+			b.WriteString(" (theo: " + x.Src + ")")
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }

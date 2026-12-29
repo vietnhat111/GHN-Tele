@@ -97,7 +97,7 @@ func TestNotesCommands(t *testing.T) {
 	if l := noteCommand("sotay", nil, false); !strings.Contains(l, "1. hàng cồng kềnh để khu B") || !strings.Contains(l, "2. SĐT") {
 		t.Errorf("ai cũng xem được:\n%s", l)
 	}
-	if !strings.Contains(notesAIText(), "hàng cồng kềnh để khu B") {
+	if !strings.Contains(notesAIText(""), "hàng cồng kềnh để khu B") {
 		t.Error("AI đọc sổ tay")
 	}
 	noteCommand("quen", []string{"1"}, true)

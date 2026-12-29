@@ -398,7 +398,7 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 				"message_id": cb.Message.MessageID, "text": text, "parse_mode": "HTML"})
 		}
 		if back != nil {
-			aiReply(cfg, back.Ask.At, back.Ask.Msg, back.Text)
+			aiReply(cfg, back.Ask.target(), back.Ask.Msg, back.Text)
 		}
 		return
 	}
