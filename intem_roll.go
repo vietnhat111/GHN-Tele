@@ -14,7 +14,9 @@ import (
 
 const (
 	rollMinVer = "1.9.0"
-	rollUsage  = "Lắp cuộn mới 500 tem: <code>/in cuon 500</code> · cuộn mới như cũ: /in cuon moi\nSố đếm bị lệch: <code>/in cuon con 120</code> · thôi theo dõi: /in cuon tat"
+	rollLenVer = "1.25.0" // trạm biết tự học 1 cuộn mấy tem
+	rollPitch  = 83       // mm: tem 80 mm và khe giữa hai tem
+	rollUsage  = "Lắp cuộn mới 500 tem: <code>/in cuon 500</code> · chỉ biết số mét: <code>/in cuon 300m</code> · cuộn mới như cũ: /in cuon moi\nSố đếm bị lệch: <code>/in cuon con 120</code> · thôi theo dõi: /in cuon tat"
 )
 
 // rollArgs: thuần — đọc lệnh.
@@ -27,7 +29,7 @@ func rollArgs(args []string) (act string, size int, ok bool) {
 		return n, err == nil && n >= 0 && n <= inproto.RollMax
 	}
 	switch w := foldVi(args[0]); {
-	case (w == inproto.RollOff || w == inproto.RollNew) && len(args) == 1:
+	case (w == inproto.RollOff || w == inproto.RollNew || w == inproto.RollYes || w == inproto.RollKeep) && len(args) == 1:
 		return w, 0, true
 	case (w == inproto.RollLeft || w == inproto.RollNew) && len(args) == 2:
 		n, good := num(args[1])
@@ -39,11 +41,30 @@ func rollArgs(args []string) (act string, size int, ok bool) {
 	return "", 0, false
 }
 
+// rollLen: thuần — «300m», «300 mét», «moi 300m» → ước tính số tem.
+func rollLen(args []string) (tem int, ok bool) {
+	s := strings.TrimPrefix(foldVi(strings.Join(args, "")), inproto.RollNew)
+	num, isLen := strings.CutSuffix(strings.TrimSuffix(s, "et"), "m")
+	n, err := strconv.Atoi(num)
+	if !isLen || err != nil || n <= 0 || n > inproto.RollMax {
+		return 0, false
+	}
+	if tem = n * 1000 / rollPitch; tem > inproto.RollMax {
+		return 0, false
+	}
+	return tem, tem > 0
+}
+
 func rollCommand(cfg Config, args []string) string {
 	if cfg.StationKey == "" {
 		return "🖨 Chưa có trạm in. " + stationHelp
 	}
 	act, size, ok := rollArgs(args)
+	need := rollMinVer
+	tem, est := rollLen(args)
+	if est {
+		act, size, ok, need = inproto.RollNew, tem, true, rollLenVer
+	}
 	if !ok {
 		return "Cách dùng:\n" + rollUsage
 	}
@@ -51,15 +72,18 @@ func rollCommand(cfg Config, args []string) string {
 	if err != nil {
 		return "⚠️ " + esc(err.Error())
 	}
-	if r.Ver == "" || stationpkg.Newer(rollMinVer, r.Ver) {
+	if r.Ver == "" || stationpkg.Newer(need, r.Ver) {
 		stationUpgradeSoon(cfg, addr, key, r.Ver)
-		return "⬆️ Trạm in là bản cũ, chưa biết đếm cuộn giấy. Em đang tự nâng lên, chừng 1 phút nữa anh gõ lại nha."
+		return "⬆️ Trạm in là bản cũ, chưa hiểu lệnh này. Em đang tự nâng lên, chừng 1 phút nữa anh gõ lại nha."
 	}
-	r, err = stationCall(addr, key, inproto.Request{Op: inproto.OpRoll, Roll: act, Size: size}, stationHello)
+	r, err = stationCall(addr, key, inproto.Request{Op: inproto.OpRoll, Roll: act, Size: size, Est: est}, stationHello)
 	if err != nil {
 		return "⚠️ " + esc(err.Error())
 	}
 	if !r.OK || r.Roll == nil {
+		if act == inproto.RollYes || act == inproto.RollKeep {
+			return "👌 " + upFirst(esc(r.Msg)) + "."
+		}
 		return "⚠️ " + upFirst(esc(r.Msg)) + ".\n" + rollUsage
 	}
 	return rollText(*r.Roll, act)
@@ -83,7 +107,7 @@ func rollText(i inproto.RollInfo, act string) string {
 	case act == inproto.RollOff:
 		l = append(l, "👌 Em thôi theo dõi cuộn giấy.")
 	case i.Size == 0:
-		l = append(l, "🧻 Chưa khai cuộn giấy. Cuộn bao nhiêu tem thường in trên vỏ hộp.")
+		l = append(l, "🧻 Chưa khai cuộn giấy. Cuộn bao nhiêu tem thường in trên vỏ hộp; chỉ biết số mét thì nhắn <code>/in cuon 300m</code>.")
 	case i.Left <= 0:
 		l = append(l, fmt.Sprintf("🧻 Cuộn %d tem <b>đã hết</b> theo số đếm.", i.Size))
 	default:
@@ -91,6 +115,9 @@ func rollText(i inproto.RollInfo, act string) string {
 		if act != inproto.RollAsk {
 			l = append(l, "Còn khoảng 30 tem em nhắn anh.")
 		}
+	}
+	if i.Size > 0 && i.Est && act != inproto.RollOff {
+		l = append(l, fmt.Sprintf("Số %d là <b>ước tính theo mét</b>. Mỗi lần hết cuộn anh em nhớ bấm «Đã thay cuộn giấy»: sau một cuộn đếm từ đầu tới hết, trạm tự biết 1 cuộn ra mấy tem.", i.Size))
 	}
 	if i.Size > 0 && i.At > 0 && act == inproto.RollAsk {
 		l = append(l, "Lắp lúc "+time.Unix(i.At, 0).In(time.Local).Format("15:04 02/01"))

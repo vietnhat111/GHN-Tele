@@ -1,5 +1,10 @@
 # Trạm in GHN
 
+## 1.25.0
+- Khai cuộn giấy theo mét (từ bot): số tem ban đầu là ước tính, sau một cuộn đếm từ đầu tới hết thì trạm tự biết 1 cuộn ra mấy tem.
+- Máy in báo hết giấy rồi in lại được: cửa sổ hiện «Lắp cuộn mới?» với 2 nút, bot cũng hỏi chủ app. Chỉ dựa vào tình trạng Windows báo sẵn, không hỏi thêm máy in; driver không báo hết giấy thì không có câu hỏi, vẫn bấm «Đã thay cuộn giấy» như cũ.
+- Danh sách từ máy kho: ngừng 1 phút mới coi là in xong (trước là 20 giây).
+
 ## 1.24.2
 - Chuyển ảnh tem của bot thành chấm in nhanh gấp đôi, chấm in ra giống hệt trước.
 - Ghi cài đặt ra đĩa không còn giữ chân cửa sổ và bot; không đổi gì thì không ghi, mã ghép nối và PIN không bị mã hóa lại sau mỗi tem.

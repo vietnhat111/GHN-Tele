@@ -47,3 +47,23 @@ func TestRollCommand(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestRollLen(t *testing.T) {
+	for in, want := range map[string]int{"300m": 3614, "300 mét": 3614, "mới 50m": 602, "300M": 3614, "300": 0, "m": 0, "0m": 0, "-3m": 0, "9999m": 0, "moi": 0, "": 0} {
+		if n, ok := rollLen(strings.Fields(in)); n != want || ok != (want > 0) {
+			t.Errorf("%q → %d %v", in, n, ok)
+		}
+	}
+	if s := rollText(inproto.RollInfo{Size: 3614, Left: 3614, Auto: true, Est: true}, inproto.RollNew); !strings.Contains(s, "ước tính") {
+		t.Error(s)
+	}
+	n := inproto.Notice{Kind: inproto.NoticeRoll, Text: "vừa hết giấy, giờ in lại được rồi"}
+	if s := noticeText("MAY", n); !strings.Contains(s, "cuộn mới không anh?") || noticeKeys(n) == nil || noticeKeys(inproto.Notice{}) != nil {
+		t.Error(s)
+	}
+	for _, id := range []string{"cuonco", "cuoncu"} {
+		if act, _, ok := rollArgs(strings.Fields(menuActs[id].Args)[1:]); !ok || act != inproto.RollYes && act != inproto.RollKeep {
+			t.Error(id, act)
+		}
+	}
+}

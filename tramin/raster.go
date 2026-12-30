@@ -219,7 +219,7 @@ func printerTrouble(status, attrs uint32) string {
 	case attrs&attrWorkOffline != 0 || status&(prnOffline|prnNotAvail) != 0:
 		return "máy in đang tắt hoặc chưa cắm dây"
 	case status&prnPaperOut != 0:
-		return "máy in hết giấy"
+		return msgNoPaper
 	case status&prnDoorOpen != 0:
 		return "nắp máy in đang mở"
 	case status&prnJam != 0:
@@ -236,7 +236,7 @@ func printerTrouble(status, attrs uint32) string {
 func jobState(status uint32) (done bool, trouble string) {
 	switch {
 	case status&jobPaperOut != 0:
-		return false, "máy in hết giấy"
+		return false, msgNoPaper
 	case status&jobOffline != 0:
 		return false, "máy in đang tắt hoặc chưa cắm dây"
 	case status&(jobError|jobBlocked|jobAsk) != 0:

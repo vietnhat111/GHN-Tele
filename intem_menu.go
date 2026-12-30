@@ -45,6 +45,8 @@ var menuActs = map[string]menuAct{
 	"khoa":    {"🔐 Khoá PIN", "khoa", true},
 	"cuon":    {"🧻 Cuộn giấy", "cuon", true},
 	"cuonmoi": {"🧻 Vừa lắp cuộn mới", "cuon moi", true},
+	"cuonco":  {"🧻 Cuộn mới", "cuon co", true},
+	"cuoncu":  {"Vẫn cuộn cũ", "cuon cu", true},
 	"nhac":    {"🔔 Nhắc mất kết nối", "nhac", true},
 	"nhacbat": {"🔔 Bật nhắc", "nhac bat", true},
 	"nhactat": {"🔕 Tắt nhắc", "nhac tat", true},

@@ -53,14 +53,16 @@ const (
 	actErase
 	actEnter
 	actCancel
-	actPhone              // nhận in từ điện thoại
-	actPause              // dừng cả máy sau tem đang in
-	actGo                 // chạy tiếp
-	actDrop               // xoá lượt đang in
-	actDigit action = 100 // 100…109: phím số
-	actBack  action = 150 // 150 + số tem: in lại mấy tem cuối
-	actRow   action = 200 // 200…: nút ở từng dòng danh sách
-	actFirst action = 400 // 400…: nút In trước ở từng dòng
+	actPhone                // nhận in từ điện thoại
+	actPause                // dừng cả máy sau tem đang in
+	actGo                   // chạy tiếp
+	actDrop                 // xoá lượt đang in
+	actRollNew              // vừa lắp cuộn giấy mới
+	actRollOld              // vẫn cuộn cũ
+	actDigit   action = 100 // 100…109: phím số
+	actBack    action = 150 // 150 + số tem: in lại mấy tem cuối
+	actRow     action = 200 // 200…: nút ở từng dòng danh sách
+	actFirst   action = 400 // 400…: nút In trước ở từng dòng
 )
 
 type box4 struct{ X, Y, W, H int }
@@ -246,7 +248,9 @@ func (v view) compose() []shape {
 		out = append(v.jobCard(in), v.buttons(headY+v.cardH()+12, in)...)
 		return append(append(out, v.list()...), v.foot(in)...)
 	}
-	if v.St.Paired {
+	if v.St.Paired && v.St.Roll.Ask {
+		out = append(out, rollAskCard(in)...)
+	} else if v.St.Paired {
 		half := (in - 12) / 2
 		second := [2]string{"Tem gần nhất", v.lastLabel()}
 		if v.St.Roll.Size > 0 {
@@ -272,6 +276,17 @@ func (v view) compose() []shape {
 	out = append(out, v.buttons(midY+mid+12, in)...)
 	out = append(out, v.lastRow(midY+mid+12+btnH+10, in)...)
 	return append(append(out, v.list()...), v.foot(in)...)
+}
+
+// rollAskCard: vừa hết giấy rồi in lại được, đứng chỗ 2 ô số đếm tới khi có người trả lời.
+func rollAskCard(in int) []shape {
+	const bw, bh, gap = 112, 36, 8
+	x := pad + in - 16 - bw
+	return []shape{{Type: shCard, R: box4{pad, midY, in, statH}},
+		{Type: shText, R: box4{pad + 14, midY + 11, in - 2*bw - 44, 20}, Text: "Vừa hết giấy", Style: stMuted},
+		{Type: shText, R: box4{pad + 14, midY + 32, in - 2*bw - 44, 24}, Text: "Lắp cuộn mới?", Style: stTitle},
+		{Type: shButton, R: box4{x - gap - bw, midY + 16, bw, bh}, Text: "Vẫn cuộn cũ", Style: stPlain, Act: actRollOld},
+		{Type: shButton, R: box4{x, midY + 16, bw, bh}, Text: "Cuộn mới", Style: stPlain, Act: actRollNew}}
 }
 
 func (v view) foot(in int) []shape {

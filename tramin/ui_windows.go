@@ -199,6 +199,7 @@ func wakeOther() bool {
 type actions struct {
 	test, open, code, remove, quit func()
 	swapRoll                       func() // đã thay cuộn giấy
+	rollAnswer                     func(isNew bool)
 	printers                       func() (names []string, current string)
 	setPrinter                     func(string)
 	settings                       func() settings
@@ -667,6 +668,8 @@ func (u *ui) press(s shape) {
 		u.order(inproto.DoPause, "")
 	case actGo:
 		u.order(inproto.DoResume, "")
+	case actRollNew, actRollOld:
+		u.do(func() { u.act.rollAnswer(a == actRollNew) })
 	case actDrop:
 		u.sure(s.Name, func() { u.order(inproto.DoDrop, s.Arg) })
 	case actTest:

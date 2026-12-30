@@ -13,10 +13,11 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.24.2"
+const version = "1.25.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
+	msgNoPaper   = "máy in hết giấy"
 	msgNoPrinter = "chưa chọn máy in tem ở máy đó"
 	restartDelay = time.Second // để câu trả lời kịp về tới bot
 )
@@ -78,7 +79,8 @@ type station struct {
 	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
 	badVer  string     // bản mới chạy không nổi ở máy này → không thử lại (giữ printMu)
 
-	desk desk // hàng đợi in của bot, việc người dùng vừa bấm
+	eye  paperEye // vừa hết giấy hay còn
+	desk desk     // hàng đợi in của bot, việc người dùng vừa bấm
 
 	batch batch // danh sách từ máy kho đang in (giữ printMu)
 	share share // bộ driver đang gửi cho máy kho
@@ -214,7 +216,9 @@ func (s *station) trouble(printer string) string {
 	if printer == "" {
 		return msgNoPrinter
 	}
-	return s.m.Trouble(printer)
+	why := s.m.Trouble(printer)
+	s.paper(func(e *paperEye) { e.printer = signOf(why) })
+	return why
 }
 
 // probe: khám driver. Giữ printMu để bot không in xen vào lúc đang hỏi máy in.
@@ -286,6 +290,7 @@ func (s *station) rawOut(r *inproto.Reply, data []byte, title string, list bool)
 		s.used(n, !sure, true, false)
 		done()
 		s.log(kGood, title, "Đã in xong")
+		s.paperOK()
 	}
 }
 
@@ -359,6 +364,7 @@ func (s *station) print(r *inproto.Reply, title string, img image.Image, t inpro
 		r.OK = true
 		s.count(title)
 		s.log(kGood, name, "Đã in")
+		s.paperOK()
 	}
 }
 

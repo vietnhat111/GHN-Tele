@@ -110,6 +110,8 @@ const (
 	RollNew  = "moi" // vừa lắp cuộn Size tem (0 = như cuộn trước)
 	RollLeft = "con" // chỉnh lại: còn Size tem
 	RollOff  = "tat"
+	RollYes  = "co" // trả lời «Vừa lắp cuộn mới?»: đúng vậy
+	RollKeep = "cu" // … không, vẫn cuộn cũ
 	RollMax  = 20000
 )
 
@@ -122,6 +124,8 @@ type RollInfo struct {
 	Today  int   `json:"today,omitempty"`
 	Blind  bool  `json:"blind,omitempty"`  // không đọc được hàng đợi in → không đếm được tem in thẳng
 	Direct int   `json:"direct,omitempty"` // trong đó in thẳng từ máy có máy in
+	Auto   bool  `json:"auto,omitempty"`   // khai theo mét: trạm tự học 1 cuộn ra mấy tem
+	Est    bool  `json:"est,omitempty"`    // … mà chưa học được, Size còn là ước tính
 }
 
 // Area: khổ giấy driver đang dùng, đơn vị 0,1 mm.
@@ -221,6 +225,7 @@ func ValidPIN(s string) bool {
 // Loại tin (Notice.Kind); rỗng = có người đổi cài đặt, giấy sắp hết…
 const (
 	NoticeDone = "xong" // in xong cả danh sách
+	NoticeRoll = "giay" // hết giấy rồi in lại được: hỏi có phải vừa lắp cuộn mới
 	NoticeList = "ds"   // danh sách mã đọc từ điện thoại (Code cách nhau bằng dấu cách, Text = tên điện thoại)
 	NoticeWant = "xin"  // trạm in 1.12.0–1.14.2 xin in lại tem Code; bot bỏ qua
 )
@@ -256,6 +261,7 @@ type Request struct {
 	Board *Board `json:"board,omitempty"`
 	Go    int64  `json:"go,omitempty"` // lần cuối có người bấm In tiếp ở bot; tăng dần
 	Size  int    `json:"size,omitempty"`
+	Est   bool   `json:"est,omitempty"` // OpRoll: Size tính từ số mét
 }
 
 type Reply struct {

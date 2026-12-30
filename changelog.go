@@ -22,6 +22,15 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.139.0",
+		New: []string{
+			"🧻 Cuộn giấy chỉ biết số mét: nhắn /in cuon 300m. Trạm in ước tính số tem trước, rồi tự học 1 cuộn ra được mấy tem sau khi đếm trọn một cuộn.",
+			"🧻 Máy in báo hết giấy rồi in lại được thì trạm hỏi «Lắp cuộn mới?», ở cửa sổ trạm in và trong chat riêng. Bấm một bên là xong.",
+		},
+		Fixed: []string{
+			"Danh sách từ máy kho đang in mà ngừng dưới 1 phút thì vẫn tính là một lần, không báo xong 2 lần. Đổi lại, tin «đã in xong» tới sau tem cuối chừng 1 phút. Cần trạm in 1.25.0, gõ /in tram để nâng.",
+		},
+	},
 	{Ver: "2.138.3",
 		Fixed: []string{
 			"Trạm in 1.24.2: xử lý ảnh tem nhanh gấp đôi, cửa sổ không đứng khi đĩa hay máy in trả lời chậm, lúc ẩn thì tốn ít máy hơn, gặp lỗi lạ ở phần theo dõi hàng đợi thì tự chạy tiếp. Cài xong gõ /in tram để nâng trạm in.",

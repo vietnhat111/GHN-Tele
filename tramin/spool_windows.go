@@ -130,6 +130,7 @@ func watchSpool(s *station, name string, hold *spoolHold, stop <-chan struct{}) 
 			return // dịch vụ in khởi động lại → mở lại từ đầu
 		}
 		s.spoolFails.Store(0)
+		s.paperJobs(jobs)
 		s.direct(w.update(jobs, time.Now(), isOwnJob))
 		hold.step(s, name, jobs, w.own(isOwnJob, time.Now()), time.Now())
 		s.listDone(w.busy(), time.Now())

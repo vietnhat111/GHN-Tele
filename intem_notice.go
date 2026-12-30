@@ -74,7 +74,7 @@ func stationListenOnce(cfg Config) time.Duration {
 			phoneListOpen(cfg, n, time.Now())
 			continue
 		}
-		if err := sendTelegramAt(cfg, chatTarget{chat: cfg.TelegramPersonal}, noticeText(r.PC, n), false); err != nil {
+		if _, _, err := sendParts(cfg, chatTarget{chat: cfg.TelegramPersonal}, noticeText(r.PC, n), false, 0, noticeKeys(n)); err != nil {
 			logf("[in] Chưa báo được tin trạm in: %v", err)
 			return listenRetry // chưa đánh dấu đã nhận → lần sau gửi lại
 		}
@@ -87,7 +87,18 @@ func stationListenOnce(cfg Config) time.Duration {
 	return listenGap
 }
 
+// noticeKeys: nút đi kèm tin của trạm in, nil = không có.
+func noticeKeys(n inproto.Notice) map[string]interface{} {
+	if n.Kind != inproto.NoticeRoll {
+		return nil
+	}
+	return kb(menuGrid("cuonco", "cuoncu")...)
+}
+
 func noticeText(pc string, n inproto.Notice) string {
+	if n.Kind == inproto.NoticeRoll {
+		return "🧻 Trạm in <b>" + esc(pc) + "</b> " + esc(n.Text) + ". Có phải vừa lắp cuộn mới không anh?"
+	}
 	if n.Kind == inproto.NoticeDone {
 		return "✅ Trạm in <b>" + esc(pc) + "</b> " + esc(n.Text) + ". Thiếu tem nào thì in lại đoạn đó: /in doan"
 	}

@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	listMin   = 10               // ít tem hơn thì khỏi báo xong
-	listQuiet = 20 * time.Second // hàng đợi trống chừng này mà không có lệnh mới → coi là hết danh sách
+	listMin   = 10          // ít tem hơn thì khỏi báo xong
+	listQuiet = time.Minute // hàng đợi trống chừng này mà không có lệnh mới → coi là hết danh sách
 )
 
 // batch: các lệnh từ máy kho nối tiếp nhau.
