@@ -120,8 +120,8 @@ func (p *painter) rect(b box4) (x, y, w, h int) {
 
 // look: nút đang ở trạng thái nào.
 type look struct {
-	hover, down, focus action
-	busy               bool
+	hover, down action
+	busy        bool
 }
 
 // frame: vẽ 1 khung lên hdc của cửa sổ.
@@ -197,17 +197,8 @@ func (p *painter) block(g uintptr, s shape, lk look) {
 		if fill != 0 {
 			p.round(g, x, y, w, h, radBtn, fill, edge)
 		}
-		if lk.focus == s.Act { // viền cho người dùng bàn phím
-			p.round(g, x+p.px(3), y+p.px(3), w-p.px(6), h-p.px(6), radBtn-3, 0, focusColor(s.Style))
-		}
-	}
-}
 
-func focusColor(s style) argb {
-	if s == stPrimary {
-		return colWhite
 	}
-	return colAccent
 }
 
 // glyph: dấu ✓ (tốt), ! (còn lại) trong vòng tròn.

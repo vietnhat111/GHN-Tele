@@ -87,19 +87,6 @@ func TestCompose(t *testing.T) {
 	}
 }
 
-func TestNextFocus(t *testing.T) {
-	l := view{St: settings{Printer: "XP", Paired: true, Opened: true}}.compose()
-	if a := nextFocus(l, actNone, 1); a != actTest {
-		t.Error(a)
-	}
-	if a := nextFocus(l, actTest, -1); a != actMore {
-		t.Error("lùi từ nút đầu về nút cuối:", a)
-	}
-	if a := nextFocus(l, actMore, 1); a != actTest {
-		t.Error(a)
-	}
-}
-
 func TestDailyCount(t *testing.T) {
 	m := &fakeMachine{}
 	s := newStation(m, settings{Printer: "XP", Paired: true, Day: "2000-01-01", Count: 99}, func(kind, string, string) {})

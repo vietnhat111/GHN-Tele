@@ -1,5 +1,9 @@
 # Trạm in GHN
 
+## 1.24.1
+- Sửa tận gốc: cửa sổ trạm in đang mở thì súng quét bắn mã vào Chrome không ăn. Mở cửa sổ, bật menu, trả lời hộp hỏi, bấm ở thanh tác vụ hay kéo cửa sổ đều chọn trạm in rồi giữ luôn bàn phím. Giờ cửa sổ hiện mà không chọn, có bị chọn thì trả ngay cho phần mềm vừa dùng.
+- Trạm in không đọc phím nào nữa: mã quét lạc vào không bấm nhầm nút, không thành PIN sai. Nhập PIN bằng cách bấm số trên màn hình.
+
 ## 1.24.0
 - Lúc máy rảnh, dưới nút In thử có dòng «In lại tem cuối: 1, 3, 5 tem». Bấm thì hỏi lại kèm mã, không hỏi PIN. Chỉ tính tem in qua bot trong 2 giờ gần nhất. Cần bot từ 2.132.0.
 

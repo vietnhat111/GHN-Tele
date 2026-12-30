@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.138.2",
+		Fixed: []string{
+			"Trạm in 1.24.1: cửa sổ trạm in đang mở mà súng quét vẫn bắn được vào Chrome. Trước đây trạm in giữ bàn phím tới khi thu nhỏ hoặc bấm X. Cài xong gõ /in tram để nâng trạm in.",
+		},
+	},
 	{Ver: "2.138.1",
 		Fixed: []string{
 			"Cài bản mới lúc mạng kho chập chờn: bước tự kiểm tra gọi Telegram được thử lại trong 1 phút thay vì hỏng ngay lần đầu, và nói rõ là do mạng.",

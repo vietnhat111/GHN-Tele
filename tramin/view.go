@@ -422,37 +422,6 @@ func hitShape(shapes []shape, x, y int) shape {
 	return shape{}
 }
 
-// ofAct: nút đang hiện có việc a.
-func ofAct(shapes []shape, a action) shape {
-	for _, s := range shapes {
-		if s.Type == shButton && s.Act == a {
-			return s
-		}
-	}
-	return shape{Act: a}
-}
-
-// nextFocus: phím Tab sang nút kế (dir = 1 / -1).
-func nextFocus(shapes []shape, cur action, dir int) action {
-	var acts []action
-	at := -1
-	for _, s := range shapes {
-		if s.Type == shButton {
-			if s.Act == cur {
-				at = len(acts)
-			}
-			acts = append(acts, s.Act)
-		}
-	}
-	if len(acts) == 0 {
-		return actNone
-	}
-	if at < 0 && dir < 0 {
-		at = 0
-	}
-	return acts[((at+dir)%len(acts)+len(acts))%len(acts)]
-}
-
 func pairText(code string) string { return "/in tram " + inproto.Pretty(inproto.CleanCode(code)) }
 
 // addEvent: thêm vào đầu danh sách, giữ tối đa eventMax.

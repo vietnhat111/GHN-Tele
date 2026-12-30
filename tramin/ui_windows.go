@@ -32,27 +32,25 @@ const (
 	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll, menuBeam, menuPhone = 1, 2, 3, 4, 5, 6, 7, 8
 	pickBase                                                                          = 1000 // mục chọn máy in trong menu
 
-	wmMouseActivate, mouseNoActivate            = 0x21, 3
-	wmMove                                      = 0x3
-	wmNull, wmSize, wmPaint, wmClose, wmErase   = 0x0, 0x5, 0xF, 0x10, 0x14
-	wmSetCursor, wmKeyDown, wmTimer             = 0x20, 0x100, 0x113
-	wmMouseMove, wmLButtonDown, wmLButtonUp     = 0x200, 0x201, 0x202
-	wmRButtonUp, wmMouseWheel, wmMouseLeave     = 0x205, 0x20A, 0x2A3
-	wmTray, wmShowMe, wmRefresh, wmPick         = 0x8001, 0x8002, 0x8003, 0x8004 // WM_APP + …
-	vkTab, vkReturn, vkSpace, vkShift, vkEscape = 0x09, 0x0D, 0x20, 0x10, 0x1B
-	swHide, swMinimize, swRestore               = 0, 7, 9
-	vkBack, vkNumpad0                           = 0x08, 0x60
-	sizeMinimized, htClient, tmeLeave           = 1, 1, 2
-	nimAdd, nimModify, nimDelete                = 0, 1, 2
-	nifMessage, nifIcon, nifTip, nifInfo        = 0x1, 0x2, 0x4, 0x10
-	idiApp, idcArrow, idcHand                   = 32512, 32512, 32649
-	tpmFlags                                    = 0x100 | 0x80 | 0x2 // trả mã mục, không gửi thông báo, nhận chuột phải
-	mfGrayed, mfChecked, mfSeparator            = 0x1, 0x8, 0x800
-	mbYesNo, mbQuestion, mbError, mbTop         = 0x4, 0x20, 0x10, 0x40000
-	mbNo                                        = 0x100 // chọn sẵn «Không»
-	idYes                                       = 6
-	wsWindow                                    = 0xC00000 | 0x80000 | 0x20000 // tiêu đề, menu hệ thống, nút thu nhỏ
-	cwDefault                                   = 0x80000000
+	wmMouseActivate, mouseNoActivate          = 0x21, 3
+	wmMove                                    = 0x3
+	wmNull, wmSize, wmPaint, wmClose, wmErase = 0x0, 0x5, 0xF, 0x10, 0x14
+	wmSetCursor, wmTimer                      = 0x20, 0x113
+	wmMouseMove, wmLButtonDown, wmLButtonUp   = 0x200, 0x201, 0x202
+	wmRButtonUp, wmMouseWheel, wmMouseLeave   = 0x205, 0x20A, 0x2A3
+	wmTray, wmShowMe, wmRefresh, wmPick       = 0x8001, 0x8002, 0x8003, 0x8004 // WM_APP + …
+	swHide, swMinimize                        = 0, 7
+	sizeMinimized, htClient, tmeLeave         = 1, 1, 2
+	nimAdd, nimModify, nimDelete              = 0, 1, 2
+	nifMessage, nifIcon, nifTip, nifInfo      = 0x1, 0x2, 0x4, 0x10
+	idiApp, idcArrow, idcHand                 = 32512, 32512, 32649
+	tpmFlags                                  = 0x100 | 0x80 | 0x2 // trả mã mục, không gửi thông báo, nhận chuột phải
+	mfGrayed, mfChecked, mfSeparator          = 0x1, 0x8, 0x800
+	mbYesNo, mbQuestion, mbError, mbTop       = 0x4, 0x20, 0x10, 0x40000
+	mbNo                                      = 0x100 // chọn sẵn «Không»
+	idYes                                     = 6
+	wsWindow                                  = 0xC00000 | 0x80000 | 0x20000 // tiêu đề, menu hệ thống, nút thu nhỏ
+	cwDefault                                 = 0x80000000
 	// Phần mềm khác đóng cửa sổ thì Windows không tự chọn trạm in, bấm nút ở đây cũng không giành bàn phím: súng quét mã
 	// vẫn gõ vào đúng chỗ đang dùng. Vẫn hiện ở thanh tác vụ.
 	exQuiet                              = 0x08000000 | 0x40000 // WS_EX_NOACTIVATE | WS_EX_APPWINDOW
@@ -190,7 +188,6 @@ func wakeOther() bool {
 	if h == 0 {
 		return false
 	}
-	pForeground.Call(h)
 	pPostMessage.Call(h, wmShowMe, 0, 0)
 	return true
 }
@@ -222,7 +219,7 @@ type ui struct {
 	created                uint32 // tin «thanh tác vụ vừa khởi động lại»
 	paint                  *painter
 	shapes                 []shape
-	hover, down, focus     action
+	hover, down            action
 	downArg                string // nút đang giữ thuộc lượt nào: danh sách có thể vừa dời chỗ
 	scroll                 int
 	pad                    *pinPad // đang hỏi PIN
@@ -233,6 +230,7 @@ type ui struct {
 	touched                time.Time // lần cuối có người đụng vào cửa sổ
 	mouse                  uintptr   // vị trí chuột lần trước: Windows gửi tin chuột cả khi chuột đứng yên
 	held                   bool      // đang mở menu / hộp hỏi
+	giving                 int       // còn mấy nhịp trả bàn phím
 	waited                 int       // số nhịp đang ẩn mà chưa có biểu tượng
 	ready                  chan bool
 
@@ -432,8 +430,9 @@ func (u *ui) askPrinter() {
 
 func (u *ui) show() {
 	u.hidden, u.touched = false, time.Now()
-	pShowWindow.Call(u.wnd, swRestore)
-	pForeground.Call(u.wnd)
+	pShowWindow.Call(u.wnd, swShowQuiet)
+	u.raise()
+	u.giveSoon() // vừa bấm biểu tượng thì bàn phím đang ở thanh tác vụ
 	u.refresh()
 }
 
@@ -494,7 +493,7 @@ func (u *ui) redraw() { pInvalidate.Call(u.wnd, 0, 0) }
 func (u *ui) draw() {
 	var ps paintStruct
 	dc, _, _ := pBeginPaint.Call(u.wnd, uintptr(unsafe.Pointer(&ps)))
-	u.paint.frame(dc, u.shapes, look{u.hover, u.down, u.focus, u.busy.Load()})
+	u.paint.frame(dc, u.shapes, look{u.hover, u.down, u.busy.Load()})
 	pEndPaint.Call(u.wnd, uintptr(unsafe.Pointer(&ps)))
 }
 
@@ -526,43 +525,6 @@ func (u *ui) mouseUp(l uintptr) {
 	u.redraw()
 	if s := u.shapeAt(l); a != actNone && a == s.Act && s.Arg == u.downArg { // kéo ra ngoài rồi thả = thôi
 		u.press(s)
-	}
-}
-
-func (u *ui) key(vk uintptr) {
-	if u.pad != nil {
-		switch {
-		case vk >= '0' && vk <= '9':
-			u.padKey(actDigit + action(vk-'0'))
-			return
-		case vk >= vkNumpad0 && vk <= vkNumpad0+9:
-			u.padKey(actDigit + action(vk-vkNumpad0))
-			return
-		case vk == vkBack:
-			u.padKey(actErase)
-			return
-		case vk == vkReturn && u.focus == actNone:
-			u.padKey(actEnter)
-			return
-		case vk == vkEscape:
-			u.padKey(actCancel)
-			return
-		}
-	}
-	switch vk {
-	case vkTab:
-		dir := 1
-		if k, _, _ := pKeyState.Call(vkShift); int16(k) < 0 {
-			dir = -1
-		}
-		u.focus = nextFocus(u.shapes, u.focus, dir)
-		u.redraw()
-	case vkReturn, vkSpace:
-		if u.focus != actNone {
-			u.press(ofAct(u.shapes, u.focus))
-		}
-	case vkEscape:
-		u.tuck()
 	}
 }
 
@@ -626,11 +588,12 @@ func (u *ui) popup(items []menuItem) uintptr {
 	}
 	var p point
 	pCursorPos.Call(uintptr(unsafe.Pointer(&p)))
-	pForeground.Call(u.wnd) // không có dòng này thì bấm ra ngoài menu không tự đóng
 	u.held = true
+	pForeground.Call(u.wnd) // không có dòng này thì bấm ra ngoài menu không tự đóng; đóng rồi trả bàn phím ngay
 	id, _, _ := pTrackMenu.Call(m, tpmFlags, uintptr(p.X), uintptr(p.Y), 0, u.wnd, 0)
 	u.held, u.touched = false, time.Now()
 	pPostMessage.Call(u.wnd, wmNull, 0, 0)
+	u.giveSoon()
 	return id
 }
 
@@ -736,13 +699,13 @@ func (u *ui) guard(title string, f func()) {
 		f()
 		return
 	}
-	u.pad, u.pending, u.focus = &pinPad{Title: title}, f, actNone
+	u.pad, u.pending = &pinPad{Title: title}, f
 	u.show()
 }
 
 func (u *ui) closePad() {
 	if u.pad != nil {
-		u.pad, u.pending, u.focus = nil, nil, actNone
+		u.pad, u.pending = nil, nil
 		u.refresh()
 	}
 }
@@ -791,6 +754,7 @@ func (u *ui) ask(text string) bool {
 	u.held = true
 	r := box(u.wnd, text, mbYesNo|mbQuestion|mbNo)
 	u.held, u.touched = false, time.Now()
+	u.giveSoon()
 	return r == idYes
 }
 
@@ -836,7 +800,7 @@ func (u *ui) moreMenu() {
 
 func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 	m := uint32(msg)
-	if m == wmMove || m == wmLButtonDown || m == wmMouseWheel || m == wmKeyDown {
+	if m == wmMove || m == wmLButtonDown || m == wmMouseWheel {
 		u.touched = time.Now()
 	}
 	switch {
@@ -845,6 +809,13 @@ func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 		return 0
 	case m == wmErase:
 		return 1 // tự vẽ kín cửa sổ, khỏi nháy
+	case m == wmTimer && w == giveTimer, m == wmGiveBack:
+		u.giveBack()
+		return 0
+	case m == wmActivate && w&0xffff != 0: // bị chọn vì bất cứ lý do gì (thanh tác vụ, kéo cửa sổ, đóng hộp hỏi): trả lại
+		pPostMessage.Call(wnd, wmGiveBack, 0, 0)
+		u.giveSoon()
+		return 0
 	case m == wmTimer:
 		u.tick()
 		return 0
@@ -859,7 +830,7 @@ func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 		return 0
 	case m == wmLButtonDown:
 		hold := u.shapeAt(l)
-		u.down, u.downArg, u.focus = hold.Act, hold.Arg, actNone
+		u.down, u.downArg = hold.Act, hold.Arg
 		pSetCapture.Call(wnd)
 		u.redraw()
 		return 0
@@ -868,9 +839,6 @@ func (u *ui) proc(wnd, msg, w, l uintptr) uintptr {
 		return 0
 	case m == wmMouseWheel:
 		u.wheel(w)
-		return 0
-	case m == wmKeyDown:
-		u.key(w)
 		return 0
 	case m == wmSetCursor && l&0xffff == htClient:
 		c := u.arrow
