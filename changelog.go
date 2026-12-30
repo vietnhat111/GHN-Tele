@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.135.1",
+		New: []string{
+			"📞 Số khách trong nhóm: xem được cả đơn đã giao, đang hoàn, để gọi khi có khiếu nại. GHN không cho xem thì bot báo rõ ở bảng nổi. Vẫn mỗi người 10 số 1 giờ và ghi sổ /don so.",
+		},
+	},
 	{Ver: "2.135.0",
 		New: []string{
 			"🔎 Gửi trơn 1 mã: thẻ có thêm nút Tra đơn nằm trên nút In giấy. Bấm là thông tin đơn hiện ngay trong thẻ, in xong vẫn còn. Trong nhóm thì ai cũng bấm được (cần /don nhom bat).",

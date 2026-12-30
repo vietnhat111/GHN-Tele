@@ -47,8 +47,8 @@ func TestDonTeamText(t *testing.T) {
 	if s := plain(donOnCard("✅ Đã in <b>GRLTST01</b>", done, "1")); s != "📦 GRLTST01 · Đã giao\n✅ Đã in GRLTST01" {
 		t.Errorf("%q", s)
 	}
-	for id, ok := range map[string]bool{"storing": true, "delivered": false, "returning": false, "cancel": false} {
-		if (donTelWhy(with(func(d *donInfo) { d.Status = id }), "1") == "") != ok {
+	for _, id := range []string{"storing", "delivered", "returning"} {
+		if donTelWhy(with(func(d *donInfo) { d.Status = id }), "1") != "" {
 			t.Error("xem số", id)
 		}
 	}
@@ -206,16 +206,15 @@ func TestDonCardFlow(t *testing.T) {
 	var2.Lock()
 	tel = "*******"
 	var2.Unlock()
-	if s = press("7", "-100", donCardTel); !strings.Contains(s, "không cho xem số") || len(telLogLoad()) != 1 || len(telHits["7"]) != 1 {
+	if s = press("7", "-100", donCardTel); !strings.Contains(s, "không cho xem số") || !strings.Contains(s, `"show_alert":true`) || len(telLogLoad()) != 1 || len(telHits["7"]) != 1 {
 		t.Error(s)
 	}
-	// đơn vừa giao xong: thẻ cũ còn nút nhưng không xem được nữa
+	// đơn đã giao vẫn xem được số, để gọi khi có khiếu nại
 	fresh()
 	var2.Lock()
 	status, tel = "delivered", "0900000001"
-	n := hits
 	var2.Unlock()
-	if s = press("7", "-100", donCardTel); !strings.Contains(s, "xong rồi") || strings.Contains(s, "0900") || hits != n {
+	if s = press("7", "-100", donCardTel); !strings.Contains(s, "0900 000 001") || len(telLogLoad()) != 2 {
 		t.Error(s)
 	}
 	// chat lạ

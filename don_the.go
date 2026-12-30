@@ -2,7 +2,7 @@ package main
 
 // 🔎 Nút Tra đơn trên thẻ 1 mã (2.135.0). Bấm là thông tin đơn hiện ngay trong thẻ, không gửi thêm tin; in xong vẫn còn.
 // Tra rồi thì nút đổi thành 📞 Số khách (chủ app bật bằng /don sdt bat): số hiện ở bảng nổi, chỉ người bấm thấy.
-// Số khách: chỉ người gửi mã và chủ app, chỉ đơn giao ở kho mình và chưa xong, mỗi người donTelHour số / giờ,
+// Số khách: chỉ người gửi mã và chủ app, chỉ đơn giao ở kho mình (đã giao vẫn xem được, để gọi khi có khiếu nại), mỗi người donTelHour số / giờ,
 // ghi sổ ai xem mã nào (không ghi số) rồi mới hiện. Số không nằm trong tin nào, không ghi đĩa, không ghi nhật ký, không đưa AI.
 // Lõi thuần: donOnCard, donTelWhy, telShow, telTake.
 
@@ -227,7 +227,7 @@ func donTeamCallback(cfg Config, cb *tgCallback, answer func(string), now time.T
 			defer aiWG.Done()
 			tel, why := donTel(freshCfg(cfg), c.code, who, name, owner, now)
 			if why != "" {
-				answer("⚠️ " + why)
+				telPopup(cfg, cb.ID, "⚠️ "+why+"\nĐơn "+c.code)
 				return
 			}
 			telPopup(cfg, cb.ID, "📞 "+telShow(tel)+"\nĐơn "+c.code)
@@ -246,13 +246,8 @@ func telPopup(cfg Config, id, text string) {
 
 // donTelWhy: thuần — vì sao không cho xem số khách của đơn này. "" = được.
 func donTelWhy(d donInfo, mine string) string {
-	switch {
-	case mine == "" || d.DeliverID != mine:
+	if mine == "" || d.DeliverID != mine {
 		return "Đơn này không giao ở kho mình."
-	case donFinished(d.Status):
-		return "Đơn này xong rồi, không xem số nữa."
-	case donReturning(d.Status):
-		return "Đơn này đang hoàn, không xem số nữa."
 	}
 	return ""
 }
@@ -404,7 +399,7 @@ func donPhoneCmd(cfg Config, chat string, owner bool, args []string) (text strin
 	if !cfg.DonPhone {
 		return "📞 Xem số khách trong nhóm: <b>đang tắt</b>. Bật: /don sdt bat\nSổ xem số: /don so", true
 	}
-	text = fmt.Sprintf("📞 Xem số khách trong nhóm: <b>đang bật</b>\n• Tra đơn xong mới có nút, số hiện ở bảng nổi\n• Chỉ người gửi mã và anh bấm được\n• Chỉ đơn giao ở kho mình, chưa giao xong\n• Mỗi người tối đa %d số 1 giờ\nTắt: /don sdt tat · Sổ xem số: /don so", donTelHour)
+	text = fmt.Sprintf("📞 Xem số khách trong nhóm: <b>đang bật</b>\n• Tra đơn xong mới có nút, số hiện ở bảng nổi\n• Chỉ người gửi mã và anh bấm được\n• Chỉ đơn giao ở kho mình, đơn đã giao vẫn xem được\n• Mỗi người tối đa %d số 1 giờ\nTắt: /don sdt tat · Sổ xem số: /don so", donTelHour)
 	if !cfg.DonGroup {
 		text += "\n⚠️ Tra đơn cho nhóm đang tắt nên chưa có nút. Bật: /don nhom bat"
 	}

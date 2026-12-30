@@ -24,6 +24,8 @@ const (
 	khachPrefix  = "kh:" // nút «Hiện số điện thoại»
 )
 
+const khachHidden = "(GHN che tên)"
+
 const khachPrivate = "🔒 Tên, số điện thoại khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
 
 // khachRe: số điện thoại Việt Nam, dạng 0… hoặc 84…
@@ -42,14 +44,16 @@ func khachParse(httpCode int, data []byte, phone bool) (name, tel string, err er
 		} `json:"data"`
 	}
 	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
-		return "", "", errors.New("GHN không trả tên khách của đơn này")
-	}
-	name = oneLine(r.Data.Name, khachNameMax)
-	if strings.Trim(name, "* ") == "" {
-		return "", "", errors.New("đơn này GHN che tên khách")
+		return "", "", errors.New("GHN không cho xem thông tin khách của đơn này")
 	}
 	if p := strings.NewReplacer(" ", "", ".", "", "-", "").Replace(r.Data.Phone); phone && khachRe.MatchString(p) {
 		tel = p
+	}
+	if name = oneLine(r.Data.Name, khachNameMax); strings.Trim(name, "* ") == "" {
+		if tel == "" {
+			return "", "", errors.New("GHN che thông tin khách của đơn này")
+		}
+		name = khachHidden // có số là đủ để gọi
 	}
 	return name, tel, nil
 }

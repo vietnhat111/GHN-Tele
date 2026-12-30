@@ -138,3 +138,14 @@ func TestKhachOwnerPrivateOnly(t *testing.T) {
 		return nil
 	})
 }
+
+// GHN che tên nhưng vẫn trả số: có số là đủ để gọi. Che cả hai thì báo rõ.
+func TestKhachNameHidden(t *testing.T) {
+	name, tel, err := khachParse(200, []byte(`{"code":200,"data":{"receiver_name":"***","receiver_phone":"0900000001"}}`), true)
+	if err != nil || name != khachHidden || tel != "0900000001" {
+		t.Error(name, tel, err)
+	}
+	if _, _, err = khachParse(200, []byte(`{"code":200,"data":{"receiver_name":"***","receiver_phone":"***"}}`), true); err == nil {
+		t.Error("che cả hai phải báo")
+	}
+}
