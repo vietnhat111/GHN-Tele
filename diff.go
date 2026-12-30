@@ -22,6 +22,7 @@ type scanDiff struct {
 	Changes  []pkgChange       // số kiện đổi
 	Late     []Transport       // quá giờ dự kiến > lateMin mà chưa vào kho
 	LateMap  map[string]string // mã chuyến → link vị trí xe (điền trong pollLive)
+	LateFar  map[string]string // mã chuyến → « · còn cách kho khoảng … km», nối sau dòng vị trí
 	Ended    []departedHit     // biến khỏi Sắp đến, GHN đã ghi ở "Đã kết thúc"
 	Departed []departedHit     // biến khỏi Sắp đến, tìm thấy ở "Đã rời kho" (sót lúc trong kho)
 	Gone     []Transport       // biến mất, không thấy ở đâu (huỷ / đổi kho / đổi lịch)
@@ -399,7 +400,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	switch len(d.NewTrips) {
 	case 0:
 	case 1:
-		out = append(out, loud(firstMsgNote(d.NewTrips[0], now, d.Surge[d.NewTrips[0].PartnerTransportationCode])).as("moi"))
+		m := loud(firstMsgNote(d.NewTrips[0], now, d.Surge[d.NewTrips[0].PartnerTransportationCode])).as("moi")
+		m.Car = carFits(d.NewTrips[0])
+		out = append(out, m)
 	default:
 		out = append(out, loud(newTripsMsgNote(d.NewTrips, now, d.Surge)).as("moi"))
 	}
@@ -412,6 +415,7 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 			m = loud(m.Text) // tăng mạnh → có chuông
 			m.Mood = "tangmanh"
 		}
+		m.Car = carFits(c.It)
 		if m.Mood == "tangmanh" {
 			out = append(out, m.as("tangmanh"))
 		} else {
@@ -432,7 +436,8 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 	switch len(d.Late) {
 	case 0:
 	case 1:
-		m := loud(lateMsg(d.Late[0], now, d.LateMap[d.Late[0].PartnerTransportationCode])).as("tre")
+		m := loud(lateMsg(d.Late[0], now, d.LateMap[d.Late[0].PartnerTransportationCode]) + d.LateFar[d.Late[0].PartnerTransportationCode]).as("tre")
+		m.Car = carFits(d.Late[0])
 		m.Mood = "tre"
 		out = append(out, m)
 	default:
@@ -615,15 +620,24 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 		lastErr = ""
 	}
 	if len(d.Late) > 0 {
-		d.LateMap = map[string]string{}
+		d.LateMap, d.LateFar = map[string]string{}, map[string]string{}
 		for i, it := range d.Late {
 			if i >= 5 {
 				break // tối đa 5 lệnh gọi / vòng
 			}
-			if u := fetchVehicleMap(*cfg, it.VehiclePlate); u != "" {
-				d.LateMap[it.PartnerTransportationCode] = u
+			if blank(it.VehiclePlate) {
+				continue
+			}
+			if p, _, err := carLocate(*cfg, it.VehiclePlate, now); err == nil && p.OK {
+				d.LateMap[it.PartnerTransportationCode] = p.link()
+				if far := carSay(p, homeSpot(*cfg, now)); far != "" {
+					d.LateFar[it.PartnerTransportationCode] = " · " + far
+				}
 			}
 		}
+	}
+	if upOK && !gap.any() && cfg.upcomingOn() {
+		carSweep(*cfg, up, now)
 	}
 	if !gap.any() {
 		d.Surge = surgeNotes(*cfg, arr, up, d.NewTrips, now) // học số xe mỗi ca + đánh dấu xe tăng cường

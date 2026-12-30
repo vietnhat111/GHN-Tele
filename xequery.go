@@ -18,10 +18,13 @@ const xeListMax = 5 // hỏi chung mà nhiều xe → liệt kê tối đa bấy
 // xeAsk: người hỏi muốn biết gì.
 type xeAsk struct {
 	Driver, Phone, Plate, Pkg, Time, Handover bool
+	Where                                     bool // «tới đâu rồi», «định vị xe»
 	Rate                                      bool // "ít hay nhiều" → kèm nhận định
 }
 
-func (a xeAsk) any() bool { return a.Driver || a.Phone || a.Plate || a.Pkg || a.Time || a.Handover }
+func (a xeAsk) any() bool {
+	return a.Driver || a.Phone || a.Plate || a.Pkg || a.Time || a.Handover || a.Where
+}
 
 var xeAskWords = []struct {
 	set   func(*xeAsk)
@@ -53,6 +56,7 @@ func parseXeAsk(q string) xeAsk {
 			}
 		}
 	}
+	a.Where = whereAsk(f)
 	return a
 }
 

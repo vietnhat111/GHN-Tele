@@ -22,6 +22,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.138.0",
+		New: []string{
+			"📍 Tin báo xe sắp đến, đổi kiện, tăng mạnh, trễ có nút «Xe ở đâu»: bấm là hiện khoảng cách tới kho và nút bản đồ ngay trong tin đó. Xe vào kho thì nút tự mất.",
+			"💬 Hỏi «xe trưa tới đâu rồi» thì câu trả lời kèm khoảng cách và link bản đồ.",
+			"⏰ Tin xe trễ ghi luôn xe còn cách kho bao xa. Số km là đường chim bay, đường thật dài hơn.",
+		},
+		Team: []string{
+			"📍 Dưới tin báo xe có nút Xe ở đâu, hoặc hỏi bot «xe trưa tới đâu rồi» là biết xe còn cách kho bao xa.",
+		},
+	},
 	{Ver: "2.137.0",
 		New: []string{
 			"🏁 Xe biến mất khỏi Sắp đến: bot tra thêm mục Đã kết thúc của GHN. Chuyến GHN đã đóng thì báo rõ kết thúc lúc mấy giờ, không còn báo nhầm là «có thể bị huỷ». Chỉ gọi khi có xe biến mất, không tốn thêm lượt quét.",

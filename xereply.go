@@ -25,7 +25,7 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 	if sel.AskOff && len(sel.List) > 0 {
 		html = "Không off đâu anh em ơi. " + html
 	}
-	html += guessLine(a, sel, habits().Hs, now) + lostLine(sel) + staleNote(s, now)
+	html += carAnswer(freshCfg(cfg), a, sel, now) + guessLine(a, sel, habits().Hs, now) + lostLine(sel) + staleNote(s, now)
 	chatAdd(t.chat, chatLine{Name: "🤖 Bot", Text: clip(htmlToPlain(html), 300), Bot: true}, now)
 	aiReply(cfg, t, m.MessageID, html)
 }

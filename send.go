@@ -12,6 +12,7 @@ type outMsg struct {
 	Kind    string       // loại tin (notify.go) — quyết định nơi nhận
 	To      []chatTarget // nil = theo loại tin (tin gửi bù thì chỉ nơi còn thiếu)
 	At      int64        // ms lúc tạo tin gốc (tin gửi bù)
+	Car     string       `json:",omitempty"` // tin báo đúng 1 xe chưa tới: mã chuyến → gắn nút 📍 Xe ở đâu
 	Ref     string       `json:",omitempty"` // mã chuyến của tin "xe đã đến kho" → nhớ để sửa khi bàn giao xong
 	Short   string       `json:",omitempty"` // bản 1 dòng cho nhóm khi bật 🤫 hỏi mới trả lời
 	Mood    string       `json:",omitempty"` // thả cảm xúc theo tình hình: den / tangmanh / tre / huy / ket

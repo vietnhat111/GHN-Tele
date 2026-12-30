@@ -136,13 +136,20 @@ func sendTelegramAt(c Config, t chatTarget, text string, quiet bool) error {
 
 // sendTelegramAtID: gửi, trả về message_id (chỉ khi tin gửi nguyên 1 phần, HTML — để sửa lại sau; 0 = không sửa được).
 func sendTelegramAtID(c Config, t chatTarget, text string, quiet bool) (int64, error) {
-	id, _, err := sendParts(c, t, text, quiet, 0)
+	id, _, err := sendParts(c, t, text, quiet, 0, nil)
 	return id, err
 }
 
-// sendParts: gửi từ phần thứ from. sent = số phần đã gửi xong, kể cả khi lỗi giữa chừng → lần sau gửi tiếp từ đó.
-func sendParts(c Config, t chatTarget, text string, quiet bool, from int) (id int64, sent int, err error) {
+// sendParts: gửi từ phần thứ from, keys = nút kèm theo (nil = không). sent = số phần đã gửi xong, kể cả khi lỗi giữa chừng → lần sau gửi tiếp từ đó.
+func sendParts(c Config, t chatTarget, text string, quiet bool, from int, keys map[string]interface{}) (id int64, sent int, err error) {
 	parts := splitMsg(text)
+	params := func(thread int, part string) map[string]interface{} {
+		p := tgSendParams(t.chat, thread, part, quiet)
+		if keys != nil && len(parts) == 1 { // tin dài phải chia phần: không gắn nút
+			p["reply_markup"] = keys
+		}
+		return p
+	}
 	for i, part := range parts {
 		if i < from {
 			continue
@@ -150,7 +157,7 @@ func sendParts(c Config, t chatTarget, text string, quiet bool, from int) (id in
 		if i > from {
 			time.Sleep(tgGap)
 		}
-		res, err := tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, part, quiet))
+		res, err := tgCallResult(c.TelegramToken, "sendMessage", params(t.thread, part))
 		plain := false
 		if err != nil && isPermanent(err) {
 			// HTML lỗi (vd. tên tài xế có ký tự lạ) → gửi lại dạng chữ thường thay vì mất tin
@@ -158,17 +165,17 @@ func sendParts(c Config, t chatTarget, text string, quiet bool, from int) (id in
 				logf("[telegram] Tin lỗi định dạng (%v) — đoạn đầu: %q", err, truncate(part, 160))
 				// 1) bỏ link gọi điện (thủ phạm hay gặp), giữ in đậm… 2) vẫn lỗi → chữ thường
 				if nt := stripTelLinks(part); nt != part {
-					res, err = tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, t.thread, nt, quiet))
+					res, err = tgCallResult(c.TelegramToken, "sendMessage", params(t.thread, nt))
 				}
 				if err != nil {
-					p := tgSendParams(t.chat, t.thread, htmlToPlain(part), quiet)
+					p := params(t.thread, htmlToPlain(part))
 					delete(p, "parse_mode")
 					res, err = tgCallResult(c.TelegramToken, "sendMessage", p)
 					plain = true
 				}
 			} else if t.thread > 0 && strings.Contains(strings.ToLower(err.Error()), "thread not found") {
 				// topic bị xoá → gửi vào nhóm chung
-				res, err = tgCallResult(c.TelegramToken, "sendMessage", tgSendParams(t.chat, 0, part, quiet))
+				res, err = tgCallResult(c.TelegramToken, "sendMessage", params(0, part))
 			}
 		}
 		if err != nil {
@@ -203,7 +210,11 @@ func sendOne(c Config, t chatTarget, m outMsg, from int) (sent int, err error) {
 	if c.AskOnly && m.Short != "" && t.chat == c.TelegramChat && t.chat != c.TelegramPersonal {
 		text, quiet = m.Short, true // nhóm chỉ nhận 1 dòng, không chuông
 	}
-	id, sent, err := sendParts(c, t, text, quiet, from)
+	var keys map[string]interface{}
+	if m.Car != "" && allowedChat(c, t.chat) {
+		keys = carKeys(m.Car, nil)
+	}
+	id, sent, err := sendParts(c, t, text, quiet, from, keys)
 	if err != nil {
 		return sent, fmt.Errorf("gửi tới %s: %w", t.chat, err)
 	}
@@ -211,6 +222,9 @@ func sendOne(c Config, t chatTarget, m outMsg, from int) (sent int, err error) {
 		rememberDel(c, m.Kind, t.chat, id, time.Now())
 		if m.Ref != "" {
 			rememberSent(m.Ref, t, id, text, time.Now())
+		}
+		if keys != nil {
+			rememberSent(carRef(m.Car), t, id, text, time.Now())
 		}
 		if e := c.moodEmoji(m.Mood, m.Kien); e != "" {
 			reactTo(c, t.chat, id, e)

@@ -42,6 +42,7 @@ func aiFactsBlock(cfg Config) string {
 	} else {
 		b.WriteString("/in MÃĐƠN: xem và in tem của đơn (chỉ chủ app)\n")
 	}
+	b.WriteString("Hỏi «xe … tới đâu rồi» hoặc bấm nút 📍 dưới tin báo xe: xem xe đang ở đâu\n")
 	b.WriteString("/don MÃĐƠN: tra trạng thái, kho lấy / đang ở / giao, khối lượng của đơn (hoặc nói «MÃ tới đâu rồi»)\n")
 	b.WriteString("[BOT KHÔNG LÀM ĐƯỢC — hỏi tới thì nói thẳng là không tra được, không hứa hẹn]\n" +
 		"Lịch sử hành trình từng giờ của đơn. Tên / SĐT / địa chỉ người nhận (không bao giờ cung cấp). " +

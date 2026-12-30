@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -179,35 +178,15 @@ func laterDeparture(a, b DepartedTrip) bool {
 	return ta.After(tb)
 }
 
-// fetchVehicleMap: vị trí xe hiện tại (API nút bản đồ ở tab Sắp đến) → link Google Maps.
-// Lỗi / không có toạ độ → "".
+// fetchVehicleMap: link Google Maps tới chỗ xe đang ở. Lỗi / không có toạ độ → "".
 func fetchVehicleMap(c Config, plate string) string {
 	if blank(plate) {
 		return ""
 	}
-	code, data, err := httpJSON("POST", apiBase+"/tms/v1/transportation/get-vehicle-location", map[string]string{
-		"Authorization": "Bearer " + c.Session,
-		"Origin":        "https://nhanh.ghn.vn",
-		"Referer":       "https://nhanh.ghn.vn/ktc-van-tai/transport/initialization",
-	}, map[string]string{"vehiclePlate": strings.TrimSpace(plate)})
-	if err != nil || code != 200 {
-		return ""
+	if p, _, err := carLocate(c, plate, time.Now()); err == nil && p.OK {
+		return p.link()
 	}
-	var r struct {
-		Status string `json:"status"`
-		Data   []struct {
-			Latitude  float64 `json:"latitude"`
-			Longitude float64 `json:"longitude"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(data, &r) != nil || r.Status != "OK" || len(r.Data) == 0 {
-		return ""
-	}
-	la, lo := r.Data[0].Latitude, r.Data[0].Longitude
-	if la == 0 && lo == 0 {
-		return ""
-	}
-	return fmt.Sprintf("https://maps.google.com/?q=%.6f,%.6f", la, lo)
+	return ""
 }
 
 type ArrivedData struct {

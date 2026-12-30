@@ -396,6 +396,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		remarkCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, carPrefix) && cb.Message != nil { // 📍 xe đang ở đâu
+		carCallback(cfg, cb, answer, now)
+		return
+	}
 	if strings.HasPrefix(cb.Data, donCardPrefix) && cb.Message != nil { // 🔎 tra đơn, 📞 số khách trên thẻ 1 mã
 		donTeamCallback(cfg, cb, answer, now)
 		return

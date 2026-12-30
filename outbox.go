@@ -46,6 +46,7 @@ type outboxItem struct {
 	At    int64          `json:"at"`
 	Ref   string         `json:"ref,omitempty"`  // mã chuyến (tin xe đến kho) — chặn gửi trùng
 	Kind  string         `json:"kind,omitempty"` // loại tin
+	Car   string         `json:"car,omitempty"`  // gắn nút 📍 của chuyến này
 	Short string         `json:"short,omitempty"`
 	Mood  string         `json:"mood,omitempty"`
 	Kien  int            `json:"kien,omitempty"`
@@ -53,7 +54,7 @@ type outboxItem struct {
 }
 
 func (it outboxItem) msg() outMsg {
-	return outMsg{Text: it.Text, Quiet: it.Quiet, At: it.At, Ref: it.Ref, Kind: it.Kind, Short: it.Short, Mood: it.Mood, Kien: it.Kien, Done: it.Done}
+	return outMsg{Text: it.Text, Quiet: it.Quiet, At: it.At, Ref: it.Ref, Car: it.Car, Kind: it.Kind, Short: it.Short, Mood: it.Mood, Kien: it.Kien, Done: it.Done}
 }
 
 var lastMsgID struct {
@@ -69,7 +70,7 @@ func newMsgID() string {
 }
 
 func newOutboxItem(m outMsg) outboxItem {
-	it := outboxItem{ID: newMsgID(), Text: m.Text, Quiet: m.Quiet, At: m.At, Ref: m.Ref, Kind: m.Kind, Short: m.Short, Mood: m.Mood, Kien: m.Kien, Done: m.Done}
+	it := outboxItem{ID: newMsgID(), Text: m.Text, Quiet: m.Quiet, At: m.At, Ref: m.Ref, Car: m.Car, Kind: m.Kind, Short: m.Short, Mood: m.Mood, Kien: m.Kien, Done: m.Done}
 	if it.At == 0 {
 		it.At = time.Now().UnixMilli()
 	}
