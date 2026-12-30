@@ -4,9 +4,12 @@ package main
 // Lõi thuần: donTeam, donTeamRow, donWarn.
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+const arrowFrom, arrowTo = " ← ", " → "
 
 // donReturning: đơn đang hoàn về shop → không còn thu tiền khách.
 func donReturning(status string) bool { return strings.Contains(strings.ToLower(status), "return") }
@@ -26,6 +29,29 @@ func donElsewhere(d donInfo, mine string) bool {
 	return hubKnown(d.DeliverID) && d.DeliverID != mine && d.PickID != mine && d.ReturnID != mine && !donFinished(d.Status)
 }
 
+// khoTagRe: mã tỉnh đứng đầu tên kho, «(HUE) ».
+var khoTagRe = regexp.MustCompile(`^\([^)]*\)\s*`)
+
+// mineName: kho của mình gọi bằng tên, «Kho Phú Xuân». Chưa có tên thì «Kho mình».
+func mineName(id string) string {
+	n := khoTagRe.ReplaceAllString(tenKhoName(id), "")
+	switch f := foldVi(n); {
+	case n == "":
+		return "Kho mình"
+	case strings.HasPrefix(f, "kho ") || strings.HasPrefix(f, "buu cuc "):
+		return n
+	}
+	return "Kho " + n
+}
+
+// hubSay: tên kho, kho mình thì gọi theo mineName.
+func hubSay(id, mine string) string {
+	if id == mine {
+		return mineName(id)
+	}
+	return hubName(id)
+}
+
 // donWarn: dòng ⚠️ cần thấy trước khi in. "" = không có gì phải nhắc.
 func donWarn(d donInfo, mine string) string {
 	switch {
@@ -37,27 +63,27 @@ func donWarn(d donInfo, mine string) string {
 	return ""
 }
 
-// donWhere: hàng đang ở đâu, từ kho nào tới. "" = không rõ hoặc đơn đã xong.
+// donWhere: hàng đang ở đâu, chỉ 1 mũi tên cho gọn: «← từ kho nào» khi đã tới nơi, «→ giao ở kho nào» khi còn đi.
+// "" = không rõ hoặc đơn đã xong.
 func donWhere(d donInfo, mine string) string {
 	if donFinished(d.Status) {
 		return ""
 	}
-	var p []string
+	from := hubKnown(d.PickID) && d.PickID != d.CurrentID
+	if !hubKnown(d.CurrentID) {
+		if from {
+			return "từ " + hubSay(d.PickID, mine)
+		}
+		return ""
+	}
+	s := hubSay(d.CurrentID, mine)
 	switch {
-	case !hubKnown(d.CurrentID):
-	case d.CurrentID == mine && d.DeliverID == mine:
-		p = append(p, "Đã về kho mình")
-	case d.CurrentID == mine:
-		p = append(p, "Đang ở kho mình")
-	case d.CurrentID == d.PickID:
-		p = append(p, "Còn ở "+hubName(d.CurrentID))
-	default:
-		p = append(p, "Đang ở "+hubName(d.CurrentID))
+	case hubKnown(d.DeliverID) && d.DeliverID != d.CurrentID && !donElsewhere(d, mine) && !donReturning(d.Status):
+		return s + arrowTo + hubSay(d.DeliverID, mine)
+	case from:
+		return s + arrowFrom + hubSay(d.PickID, mine)
 	}
-	if hubKnown(d.PickID) && d.PickID != mine && d.PickID != d.CurrentID {
-		p = append(p, "từ "+hubName(d.PickID))
-	}
-	return strings.Join(p, " · ")
+	return s
 }
 
 // donCollect: tiền phải thu của khách, 0 = không thu hoặc không còn phải thu.
@@ -79,7 +105,7 @@ func donHead(d donInfo) string {
 	return h
 }
 
-// donTeam: 1 đơn, tối đa 5 dòng. warnDone = nhắc cả khi đơn đã xong (thẻ còn nút in).
+// donTeam: 1 đơn, tối đa 4 dòng: trạng thái, ⚠️, đang ở đâu, tiền và cân nặng. warnDone = nhắc cả khi đơn đã xong (thẻ còn nút in).
 func donTeam(d donInfo, mine string, warnDone bool) string {
 	l := []string{donHead(d)}
 	if w := donWarn(d, mine); w != "" && (warnDone || !donFinished(d.Status)) {
@@ -91,24 +117,27 @@ func donTeam(d donInfo, mine string, warnDone bool) string {
 	if w := donWhere(d, mine); w != "" {
 		l = append(l, "📍 "+esc(w))
 	}
-	if hubKnown(d.DeliverID) && d.DeliverID != mine && !donElsewhere(d, mine) && !donReturning(d.Status) {
-		l = append(l, "📥 Giao ở "+esc(hubName(d.DeliverID)))
-	}
-	if n := donCollect(d); n > 0 {
-		l = append(l, "💰 Thu khách "+vndVi(n))
-	}
 	var g []string
+	icon := "⚖️ "
+	if n := donCollect(d); n > 0 {
+		icon = "💰 "
+		g = append(g, "<b>"+vndVi(n)+"</b>")
+	}
+	var w []string
 	if kg := kgVi(d.Weight); kg != "" {
-		g = append(g, kg)
+		w = append(w, kg)
 	}
 	if t := donTags(d); t != "" {
-		g = append(g, t)
+		w = append(w, t)
 	}
 	if n := len(d.Items); n > 1 {
-		g = append(g, strconv.Itoa(n)+" kiện")
+		w = append(w, strconv.Itoa(n)+" kiện")
+	}
+	if len(w) > 0 {
+		g = append(g, esc(strings.Join(w, ", ")))
 	}
 	if len(g) > 0 {
-		l = append(l, "⚖️ "+esc(strings.Join(g, " · ")))
+		l = append(l, icon+strings.Join(g, " · "))
 	}
 	return strings.Join(l, "\n")
 }
@@ -119,11 +148,7 @@ func donTeamRow(d donInfo, mine string) string {
 	if donElsewhere(d, mine) {
 		p = append(p, "⚠️ giao ở "+esc(hubName(d.DeliverID)))
 	} else if !donFinished(d.Status) && hubKnown(d.CurrentID) {
-		if d.CurrentID == mine {
-			p = append(p, "kho mình")
-		} else {
-			p = append(p, "ở "+esc(hubName(d.CurrentID)))
-		}
+		p = append(p, esc(hubSay(d.CurrentID, mine)))
 	}
 	if n := donCollect(d); n > 0 {
 		p = append(p, "thu "+vndVi(n))

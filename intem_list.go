@@ -275,11 +275,16 @@ func listSkipped(l listText) (out []string) {
 	return out
 }
 
+const notPrinted = " · chưa in hôm nay" // có dòng này thì tin đủ rộng, Telegram không cắt chữ trên nút
+
 func listCardText(j *printJob) string {
 	n := len(j.L.Codes)
 	l := []string{fmt.Sprintf("📋 <b>Danh sách %d tem</b> · %s → %s", n, esc(j.L.Codes[0]), esc(j.L.Codes[n-1]))}
 	if n == 1 {
 		l[0] = "📦 <b>" + esc(j.L.Codes[0]) + "</b>"
+		if len(j.Printed) == 0 {
+			l[0] += notPrinted
+		}
 	}
 	if j.L.Via != "" {
 		l = append([]string{"📱 Nhận từ điện thoại <b>" + esc(j.L.Via) + "</b>"}, l...)
@@ -288,13 +293,12 @@ func listCardText(j *printJob) string {
 		l = append([]string{photoHead(j.L)}, l...)
 	}
 	l = append(l, listSkipped(j.L)...)
-	if warn := justPrinted(j.Printed, n, j.At); warn != "" {
+	warn := justPrinted(j.Printed, n, j.At)
+	if warn != "" {
 		l = append(l, warn)
 	}
-	if len(j.Printed) > 0 {
+	if warn == "" || n > 1 { // 1 mã thì dòng nhắc đã kể đủ ai in, lúc nào
 		l = append(l, printedLines(j.Printed, n == 1)...)
-	} else if n == 1 { // tin ngắn quá thì Telegram ép hẹp, chữ trên nút bị cắt
-		l = append(l, "🆕 Hôm nay bot chưa in mã này.")
 	}
 	if j.Note != "" {
 		l = append(l, j.Note)
@@ -315,7 +319,7 @@ func listCardKeys(j *printJob) map[string]interface{} {
 	n, rest := len(j.L.Codes), len(j.Rest)
 	data := func(act string) string { return listPrefix + j.ID + ":" + act }
 	if n == 1 {
-		text := "🖨 In giấy"
+		text := "🖨 In"
 		if rest == 0 {
 			text = "🖨 In lại"
 		}

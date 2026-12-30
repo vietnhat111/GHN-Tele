@@ -66,7 +66,7 @@ func cardsRefresh(cfg Config, now time.Time) {
 		for _, x := range l {
 			x.c.mu.Lock()
 			if x.c.keys != nil { // đang in thì thẻ không có nút
-				text, keys := donDress(cfg, cfg.TelegramChat, x.c.text, x.c.keys, x.c.d)
+				text, keys := donDress(cfg, cfg.TelegramChat, x.c.text, x.c.keys, x.c.d, "")
 				listEdit(cfg, chatTarget{chat: cfg.TelegramChat}, x.msg, text, keys)
 			}
 			x.c.mu.Unlock()
@@ -83,9 +83,9 @@ func donSettingsView(cfg Config) (string, map[string]interface{}) {
 	}
 	l := []string{"🔎 <b>TRA ĐƠN</b>\nBấm để bật ✅ / tắt ⬜.", "",
 		"👥 <b>Nhóm tra đơn</b>: " + onOffVi(cfg.DonGroup),
-		"<i>Gửi 1 mã lên nhóm là có nút 🔎 Tra đơn, ai cũng bấm được. Không có thông tin khách. Tắt thì chỉ anh tra được.</i>", "",
+		"<i>Gửi 1 mã lên nhóm là có nút 🔎 Tra, ai cũng bấm được. Không có thông tin khách. Tắt thì chỉ anh tra được.</i>", "",
 		"📞 <b>Xem số khách trong nhóm</b>: " + onOffVi(cfg.DonPhone),
-		fmt.Sprintf("<i>Tra đơn xong hiện nút 📞, số hiện ở bảng nổi. Chỉ người gửi mã và anh thấy, chỉ đơn giao ở kho mình, mỗi người %d số 1 giờ, có ghi sổ.</i>", donTelHour)}
+		fmt.Sprintf("<i>Tra đơn xong hiện nút 📞, số hiện ở bảng nổi. Chỉ người gửi mã và anh thấy, chỉ đơn giao ở %s, mỗi người %d số 1 giờ, có ghi sổ.</i>", esc(mineName(cfg.LocationID)), donTelHour)}
 	if cfg.DonPhone && !cfg.DonGroup {
 		l = append(l, "⚠️ Nhóm tra đơn đang tắt nên chưa có nút 📞.")
 	}

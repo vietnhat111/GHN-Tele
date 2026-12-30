@@ -1,6 +1,6 @@
 package main
 
-// 👥 In trong nhóm kho. 2.104.0: gửi /in MÃ là ra giấy. 2.105.0: gửi trơn mã đơn thì hiện nút 🖨 In giấy, 👀 Xem tem.
+// 👥 In trong nhóm kho. 2.104.0: gửi /in MÃ là ra giấy. 2.105.0: gửi trơn mã đơn thì hiện nút 🖨 In, 👀 Tem.
 // Ảnh tem có tên, SĐT, địa chỉ khách: chỉ gửi khi có người bấm, vào chat riêng (intem_rieng.go), chặn chuyển tiếp / lưu, tự xoá sau photoLife.
 // Ảnh tem giữ tạm trong bộ nhớ (temGet), không bao giờ ghi ra đĩa.
 
@@ -20,7 +20,7 @@ const (
 )
 
 // from = người gửi mã: chỉ người đó và chủ app bấm được.
-func photoBtn(code, from string) btn { return btn{"👀 Xem tem", codeData(photoAct, code, from)} }
+func photoBtn(code, from string) btn { return btn{"👀 Tem", codeData(photoAct, code, from)} }
 
 func moreBtn(code, from string) btn {
 	return btn{"🖨 In lại", codeData(menuMore, code, from)}

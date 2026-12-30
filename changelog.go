@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.136.1",
+		New: []string{
+			"🔎 Thẻ 1 mã gọn hơn: 3 nút Tra, In, Tem chung 1 hàng; tra xong còn 3 dòng, tra rồi thì 🔎 đổi thành 📞 ngay tại chỗ. In xong thì «đã in» nằm luôn ở dòng trạng thái.",
+			"🏬 Kho mình gọi bằng tên: Kho Phú Xuân. «Kho Phú Xuân ← Móng Cái» là hàng từ Móng Cái đã về, «Móng Cái → Kho Phú Xuân» là còn đang đi.",
+			"👤 Chat riêng của chủ app: bấm Tra là tên khách hiện trong thẻ, bấm Số là số hiện trong thẻ, 10 phút sau tự ẩn.",
+		},
+	},
 	{Ver: "2.136.0",
 		New: []string{
 			"⚙️ /caidat có trang 🔎 Tra đơn: bật tắt tra đơn cho nhóm, xem số khách, mở sổ xem số, lấy lại tên kho, đều bằng nút bấm.",

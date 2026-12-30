@@ -1,6 +1,7 @@
 package main
 
 // 🔎 Nút Tra đơn trên thẻ 1 mã (2.135.0). Bấm là thông tin đơn hiện ngay trong thẻ, không gửi thêm tin; in xong vẫn còn.
+// 2.136.1: 3 nút 1 hàng, chữ gọn; chat riêng chủ app thêm dòng 👤, tự ẩn sau khachLife.
 // Tra rồi thì nút đổi thành 📞 Số khách (chủ app bật bằng /don sdt bat): số hiện ở bảng nổi, chỉ người bấm thấy.
 // Số khách: chỉ người gửi mã và chủ app, chỉ đơn giao ở kho mình (đã giao vẫn xem được, để gọi khi có khiếu nại), mỗi người donTelHour số / giờ,
 // ghi sổ ai xem mã nào (không ghi số) rồi mới hiện. Số không nằm trong tin nào, không ghi đĩa, không ghi nhật ký, không đưa AI.
@@ -37,6 +38,8 @@ type donCard struct {
 	d    *donInfo               // đã tra
 	text string                 // chữ gốc của thẻ, chưa thêm thông tin đơn
 	keys map[string]interface{} // nút gốc
+	who  string                 // tên, số khách: chỉ ở chat riêng chủ app, tự ẩn lúc hide
+	hide time.Time
 }
 
 var (
@@ -111,35 +114,68 @@ func donCardOn(cfg Config, chat string) (on, team bool) {
 	return team && cfg.DonGroup || !team && cfg.TelegramPersonal != "" && chat == cfg.TelegramPersonal, team
 }
 
-// donDress: thuần — chữ và nút của thẻ sau khi thêm phần tra đơn.
-func donDress(cfg Config, chat, text string, keys map[string]interface{}, d *donInfo) (string, map[string]interface{}) {
+// donDress: thuần — chữ và nút của thẻ sau khi thêm phần tra đơn. who = dòng khách, chỉ có ở chat riêng chủ app.
+func donDress(cfg Config, chat, text string, keys map[string]interface{}, d *donInfo, who string) (string, map[string]interface{}) {
 	on, team := donCardOn(cfg, chat)
 	if !on {
 		return text, keys
 	}
 	var b btn
 	if d == nil {
-		b = btn{"🔎 Tra đơn", donCardLook}
+		b = btn{"🔎 Tra", donCardLook}
 	} else {
-		text = donOnCard(text, *d, cfg.LocationID)
-		if team && cfg.DonPhone && donTelWhy(*d, cfg.LocationID) == "" {
-			b = btn{"📞 Số khách", donCardTel}
+		text = donOnCard(text, *d, cfg.LocationID, who)
+		if team && cfg.DonPhone && donTelWhy(*d, cfg.LocationID) == "" || !team && !strings.Contains(who, telMark) {
+			b = btn{"📞 Số", donCardTel}
 		}
 	}
 	rows, ok := keys["inline_keyboard"].([][]map[string]string)
-	if b.Text == "" || !ok { // đang in thì thẻ không có nút
+	if b.Text == "" || !ok || len(rows) == 0 { // đang in thì thẻ không có nút
 		return text, keys
 	}
-	return text, map[string]interface{}{"inline_keyboard": append(kb([]btn{b})["inline_keyboard"].([][]map[string]string), rows...)}
+	mine := kb([]btn{b})["inline_keyboard"].([][]map[string]string)
+	if last := rows[0][len(rows[0])-1]; strings.HasPrefix(last["callback_data"], menuPrefix+photoAct) { // 🖨 In, 👀 Tem: chung 1 hàng cho gọn
+		mine[0] = append(mine[0], rows[0]...)
+		rows = rows[1:]
+	}
+	return text, map[string]interface{}{"inline_keyboard": append(mine, rows...)}
 }
 
-// donOnCard: thuần — chèn thông tin đơn vào thẻ. Thẻ chưa in thì dòng đầu là mã đơn: thay bằng dòng có trạng thái.
-func donOnCard(text string, d donInfo, mine string) string {
-	head := "📦 <b>" + esc(d.Code) + "</b>"
-	if rest, ok := strings.CutPrefix(text, head); ok {
-		return donTeam(d, mine, true) + rest
+const telMark = "📞"
+
+// cardStates: đầu tin của lượt in 1 mã → chữ ngắn nối vào dòng trạng thái đơn.
+var cardStates = []struct{ long, short string }{
+	{"✅ Đã in ", "✅ đã in"}, {"♻️ Đã in lại ", "♻️ đã in lại"}, {"🖨 Đang in tem ", "🖨 đang in"},
+}
+
+// donOnCard: thuần — chèn thông tin đơn vào thẻ, mã đơn chỉ hiện 1 lần ở dòng đầu.
+func donOnCard(text string, d donInfo, mine, who string) string {
+	code := "<b>" + esc(d.Code) + "</b>"
+	add := func(state, rest string, ask bool) string {
+		head, info, more := strings.Cut(donTeam(d, mine, ask), "\n")
+		if who != "" {
+			head += state + "\n" + who
+		} else {
+			head += state
+		}
+		if more {
+			head += "\n" + info
+		}
+		return head + rest
 	}
-	return donTeam(d, mine, false) + "\n" + text
+	if rest, ok := strings.CutPrefix(text, "📦 "+code); ok {
+		return add("", strings.TrimPrefix(rest, notPrinted), true)
+	}
+	for _, st := range cardStates {
+		if tail, ok := strings.CutPrefix(text, st.long+code); ok {
+			line, rest, more := strings.Cut(tail, "\n")
+			if more {
+				rest = "\n" + rest
+			}
+			return add(" · "+st.short+line, rest, false)
+		}
+	}
+	return add("", "\n"+text, false)
 }
 
 // single: mã của lượt in nếu lượt chỉ có 1 mã.
@@ -158,7 +194,7 @@ func cardEdit(cfg Config, chat chatTarget, msg int64, code, from, text string, k
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.text, c.keys = text, keys
-	t, k := donDress(freshCfg(cfg), chat.chat, text, keys, c.d)
+	t, k := donDress(freshCfg(cfg), chat.chat, text, keys, c.d, c.who)
 	listEdit(cfg, chat, msg, t, k)
 }
 
@@ -195,9 +231,8 @@ func donTeamCallback(cfg Config, cb *tgCallback, answer func(string), now time.T
 		return
 	}
 	switch {
-	case cb.Data == donCardLook && !team: // chat riêng chủ app: bản đầy đủ có tên khách, tin riêng tự xoá
-		answer("🔎 Em đang tra…")
-		sendDonCard(cfg, chat, c.code)
+	case !team: // chat riêng chủ app: kèm tên, số khách ngay trong thẻ
+		ownCardCallback(cfg, cb, c, chat, msg, answer, now)
 	case cb.Data == donCardLook:
 		aiWG.Add(1)
 		safeGo("tra đơn trên thẻ", func() {
@@ -215,10 +250,10 @@ func donTeamCallback(cfg Config, cb *tgCallback, answer func(string), now time.T
 				return
 			}
 			c.d = &d
-			t, k := donDress(cfg, chat.chat, c.text, c.keys, c.d)
+			t, k := donDress(cfg, chat.chat, c.text, c.keys, c.d, "")
 			listEdit(cfg, chat, msg, t, k)
 		})
-	case cb.Data == donCardTel && team:
+	case cb.Data == donCardTel:
 		who := rawIDString(cb.From.ID)
 		switch {
 		case !cfg.DonPhone:
@@ -244,6 +279,78 @@ func donTeamCallback(cfg Config, cb *tgCallback, answer func(string), now time.T
 	}
 }
 
+// ownCardCallback: 🔎 Tra, 📞 Số trên thẻ trong chat riêng chủ app. Dòng khách tự ẩn sau khachLife.
+func ownCardCallback(cfg Config, cb *tgCallback, c *donCard, chat chatTarget, msg int64, answer func(string), now time.Time) {
+	phone := cb.Data == donCardTel
+	aiWG.Add(1)
+	safeGo("tra đơn chat riêng", func() {
+		defer aiWG.Done()
+		cfg := freshCfg(cfg)
+		d, err := donGet(cfg, c.code, true, now)
+		if err != nil {
+			telPopup(cfg, cb.ID, "⚠️ "+err.Error())
+			return
+		}
+		name, tel, err := khachGet(cfg, c.code, phone, now)
+		switch {
+		case phone && err != nil:
+			telPopup(cfg, cb.ID, "⚠️ "+err.Error())
+			return
+		case phone && tel == "":
+			telPopup(cfg, cb.ID, "⚠️ GHN không cho xem số của đơn này.")
+			return
+		}
+		answer("")
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.d = &d
+		if err == nil { // không lấy được tên thì vẫn hiện thông tin đơn
+			c.who = "👤 " + esc(name)
+			if tel != "" {
+				c.who += " · " + telMark + " " + phoneLink(tel)
+			}
+			c.hide = time.Now().Add(khachLife)
+			forgetDel(chat.chat, msg)
+			rememberDelAfter(chat.chat, msg, khachLife+time.Minute, time.Now()) // bot tắt ngang, không ẩn được thì xoá cả tin
+			time.AfterFunc(khachLife, func() { cardHide(chat, msg, c, time.Now()) })
+		}
+		t, k := donDress(cfg, chat.chat, c.text, c.keys, c.d, c.who)
+		listEdit(cfg, chat, msg, t, k)
+	})
+}
+
+// cardHide: hết giờ thì bỏ dòng khách, thẻ vẫn còn. Sửa không được thì để hẹn xoá lo.
+func cardHide(chat chatTarget, msg int64, c *donCard, now time.Time) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("[khach] LỖI LẠ lúc ẩn dòng khách: %v", r)
+		}
+	}()
+	donCardMu.Lock()
+	live := donCards[donCardKey(chat.chat, msg)] == c
+	donCardMu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.who == "" || now.Before(c.hide) { // vừa bấm xem lại: để lần hẹn sau
+		return
+	}
+	c.who = ""
+	if !live {
+		return
+	}
+	cfg := loadCfg()
+	t, k := donDress(cfg, chat.chat, c.text, c.keys, c.d, "")
+	p := map[string]interface{}{"chat_id": chat.chat, "message_id": msg, "text": t, "parse_mode": "HTML"}
+	if k != nil {
+		p["reply_markup"] = k
+	}
+	if err := tgCall(cfg.TelegramToken, "editMessageText", p); err != nil {
+		logf("[khach] Chưa ẩn được dòng khách, sẽ xoá tin: %v", err)
+		return
+	}
+	forgetDel(chat.chat, msg)
+}
+
 // telPopup: bảng nổi, Telegram chỉ hiện cho người vừa bấm.
 func telPopup(cfg Config, id, text string) {
 	if err := tgCall(cfg.TelegramToken, "answerCallbackQuery", map[string]interface{}{"callback_query_id": id, "text": text, "show_alert": true}); err != nil {
@@ -254,7 +361,7 @@ func telPopup(cfg Config, id, text string) {
 // donTelWhy: thuần — vì sao không cho xem số khách của đơn này. "" = được.
 func donTelWhy(d donInfo, mine string) string {
 	if mine == "" || d.DeliverID != mine {
-		return "Đơn này không giao ở kho mình."
+		return "Đơn này không giao ở " + mineName(mine) + "."
 	}
 	return ""
 }
@@ -406,7 +513,7 @@ func donPhoneCmd(cfg Config, chat string, owner bool, args []string) (text strin
 	if !cfg.DonPhone {
 		return "📞 Xem số khách trong nhóm: <b>đang tắt</b>. Bật: /don sdt bat\nSổ xem số: /don so", true
 	}
-	text = fmt.Sprintf("📞 Xem số khách trong nhóm: <b>đang bật</b>\n• Tra đơn xong mới có nút, số hiện ở bảng nổi\n• Chỉ người gửi mã và anh bấm được\n• Chỉ đơn giao ở kho mình, đơn đã giao vẫn xem được\n• Mỗi người tối đa %d số 1 giờ\nTắt: /don sdt tat · Sổ xem số: /don so", donTelHour)
+	text = fmt.Sprintf("📞 Xem số khách trong nhóm: <b>đang bật</b>\n• Tra đơn xong mới có nút, số hiện ở bảng nổi\n• Chỉ người gửi mã và anh bấm được\n• Chỉ đơn giao ở %s, đơn đã giao vẫn xem được\n• Mỗi người tối đa %d số 1 giờ\nTắt: /don sdt tat · Sổ xem số: /don so", esc(mineName(cfg.LocationID)), donTelHour)
 	if !cfg.DonGroup {
 		text += "\n⚠️ Tra đơn cho nhóm đang tắt nên chưa có nút. Bật: /don nhom bat"
 	}

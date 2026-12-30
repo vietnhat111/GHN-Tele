@@ -53,7 +53,7 @@ func TestKhoLines(t *testing.T) {
 		"📥 Kho giao: 1 (kho mình)": {DeliverID: "1", CurrentID: "1", Status: "DELIVERED"},
 		"📥 Kho giao: 8":            {DeliverID: "8", CurrentID: "8", Status: "returned"},
 		// kho mình có tên thì hiện tên
-		"📥 Kho giao: 7|📍 Đang ở: Bưu cục Mẫu 2 (kho mình)": {DeliverID: "7", CurrentID: "2220", Status: "storing"},
+		"📥 Kho giao: 7|📍 Đang ở: Bưu cục Mẫu 2": {DeliverID: "7", CurrentID: "2220", Status: "storing"},
 	} {
 		if s := strings.Join(tenKhoLines(d, mine(d)), "|"); s != want {
 			t.Errorf("%q", s)

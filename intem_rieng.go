@@ -17,7 +17,7 @@ const (
 	peekStart  = "tem" // /start tem<vé>
 	peekUsed   = peekPrefix + "xong"
 	peekNote   = 2 * time.Minute // câu báo trong nhóm
-	peekOld    = "Nút này hết hạn rồi. Quay lại nhóm bấm 👀 Xem tem lần nữa nha."
+	peekOld    = "Nút này hết hạn rồi. Quay lại nhóm bấm 👀 Tem lần nữa nha."
 )
 
 // peek: 1 lần bấm Xem tem.
@@ -98,7 +98,7 @@ func groupPeek(cfg Config, cb *tgCallback, p peek, answer func(string)) {
 		photoFree(p.key())
 		link := botLink(peekStart + id)
 		if link == "" {
-			answer("Mở chat riêng với em, bấm Start, rồi quay lại bấm Xem tem nha.")
+			answer("Mở chat riêng với em, bấm Start, rồi quay lại bấm 👀 Tem nha.")
 			return
 		}
 		answerURL(cfg, cb, link)

@@ -383,7 +383,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 			c.mu.Unlock()
 			cardForget(j.to.chat, old)
 		}
-		shown, btns = donDress(cfg, j.to.chat, text, keys, seen)
+		shown, btns = donDress(cfg, j.to.chat, text, keys, seen, "")
 	}
 	p := tgSendParams(j.to.chat, j.to.thread, shown)
 	if btns != nil {
@@ -431,7 +431,7 @@ func (j *printJob) sayLocked(cfg Config, text string, keys map[string]interface{
 	}
 	shown, btns := text, keys
 	if code != "" {
-		shown, btns = donDress(freshCfg(cfg), to.chat, text, keys, nil)
+		shown, btns = donDress(freshCfg(cfg), to.chat, text, keys, nil, "")
 	}
 	p := tgSendParams(to.chat, to.thread, shown, true)
 	if btns != nil {

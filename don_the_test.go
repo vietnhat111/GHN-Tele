@@ -13,27 +13,27 @@ import (
 
 func TestDonTeamText(t *testing.T) {
 	defer botTestDir(t)()
-	_ = tenKhoSet(map[string]string{"1119": "(XX) Mẫu 1", "2220": "(YY) Mẫu 2"})
-	base := donInfo{Code: "GRLTST01", Status: "storing", PickID: "1119", DeliverID: "1", CurrentID: "1", ReceiverPay: 68998, Weight: 5000, ConvWeight: 16900, Value: 2760000, Length: 66, Width: 40, Height: 32, Tags: []string{"truck", "bulky"}}
+	_ = tenKhoSet(map[string]string{"1119": "(XX) Mẫu 1", "2220": "(YY) Mẫu 2", "111": "(HUE) Phú Mẫu"})
+	base := donInfo{Code: "GRLTST01", Status: "storing", PickID: "1119", DeliverID: "111", CurrentID: "111", ReceiverPay: 68998, Weight: 5000, ConvWeight: 16900, Value: 2760000, Length: 66, Width: 40, Height: 32, Tags: []string{"truck", "bulky"}}
 	with := func(f func(d *donInfo)) donInfo { d := base; f(&d); return d }
 	for want, d := range map[string]donInfo{
-		"📦 GRLTST01 · Đang lưu kho|📍 Đã về kho mình · từ (XX) Mẫu 1|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh": base,
+		"📦 GRLTST01 · Đang lưu kho|📍 Kho Phú Mẫu ← (XX) Mẫu 1|💰 68.998đ · 5 kg, cồng kềnh": base,
 		"📦 GRLTST01 · Đã giao": with(func(d *donInfo) { d.Status = "DELIVERED" }),
-		"📦 GRLTST01 · Đang lưu kho|📍 Còn ở (XX) Mẫu 1|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh":                                                                with(func(d *donInfo) { d.CurrentID = "1119" }),
-		"📦 GRLTST01 · Đang lưu kho|⚠️ Đơn này giao ở kho khác: (YY) Mẫu 2|📍 Đang ở kho mình · từ (XX) Mẫu 1|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh · 2 kiện": with(func(d *donInfo) { d.DeliverID = "2220"; d.Items = make([]donItem, 2) }),
-		"📦 GRLTST01 · Đang lưu kho|📍 Đang ở kho mình|📥 Giao ở (YY) Mẫu 2|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh":                                             with(func(d *donInfo) { d.DeliverID, d.PickID = "2220", "1" }),
+		"📦 GRLTST01 · Đang lưu kho|📍 (XX) Mẫu 1 → Kho Phú Mẫu|💰 68.998đ · 5 kg, cồng kềnh":                                                with(func(d *donInfo) { d.CurrentID = "1119" }),
+		"📦 GRLTST01 · Đang lưu kho|⚠️ Đơn này giao ở kho khác: (YY) Mẫu 2|📍 Kho Phú Mẫu ← (XX) Mẫu 1|💰 68.998đ · 5 kg, cồng kềnh, 2 kiện": with(func(d *donInfo) { d.DeliverID = "2220"; d.Items = make([]donItem, 2) }),
+		"📦 GRLTST01 · Đang lưu kho|📍 Kho Phú Mẫu → (YY) Mẫu 2|💰 68.998đ · 5 kg, cồng kềnh":                                                with(func(d *donInfo) { d.DeliverID, d.PickID = "2220", "111" }),
 		"📦 GRLTST01": {Code: "GRLTST01"},
 	} {
-		if s := strings.ReplaceAll(plain(donTeam(d, "1", false)), "\n", "|"); s != want {
+		if s := strings.ReplaceAll(plain(donTeam(d, "111", false)), "\n", "|"); s != want {
 			t.Errorf("\n%s\n%s", s, want)
 		}
 	}
 	for want, d := range map[string]donInfo{
-		"📦 GRLTST01 · Đang lưu kho · kho mình · thu 68.998đ":             base,
+		"📦 GRLTST01 · Đang lưu kho · Kho Phú Mẫu · thu 68.998đ":          base,
 		"📦 GRLTST01 · Đã giao":                                           with(func(d *donInfo) { d.Status = "delivered" }),
 		"📦 GRLTST01 · Đang lưu kho · ⚠️ giao ở (YY) Mẫu 2 · thu 68.998đ": with(func(d *donInfo) { d.DeliverID = "2220" }),
 	} {
-		if s := plain(donTeamRow(d, "1")); s != want {
+		if s := plain(donTeamRow(d, "111")); s != want {
 			t.Errorf("%q", s)
 		}
 	}
@@ -41,14 +41,14 @@ func TestDonTeamText(t *testing.T) {
 		t.Error("đơn hoàn không thu khách", s)
 	}
 	done := with(func(d *donInfo) { d.Status = "delivered" })
-	if s := plain(donOnCard("📦 <b>GRLTST01</b>\n🆕 Chưa in", done, "1")); s != "📦 GRLTST01 · Đã giao\n⚠️ Đơn này xong rồi, xem lại có cần in không.\n🆕 Chưa in" {
+	if s := plain(donOnCard("📦 <b>GRLTST01</b>"+notPrinted+"\n♻️ dòng", done, "111", "")); s != "📦 GRLTST01 · Đã giao\n⚠️ Đơn này xong rồi, xem lại có cần in không.\n♻️ dòng" {
 		t.Errorf("%q", s)
 	}
-	if s := plain(donOnCard("✅ Đã in <b>GRLTST01</b>", done, "1")); s != "📦 GRLTST01 · Đã giao\n✅ Đã in GRLTST01" {
+	if s := plain(donOnCard("✅ Đã in <b>GRLTST01</b> cho Hiếu\nthêm", done, "111", "👤 A")); s != "📦 GRLTST01 · Đã giao · ✅ đã in cho Hiếu\n👤 A\nthêm" {
 		t.Errorf("%q", s)
 	}
 	for _, id := range []string{"storing", "delivered", "returning"} {
-		if donTelWhy(with(func(d *donInfo) { d.Status = id }), "1") != "" {
+		if donTelWhy(with(func(d *donInfo) { d.Status = id }), "111") != "" {
 			t.Error("xem số", id)
 		}
 	}
@@ -137,12 +137,12 @@ func TestDonCardFlow(t *testing.T) {
 	open := func(from, chat string) string {
 		m := &tgIncoming{MessageID: 5, Text: "GRLTST01", From: user(from), Chat: tgChat{ID: json.RawMessage(chat)}}
 		return since(func() {
+			n := len(r.log()) // đo trước: thẻ gửi ở luồng nền, có khi ra ngay
 			if !listPlain(loadCfg(), m, time.Now()) {
 				t.Fatal("không nhận mã")
 			}
-			n := len(r.log())
 			soon(t, "thẻ mã", func() bool {
-				return strings.Count(r.log()[n:], "chưa in mã này") > 0 || strings.Contains(r.log()[n:], "đã in")
+				return strings.Count(r.log()[n:], "chưa in hôm nay") > 0 || strings.Contains(r.log()[n:], "vừa in xong")
 			})
 			time.Sleep(30 * time.Millisecond)
 		})
@@ -162,7 +162,7 @@ func TestDonCardFlow(t *testing.T) {
 	}
 	// người khác tra được; xem số đang tắt thì chưa có nút
 	s = press("8", "-100", donCardLook)
-	if !strings.Contains(s, "editMessageText") || strings.Contains(s, "sendMessage") || !strings.Contains(s, "Đã về kho mình") || !strings.Contains(s, "68.998đ") || !strings.Contains(s, "chưa in mã này") {
+	if !strings.Contains(s, "editMessageText") || strings.Contains(s, "sendMessage") || !strings.Contains(s, "Kho mình ← (XX) Mẫu 1") || !strings.Contains(s, "68.998đ") || strings.Contains(s, "chưa in hôm nay") {
 		t.Fatal(s)
 	}
 	for _, bad := range []string{donCardLook, donCardTel, "2.760.000", "Khách Mẫu", "0900"} {
@@ -195,10 +195,10 @@ func TestDonCardFlow(t *testing.T) {
 	key := r.lastKey(listGo)
 	s = since(func() {
 		r.press(key, "7", "-100")
-		soon(t, "in xong", func() bool { return strings.Contains(r.log(), "Đã in \\u003cb\\u003eGRLTST01") })
+		soon(t, "in xong", func() bool { return strings.Contains(r.log(), "✅ đã in") })
 		listWG.Wait()
 	})
-	if last := s[strings.LastIndex(strings.TrimSpace(s), "\n")+1:]; !strings.Contains(last, "Đã in") || !strings.Contains(last, "Đã về kho mình") || !strings.Contains(last, donCardTel) {
+	if last := s[strings.LastIndex(strings.TrimSpace(s), "\n")+1:]; !strings.Contains(last, "✅ đã in") || !strings.Contains(last, "Kho mình ←") || !strings.Contains(last, donCardTel) {
 		t.Errorf("tin in xong: %s", last)
 	}
 	// GHN che số: báo, không trừ lượt, không ghi sổ
@@ -226,8 +226,25 @@ func TestDonCardFlow(t *testing.T) {
 	if s = open("42", "42"); !strings.Contains(s, donCardLook) {
 		t.Fatal(s)
 	}
-	if s = press("42", "42", donCardLook); !strings.Contains(s, "sendMessage") || !strings.Contains(s, "Khách Mẫu") {
+	if s = press("42", "42", donCardLook); strings.Contains(s, "sendMessage") || !strings.Contains(s, "👤 Khách Mẫu") || strings.Contains(s, "0900") || !strings.Contains(s, donCardTel) {
 		t.Error(s)
+	}
+	khachMu.Lock()
+	khachHits = nil
+	khachMu.Unlock()
+	if s = press("42", "42", donCardTel); !strings.Contains(s, "editMessageText") || !strings.Contains(s, "0900000001") || strings.Contains(s, donCardTel) {
+		t.Error(s)
+	}
+	if l := loadDelLocked(); len(l) != 1 || l[0].Mins != 11 {
+		t.Errorf("bot tắt ngang thì tin phải tự xoá: %+v", l)
+	}
+	own := donCardAt("42", 77, time.Now())
+	hide := func(at time.Time) string { return since(func() { cardHide(chatTarget{chat: "42"}, 77, own, at) }) }
+	if s = hide(time.Now()); s != "" {
+		t.Error("chưa hết giờ mà ẩn", s)
+	}
+	if s = hide(time.Now().Add(khachLife)); !strings.Contains(s, "editMessageText") || strings.Contains(s, "👤") || strings.Contains(s, "0900") || !strings.Contains(s, "GRLTST01") || !strings.Contains(s, donCardTel) || len(loadDelLocked()) != 0 {
+		t.Error(s, loadDelLocked())
 	}
 	// bot mở lại: thẻ in còn giữ thì nút vẫn dùng được
 	clean()

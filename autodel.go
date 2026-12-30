@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -69,6 +70,16 @@ func rememberDelAfter(chat string, id int64, life time.Duration, now time.Time) 
 	delMu.Lock()
 	defer delMu.Unlock()
 	saveDelLocked(append(loadDelLocked(), delItem{Chat: chat, ID: id, At: now.UnixMilli(), Mins: int(life / time.Minute)}))
+}
+
+// forgetDel: bỏ hẹn xoá của 1 tin (tin không còn gì phải giấu).
+func forgetDel(chat string, id int64) {
+	delMu.Lock()
+	defer delMu.Unlock()
+	l := loadDelLocked()
+	if keep := slices.DeleteFunc(l, func(x delItem) bool { return x.Chat == chat && x.ID == id }); len(keep) < len(l) {
+		saveDelLocked(keep)
+	}
 }
 
 // dueDeletes: tách danh sách thành tin đến hạn xoá, tin còn giữ (tin quá 47 giờ bỏ luôn).

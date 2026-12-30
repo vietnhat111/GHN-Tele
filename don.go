@@ -197,7 +197,7 @@ func donHub(id, mine string) string {
 	n := tenKhoName(id)
 	switch {
 	case id == mine && n != "":
-		return n + " (kho mình)"
+		return mineName(id)
 	case id == mine:
 		return id + " (kho mình)"
 	case n != "":
@@ -229,7 +229,7 @@ func donText(d donInfo, mine string) string {
 
 // donPlain: 1 dòng cho AI (không HTML). AI trả lời cả trong nhóm nên chỉ biết những gì nhóm được biết.
 func donPlain(d donInfo, mine string) string {
-	return strings.ReplaceAll(htmlToPlain(donTeam(d, mine, false)), "\n", " · ")
+	return strings.NewReplacer("\n", " · ", arrowFrom, ", từ ", arrowTo, ", sẽ giao ở ", "📍 ", "đang ở ", "💰 ", "thu khách ").Replace(htmlToPlain(donTeam(d, mine, false)))
 }
 
 var (
@@ -394,7 +394,7 @@ func donTeamSetting(cfg Config, args []string) string {
 		cfg.DonGroup = on
 	}
 	if cfg.DonGroup {
-		return "👥 Tra đơn cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /don MÃ hoặc «MÃ tới đâu rồi» đều tra được, gửi trơn 1 mã thì có nút 🔎 Tra đơn (chỉ trạng thái, kho, tiền thu, khối lượng; không có thông tin khách). Tắt: /don nhom tat\nXem số khách bằng bảng nổi: /don sdt"
+		return "👥 Tra đơn cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /don MÃ hoặc «MÃ tới đâu rồi» đều tra được, gửi trơn 1 mã thì có nút 🔎 Tra (chỉ trạng thái, kho, tiền thu, khối lượng; không có thông tin khách). Tắt: /don nhom tat\nXem số khách bằng bảng nổi: /don sdt"
 	}
 	return "👥 Tra đơn cho nhóm: <b>đang tắt</b> — chỉ chủ app tra được. Bật: /don nhom bat"
 }
