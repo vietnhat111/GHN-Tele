@@ -22,6 +22,7 @@ type scanDiff struct {
 	Changes  []pkgChange       // số kiện đổi
 	Late     []Transport       // quá giờ dự kiến > lateMin mà chưa vào kho
 	LateMap  map[string]string // mã chuyến → link vị trí xe (điền trong pollLive)
+	Ended    []departedHit     // biến khỏi Sắp đến, GHN đã ghi ở "Đã kết thúc"
 	Departed []departedHit     // biến khỏi Sắp đến, tìm thấy ở "Đã rời kho" (sót lúc trong kho)
 	Gone     []Transport       // biến mất, không thấy ở đâu (huỷ / đổi kho / đổi lịch)
 	Stuck    []Transport       // trong kho quá handoverMin chưa bàn giao xong
@@ -170,6 +171,28 @@ func departedFresh(t DepartedTrip, prevVisit int64) bool {
 	return false
 }
 
+// endedFresh: dòng ở "Đã kết thúc" thuộc đúng lượt vừa biến mất: kết thúc trong departedBack giờ qua và sau lần xe ghé trước.
+func endedFresh(t DepartedTrip, prevVisit int64, now time.Time) bool {
+	at, ok := parseISO(string(t.EndTime))
+	return ok && now.Sub(at) < departedBack && at.UnixMilli() > prevVisit
+}
+
+// splitEnded: thuần — chuyến biến mất mà GHN đã ghi kết thúc thì tách khỏi nhóm «có thể bị huỷ».
+func splitEnded(seen *SeenStore, d *scanDiff, ended map[string]DepartedTrip, now time.Time) {
+	var keep []Transport
+	for _, it := range d.Gone {
+		code := it.PartnerTransportationCode
+		if t, ok := ended[code]; ok && endedFresh(t, seen.Visit[code], now) {
+			d.Ended = append(d.Ended, departedHit{It: it, Dep: t})
+			continue
+		}
+		keep = append(keep, it)
+	}
+	if d.Gone = keep; len(keep) == 0 {
+		d.Unsure = false
+	}
+}
+
 // departedHit: chuyến sót lúc trong kho, đã thấy ở "Đã rời kho".
 type departedHit struct {
 	It  Transport
@@ -293,6 +316,21 @@ func departedMsg(h departedHit) string {
 	return strings.Join(append(lines, kindsLine(it.WillDropOff)+extraLines(it)), "\n")
 }
 
+// endedMsg: chuyến GHN đã ghi kết thúc mà bot chưa thấy lúc xe ở trong kho — tin im lặng.
+// Không kết luận xe đã vào kho: chuyến có thể được đóng mà không ghé.
+func endedMsg(l []departedHit) string {
+	var out []string
+	for i, h := range l {
+		if i == 10 {
+			out = append(out, fmt.Sprintf("… và %d chuyến khác", len(l)-i))
+			break
+		}
+		out = append(out, "🏁 <b>GHN ĐÃ KẾT THÚC CHUYẾN</b>", tripShort(h.It),
+			"🕐 Dự kiến đến "+fmtTimeShort(h.It.ExpectedArrivalTime)+" · kết thúc <b>"+clockShort(string(h.Dep.EndTime))+"</b>")
+	}
+	return strings.Join(append(out, "<i>Bot chưa thấy lúc xe ở trong kho. Anh em nhìn giúp xe đã vào trả hàng chưa.</i>"), "\n")
+}
+
 // goneMsg: chuyến biến mất, không thấy ở Đã đến / Đã rời kho — tin im lặng.
 func goneMsg(list []Transport, unsure bool) string {
 	var b strings.Builder
@@ -313,10 +351,10 @@ func goneMsg(list []Transport, unsure bool) string {
 		}
 	}
 	if unsure {
-		b.WriteString("GHN chưa cho xem đủ \"Đã rời kho\" nên em <b>chưa chắc</b>: xe có thể đã vào rồi đi, bị huỷ hoặc đổi lịch. Kiểm tra trên web giúp em.")
+		b.WriteString("GHN chưa cho xem đủ \"Đã rời kho\", \"Đã kết thúc\" nên em <b>chưa chắc</b>: xe có thể đã vào rồi đi, bị huỷ hoặc đổi lịch. Kiểm tra trên web giúp em.")
 		return b.String()
 	}
-	b.WriteString("Không thấy ở \"Đã đến kho\" lẫn \"Đã rời kho\" — có thể bị huỷ, đổi kho hoặc đổi lịch. Kiểm tra trên web nếu cần.")
+	b.WriteString("Không thấy ở \"Đã đến kho\" lẫn \"Đã rời kho\", \"Đã kết thúc\" — có thể bị huỷ, đổi kho hoặc đổi lịch. Kiểm tra trên web nếu cần.")
 	return b.String()
 }
 
@@ -418,6 +456,9 @@ func diffMessages(d scanDiff, now time.Time) []outMsg {
 		m := quiet(goneMsg(d.Gone, d.Unsure)).as("mat")
 		m.Mood = "huy"
 		out = append(out, m)
+	}
+	if len(d.Ended) > 0 {
+		out = append(out, quiet(endedMsg(d.Ended)).as("mat"))
 	}
 	if len(d.Back) > 0 {
 		out = append(out, quiet(backMsg(d.Back)).as("mat"))
@@ -537,7 +578,16 @@ func pollLive(cfg *Config, seen *SeenStore, silent bool) (arr, up []Transport, m
 				look = departedFail
 			}
 			checkGone(seen, &d, list, dep, look, now)
-			logf("[watch] Chuyến biến mất: %d (đã rời kho: %d, chờ tra lại: %d)", len(list), len(d.Departed), len(list)-len(d.Departed)-len(d.Gone))
+			wait := len(list) - len(d.Departed) - len(d.Gone)
+			if len(d.Gone) > 0 { // chưa rõ đi đâu: hỏi thêm tab Đã kết thúc rồi mới nói «có thể bị huỷ»
+				if ended, err := fetchEnded(*cfg); err != nil {
+					logf("[watch] Lỗi tra Đã kết thúc: %v", err)
+					d.Unsure = true
+				} else {
+					splitEnded(seen, &d, ended, now)
+				}
+			}
+			logf("[watch] Chuyến biến mất: %d (đã rời kho: %d, đã kết thúc: %d, chờ tra lại: %d)", len(list), len(d.Departed), len(d.Ended), wait)
 		}
 	}
 	d.Stuck = trackHandover(seen, arr, now, silent, cfg.handoverMin(), !gap.Arr)

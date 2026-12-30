@@ -37,7 +37,7 @@ type Transport struct {
 	ExcludeSortGroupCodes     []string    `json:"excludeSortGroupCodes"` // "Ngoại trừ các nhóm"
 }
 
-// DepartedTrip: một dòng ở tab "Đã rời kho" (GET transportation-transporting-list).
+// DepartedTrip: một dòng ở tab "Đã rời kho" (transportation-transporting-list) hoặc "Đã kết thúc" (transportation-completed-list).
 type DepartedTrip struct {
 	PartnerTransportationCode string   `json:"partnerTransportationCode"`
 	Code                      string   `json:"code"`
@@ -45,6 +45,7 @@ type DepartedTrip struct {
 	DepartureTime             flexTime `json:"departureTime"`
 	PartnerVehicleNumber      string   `json:"partnerVehicleNumber"`
 	PartnerStaffName          string   `json:"partnerStaffName"`
+	EndTime                   flexTime `json:"endTime"` // chỉ tab Đã kết thúc
 }
 
 // flexTime: GHN có thể trả giờ dạng chuỗi ISO, số mili-giây hoặc null → luôn về chuỗi ISO.
@@ -69,6 +70,27 @@ func (f *flexTime) UnmarshalJSON(b []byte) error {
 // trên query string (newRequestInside tự gắn). Chỉ gọi khi có chuyến biến mất.
 // miss = số dòng GHN còn giữ mà chưa thấy; 0 = đã xem hết, không thấy nghĩa là thật sự không có.
 func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) {
+	return fetchTripTab(c, tabDeparted)
+}
+
+// fetchEnded: tab "Đã kết thúc". Chỉ gọi khi chuyến biến mất mà tab Đã rời kho cũng không có (2.137.0).
+func fetchEnded(c Config) (map[string]DepartedTrip, error) {
+	out, _, err := fetchTripTab(c, tabEnded)
+	if errors.Is(err, errDepartedNone) {
+		return out, nil
+	}
+	return out, err
+}
+
+// tripTab: 1 tab chuyến lấy bằng GET, cùng khuôn trả lời.
+type tripTab struct{ name, api, page string }
+
+var (
+	tabDeparted = tripTab{"Đã rời kho", "transportation-transporting-list", "transporting"}
+	tabEnded    = tripTab{"Đã kết thúc", "transportation-completed-list", "completed"}
+)
+
+func fetchTripTab(c Config, tab tripTab) (out map[string]DepartedTrip, miss int, err error) {
 	out = map[string]DepartedTrip{}
 	const limit, maxRows = 50, 200
 	for offset := 0; offset < maxRows; offset += limit {
@@ -78,11 +100,11 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 		q.Set("limit", strconv.Itoa(limit))
 		q.Set("locationId", c.LocationID)
 		q.Set("locationType", "GHN_HUB")
-		q.Set("source", "INSIDE_WEB_APP/ktc-van-tai/transport/transporting")
-		code, data, err := httpJSON("GET", apiBase+"/tms/v1/transportation-transporting-list?"+q.Encode(), map[string]string{
+		q.Set("source", "INSIDE_WEB_APP/ktc-van-tai/transport/"+tab.page)
+		code, data, err := httpJSON("GET", apiBase+"/tms/v1/"+tab.api+"?"+q.Encode(), map[string]string{
 			"Authorization": "Bearer " + c.Session,
 			"Origin":        "https://nhanh.ghn.vn",
-			"Referer":       "https://nhanh.ghn.vn/ktc-van-tai/transport/transporting",
+			"Referer":       "https://nhanh.ghn.vn/ktc-van-tai/transport/" + tab.page,
 		}, nil)
 		if err != nil {
 			return out, 0, err
@@ -94,7 +116,7 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 			Data    []DepartedTrip `json:"data"`
 		}
 		if err := json.Unmarshal(data, &r); err != nil {
-			return out, 0, fmt.Errorf("Đã rời kho: phản hồi lạ (http %d)", code)
+			return out, 0, fmt.Errorf("%s: phản hồi lạ (http %d)", tab.name, code)
 		}
 		if r.Status == "NOT_FOUND" { // GHN trả vậy khi không còn dòng nào
 			if offset > 0 {
@@ -103,7 +125,7 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 			return out, 0, errDepartedNone
 		}
 		if r.Status != "OK" {
-			return out, 0, fmt.Errorf("Đã rời kho: %s %s (http %d)", r.Status, r.Message, code)
+			return out, 0, fmt.Errorf("%s: %s %s (http %d)", tab.name, r.Status, r.Message, code)
 		}
 		for _, t := range r.Data {
 			if t.PartnerTransportationCode == "" {
@@ -126,23 +148,31 @@ func fetchDeparted(c Config) (out map[string]DepartedTrip, miss int, err error) 
 }
 
 // errDepartedNone: GHN nói mục «Đã rời kho» không có gì. Không phải lỗi, nhưng cũng chưa đủ để quả quyết xe bị huỷ.
-var errDepartedNone = errors.New("Đã rời kho: GHN báo không có xe nào")
+var errDepartedNone = errors.New("GHN báo mục này không có xe nào")
 
 // departedBack: danh sách đã lùi tới ngần này giờ trước thì đủ cho các xe đang theo dõi, khỏi lấy hết.
 const departedBack = 12 * time.Hour
 
 func covers(m map[string]DepartedTrip, from time.Time) bool {
 	for _, t := range m {
-		if at, ok := parseISO(string(t.DepartureTime)); ok && at.Before(from) {
+		if at, ok := parseISO(string(t.lastTime())); ok && at.Before(from) {
 			return true
 		}
 	}
 	return false
 }
 
+// lastTime: mốc muộn nhất GHN ghi cho lượt này.
+func (t DepartedTrip) lastTime() flexTime {
+	if t.EndTime != "" {
+		return t.EndTime
+	}
+	return t.DepartureTime
+}
+
 func laterDeparture(a, b DepartedTrip) bool {
-	ta, okA := parseISO(string(a.DepartureTime))
-	tb, okB := parseISO(string(b.DepartureTime))
+	ta, okA := parseISO(string(a.lastTime()))
+	tb, okB := parseISO(string(b.lastTime()))
 	if !okA || !okB {
 		return okA
 	}

@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.137.0",
+		New: []string{
+			"🏁 Xe biến mất khỏi Sắp đến: bot tra thêm mục Đã kết thúc của GHN. Chuyến GHN đã đóng thì báo rõ kết thúc lúc mấy giờ, không còn báo nhầm là «có thể bị huỷ». Chỉ gọi khi có xe biến mất, không tốn thêm lượt quét.",
+		},
+	},
 	{Ver: "2.136.1",
 		New: []string{
 			"🔎 Thẻ 1 mã gọn hơn: 3 nút Tra, In, Tem chung 1 hàng; tra xong còn 3 dòng, tra rồi thì 🔎 đổi thành 📞 ngay tại chỗ. In xong thì «đã in» nằm luôn ở dòng trạng thái.",
