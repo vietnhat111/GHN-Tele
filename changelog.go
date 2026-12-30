@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.136.0",
+		New: []string{
+			"⚙️ /caidat có trang 🔎 Tra đơn: bật tắt tra đơn cho nhóm, xem số khách, mở sổ xem số, lấy lại tên kho, đều bằng nút bấm.",
+			"Bật tắt xong thì nút trên các thẻ mã gửi trong 1 giờ qua tự đổi theo, khỏi gửi lại mã.",
+		},
+	},
 	{Ver: "2.135.1",
 		New: []string{
 			"📞 Số khách trong nhóm: xem được cả đơn đã giao, đang hoàn, để gọi khi có khiếu nại. GHN không cho xem thì bot báo rõ ở bảng nổi. Vẫn mỗi người 10 số 1 giờ và ghi sổ /don so.",

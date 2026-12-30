@@ -609,6 +609,7 @@ func listCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 		qSave()
 		cardsKick()
 		answer("Đã bỏ.")
+		cardForget(chat.chat, msgID)
 		listEdit(cfg, chat, msgID, "✖️ Đã bỏ, không in.", nil)
 	case listGo, listRest:
 		if j == nil {

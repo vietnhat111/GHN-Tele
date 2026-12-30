@@ -173,6 +173,13 @@ func cardSent(chat string, msg int64, code, from, text string, keys map[string]i
 	c.text, c.keys, c.d = text, keys, d
 }
 
+// cardForget: tin này không còn là thẻ mã nữa (đã bỏ, đã dời kết quả).
+func cardForget(chat string, msg int64) {
+	donCardMu.Lock()
+	defer donCardMu.Unlock()
+	delete(donCards, donCardKey(chat, msg))
+}
+
 // donTeamCallback: bấm 🔎 Tra đơn hoặc 📞 Số khách.
 func donTeamCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time) {
 	chat := chatTarget{chat: rawIDString(cb.Message.Chat.ID), thread: cb.Message.MessageThreadID}
@@ -391,7 +398,7 @@ func donPhoneCmd(cfg Config, chat string, owner bool, args []string) (text strin
 		if !known {
 			return "Cách dùng: /don sdt · /don sdt bat · /don sdt tat", true
 		}
-		if err := updateCfg(func(c *Config) { c.DonPhone = on }); err != nil {
+		if err := donSetPhone(cfg, on); err != nil {
 			return "⚠️ Không lưu được cài đặt: " + esc(err.Error()), true
 		}
 		cfg.DonPhone = on

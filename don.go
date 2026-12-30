@@ -388,12 +388,10 @@ func donTeamSetting(cfg Config, args []string) string {
 		if !known {
 			return "Cách dùng: /don nhom · /don nhom bat · /don nhom tat"
 		}
-		if err := updateCfg(func(c *Config) { c.DonGroup = on }); err != nil {
+		if err := donSetGroup(cfg, on); err != nil {
 			return "⚠️ Không lưu được cài đặt: " + esc(err.Error())
 		}
 		cfg.DonGroup = on
-		c, menu := cfg, intemMenuSync
-		safeGo("menu-nhom", func() { menu(c) })
 	}
 	if cfg.DonGroup {
 		return "👥 Tra đơn cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /don MÃ hoặc «MÃ tới đâu rồi» đều tra được, gửi trơn 1 mã thì có nút 🔎 Tra đơn (chỉ trạng thái, kho, tiền thu, khối lượng; không có thông tin khách). Tắt: /don nhom tat\nXem số khách bằng bảng nổi: /don sdt"

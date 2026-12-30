@@ -381,6 +381,7 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 			c.mu.Lock()
 			seen = c.d
 			c.mu.Unlock()
+			cardForget(j.to.chat, old)
 		}
 		shown, btns = donDress(cfg, j.to.chat, text, keys, seen)
 	}

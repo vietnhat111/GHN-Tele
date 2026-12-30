@@ -165,6 +165,10 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 				pick("Cả hai", "cd:set:noinhan:both", m == "both")}, backRow())
 	case inPage:
 		return inSettingsView(cfg)
+	case donPage:
+		return donSettingsView(cfg)
+	case donPageLog:
+		return donLogView()
 	case "hb":
 		st := "⬜ Chưa bật"
 		if cfg.HeartbeatURL != "" {
@@ -208,6 +212,7 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 			ai += " · Claude"
 		}
 	}
+	b.WriteString("🔎 Tra đơn: nhóm " + onOffVi(cfg.DonGroup) + " · số khách " + onOffVi(cfg.DonPhone) + "\n")
 	b.WriteString("🤖 Trợ lý AI: " + ai)
 	pause := btn{"⏸ Tạm dừng báo", "cd:dung"}
 	if cfg.Paused {
@@ -215,7 +220,8 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 	}
 	return b.String(), kb(
 		[]btn{{"📣 Tin vào nhóm", "cd:nhom"}, {"📍 Nơi nhận tin", "cd:noinhan"}},
-		[]btn{{"🖨 In tem", "cd:" + inPage}, {"🤖 Trợ lý AI", "cd:ai"}},
+		[]btn{{"🖨 In tem", "cd:" + inPage}, {"🔎 Tra đơn", "cd:" + donPage}},
+		[]btn{{"🤖 Trợ lý AI", "cd:ai"}},
 		[]btn{{"🕐 Khung giờ", "cd:gio"}, {"👥 Tin đầu ca", "cd:ca"}},
 		[]btn{{"⏰ Báo trễ", "cd:tre"}, {"⏳ Bàn giao", "cd:bangiao"}},
 		[]btn{{"🔁 Chu kỳ quét", "cd:quet"}, {"⬆️ Cập nhật", "cd:capnhat"}},
@@ -498,6 +504,12 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 	case inPage:
 		if len(parts) == 3 {
 			toast = inSettingsSet(cfg, parts[1], parts[2])
+		}
+	case donPage:
+		toast, page = donSettingsSet(cfg, chatTarget{chat: chatID, thread: cb.Message.MessageThreadID}, int64(cb.Message.MessageID), parts, now)
+		if page == "" {
+			answer(toast)
+			return
 		}
 	case "set":
 		if len(parts) >= 3 {
