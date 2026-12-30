@@ -1,5 +1,12 @@
 # Trạm in GHN
 
+## 1.24.2
+- Chuyển ảnh tem của bot thành chấm in nhanh gấp đôi, chấm in ra giống hệt trước.
+- Ghi cài đặt ra đĩa không còn giữ chân cửa sổ và bot; không đổi gì thì không ghi, mã ghép nối và PIN không bị mã hóa lại sau mỗi tem.
+- Tạm dừng, Tiếp tục, Xóa chạy ở luồng riêng: máy in trả lời chậm thì cửa sổ vẫn không đứng.
+- Cửa sổ chỉ vẽ lại khi có gì đổi. Lúc ẩn thì 3 giây mới thức 1 lần (trước là nửa giây) và 30 giây mới hỏi máy in 1 lần; mở ra là hỏi lại ngay.
+- Phần theo dõi hàng đợi hay nút bấm gặp lỗi lạ thì ghi vào «Gần đây» rồi chạy tiếp, không làm tắt trạm in.
+
 ## 1.24.1
 - Sửa tận gốc: cửa sổ trạm in đang mở thì súng quét bắn mã vào Chrome không ăn. Mở cửa sổ, bật menu, trả lời hộp hỏi, bấm ở thanh tác vụ hay kéo cửa sổ đều chọn trạm in rồi giữ luôn bàn phím. Giờ cửa sổ hiện mà không chọn, có bị chọn thì trả ngay cho phần mềm vừa dùng.
 - Trạm in không đọc phím nào nữa: mã quét lạc vào không bấm nhầm nút, không thành PIN sai. Nhập PIN bằng cách bấm số trên màn hình.

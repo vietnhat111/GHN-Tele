@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.138.3",
+		Fixed: []string{
+			"Trạm in 1.24.2: xử lý ảnh tem nhanh gấp đôi, cửa sổ không đứng khi đĩa hay máy in trả lời chậm, lúc ẩn thì tốn ít máy hơn, gặp lỗi lạ ở phần theo dõi hàng đợi thì tự chạy tiếp. Cài xong gõ /in tram để nâng trạm in.",
+		},
+	},
 	{Ver: "2.138.2",
 		Fixed: []string{
 			"Trạm in 1.24.1: cửa sổ trạm in đang mở mà súng quét vẫn bắn được vào Chrome. Trước đây trạm in giữ bàn phím tới khi thu nhỏ hoặc bấm X. Cài xong gõ /in tram để nâng trạm in.",

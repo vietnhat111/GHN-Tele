@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,9 +21,11 @@ import (
 const (
 	uiClass    = "TramInGHNTray" // giữ tên cũ: bản mới gọi được cửa sổ bản cũ lên
 	uiTitle    = "Trạm in GHN"
-	uiTick     = 500             // ms: gắn lại biểu tượng khi thanh tác vụ chưa sẵn sàng
-	noIconMax  = 60              // số nhịp chờ biểu tượng khi chạy ẩn; quá thì để cửa sổ ở thanh tác vụ
-	askEvery   = 5 * time.Second // hỏi lại tình trạng máy in
+	uiTick     = 500              // ms: gắn lại biểu tượng khi thanh tác vụ chưa sẵn sàng
+	noIconMax  = 60               // số nhịp chờ biểu tượng khi chạy ẩn; quá thì để cửa sổ ở thanh tác vụ
+	hideTick   = 3000             // ms: đang ẩn và đã có biểu tượng thì không cần dày
+	askEvery   = 5 * time.Second  // hỏi lại tình trạng máy in
+	askHidden  = 30 * time.Second // đang ẩn: chỉ để chữ ở biểu tượng đúng
 	copiedShow = 2 * time.Second
 	baseDPI    = 96
 	screenKeep = 40 // chừa cho thanh tiêu đề khi màn hình thấp
@@ -231,6 +234,8 @@ type ui struct {
 	mouse                  uintptr   // vị trí chuột lần trước: Windows gửi tin chuột cả khi chuột đứng yên
 	held                   bool      // đang mở menu / hộp hỏi
 	giving                 int       // còn mấy nhịp trả bàn phím
+	wasBusy                bool      // lần vẽ trước nút có đang mờ không
+	pace                   uintptr   // nhịp đồng hồ đang đặt
 	waited                 int       // số nhịp đang ẩn mà chưa có biểu tượng
 	ready                  chan bool
 
@@ -334,7 +339,7 @@ func (u *ui) loop() {
 		u.ready <- false
 		return
 	}
-	pSetTimer.Call(u.wnd, 1, uiTick, 0)
+	u.setPace(uiTick)
 	u.tick()
 	if !u.hidden {
 		u.show()
@@ -394,8 +399,12 @@ func (u *ui) tick() {
 		u.tuck()
 	}
 	if u.added.Load() {
+		if !u.visible() {
+			u.setPace(hideTick)
+		}
 		return
 	}
+	u.setPace(uiTick)
 	if u.notify(nimAdd, nifMessage|nifIcon|nifTip, "") {
 		u.added.Store(true)
 		u.waited = 0
@@ -408,12 +417,24 @@ func (u *ui) tick() {
 	u.waited++
 }
 
+// setPace: đổi nhịp đồng hồ của cửa sổ.
+func (u *ui) setPace(ms uintptr) {
+	if u.pace != ms {
+		u.pace = ms
+		pSetTimer.Call(u.wnd, 1, ms, 0)
+	}
+}
+
 func (u *ui) visible() bool { v, _, _ := pIsVisible.Call(u.wnd); return v != 0 }
 
 // askPrinter: vài giây hỏi máy in 1 lần, ở luồng khác (máy in qua mạng có thể trả lời chậm).
 func (u *ui) askPrinter() {
+	every := askEvery
+	if !u.visible() {
+		every = askHidden
+	}
 	u.mu.Lock()
-	due := time.Since(u.asked) >= askEvery
+	due := time.Since(u.asked) >= every
 	u.mu.Unlock()
 	if !due || !u.asking.CompareAndSwap(false, true) {
 		return
@@ -430,6 +451,10 @@ func (u *ui) askPrinter() {
 
 func (u *ui) show() {
 	u.hidden, u.touched = false, time.Now()
+	u.mu.Lock()
+	u.asked = time.Time{} // lúc ẩn ít hỏi: mở ra thì hỏi lại máy in ngay
+	u.mu.Unlock()
+	u.setPace(uiTick)
 	pShowWindow.Call(u.wnd, swShowQuiet)
 	u.raise()
 	u.giveSoon() // vừa bấm biểu tượng thì bàn phím đang ở thanh tác vụ
@@ -470,8 +495,10 @@ func (u *ui) refresh() {
 	v := u.view()
 	u.scroll = v.clampScroll(u.scroll)
 	v.Scroll = u.scroll
-	u.shapes = v.compose()
-	pInvalidate.Call(u.wnd, 0, 0)
+	if shapes := v.compose(); v.Busy != u.wasBusy || !slices.Equal(shapes, u.shapes) { // không đổi gì thì khỏi vẽ lại
+		u.shapes, u.wasBusy = shapes, v.Busy
+		u.redraw()
+	}
 	_, head, _ := v.headline()
 	if tip := uiTitle + " · " + head; tip != u.tip {
 		u.tip = tip

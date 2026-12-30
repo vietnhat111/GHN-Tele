@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.24.1"
+const version = "1.24.2"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -70,7 +70,9 @@ type station struct {
 	rawMu sync.Mutex // giữ raw
 	raw   inproto.RawJoin
 
-	mu      sync.Mutex // giữ st
+	saveMu  sync.Mutex // ghi đĩa lần lượt (giữ unsaved); luôn khoá trước mu
+	unsaved bool       // lần ghi trước hỏng: lần sau phải ghi dù không đổi gì
+	mu      sync.Mutex // giữ st, chỉ trong chốc lát: cửa sổ vẽ lại cũng cần
 	st      settings
 	printMu sync.Mutex // máy in làm từng việc
 	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
@@ -106,11 +108,21 @@ func newStation(m machine, st settings, log func(k kind, title, note string)) *s
 
 func (s *station) get() settings { s.mu.Lock(); defer s.mu.Unlock(); return s.st }
 
+// edit: đổi cài đặt rồi ghi đĩa. Ghi ngoài mu: đĩa chậm không làm cửa sổ và bot phải đợi. Không đổi gì thì khỏi ghi.
 func (s *station) edit(f func(*settings)) error {
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	old := s.st
 	f(&s.st)
-	return s.m.Save(s.st)
+	st := s.st
+	s.mu.Unlock()
+	if st == old && !s.unsaved {
+		return nil
+	}
+	err := s.m.Save(st)
+	s.unsaved = err != nil
+	return err
 }
 
 // renew: đổi mã ghép nối — bot cũ mất quyền in ngay.

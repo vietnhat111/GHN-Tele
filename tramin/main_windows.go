@@ -15,6 +15,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -90,12 +92,37 @@ func loadConf() settings {
 	return c.settings
 }
 
+// sealed: mã đã mã hoá, để mỗi tem ra khỏi mã hoá lại mã ghép nối và PIN không đổi.
+var sealed = struct {
+	sync.Mutex
+	of map[string]string
+}{of: map[string]string{}}
+
+const sealedMax = 4
+
+func sealOnce(s string) (string, error) {
+	sealed.Lock()
+	defer sealed.Unlock()
+	if v, ok := sealed.of[s]; ok {
+		return v, nil
+	}
+	v, err := seal(s)
+	if err != nil {
+		return "", err
+	}
+	if len(sealed.of) >= sealedMax { // đổi mã, đổi PIN: quên các mã cũ
+		clear(sealed.of)
+	}
+	sealed.of[s] = v
+	return v, nil
+}
+
 func (win) Save(s settings) (err error) {
 	c := confFile{settings: s}
-	if c.Sealed, err = seal(s.Code); err != nil {
+	if c.Sealed, err = sealOnce(s.Code); err != nil {
 		return err
 	}
-	if c.SealedPIN, err = seal(s.PIN); err != nil {
+	if c.SealedPIN, err = sealOnce(s.PIN); err != nil {
 		return err
 	}
 	return writeJSON(confName, c)
@@ -356,6 +383,21 @@ func openFirewall(s *station) {
 	say(kGood, "Đã cho phép bot gọi vào", "")
 }
 
+var pressing atomic.Bool
+
+// pressAside: làm việc của nút ở luồng khác: ghi đĩa, hỏi hàng đợi Windows có khi chậm, cửa sổ không được đứng.
+// Đang làm việc trước thì bỏ qua cú bấm.
+func pressAside(s *station, c inproto.Cmd) {
+	if !pressing.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer redraw()
+		defer pressing.Store(false)
+		safely(s, "Nút vừa bấm", func() { s.press(c) })
+	}()
+}
+
 func main() {
 	replacing, inTray := false, false
 	if len(os.Args) > 1 {
@@ -415,7 +457,7 @@ func main() {
 		beam: func() { radio.beam(s) }, beaming: radio.beaming,
 		printers: func() ([]string, string) { return printerNames(s) }, setPrinter: func(n string) { setPrinter(s, n) },
 		pinAlarm: func() { s.report(fmt.Sprintf("có người nhập sai PIN %d lần liền", pinTries)) },
-		board:    func() (*inproto.Board, bool, bool) { return s.desk.shown(time.Now()) }, order: s.press, orderCheck: s.orderCheck,
+		board:    func() (*inproto.Board, bool, bool) { return s.desk.shown(time.Now()) }, order: func(c inproto.Cmd) { pressAside(s, c) }, orderCheck: s.orderCheck,
 		settings: s.get, canReset: func() bool { return s.canReset(time.Now()) }, trouble: func() string { return s.trouble(s.get().Printer) },
 	}, hidden) {
 		fail("Không mở được cửa sổ trạm in.")
@@ -437,7 +479,12 @@ func main() {
 	if err := l.start(); err != nil {
 		fail(busy, inproto.Port)
 	}
-	go countDirect(s, nil)
+	go func() {
+		for { // luồng này chết thì nút Tạm dừng và số đếm tem đứng luôn
+			safely(s, "Theo dõi hàng đợi in", func() { countDirect(s, nil) })
+			time.Sleep(spoolRetry)
+		}
+	}()
 	s.linked = radio.stop // nối được rồi thì thôi phát, để dành sóng cho dữ liệu
 	go s.phoneRun(btOpen, kick)
 	select {} // cửa sổ, cổng nhận lệnh đều chạy ở luồng riêng; thoát bằng quit

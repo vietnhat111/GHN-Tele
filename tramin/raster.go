@@ -74,16 +74,30 @@ func decode(data []byte) (image.Image, error) {
 	return img, nil
 }
 
+// grayOf: độ sáng từng điểm, hàng trên trước. Tem của bot là ảnh xám sẵn: chép thẳng, khỏi đổi màu từng điểm.
+func grayOf(img image.Image) []uint8 {
+	b := img.Bounds()
+	w := b.Dx()
+	gray := make([]uint8, w*b.Dy())
+	if g, ok := img.(*image.Gray); ok {
+		for y := 0; y < b.Dy(); y++ {
+			copy(gray[y*w:(y+1)*w], g.Pix[g.PixOffset(b.Min.X, b.Min.Y+y):])
+		}
+		return gray
+	}
+	for y := 0; y < b.Dy(); y++ {
+		for x := 0; x < w; x++ {
+			gray[y*w+x] = color.GrayModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.Gray).Y
+		}
+	}
+	return gray
+}
+
 // blackWhite: co ảnh về w×h (lấy trung bình vùng) rồi chia đen/trắng — mã vạch sắc nét, máy in không tự pha xám.
 // Kết quả: true = chấm đen, theo hàng từ trên xuống.
 func blackWhite(img image.Image, w, h, level int) []bool {
 	b := img.Bounds()
-	gray := make([]uint8, b.Dx()*b.Dy())
-	for y := 0; y < b.Dy(); y++ {
-		for x := 0; x < b.Dx(); x++ {
-			gray[y*b.Dx()+x] = color.GrayModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.Gray).Y
-		}
-	}
+	gray := grayOf(img)
 	out := make([]bool, w*h)
 	for y := 0; y < h; y++ {
 		y0 := y * b.Dy() / h
