@@ -447,6 +447,29 @@ func lastLine(s string) string {
 	return s
 }
 
+var (
+	selfTestFor  = time.Minute     // mạng kho chập chờn thì thử lại trong chừng này (runSelfTest chờ tối đa 90 giây)
+	selfTestRest = 3 * time.Second // nghỉ giữa 2 lần thử
+)
+
+const selfTestCall = 15 * time.Second
+
+// selfTestTelegram: gọi thử Telegram, rớt mạng thì thử lại. "" = được.
+func selfTestTelegram(token string) string {
+	for start, n := time.Now(), 1; ; n++ {
+		code, _, err := httpJSONTimeout("GET", tgBase+"/bot"+token+"/getMe", nil, nil, selfTestCall)
+		switch {
+		case err == nil && code == 200:
+			return ""
+		case err == nil && (code == 401 || code == 404):
+			return fmt.Sprintf("Telegram không nhận token của bot (http %d)", code)
+		case time.Since(start) >= selfTestFor:
+			return fmt.Sprintf("mạng ở kho chập chờn, thử %d lần chưa gọi được Telegram. Bản này không hỏng, gửi lại lúc mạng ổn", n)
+		}
+		time.Sleep(selfTestRest)
+	}
+}
+
 // cmdSelfTest: bản mới tự kiểm tra với dữ liệu thật của máy kho — chỉ đọc, không gửi tin, không ghi tệp.
 func cmdSelfTest(dir string) {
 	exeDir, cfgPath = dir, filepath.Join(dir, cfgName)
@@ -465,8 +488,8 @@ func cmdSelfTest(dir string) {
 			fail("không đọc được seen.json")
 		}
 	}
-	if tgBotUsername(cfg.TelegramToken) == "" {
-		fail("không gọi được Telegram")
+	if why := selfTestTelegram(cfg.TelegramToken); why != "" {
+		fail(why)
 	}
 	fmt.Println("SELFTEST OK v" + version)
 }

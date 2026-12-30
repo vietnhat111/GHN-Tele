@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.138.1",
+		Fixed: []string{
+			"Cài bản mới lúc mạng kho chập chờn: bước tự kiểm tra gọi Telegram được thử lại trong 1 phút thay vì hỏng ngay lần đầu, và nói rõ là do mạng.",
+		},
+	},
 	{Ver: "2.138.0",
 		New: []string{
 			"📍 Tin báo xe sắp đến, đổi kiện, tăng mạnh, trễ có nút «Xe ở đâu»: bấm là hiện khoảng cách tới kho và nút bản đồ ngay trong tin đó. Xe vào kho thì nút tự mất.",
