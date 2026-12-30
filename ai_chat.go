@@ -173,7 +173,7 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 			owner := isOwner(cfg, m.From)
 			team := cfg.DonGroup && chatID == cfg.TelegramChat
 			if team || (owner && ok) {
-				handleDon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, owner, codes)
+				handleDon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, owner, codes, m.MessageID)
 				return true
 			}
 		}

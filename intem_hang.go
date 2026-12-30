@@ -372,14 +372,31 @@ func qFinish(cfg Config, j, host *printJob, res listResult) {
 	if old != 0 {
 		listEdit(cfg, j.to, old, "🖨 Tem của "+esc(j.Name)+": kết quả ở tin dưới 👇", nil)
 	}
-	p := tgSendParams(j.to.chat, j.to.thread, text)
-	if keys != nil {
-		p["reply_markup"] = keys
+	code, from := j.single()
+	shown, btns := text, keys
+	var seen *donInfo // đã tra ở thẻ cũ thì tin kết quả vẫn có thông tin đơn
+	if code != "" {
+		if old != 0 {
+			c := donCardFor(j.to.chat, old, code, from, time.Now())
+			c.mu.Lock()
+			seen = c.d
+			c.mu.Unlock()
+		}
+		shown, btns = donDress(cfg, j.to.chat, text, keys, seen)
+	}
+	p := tgSendParams(j.to.chat, j.to.thread, shown)
+	if btns != nil {
+		p["reply_markup"] = btns
 	}
 	r, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
 	if err != nil {
 		logf("[in] Báo kết quả in: %v", err)
-	} else if next != nil {
+		return
+	}
+	if code != "" {
+		cardSent(j.to.chat, firstID(r), code, from, text, keys, seen)
+	}
+	if next != nil {
 		next.msgID = firstID(r)
 		listMu.Lock()
 		next.cardID = next.msgID
@@ -401,13 +418,23 @@ func (j *printJob) sayLocked(cfg Config, text string, keys map[string]interface{
 	if j.quiet {
 		return
 	}
+	to := j.to
+	code, from := j.single()
 	if j.msgID != 0 {
-		listEdit(cfg, j.to, j.msgID, text, keys)
+		if code != "" {
+			cardEdit(cfg, to, j.msgID, code, from, text, keys)
+			return
+		}
+		listEdit(cfg, to, j.msgID, text, keys)
 		return
 	}
-	p := tgSendParams(j.to.chat, j.to.thread, text, true)
-	if keys != nil {
-		p["reply_markup"] = keys
+	shown, btns := text, keys
+	if code != "" {
+		shown, btns = donDress(freshCfg(cfg), to.chat, text, keys, nil)
+	}
+	p := tgSendParams(to.chat, to.thread, shown, true)
+	if btns != nil {
+		p["reply_markup"] = btns
 	}
 	r, err := tgCallResult(cfg.TelegramToken, "sendMessage", p)
 	if err != nil {
@@ -415,6 +442,9 @@ func (j *printJob) sayLocked(cfg Config, text string, keys map[string]interface{
 		return
 	}
 	j.msgID = firstID(r)
+	if code != "" {
+		cardSent(to.chat, j.msgID, code, from, text, keys, nil)
+	}
 }
 
 // qSubmit: nhận lượt in và báo chỗ đứng. Tới lượt ngay thì thợ in tự nhắn «Đang in». msg khác rỗng = chưa nhận.

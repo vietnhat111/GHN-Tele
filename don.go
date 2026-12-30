@@ -227,9 +227,9 @@ func donText(d donInfo, mine string) string {
 	return b.String()
 }
 
-// donPlain: 1 dòng cho AI (không HTML).
+// donPlain: 1 dòng cho AI (không HTML). AI trả lời cả trong nhóm nên chỉ biết những gì nhóm được biết.
 func donPlain(d donInfo, mine string) string {
-	return strings.ReplaceAll(htmlToPlain(donText(d, mine)), "\n", " · ")
+	return strings.ReplaceAll(htmlToPlain(donTeam(d, mine, false)), "\n", " · ")
 }
 
 var (
@@ -334,8 +334,8 @@ func donCachedOnly(code string, now time.Time) (donInfo, bool) {
 	return c.d, ok && now.Sub(c.at) < donCacheFor
 }
 
-// donReply: /don MÃ1 MÃ2… (tối đa 5) → tin trả lời.
-func donReply(cfg Config, owner bool, args []string, now time.Time) string {
+// donReply: /don MÃ1 MÃ2… (tối đa 5) → tin trả lời. team = trong nhóm: bản ngắn, ai gõ cũng vậy.
+func donReply(cfg Config, owner, team bool, args []string, now time.Time) string {
 	if len(args) > 0 && (args[0] == "nhom" || args[0] == "nhóm") {
 		if !owner {
 			return "🔒 Chỉ chủ app đổi cài đặt tra đơn."
@@ -356,19 +356,36 @@ func donReply(cfg Config, owner bool, args []string, now time.Time) string {
 			parts = append(parts, "⚠️ <b>"+c+"</b>: "+esc(err.Error()))
 			continue
 		}
-		parts = append(parts, donText(d, cfg.LocationID))
+		switch {
+		case !team:
+			parts = append(parts, donText(d, cfg.LocationID))
+		case len(codes) == 1:
+			parts = append(parts, donTeam(d, cfg.LocationID, false))
+		default:
+			parts = append(parts, donTeamRow(d, cfg.LocationID))
+		}
+	}
+	if team {
+		return strings.Join(parts, "\n")
 	}
 	return strings.Join(parts, "\n\n")
 }
 
+// onOff: thuần — bat / tat.
+func onOff(s string) (on, ok bool) {
+	switch strings.ToLower(s) {
+	case "bat", "bật", "on":
+		return true, true
+	case "tat", "tắt", "off":
+		return false, true
+	}
+	return false, false
+}
+
 func donTeamSetting(cfg Config, args []string) string {
 	if len(args) > 0 {
-		var on bool
-		switch args[0] {
-		case "bat", "bật", "on":
-			on = true
-		case "tat", "tắt", "off":
-		default:
+		on, known := onOff(args[0])
+		if !known {
 			return "Cách dùng: /don nhom · /don nhom bat · /don nhom tat"
 		}
 		if err := updateCfg(func(c *Config) { c.DonGroup = on }); err != nil {
@@ -379,7 +396,7 @@ func donTeamSetting(cfg Config, args []string) string {
 		safeGo("menu-nhom", func() { menu(c) })
 	}
 	if cfg.DonGroup {
-		return "👥 Tra đơn cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /don MÃ hoặc «MÃ tới đâu rồi» đều tra được (chỉ trạng thái, kho, khối lượng; không có thông tin khách). Tắt: /don nhom tat"
+		return "👥 Tra đơn cho nhóm: <b>đang bật</b> — ai trong nhóm kho gõ /don MÃ hoặc «MÃ tới đâu rồi» đều tra được, gửi trơn 1 mã thì có nút 🔎 Tra đơn (chỉ trạng thái, kho, tiền thu, khối lượng; không có thông tin khách). Tắt: /don nhom tat\nXem số khách bằng bảng nổi: /don sdt"
 	}
 	return "👥 Tra đơn cho nhóm: <b>đang tắt</b> — chỉ chủ app tra được. Bật: /don nhom bat"
 }
@@ -409,12 +426,29 @@ func donIntent(text string) []string {
 	return codes
 }
 
-func handleDon(cfg Config, t chatTarget, owner bool, args []string) {
+// handleDon: msg = tin đang trả lời, để nhiều người hỏi cùng lúc không bị lẫn.
+func handleDon(cfg Config, t chatTarget, owner bool, args []string, msg int) {
+	if text, ok := donPhoneCmd(cfg, t.chat, owner, args); ok {
+		_ = sendTelegramAt(cfg, t, text, true)
+		return
+	}
 	if code := donKhachCode(cfg, t, owner, args); code != "" { // chat riêng chủ app: kèm tên khách
 		sendDonCard(cfg, t, code)
 		return
 	}
-	safeGo("don", func() { _ = sendTelegramAt(cfg, t, donReply(freshCfg(cfg), owner, args, time.Now()), true) })
+	aiWG.Add(1)
+	safeGo("don", func() {
+		defer aiWG.Done()
+		cfg := freshCfg(cfg)
+		team := cfg.TelegramChat != "" && t.chat == cfg.TelegramChat
+		p := tgSendParams(t.chat, t.thread, donReply(cfg, owner, team, args, time.Now()), true)
+		if team && msg != 0 {
+			p["reply_parameters"] = map[string]interface{}{"message_id": msg, "allow_sending_without_reply": true}
+		}
+		if err := tgCall(cfg.TelegramToken, "sendMessage", p); err != nil {
+			logf("[don] Gửi trả lời lỗi: %v", err)
+		}
+	})
 }
 
 func refused(st int) bool { return st == 401 || st == 403 }
@@ -445,6 +479,17 @@ func kgVi(g int64) string {
 	return strings.Replace(s, ".", ",", 1) + " kg"
 }
 
+// donTags: thuần — các nhãn hàng hoá bot biết, cách nhau dấu phẩy.
+func donTags(d donInfo) string {
+	var tags []string
+	for _, t := range d.Tags {
+		if v := donTagVi[strings.ToLower(strings.TrimSpace(t))]; v != "" {
+			tags = append(tags, v)
+		}
+	}
+	return strings.Join(tags, ", ")
+}
+
 // donGoodsText: thuần — cân nặng, kích thước, nhãn, số kiện, khai giá, thao tác chờ, kho hoàn.
 func donGoodsText(d donInfo, mine string) string {
 	var b strings.Builder
@@ -462,15 +507,8 @@ func donGoodsText(d donInfo, mine string) string {
 	if l > 0 && wd > 0 && h > 0 {
 		w = append(w, fmt.Sprintf("%d×%d×%d cm", l, wd, h))
 	}
-	var tags []string
-	for _, t := range d.Tags {
-		k := strings.ToLower(strings.TrimSpace(t))
-		if v := donTagVi[k]; v != "" {
-			tags = append(tags, v)
-		}
-	}
-	if len(tags) > 0 {
-		w = append(w, strings.Join(tags, ", "))
+	if t := donTags(d); t != "" {
+		w = append(w, t)
 	}
 	if len(w) > 0 {
 		b.WriteString("\n⚖️ " + esc(strings.Join(w, " · ")))

@@ -1,0 +1,281 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestDonTeamText(t *testing.T) {
+	defer botTestDir(t)()
+	_ = tenKhoSet(map[string]string{"1119": "(XX) Mẫu 1", "2220": "(YY) Mẫu 2"})
+	base := donInfo{Code: "GRLTST01", Status: "storing", PickID: "1119", DeliverID: "1", CurrentID: "1", ReceiverPay: 68998, Weight: 5000, ConvWeight: 16900, Value: 2760000, Length: 66, Width: 40, Height: 32, Tags: []string{"truck", "bulky"}}
+	with := func(f func(d *donInfo)) donInfo { d := base; f(&d); return d }
+	for want, d := range map[string]donInfo{
+		"📦 GRLTST01 · Đang lưu kho|📍 Đã về kho mình · từ (XX) Mẫu 1|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh": base,
+		"📦 GRLTST01 · Đã giao": with(func(d *donInfo) { d.Status = "DELIVERED" }),
+		"📦 GRLTST01 · Đang lưu kho|📍 Còn ở (XX) Mẫu 1|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh":                                                                with(func(d *donInfo) { d.CurrentID = "1119" }),
+		"📦 GRLTST01 · Đang lưu kho|⚠️ Đơn này giao ở kho khác: (YY) Mẫu 2|📍 Đang ở kho mình · từ (XX) Mẫu 1|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh · 2 kiện": with(func(d *donInfo) { d.DeliverID = "2220"; d.Items = make([]donItem, 2) }),
+		"📦 GRLTST01 · Đang lưu kho|📍 Đang ở kho mình|📥 Giao ở (YY) Mẫu 2|💰 Thu khách 68.998đ|⚖️ 5 kg · cồng kềnh":                                             with(func(d *donInfo) { d.DeliverID, d.PickID = "2220", "1" }),
+		"📦 GRLTST01": {Code: "GRLTST01"},
+	} {
+		if s := strings.ReplaceAll(plain(donTeam(d, "1", false)), "\n", "|"); s != want {
+			t.Errorf("\n%s\n%s", s, want)
+		}
+	}
+	for want, d := range map[string]donInfo{
+		"📦 GRLTST01 · Đang lưu kho · kho mình · thu 68.998đ":             base,
+		"📦 GRLTST01 · Đã giao":                                           with(func(d *donInfo) { d.Status = "delivered" }),
+		"📦 GRLTST01 · Đang lưu kho · ⚠️ giao ở (YY) Mẫu 2 · thu 68.998đ": with(func(d *donInfo) { d.DeliverID = "2220" }),
+	} {
+		if s := plain(donTeamRow(d, "1")); s != want {
+			t.Errorf("%q", s)
+		}
+	}
+	if s := donCollect(with(func(d *donInfo) { d.Status = "returning" })); s != 0 {
+		t.Error("đơn hoàn không thu khách", s)
+	}
+	done := with(func(d *donInfo) { d.Status = "delivered" })
+	if s := plain(donOnCard("📦 <b>GRLTST01</b>\n🆕 Chưa in", done, "1")); s != "📦 GRLTST01 · Đã giao\n⚠️ Đơn này xong rồi, xem lại có cần in không.\n🆕 Chưa in" {
+		t.Errorf("%q", s)
+	}
+	if s := plain(donOnCard("✅ Đã in <b>GRLTST01</b>", done, "1")); s != "📦 GRLTST01 · Đã giao\n✅ Đã in GRLTST01" {
+		t.Errorf("%q", s)
+	}
+	for id, ok := range map[string]bool{"storing": true, "delivered": false, "returning": false, "cancel": false} {
+		if (donTelWhy(with(func(d *donInfo) { d.Status = id }), "1") == "") != ok {
+			t.Error("xem số", id)
+		}
+	}
+	if donTelWhy(base, "7") == "" || donTelWhy(donInfo{}, "") == "" {
+		t.Error("đơn không giao ở kho mình thì không xem số")
+	}
+	if telShow("84900000001") != "0900 000 001" || telShow("+84900000001") != "0900 000 001" || telShow("0900000001") != "0900 000 001" {
+		t.Error(telShow("84900000001"))
+	}
+}
+
+func TestTelTake(t *testing.T) {
+	telMu.Lock()
+	telHits = map[string][]time.Time{}
+	telMu.Unlock()
+	now := time.Now()
+	for i := 0; i < donTelHour; i++ {
+		if !telTake("7", now) {
+			t.Fatal(i)
+		}
+	}
+	if telTake("7", now) || !telTake("8", now) {
+		t.Error("giới hạn theo từng người")
+	}
+	telBack("7")
+	if !telTake("7", now) || telTake("7", now) || !telTake("7", now.Add(time.Hour)) {
+		t.Error("trả lượt, qua giờ")
+	}
+}
+
+// Cả vòng: gửi mã → Tra đơn → Số khách → in, qua đúng đường nhận nút của bot.
+func TestDonCardFlow(t *testing.T) {
+	r := newListRig(t)
+	status, tel, var2 := "storing", "0900000001", sync.Mutex{}
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		var2.Lock()
+		defer var2.Unlock()
+		switch q.URL.Path {
+		case khachPath:
+			hits++
+			_, _ = w.Write([]byte(`{"code":200,"data":{"receiver_name":"Khách Mẫu","receiver_phone":"` + tel + `"}}`))
+		case donCollectPath:
+			_, _ = w.Write([]byte(`{"code":200,"data":{"receiverPayAmount":68998}}`))
+		case donPath:
+			_, _ = w.Write([]byte(`{"code":0,"data":{"orderCode":"GRLTST01","status":"` + status + `","weight":5000,"orderValue":2760000,"currentId":"1","pickId":"1119","deliverId":"1"}}`))
+		default:
+			_, _ = w.Write([]byte(`{"code":0,"data":"https://online-gateway.ghn.vn/a5/public-api/print80x80?token=t","status":"OK"}`))
+		}
+	}))
+	defer srv.Close()
+	oi, ok := intemBase, dsKhoBase
+	intemBase, dsKhoBase = srv.URL, srv.URL
+	defer func() { intemBase, dsKhoBase = oi, ok }()
+	fresh := func() {
+		donMu.Lock()
+		donCache, donHits, donAny = map[string]donCached{}, nil, time.Time{}
+		donMu.Unlock()
+		khachMu.Lock()
+		khachHits = nil
+		khachMu.Unlock()
+	}
+	clean := func() {
+		fresh()
+		donCardMu.Lock()
+		donCards = map[string]*donCard{}
+		donCardMu.Unlock()
+		telMu.Lock()
+		telHits = map[string][]time.Time{}
+		telMu.Unlock()
+	}
+	clean()
+	defer clean()
+	_ = tenKhoSet(map[string]string{"1119": "(XX) Mẫu 1"})
+	since := func(f func()) string { // các lời gọi Telegram do f gây ra
+		n := len(r.log())
+		f()
+		aiWG.Wait()
+		return r.log()[n:]
+	}
+	press := func(who, chat, data string) string {
+		return since(func() {
+			handleCallback(loadCfg(), &tgCallback{ID: "1", From: user(who), Data: data, Message: &tgIncoming{MessageID: 77, Chat: tgChat{ID: json.RawMessage(chat)}}}, time.Now())
+		})
+	}
+	open := func(from, chat string) string {
+		m := &tgIncoming{MessageID: 5, Text: "GRLTST01", From: user(from), Chat: tgChat{ID: json.RawMessage(chat)}}
+		return since(func() {
+			if !listPlain(loadCfg(), m, time.Now()) {
+				t.Fatal("không nhận mã")
+			}
+			n := len(r.log())
+			soon(t, "thẻ mã", func() bool {
+				return strings.Count(r.log()[n:], "chưa in mã này") > 0 || strings.Contains(r.log()[n:], "đã in")
+			})
+			time.Sleep(30 * time.Millisecond)
+		})
+	}
+
+	// chưa bật tra đơn cho nhóm: thẻ như cũ, bấm nút giả cũng không được
+	if s := open("7", "-100"); strings.Contains(s, donCardLook) {
+		t.Fatal(s)
+	}
+	if s := press("7", "-100", donCardLook); !strings.Contains(s, "chưa mở tra đơn") {
+		t.Error(s)
+	}
+	_ = updateCfg(func(c *Config) { c.DonGroup = true })
+	s := open("7", "-100")
+	if i, j := strings.Index(s, donCardLook), strings.Index(s, listPrefix); i < 0 || i > j {
+		t.Fatalf("nút Tra đơn phải nằm trên nút in: %s", s)
+	}
+	// người khác tra được; xem số đang tắt thì chưa có nút
+	s = press("8", "-100", donCardLook)
+	if !strings.Contains(s, "editMessageText") || strings.Contains(s, "sendMessage") || !strings.Contains(s, "Đã về kho mình") || !strings.Contains(s, "68.998đ") || !strings.Contains(s, "chưa in mã này") {
+		t.Fatal(s)
+	}
+	for _, bad := range []string{donCardLook, donCardTel, "2.760.000", "Khách Mẫu", "0900"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("không được có %q: %s", bad, s)
+		}
+	}
+	if s = press("7", "-100", donCardTel); !strings.Contains(s, "đang tắt") || hits != 0 {
+		t.Error(s)
+	}
+	// bật xem số: chỉ người gửi mã, số chỉ ở bảng nổi
+	_ = updateCfg(func(c *Config) { c.DonPhone = true })
+	clean()
+	open("7", "-100")
+	if s = press("8", "-100", donCardLook); !strings.Contains(s, donCardTel) {
+		t.Fatal(s)
+	}
+	if s = press("8", "-100", donCardTel); !strings.Contains(s, "người khác gửi") || strings.Contains(s, "0900") || hits != 0 {
+		t.Error(s)
+	}
+	s = press("7", "-100", donCardTel)
+	if !strings.HasPrefix(s, "answerCallbackQuery|") || strings.Count(s, "\n") != 1 || !strings.Contains(s, "0900 000 001") || !strings.Contains(s, `"show_alert":true`) || strings.Contains(s, "Khách Mẫu") {
+		t.Error(s)
+	}
+	b, _ := os.ReadFile(telLogPath())
+	if l := telLogLoad(); len(l) != 1 || l[0].Code != "GRLTST01" || l[0].ID != "7" || strings.Contains(string(b), "0900") {
+		t.Errorf("sổ xem số: %s", b)
+	}
+	// in xong vẫn còn thông tin đơn
+	key := r.lastKey(listGo)
+	s = since(func() {
+		r.press(key, "7", "-100")
+		soon(t, "in xong", func() bool { return strings.Contains(r.log(), "Đã in \\u003cb\\u003eGRLTST01") })
+		listWG.Wait()
+	})
+	if last := s[strings.LastIndex(strings.TrimSpace(s), "\n")+1:]; !strings.Contains(last, "Đã in") || !strings.Contains(last, "Đã về kho mình") || !strings.Contains(last, donCardTel) {
+		t.Errorf("tin in xong: %s", last)
+	}
+	// GHN che số: báo, không trừ lượt, không ghi sổ
+	fresh()
+	var2.Lock()
+	tel = "*******"
+	var2.Unlock()
+	if s = press("7", "-100", donCardTel); !strings.Contains(s, "không cho xem số") || len(telLogLoad()) != 1 || len(telHits["7"]) != 1 {
+		t.Error(s)
+	}
+	// đơn vừa giao xong: thẻ cũ còn nút nhưng không xem được nữa
+	fresh()
+	var2.Lock()
+	status, tel = "delivered", "0900000001"
+	n := hits
+	var2.Unlock()
+	if s = press("7", "-100", donCardTel); !strings.Contains(s, "xong rồi") || strings.Contains(s, "0900") || hits != n {
+		t.Error(s)
+	}
+	// chat lạ
+	if s = press("7", "7", donCardTel); strings.Contains(s, "0900") {
+		t.Error(s)
+	}
+	// chat riêng chủ app: có nút, bấm ra tin đầy đủ kèm tên
+	clean()
+	if s = open("42", "42"); !strings.Contains(s, donCardLook) {
+		t.Fatal(s)
+	}
+	if s = press("42", "42", donCardLook); !strings.Contains(s, "sendMessage") || !strings.Contains(s, "Khách Mẫu") {
+		t.Error(s)
+	}
+	// bot mở lại: thẻ in còn giữ thì nút vẫn dùng được
+	clean()
+	r.cfg = loadCfg()
+	listMu.Lock()
+	listJobs = map[string]*printJob{"x": {ID: "x", L: listText{Codes: []string{"GRLTST01"}}, From: "7", to: chatTarget{chat: "-100"}, msgID: 77}}
+	listMu.Unlock()
+	if s = press("8", "-100", donCardLook); !strings.Contains(s, "editMessageText") || !strings.Contains(s, "Đã giao") {
+		t.Error(s)
+	}
+	donCardMu.Lock()
+	donCards = map[string]*donCard{}
+	donCardMu.Unlock()
+	listMu.Lock()
+	listJobs = map[string]*printJob{}
+	listMu.Unlock()
+	if s = press("8", "-100", donCardLook); !strings.Contains(s, "cũ rồi") {
+		t.Error(s)
+	}
+}
+
+func TestDonPhoneCmd(t *testing.T) {
+	defer botTestDir(t)()
+	cfg := Config{TelegramToken: "T", TelegramPersonal: "42", TelegramChat: "-100"}
+	_ = saveCfg(cfg)
+	if _, ok := donPhoneCmd(cfg, "42", true, []string{"GRLTST01"}); ok {
+		t.Error("mã đơn không phải lệnh")
+	}
+	for _, c := range []struct {
+		chat  string
+		owner bool
+	}{{"-100", true}, {"-100", false}, {"7", false}} {
+		if s, ok := donPhoneCmd(cfg, c.chat, c.owner, []string{"sdt", "bat"}); !ok || !strings.Contains(s, "chỉ chủ app") || loadCfg().DonPhone {
+			t.Errorf("%v %q", c, s)
+		}
+	}
+	if s, _ := donPhoneCmd(cfg, "42", true, []string{"sdt", "bat"}); !strings.Contains(s, "đang bật") || !strings.Contains(s, "/don nhom bat") || !loadCfg().DonPhone {
+		t.Error(s)
+	}
+	if s, _ := donPhoneCmd(loadCfg(), "42", true, []string{"sdt", "gi"}); !strings.Contains(s, "Cách dùng") {
+		t.Error(s)
+	}
+	if s, _ := donPhoneCmd(loadCfg(), "42", true, []string{"sdt", "tat"}); !strings.Contains(s, "đang tắt") || loadCfg().DonPhone {
+		t.Error(s)
+	}
+	_ = telLogAdd(telLine{At: time.Now(), Code: "GRLTST01", Who: "Anh <A>", ID: "7"})
+	if s, _ := donPhoneCmd(cfg, "42", true, []string{"so"}); !strings.Contains(s, "Anh &lt;A&gt;") || !strings.Contains(s, "GRLTST01") {
+		t.Error(s)
+	}
+}

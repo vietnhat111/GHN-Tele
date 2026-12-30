@@ -22,6 +22,17 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.135.0",
+		New: []string{
+			"🔎 Gửi trơn 1 mã: thẻ có thêm nút Tra đơn nằm trên nút In giấy. Bấm là thông tin đơn hiện ngay trong thẻ, in xong vẫn còn. Trong nhóm thì ai cũng bấm được (cần /don nhom bat).",
+			"⚠️ Đơn đã xong hoặc giao ở kho khác thì thẻ nhắc trước khi in.",
+			"📞 Số khách trong nhóm: hiện ở bảng nổi, chỉ người gửi mã và chủ app thấy. Mặc định tắt, bật: /don sdt bat. Chỉ đơn giao ở kho mình và chưa xong, mỗi người 10 số 1 giờ. Sổ ai xem: /don so.",
+			"/don trong nhóm gọn lại: 1 đơn vài dòng, nhiều đơn mỗi đơn 1 dòng, bỏ khai giá và kích thước, trả lời thẳng vào tin người hỏi.",
+		},
+		Team: []string{
+			"🔎 Gửi 1 mã đơn lên nhóm là có nút Tra đơn: hàng ở đâu, từ kho nào, thu khách bao nhiêu.",
+		},
+	},
 	{Ver: "2.134.3",
 		Fixed: []string{
 			"/don bỏ chữ «đi xe tải»: đó là mã loại vận chuyển đường bộ của GHN, đơn nhỏ cũng có, dễ hiểu nhầm là phải giao bằng xe tải.",

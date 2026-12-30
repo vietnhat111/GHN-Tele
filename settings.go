@@ -390,6 +390,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		remarkCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, donCardPrefix) && cb.Message != nil { // 🔎 tra đơn, 📞 số khách trên thẻ 1 mã
+		donTeamCallback(cfg, cb, answer, now)
+		return
+	}
 	if strings.HasPrefix(cb.Data, donKhachPrefix) && cb.Message != nil { // 📞 số điện thoại khách ngay trong tin /don
 		donCardCallback(cfg, cb, answer)
 		return

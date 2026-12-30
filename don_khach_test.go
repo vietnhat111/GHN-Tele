@@ -97,7 +97,7 @@ func TestDonCardWithKhach(t *testing.T) {
 	}
 
 	// trong nhóm: chỉ thông tin đơn
-	handleDon(cfg, chatTarget{chat: "-100"}, true, []string{"GRLTST01"})
+	handleDon(cfg, chatTarget{chat: "-100"}, true, []string{"GRLTST01"}, 9)
 	for i := 0; i < 100 && !strings.Contains(last()["text"].(string), "📦"); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}

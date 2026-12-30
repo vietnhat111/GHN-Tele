@@ -613,7 +613,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			_ = sendTelegramAt(cfg, t, "🔒 Chủ app chưa mở tra đơn cho nhóm.", true)
 			return
 		}
-		handleDon(cfg, t, owner, args)
+		handleDon(cfg, t, owner, args, m.MessageID)
 		return
 	}
 	if cmd == "kho" { // 🏬 tên kho

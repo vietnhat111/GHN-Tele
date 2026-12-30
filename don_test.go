@@ -99,7 +99,7 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 
 	cfg := Config{Session: "S", LocationID: "22127000"}
 	now := time.Now()
-	r := donReply(cfg, true, []string{"grltst01"}, now)
+	r := donReply(cfg, true, false, []string{"grltst01"}, now)
 	if !strings.Contains(r, "Đã giao") || hits != 1 || body["order_code"] != "GRLTST01" {
 		t.Fatalf("tra lần đầu: %q hits=%d body=%v", r, hits, body)
 	}
@@ -117,7 +117,7 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 			t.Errorf("không được hiện %q", bad)
 		}
 	}
-	if r := donReply(cfg, false, []string{"GRLTST01"}, now.Add(time.Second)); !strings.Contains(r, "Đã giao") || hits != 1 {
+	if r := donReply(cfg, false, false, []string{"GRLTST01"}, now.Add(time.Second)); !strings.Contains(r, "Đã giao") || hits != 1 {
 		t.Errorf("hỏi lại trong 10 phút: dùng kết quả cũ, không gọi GHN: hits=%d", hits)
 	}
 	if d, ok := donCachedOnly("GRLTST01", now.Add(time.Minute)); !ok || d.Status != "DELIVERED" {
@@ -126,10 +126,10 @@ func TestDonReplyCacheAndLimits(t *testing.T) {
 	if _, ok := donCachedOnly("GRLTST01", now.Add(11*time.Minute)); ok {
 		t.Error("quá 10 phút thì hết")
 	}
-	if r := donReply(cfg, false, []string{"GRL7AAAA"}, now.Add(2*time.Second)); !strings.Contains(r, "chờ vài giây") {
+	if r := donReply(cfg, false, false, []string{"GRL7AAAA"}, now.Add(2*time.Second)); !strings.Contains(r, "chờ vài giây") {
 		t.Errorf("dồn dập: %q", r)
 	}
-	if r := donReply(cfg, false, []string{"nhom", "bat"}, now); !strings.Contains(r, "Chỉ chủ app") {
+	if r := donReply(cfg, false, false, []string{"nhom", "bat"}, now); !strings.Contains(r, "Chỉ chủ app") {
 		t.Errorf("anh em không đổi cài đặt: %q", r)
 	}
 	b := aiToolBlock(cfg, "GRLTST01 giao chưa bot", now.Add(time.Minute))
@@ -143,7 +143,7 @@ func TestDonTeamSetting(t *testing.T) {
 	old := intemMenuSync
 	intemMenuSync = func(Config) {}
 	defer func() { intemMenuSync = old }()
-	if r := donReply(Config{}, true, []string{"nhom", "bat"}, time.Now()); !strings.Contains(r, "đang bật") || !loadCfg().DonGroup {
+	if r := donReply(Config{}, true, false, []string{"nhom", "bat"}, time.Now()); !strings.Contains(r, "đang bật") || !loadCfg().DonGroup {
 		t.Errorf("bật: %q", r)
 	}
 }
