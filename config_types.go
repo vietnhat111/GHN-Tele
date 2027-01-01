@@ -68,6 +68,8 @@ type Config struct {
 	NoChatReact      bool            `json:"noChatReact,omitempty"` // tắt thả cảm xúc vào tin của anh em (/camxuc tat)      // tắt thả cảm xúc theo tình hình xe
 	ReactHot         int             `json:"reactHot,omitempty"`    // mốc "nhiều kiện" (🔥), mặc định 150
 	NoAdapt          bool            `json:"noAdapt,omitempty"`
+	RichTable        bool            `json:"richTable,omitempty"`       // /backlog gửi dạng bảng (rich message)
+	PeekGroup        bool            `json:"peekGroup,omitempty"`       // 👀 Tem: ảnh hiện trong nhóm, chỉ người bấm thấy
 	DonPhone         bool            `json:"donPhone,omitempty"`        // người gửi mã trong nhóm xem được số khách (/don sdt bat)
 	DonGroup         bool            `json:"donGroup,omitempty"`        // anh em trong nhóm kho dùng /don tra đơn (/don nhom bat)
 	PrintGroup       bool            `json:"printGroup,omitempty"`      // anh em trong nhóm kho in tem, không có ảnh (/in nhom bat)
@@ -153,7 +155,8 @@ func (c Config) notifyMode() string {
 type chatTarget struct {
 	chat   string
 	thread int
-	secret bool // ảnh có thông tin khách: chặn chuyển tiếp và lưu
+	secret bool   // ảnh có thông tin khách: chặn chuyển tiếp và lưu
+	only   string // tin riêng trong nhóm: chỉ người này (và bot) thấy
 }
 
 // targets: nơi nhận tin theo chế độ đã chọn (bỏ qua nơi chưa có ID).

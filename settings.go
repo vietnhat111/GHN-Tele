@@ -17,7 +17,11 @@ func kb(rows ...[]btn) map[string]interface{} {
 	for _, r := range rows {
 		var row []map[string]string
 		for _, b := range r {
-			row = append(row, map[string]string{"text": b.Text, "callback_data": b.Data})
+			k := map[string]string{"text": b.Text, "callback_data": b.Data}
+			if s := btnStyle(b.Text); s != "" {
+				k["style"] = s
+			}
+			row = append(row, k)
 		}
 		out = append(out, row)
 	}
@@ -167,6 +171,8 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		return inSettingsView(cfg)
 	case donPage:
 		return donSettingsView(cfg)
+	case moiPage:
+		return moiView(cfg)
 	case donPageLog:
 		return donLogView()
 	case "hb":
@@ -213,6 +219,7 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 		}
 	}
 	b.WriteString("🔎 Tra đơn: nhóm " + onOffVi(cfg.DonGroup) + " · số khách " + onOffVi(cfg.DonPhone) + "\n")
+	b.WriteString("🧪 Tính năng mới: bảng " + onOffVi(cfg.RichTable) + " · ảnh tem trong nhóm " + onOffVi(cfg.PeekGroup) + "\n")
 	b.WriteString("🤖 Trợ lý AI: " + ai)
 	pause := btn{"⏸ Tạm dừng báo", "cd:dung"}
 	if cfg.Paused {
@@ -221,7 +228,7 @@ func settingsView(cfg Config, page string) (string, map[string]interface{}) {
 	return b.String(), kb(
 		[]btn{{"📣 Tin vào nhóm", "cd:nhom"}, {"📍 Nơi nhận tin", "cd:noinhan"}},
 		[]btn{{"🖨 In tem", "cd:" + inPage}, {"🔎 Tra đơn", "cd:" + donPage}},
-		[]btn{{"🤖 Trợ lý AI", "cd:ai"}},
+		[]btn{{"🤖 Trợ lý AI", "cd:ai"}, {"🧪 Tính năng mới", "cd:" + moiPage}},
 		[]btn{{"🕐 Khung giờ", "cd:gio"}, {"👥 Tin đầu ca", "cd:ca"}},
 		[]btn{{"⏰ Báo trễ", "cd:tre"}, {"⏳ Bàn giao", "cd:bangiao"}},
 		[]btn{{"🔁 Chu kỳ quét", "cd:quet"}, {"⬆️ Cập nhật", "cd:capnhat"}},
@@ -508,6 +515,12 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 	case inPage:
 		if len(parts) == 3 {
 			toast = inSettingsSet(cfg, parts[1], parts[2])
+		}
+	case moiPage:
+		toast, page = moiSet(cfg, chatTarget{chat: chatID, thread: cb.Message.MessageThreadID}, int64(cb.Message.MessageID), parts, now)
+		if page == "" {
+			answer(toast)
+			return
 		}
 	case donPage:
 		toast, page = donSettingsSet(cfg, chatTarget{chat: chatID, thread: cb.Message.MessageThreadID}, int64(cb.Message.MessageID), parts, now)

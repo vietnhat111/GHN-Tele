@@ -143,6 +143,18 @@ func viewPNG(data []byte) []byte {
 
 // tgSendPhotosHTTP: 1 ảnh → sendPhoto, nhiều ảnh → sendMediaGroup (chú thích ở ảnh đầu). Trả id các tin.
 func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption string, keys map[string]interface{}) ([]int64, error) {
+	if to.only != "" {
+		return nil, errors.New("tin riêng trong nhóm phải gửi qua ephPhoto")
+	}
+	raw, err := tgPhotosRaw(token, to, shots, caption, keys)
+	if err != nil {
+		return nil, err
+	}
+	return msgIDs(raw), nil
+}
+
+// tgPhotosRaw: gửi ảnh, trả nguyên kết quả của Telegram.
+func tgPhotosRaw(token string, to chatTarget, shots []temShot, caption string, keys map[string]interface{}) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	_ = w.WriteField("chat_id", to.chat)
@@ -152,6 +164,9 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 	_ = w.WriteField("disable_notification", "true")
 	if to.secret {
 		_ = w.WriteField("protect_content", "true")
+	}
+	if to.only != "" {
+		_ = w.WriteField("ephemeral_message_parameters", ephParams(to.only))
 	}
 	method := "sendPhoto"
 	if len(shots) == 1 {
@@ -199,7 +214,7 @@ func tgSendPhotosHTTP(token string, to chatTarget, shots []temShot, caption stri
 	if !r.Ok {
 		return nil, fmt.Errorf("Telegram: %s (http %d)", r.Description, resp.StatusCode)
 	}
-	return msgIDs(r.Result), nil
+	return r.Result, nil
 }
 
 // msgIDs: thuần — id tin từ kết quả sendPhoto (1 tin) hoặc sendMediaGroup (mảng tin).

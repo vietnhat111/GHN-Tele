@@ -205,8 +205,25 @@ func tonFetch(cfg Config) ([]tonGroup, error) {
 	return tonParse(code, data)
 }
 
-// tonReply: gọi từ luồng nền. Trong 2 phút kể từ lần gọi trước → bản nhớ (hoặc báo chờ nếu lần trước lỗi).
+// tonReply: bản đầy đủ từng mốc giờ.
 func tonReply(cfg Config, now time.Time) string {
+	groups, at, stale, note := tonLook(cfg, now)
+	return tonJoin(tonMsg, groups, at, stale, note)
+}
+
+// tonJoin: thuần — ghép lời báo với số liệu. note khác rỗng mà còn số cũ thì ghi kèm số cũ.
+func tonJoin(view func([]tonGroup, time.Time, bool) string, groups []tonGroup, at time.Time, stale bool, note string) string {
+	switch {
+	case note == "":
+		return view(groups, at, stale)
+	case at.IsZero():
+		return note
+	}
+	return note + "\n\nSố gần nhất em còn nhớ:\n" + view(groups, at, false)
+}
+
+// tonLook: gọi từ luồng nền. Trong 2 phút kể từ lần gọi trước → bản nhớ. note = lời báo khi không lấy được số mới.
+func tonLook(cfg Config, now time.Time) (groups []tonGroup, at time.Time, stale bool, note string) {
 	tonFetchMu.Lock()
 	defer tonFetchMu.Unlock()
 	tonMu.Lock()
@@ -218,27 +235,50 @@ func tonReply(cfg Config, now time.Time) string {
 	tonMu.Unlock()
 	if recent {
 		if !at.IsZero() {
-			return tonMsg(cache, at, true)
+			return cache, at, true, ""
 		}
-		return "⏳ Vừa hỏi GHN xong mà chưa được, anh chờ 2 phút rồi hỏi lại giúp em."
+		return nil, at, false, "⏳ Vừa hỏi GHN xong mà chưa được, anh chờ 2 phút rồi hỏi lại giúp em."
 	}
 	groups, err := tonFetch(cfg)
 	if err != nil {
-		msg := "⚠️ Chưa lấy được tồn đọng: " + esc(err.Error())
-		if !at.IsZero() {
-			msg += "\n\nSố gần nhất em còn nhớ:\n" + tonMsg(cache, at, false)
-		}
-		return msg
+		return cache, at, false, "⚠️ Chưa lấy được tồn đọng: " + esc(err.Error())
 	}
 	tonMu.Lock()
 	tonCache, tonAt = groups, now
 	tonMu.Unlock()
-	return tonMsg(groups, now, false)
+	return groups, now, false, ""
 }
 
-// handleTon: trả lời ở nền, không chặn vòng nhận tin.
-func handleTon(cfg Config, t chatTarget) {
-	safeGo("ton", func() { _ = sendTelegramAt(cfg, t, tonReply(freshCfg(cfg), time.Now()), true) })
+// tonFull: thuần — «/backlog full» xin bản từng mốc giờ.
+func tonFull(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch foldVi(args[0]) {
+	case "full", "het", "du", "chitiet", "chi":
+		return true
+	}
+	return false
+}
+
+// handleTon: trả lời ở nền, không chặn vòng nhận tin. Bản gọn là mặc định; bật bảng thì gửi bảng, Telegram không nhận thì gửi chữ.
+func handleTon(cfg Config, t chatTarget, full bool) {
+	safeGo("ton", func() {
+		cfg := freshCfg(cfg)
+		groups, at, stale, note := tonLook(cfg, time.Now())
+		view := tonBrief
+		if full {
+			view = tonMsg
+		}
+		if cfg.RichTable && !full && note == "" && len(groups) > 0 {
+			err := sendRich(cfg, t, tonTable(groups, at, stale), nil)
+			if err == nil {
+				return
+			}
+			logf("[ton] Telegram chưa nhận bảng, gửi chữ thường: %v", err)
+		}
+		_ = sendTelegramAt(cfg, t, tonJoin(view, groups, at, stale, note), true)
+	})
 }
 
 // tonShort: thuần — 1 dòng cho tổng kết cuối ngày, chỉ lấy · giao · trả (chủ app không cần "ưu tiên" ở đây).

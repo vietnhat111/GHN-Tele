@@ -86,6 +86,9 @@ func botLink(start string) string {
 
 // groupPeek: bấm Xem tem ở nhóm (đã kiểm quyền).
 func groupPeek(cfg Config, cb *tgCallback, p peek, answer func(string)) {
+	if cfg.PeekGroup && peekInGroup(cfg, p, answer) {
+		return
+	}
 	id, err := peekPut(p)
 	if err != nil {
 		answer("⚠️ Em gặp lỗi, bấm lại giúp em.")

@@ -22,6 +22,16 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.140.0",
+		New: []string{
+			"📦 /backlog gọn lại: mỗi loại 1 dòng, chỉ tách phần tồn từ 24 giờ. Bản từng mốc giờ như cũ: /backlog full.",
+			"🎨 Nút có màu (cần Telegram bản mới): nút in màu xanh, nút bỏ và huỷ màu đỏ. Máy dùng Telegram cũ thì nút vẫn như trước.",
+			"🧪 /caidat → Tính năng mới, cả hai đang tắt, thử trước rồi bật: «Bảng cho /backlog» (số liệu thành bảng thẳng cột, có nút xem thử) và «Ảnh tem hiện ngay trong nhóm» (bấm 👀 Tem thì ảnh hiện tại nhóm, chỉ người bấm thấy; Telegram phải xác nhận ảnh thử là tin riêng thì mới bật được, không xác nhận thì bot gỡ ảnh và quay về gửi chat riêng).",
+		},
+		Team: []string{
+			"📦 /backlog gọn hơn, mỗi loại 1 dòng. Cần xem từng mốc giờ thì gõ /backlog full.",
+		},
+	},
 	{Ver: "2.139.0",
 		New: []string{
 			"🧻 Cuộn giấy chỉ biết số mét: nhắn /in cuon 300m. Trạm in ước tính số tem trước, rồi tự học 1 cuộn ra được mấy tem sau khi đếm trọn một cuộn.",

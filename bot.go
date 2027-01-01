@@ -504,7 +504,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			}
 		}
 		if q, _, called := aiTrigger(cfg, m); called && tonAsk(q) { // "bot ơi tồn bao nhiêu" → số thật từ GHN, không để AI đoán
-			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+			handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, false)
 			return
 		}
 		if cmd == "" && m.ReplyTo != nil && handleDocLearn(cfg, m, now) {
@@ -595,7 +595,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		return
 	}
 	if cmd == "backlog" || cmd == "ton" { // (/ton: tên cũ, vẫn nhận) 📦 tồn đọng lấy · giao · trả — chỉ gọi GHN khi có người hỏi
-		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID})
+		handleTon(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, tonFull(args))
 		return
 	}
 	if cmd == "tokentra" { // lệnh cũ, đã bỏ: vẫn xoá tin vì có thể chứa token

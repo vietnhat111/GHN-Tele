@@ -33,6 +33,7 @@ type delItem struct {
 	At    int64  `json:"at"`
 	Hours int    `json:"h,omitempty"` // >0: hạn riêng của tin này (giờ), không theo cài đặt chung
 	Mins  int    `json:"m,omitempty"` // >0: như trên nhưng tính bằng phút (ảnh tem trong nhóm)
+	User  int64  `json:"u,omitempty"` // >0: tin riêng của người này trong nhóm, ID là số của tin riêng
 }
 
 var delMu sync.Mutex
@@ -77,7 +78,7 @@ func forgetDel(chat string, id int64) {
 	delMu.Lock()
 	defer delMu.Unlock()
 	l := loadDelLocked()
-	if keep := slices.DeleteFunc(l, func(x delItem) bool { return x.Chat == chat && x.ID == id }); len(keep) < len(l) {
+	if keep := slices.DeleteFunc(l, func(x delItem) bool { return x.Chat == chat && x.ID == id && x.User == 0 }); len(keep) < len(l) {
 		saveDelLocked(keep)
 	}
 }
@@ -122,11 +123,21 @@ func sweepOld(c Config, now time.Time) {
 		return
 	}
 	byChat := map[string][]delItem{}
-	for _, x := range due {
-		byChat[x.Chat] = append(byChat[x.Chat], x)
-	}
 	var retry []delItem
 	n := 0
+	for _, x := range due {
+		if x.User == 0 {
+			byChat[x.Chat] = append(byChat[x.Chat], x)
+			continue
+		}
+		switch err := ephDelete(c, x); { // tin riêng: xoá từng tin
+		case err != nil && !isPermanent(err):
+			retry = append(retry, x)
+			logf("[dọn] Xoá tin riêng lỗi (thử lại sau): %v", err)
+		case err != nil:
+			logf("[dọn] Không xoá được tin riêng (đã hết hạn / bị xoá): %v", err)
+		}
+	}
 	for chat, items := range byChat {
 		for i := 0; i < len(items); i += delBatch {
 			j := i + delBatch
