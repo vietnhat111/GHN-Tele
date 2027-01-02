@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -55,11 +56,17 @@ func fetchVehiclePos(c Config, plate string, now time.Time) (p carPos, err error
 	if refused(code) {
 		return p, errors.New("GHN không cho xem vị trí xe lúc này")
 	}
-	var r struct {
-		Status string                       `json:"status"`
-		Data   []map[string]json.RawMessage `json:"data"`
+	if code != http.StatusOK {
+		logf("[xe] Vị trí %s: GHN trả http %d, %d byte%s", plate, code, len(data), carSaid(data))
+		return p, fmt.Errorf("GHN trả lời lạ (http %d)", code)
 	}
-	if json.Unmarshal(data, &r) != nil || r.Status != "OK" || len(r.Data) == 0 {
+	var r struct {
+		Status  string                       `json:"status"`
+		Message string                       `json:"message"`
+		Data    []map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil || r.Status != "OK" || len(r.Data) == 0 {
+		logf("[xe] Vị trí %s: GHN không trả dòng nào (%s)", plate, carWhy(err, r.Status, r.Message, len(data)))
 		return p, nil
 	}
 	carFieldsOnce.Do(func() {
@@ -72,8 +79,42 @@ func fetchVehiclePos(c Config, plate string, now time.Time) (p carPos, err error
 	})
 	_ = json.Unmarshal(r.Data[0]["latitude"], &p.Lat)
 	_ = json.Unmarshal(r.Data[0]["longitude"], &p.Lng)
-	p.OK = p.Lat != 0 || p.Lng != 0
+	if p.OK = p.Lat != 0 || p.Lng != 0; !p.OK {
+		logf("[xe] Vị trí %s: GHN có trả 1 dòng nhưng không có toạ độ (%s)", plate, carRow(r.Data[0]))
+	}
 	return p, nil
+}
+
+// carSaid: thuần — lời nhắn GHN kèm theo, cắt ngắn.
+func carSaid(data []byte) string {
+	var r struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(data, &r) != nil || r.Message == "" {
+		return ""
+	}
+	return " — GHN: " + string([]rune(r.Message)[:min(len([]rune(r.Message)), 120)])
+}
+
+// carWhy: thuần — vì sao không có dòng vị trí nào, để /nhatky xe đọc là hiểu.
+func carWhy(err error, status, message string, size int) string {
+	switch {
+	case err != nil:
+		return fmt.Sprintf("không đọc được phản hồi %d byte", size)
+	case status != "OK":
+		return fmt.Sprintf("status %q, lời nhắn %q", status, message)
+	}
+	return "danh sách rỗng: GHN không có định vị của xe này"
+}
+
+// carRow: thuần — tên các mục và toạ độ GHN trả (chỉ 2 mục toạ độ, không ghi mục nào khác).
+func carRow(row map[string]json.RawMessage) string {
+	var keys []string
+	for k := range row {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return fmt.Sprintf("các mục: %s · latitude=%s longitude=%s", strings.Join(keys, ", "), string(row["latitude"]), string(row["longitude"]))
 }
 
 var (

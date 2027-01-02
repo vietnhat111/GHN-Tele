@@ -170,3 +170,41 @@ func TestCarButtonFlow(t *testing.T) {
 		t.Error("gỡ rồi thì thôi:", s)
 	}
 }
+
+// Không có vị trí thì phải phân biệt được vì sao: GHN không có định vị, GHN trả lời lạ, hay có dòng mà thiếu toạ độ.
+func TestCarNoPositionReasons(t *testing.T) {
+	defer botTestDir(t)()
+	reply, code := `{"status":"OK","data":[]}`, 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(reply))
+	}))
+	defer srv.Close()
+	old := apiBase
+	apiBase = srv.URL
+	defer func() { apiBase = old }()
+	cfg := Config{Session: "S"}
+	if p, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err != nil || p.OK {
+		t.Error("danh sách rỗng: không lỗi, không vị trí", err)
+	}
+	reply = `{"status":"OK","data":[{"latitude":0,"longitude":0,"vehiclePlate":"75C-000.00"}]}`
+	if p, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err != nil || p.OK {
+		t.Error("toạ độ 0:", err)
+	}
+	reply, code = `{"status":"ERROR","message":"Hệ thống bận"}`, 500
+	if _, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err == nil || !strings.Contains(err.Error(), "http 500") {
+		t.Error("http 500 phải báo rõ:", err)
+	}
+	if s := carWhy(nil, "OK", "", 20); !strings.Contains(s, "không có định vị") {
+		t.Error(s)
+	}
+	if s := carWhy(nil, "FAIL", "x", 20); !strings.Contains(s, `"FAIL"`) {
+		t.Error(s)
+	}
+	if s := carRow(map[string]json.RawMessage{"latitude": json.RawMessage("0"), "b": nil, "a": nil}); !strings.HasPrefix(s, "các mục: a, b, latitude") {
+		t.Error(s)
+	}
+	if carSaid([]byte(`{"message":"Hệ thống bận"}`)) != " — GHN: Hệ thống bận" || carSaid([]byte("x")) != "" {
+		t.Error("carSaid")
+	}
+}

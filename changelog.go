@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.140.4",
+		Fixed: []string{
+			"📍 Xe ở đâu: khi không có vị trí, bot ghi rõ lý do vào nhật ký (GHN không có định vị của xe, GHN trả lời lạ, hay có dòng mà thiếu toạ độ). Xem bằng /nhatky vị trí. GHN trả lời lạ thì tin cũng ghi rõ thay vì «chưa có vị trí».",
+		},
+	},
 	{Ver: "2.140.3",
 		Fixed: []string{
 			"📦 Bảng /backlog thêm cột «<24h»: ba cột giờ (<24h, 24–48h, >48h) cộng lại đúng bằng cột Đơn. Nếu GHN trả các mốc cộng lại lệch tổng thì bot ghi rõ dưới bảng.",
