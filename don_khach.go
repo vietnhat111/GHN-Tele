@@ -52,7 +52,7 @@ func sendDonCard(cfg Config, t chatTarget, code string) {
 			_ = sendTelegramAt(cfg, t, html, true)
 			return
 		}
-		sendSecretMsg(cfg, t, donWithKhach(html, name, ""), kb([]btn{{"📞 Hiện số điện thoại", donKhachPrefix + code}}), false, now) // chủ app cần chụp màn hình /don (2.134.1)
+		sendSecretMsg(cfg, t, donWithKhach(html, name, ""), kb([]btn{{"📞 Hiện số điện thoại", donKhachPrefix + code}, {"🏠 Hiện địa chỉ", khachAddrPre + code}}), false, now) // chủ app cần chụp màn hình /don (2.134.1)
 	})
 }
 
@@ -84,7 +84,8 @@ func donCardCallback(cfg Config, cb *tgCallback, answer func(string)) {
 		}
 		answer("")
 		if err := tgCall(cfg.TelegramToken, "editMessageText", map[string]interface{}{"chat_id": chat, "message_id": cb.Message.MessageID,
-			"text": donWithKhach(donText(d, cfg.LocationID), name, tel), "parse_mode": "HTML"}); err != nil {
+			"text": donWithKhach(donText(d, cfg.LocationID), name, tel), "parse_mode": "HTML",
+			"reply_markup": kb([]btn{{"🏠 Hiện địa chỉ", khachAddrPre + code}})}); err != nil {
 			logf("[don] Hiện số điện thoại lỗi: %v", err)
 		}
 	})

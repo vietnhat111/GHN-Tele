@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.148.0",
+		New: []string{
+			"🏠 Địa chỉ người nhận: dưới tin /don và /khach trong chat riêng của chủ app có nút «Hiện địa chỉ». Bấm mới hỏi GHN, địa chỉ ra 1 tin riêng tự xoá sau 10 phút; không lưu, không ghi nhật ký, không đưa AI, không bao giờ hiện trong nhóm. Tính chung 30 lượt tra mỗi giờ.",
+			"GHN không trả địa chỉ ở chỗ bot đang tra thì bot báo rõ, và /nhatky ghi tên các mục GHN trả (không ghi nội dung) để dò tiếp.",
+		},
+	},
 	{Ver: "2.147.1",
 		Fixed: []string{
 			"🤝 Thu hẹp trợ lý: chỉ vào việc khi câu anh nhắn có ý sai bảo rõ (gửi, nhắn, nhắc nhóm; bật, tắt, chạy, xem; dặn cách nói). Câu còn lại bot trả lời như trước bản 2.144.0: nhanh hơn, không tốn thêm lượt AI, ít hiểu sai.",

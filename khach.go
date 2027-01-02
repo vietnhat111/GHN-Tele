@@ -4,12 +4,15 @@ package main
 // Thông tin khách nên giữ kín: CHỈ chủ app, CHỈ chat riêng, mỗi lần 1 mã, chỉ gọi khi được hỏi.
 // Hỏi tên thì không đọc số điện thoại GHN trả kèm; bấm nút thì hỏi GHN lại chứ không nhớ sẵn số. Không ghi đĩa, không ghi
 // nhật ký, không đưa AI. Tin trả lời cấm chuyển tiếp và tự xoá sau khachLife.
-// Lõi thuần: khachParse, khachIntent, khachGate.
+// 🏠 Địa chỉ (2.148.0, chủ app cho phép 2/1/2027): cùng khuôn với số điện thoại — CHỈ chủ app, CHỈ chat riêng, phải bấm nút
+// mới hỏi GHN, tin riêng tự xoá sau khachLife, không lưu, không ghi nhật ký, không đưa AI, không bao giờ vào nhóm.
+// Lõi thuần: khachParse, khachAddr, khachIntent, khachGate.
 
 import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,11 +25,13 @@ const (
 	khachHourMax = 30
 	khachNameMax = 80
 	khachPrefix  = "kh:" // nút «Hiện số điện thoại»
+	khachAddrPre = "ka:" // nút «Hiện địa chỉ»
+	khachAddrMax = 240
 )
 
 const khachHidden = "(GHN che tên)"
 
-const khachPrivate = "🔒 Tên, số điện thoại khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
+const khachPrivate = "🔒 Tên, số điện thoại, địa chỉ khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
 
 // khachRe: số điện thoại Việt Nam, dạng 0… hoặc 84…
 var khachRe = regexp.MustCompile(`^(?:0|\+?84)\d{8,10}$`)
@@ -56,6 +61,83 @@ func khachParse(httpCode int, data []byte, phone bool) (name, tel string, err er
 		name = khachHidden // có số là đủ để gọi
 	}
 	return name, tel, nil
+}
+
+// khachAddrKeys: tên mục GHN có thể dùng cho địa chỉ người nhận (chưa thấy mẫu thật nên dò vài tên).
+var khachAddrKeys = []string{"receiver_address", "receiver_full_address", "to_address", "full_address", "address", "receiverAddress", "toAddress"}
+
+// khachAddr: thuần — địa chỉ người nhận trong câu GHN trả. Không có thì addr rỗng, kèm TÊN các mục GHN trả
+// (chỉ tên mục, không có nội dung) để biết đường dò tiếp.
+func khachAddr(httpCode int, data []byte) (addr string, keys []string, err error) {
+	if refused(httpCode) {
+		return "", nil, errors.New("GHN không cho app xem phần này, anh xem trên trang Kiểm đơn nha")
+	}
+	var r struct {
+		Code int                    `json:"code"`
+		Data map[string]interface{} `json:"data"`
+	}
+	if json.Unmarshal(data, &r) != nil || !ghnOK(httpCode, r.Code) {
+		return "", nil, errors.New("GHN không cho xem thông tin khách của đơn này")
+	}
+	for k := range r.Data {
+		keys = append(keys, oneLine(k, 40))
+	}
+	sort.Strings(keys)
+	for _, k := range khachAddrKeys {
+		if s, ok := r.Data[k].(string); ok {
+			if a := oneLine(s, khachAddrMax); strings.Trim(a, "*., -") != "" {
+				return a, keys, nil
+			}
+		}
+	}
+	return "", keys, nil
+}
+
+// khachAddrGet: bấm nút mới gọi; chung giới hạn với tên và số điện thoại.
+func khachAddrGet(cfg Config, code string, now time.Time) (string, error) {
+	if cfg.Session == "" || cfg.LocationID == "" {
+		return "", errors.New("app chưa có phiên đăng nhập GHN hoặc mã kho")
+	}
+	if why := khachGate(now); why != "" {
+		return "", errors.New(why)
+	}
+	st, data, err := donPost(cfg, khachPath, map[string]string{"order_code": code})
+	if err != nil {
+		return "", errors.New(friendlyNetErr(err))
+	}
+	addr, keys, err := khachAddr(st, data)
+	switch {
+	case err != nil:
+		logf("[khach] %s: http %d, không lấy được địa chỉ", code, st) // không ghi nội dung GHN trả
+		return "", err
+	case addr == "":
+		logf("[khach] %s: GHN không trả địa chỉ ở đây, chỉ có các mục: %s", code, strings.Join(keys, ", "))
+		return "", errors.New("GHN không trả địa chỉ ở chỗ bot đang tra")
+	}
+	return addr, nil
+}
+
+// khachAddrCallback: bấm «Hiện địa chỉ» → 1 tin riêng tự xoá. Chỉ chủ app, chỉ chat riêng.
+func khachAddrCallback(cfg Config, cb *tgCallback, answer func(string)) {
+	chat := rawIDString(cb.Message.Chat.ID)
+	code := orderCode(strings.TrimPrefix(cb.Data, khachAddrPre), true)
+	if !isOwner(cfg, cb.From) || cfg.TelegramPersonal == "" || chat != cfg.TelegramPersonal || code == "" {
+		answer(khachPrivate)
+		return
+	}
+	aiWG.Add(1)
+	safeGo("khach", func() {
+		defer aiWG.Done()
+		cfg, now := freshCfg(cfg), time.Now()
+		addr, err := khachAddrGet(cfg, code, now)
+		if err != nil {
+			answer("⚠️ " + err.Error())
+			return
+		}
+		answer("")
+		sendSecretMsg(cfg, chatTarget{chat: chat, thread: cb.Message.MessageThreadID},
+			"🏠 <b>"+esc(code)+"</b>\n"+esc(addr)+"\n<i>Tin tự xoá sau 10 phút.</i>", nil, false, now)
+	})
 }
 
 // khachIntent: thuần — «tên khách GRLTST01», «sđt khách GRLTST01». Trả về các mã (nil = không phải hỏi về khách) và có hỏi số không.
@@ -164,10 +246,11 @@ func handleKhach(cfg Config, m *tgIncoming, args []string, phone bool) {
 			_ = sendTelegramAt(cfg, t, html, true)
 			return
 		}
-		var markup map[string]interface{}
+		keys := []btn{{"🏠 Hiện địa chỉ", khachAddrPre + codes[0]}}
 		if !phone {
-			markup = kb([]btn{{"📞 Hiện số điện thoại", khachPrefix + codes[0]}})
+			keys = append([]btn{{"📞 Hiện số điện thoại", khachPrefix + codes[0]}}, keys...)
 		}
+		markup := kb(keys)
 		sendSecretMsg(cfg, t, html, markup, true, now)
 	})
 }

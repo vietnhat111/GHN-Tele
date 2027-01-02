@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,7 +87,8 @@ func TestDonCardWithKhach(t *testing.T) {
 	khachMu.Lock()
 	khachHits = nil
 	khachMu.Unlock()
-	if p = press("42", "42"); p["_"] != "editMessageText" || !strings.Contains(p["text"].(string), "0900000001") || p["reply_markup"] != nil {
+	if p = press("42", "42"); p["_"] != "editMessageText" || !strings.Contains(p["text"].(string), "0900000001") ||
+		strings.Contains(fmt.Sprint(p["reply_markup"]), donKhachPrefix) || !strings.Contains(fmt.Sprint(p["reply_markup"]), khachAddrPre+"GRLTST01") { // còn lại nút địa chỉ
 		t.Errorf("số phải hiện trong chính tin đó: %v", p)
 	}
 	n := khachHit
