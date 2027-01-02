@@ -143,7 +143,14 @@ func recordChat(cfg Config, m *tgIncoming, now time.Time) {
 }
 
 // maybeAI: tin gọi bot → trả lời bằng AI (chạy nền, không chặn vòng nghe lệnh).
-func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
+func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool { return maybeAIWith(cfg, m, now, true) }
+
+// maybeAIPlain: như maybeAI nhưng không hỏi trợ lý làm việc nữa (nó vừa xem rồi, không phải việc của nó).
+func maybeAIPlain(cfg Config, m *tgIncoming, now time.Time) bool {
+	return maybeAIWith(cfg, m, now, false)
+}
+
+func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 	if m.From == nil || m.From.IsBot {
 		return false
 	}
@@ -180,6 +187,11 @@ func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool {
 	}
 	if !ok {
 		return false
+	}
+	// 🤝 chat riêng chủ app: câu ra lệnh («chúc mừng năm mới bên nhóm đi em», «tắt xem số khách») → trợ lý làm việc
+	if assist && !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) && chatID == cfg.TelegramPersonal &&
+		!taskIntent(q) && assistTake(cfg, m, q, now) {
+		return true
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}
 	said := q // câu gốc, để AI nghe đúng giọng người hỏi
@@ -403,7 +415,9 @@ func aiRate(uid string, now time.Time) int {
 // aiTyping: gửi "đang nhập…" mỗi 4 giây tới khi đóng kênh trả về.
 func aiTyping(cfg Config, t chatTarget) chan struct{} {
 	stop := make(chan struct{})
+	aiWG.Add(1) // tính vào việc AI đang làm: lúc dừng app (và trong bài thử) chờ nó xong hẳn
 	go func() {
+		defer aiWG.Done()
 		p := map[string]interface{}{"chat_id": t.chat, "action": "typing"}
 		if t.thread > 0 {
 			p["message_thread_id"] = t.thread

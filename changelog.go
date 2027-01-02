@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.143.0",
+		New: []string{
+			"🤝 Trợ lý làm việc trong chat riêng của chủ app: anh nói bằng lời thường, bot hiểu ý rồi làm. «Chúc mừng năm mới mọi người bên nhóm đi em» → bot đưa bản nháp, bấm ✅ Gửi nhóm (hoặc nhắn «ok») mới gửi; nhắn «ngắn lại», «thêm lời cảm ơn» để sửa bản nháp.",
+			"🤝 Chạy lệnh bằng lời: «xem backlog», «tắt xem số khách», «in lại GRL…». Lệnh chỉ xem thì chạy luôn, lệnh in và bật tắt thì bot hỏi lại bằng nút. Việc có giờ hẹn vẫn đi theo /viec.",
+			"Giới hạn: chỉ chủ app, chỉ chat riêng; bot chỉ làm các việc có sẵn; lệnh cần PIN, cài bản mới, xem thông tin khách không chạy theo đường này; bản nháp có số điện thoại thì bot không gửi.",
+		},
+	},
 	{Ver: "2.142.1",
 		Fixed: []string{
 			"📞 Bảng nổi xem số khách trình bày lại: số ở trên cùng, dưới là mã đơn kèm trạng thái, số tiền thu và dòng nhắc chỉ người bấm thấy.",
