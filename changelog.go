@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.146.2",
+		Fixed: []string{
+			"🗣 Bot nói ít tiếng Huế lại: mặc định nói tiếng phổ thông thân mật, chỉ pha tối đa 1 từ Huế khi chính câu đang trả lời có tiếng Huế, và không phải câu nào cũng pha. Bot vẫn hiểu tiếng Huế như cũ.",
+		},
+	},
 	{Ver: "2.146.1",
 		Fixed: []string{
 			"🤝 Nhắn riêng «báo cáo xe», «tình hình xe» là anh muốn xem cho mình: bot trả lời thẳng số liệu như trước, không còn soạn tin gửi nhóm. Bot chỉ soạn tin gửi nhóm khi anh nhắc tới nhóm, anh em, mọi người hoặc bảo gửi, nhắn, thông báo, chúc, nhắc.",
