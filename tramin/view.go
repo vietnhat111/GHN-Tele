@@ -425,9 +425,6 @@ func rowShapes(area box4, y int, k kind, name, note, when string, btns ...shape)
 	return out
 }
 
-// hit: nút dưới con trỏ.
-func hit(shapes []shape, x, y int) action { return hitShape(shapes, x, y).Act }
-
 func hitShape(shapes []shape, x, y int) shape {
 	for _, s := range shapes {
 		if s.Type == shButton && s.R.has(x, y) {

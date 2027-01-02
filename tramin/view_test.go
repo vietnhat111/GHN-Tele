@@ -8,6 +8,9 @@ import (
 
 var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.Local)
 
+// hit: nút dưới con trỏ.
+func hit(shapes []shape, x, y int) action { return hitShape(shapes, x, y).Act }
+
 func texts(l []shape) string {
 	var b strings.Builder
 	for _, s := range l {

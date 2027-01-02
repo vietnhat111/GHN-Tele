@@ -67,15 +67,7 @@ type Found struct {
 	X, Y float64
 }
 
-// Photo: các mã đọc được trong ảnh, từ trên xuống. Cùng 1 mã ở nhiều chỗ chỉ kể 1 lần.
-func Photo(g Gray) (out []string) {
-	for _, f := range Find(g) {
-		out = append(out, f.Text)
-	}
-	return out
-}
-
-// Find: như Photo, kèm chỗ của mã.
+// Find: các mã đọc được trong ảnh kèm chỗ của mã, từ trên xuống. Cùng 1 mã ở nhiều chỗ chỉ kể 1 lần.
 func Find(g Gray) (out []Found) {
 	if g.W < photoBlock*3 || g.H < photoBlock*3 || len(g.Pix) < g.W*g.H {
 		return nil

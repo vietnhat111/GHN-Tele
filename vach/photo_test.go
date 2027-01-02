@@ -8,6 +8,14 @@ import (
 )
 
 // snap: ảnh chụp giả: các tem xếp dọc, xoay quanh giữa ảnh, sáng một bên, nhoè và nhiễu.
+// Photo: chỉ lấy chữ của các mã Find đọc được.
+func Photo(g Gray) (out []string) {
+	for _, f := range Find(g) {
+		out = append(out, f.Text)
+	}
+	return out
+}
+
 func snap(codes []string, w, h int, unit, turn, blur, noise float64) Gray {
 	rnd := rand.New(rand.NewSource(3))
 	g := Gray{w, h, make([]uint8, w*h)}

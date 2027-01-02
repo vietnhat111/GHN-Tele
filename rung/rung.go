@@ -95,7 +95,7 @@ func (w *Wave) Run(back bool) {
 // Probe: gom phổ, độ sáng và độ dốc của nhiều hàng cùng hướng, rồi đoán độ dài vệt.
 type Probe struct {
 	w              *Wave
-	n, rows        int
+	n              int
 	window         []float64
 	power          []float64
 	levels, slopes [256]int
