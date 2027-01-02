@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.148.3",
+		Fixed: []string{
+			"🧹 Dọn mã bên trong: bỏ hơn 30 hàm cũ không còn chỗ nào dùng (phần lớn là cách trình bày tin xe đời trước). Cách bot chạy và trả lời không đổi.",
+		}},
 	{Ver: "2.148.2",
 		Fixed: []string{
 			"🏠 Gỡ nút «Hiện địa chỉ». Lần tra đó xưng tên app trên GHN nên anh không cần dùng; địa chỉ vẫn xem trên trang Kiểm đơn như trước.",
@@ -2193,13 +2197,6 @@ func whatsNewTeam() string {
 func lastVerPath() string { return filepath.Join(exeDir, "version.txt") }
 
 func markVersion() { _ = writeFileAtomic(lastVerPath(), []byte(version)) }
-
-// versionNotice: lần đầu chạy bản này → tin 🆕. Chưa từng có version.txt mà đã có dữ liệu
-// theo dõi (nâng từ bản cũ chưa ghi số bản) → vẫn báo, "từ" để trống.
-func versionNotice() (string, bool) {
-	txt, _, ok := versionNotices()
-	return txt, ok
-}
 
 // versionNotices: (tin chi tiết cho chủ app, tin tóm tắt cho nhóm, có báo không).
 func versionNotices() (string, string, bool) {

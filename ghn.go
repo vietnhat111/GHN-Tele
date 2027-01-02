@@ -229,36 +229,6 @@ func fmtTimeShort(iso string) string {
 	return t.Local().Format("15:04")
 }
 
-func lateText(item Transport) string {
-	a, ok1 := parseISO(item.ArrivalTime)
-	e, ok2 := parseISO(item.ExpectedArrivalTime)
-	if !ok1 || !ok2 {
-		return ""
-	}
-	diff := int(a.Sub(e).Minutes())
-	if diff == 0 {
-		return "Đến đúng giờ"
-	}
-	abs := diff
-	if abs < 0 {
-		abs = -abs
-	}
-	h := abs / 60
-	m := abs % 60
-	unit := fmt.Sprintf("%d phút", m)
-	if h > 0 {
-		if m > 0 {
-			unit = fmt.Sprintf("%d giờ %d phút", h, m)
-		} else {
-			unit = fmt.Sprintf("%d giờ", h)
-		}
-	}
-	if diff > 0 {
-		return "Đến trễ " + unit
-	}
-	return "Đến sớm " + unit
-}
-
 func totalPkg(w WillDropOff) int {
 	return w.NumOfPkg + w.NumOfPkgBulky + w.NumOfPkgFwd
 }

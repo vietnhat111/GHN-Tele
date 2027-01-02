@@ -9,6 +9,8 @@ import (
 
 // ---------------------------------------------------------------- helpers
 
+const sstMagic = 0xdb4775248b80fb57 // số cuối file .ldb, chỉ để dựng file mẫu
+
 func putBlock(entries [][2][]byte) []byte {
 	var b []byte
 	for _, e := range entries {

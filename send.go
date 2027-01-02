@@ -27,26 +27,6 @@ func quiet(t string) outMsg { return outMsg{Text: t, Quiet: true} }
 // sendBackoff: giờ thử lại ở nơi bị lỗi; hết danh sách thì giữ nhịp cuối tới khi gửi được hoặc quá outboxKeep.
 var sendBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 40 * time.Second, 2 * time.Minute}
 
-// deliver: gửi ngay 1 tin, đợi tới khi xong ở mọi nơi hoặc hết các lần thử (dùng cho kiểm thử và gửi trực tiếp).
-func deliver(c Config, m outMsg) {
-	o := newOutbox()
-	o.mem = true
-	o.add(newOutboxItem(m))
-	for tries := 0; ; {
-		did, wait := o.step(c, time.Now())
-		if did {
-			continue
-		}
-		if tries++; wait >= outboxIdle || tries > len(sendBackoff) {
-			break
-		}
-		time.Sleep(wait)
-	}
-	for _, it := range o.items { // chưa gửi được → hàng đợi trên đĩa lo tiếp
-		outQ.add(it)
-	}
-}
-
 // drainQueue: chờ gửi nốt các tin gửi được ngay (trước khi thoát để cập nhật). Tin còn lại nằm trên đĩa, bản mới gửi tiếp.
 func drainQueue(max time.Duration) {
 	for end := time.Now().Add(max); outQ.busy() && time.Now().Before(end); {

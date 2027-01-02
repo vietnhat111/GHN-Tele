@@ -273,7 +273,7 @@ func summaryMsgFull(cfg Config, d DayStats, now time.Time, past []dayTotals, r r
 		if s.Bulky > 0 && s.Bulky < s.Kien {
 			b.WriteString(fmt.Sprintf("   • Cồng kềnh <b>%s</b> · bao <b>%s</b>\n", thousands(s.Bulky), thousands(s.Kien-s.Bulky)))
 		} else if s.Bulky > 0 {
-			b.WriteString(fmt.Sprintf("   • Toàn bộ cồng kềnh\n"))
+			b.WriteString("   • Toàn bộ cồng kềnh\n")
 		}
 		if sp := shiftSplitLines(cfg, d); sp != "" {
 			b.WriteString("🕐 Theo ca\n" + sp)

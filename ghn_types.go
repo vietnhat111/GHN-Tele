@@ -178,17 +178,6 @@ func laterDeparture(a, b DepartedTrip) bool {
 	return ta.After(tb)
 }
 
-// fetchVehicleMap: link Google Maps tới chỗ xe đang ở. Lỗi / không có toạ độ → "".
-func fetchVehicleMap(c Config, plate string) string {
-	if blank(plate) {
-		return ""
-	}
-	if p, _, err := carLocate(c, plate, time.Now()); err == nil && p.OK {
-		return p.link()
-	}
-	return ""
-}
-
 type ArrivedData struct {
 	TotalWillDropOff WillDropOff `json:"totalWillDropOff"`
 	List             []Transport `json:"list"`

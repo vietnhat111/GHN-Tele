@@ -13,8 +13,6 @@ import (
 // Đọc LevelDB của Chrome (thư mục Local Storage/leveldb) chỉ để lấy giá trị
 // localStorage của một origin. Không cần quyền ghi, không sửa dữ liệu.
 
-const sstMagic = 0xdb4775248b80fb57
-
 type ledEntry struct {
 	seq uint64
 	val []byte

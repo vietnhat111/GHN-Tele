@@ -26,7 +26,7 @@ const (
 
 const khachHidden = "(GHN che tên)"
 
-const khachPrivate = "🔒 Tên, số điện thoại, địa chỉ khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
+const khachPrivate = "🔒 Tên, số điện thoại khách là thông tin riêng, chỉ chủ app xem được trong chat riêng với bot."
 
 // khachRe: số điện thoại Việt Nam, dạng 0… hoặc 84…
 var khachRe = regexp.MustCompile(`^(?:0|\+?84)\d{8,10}$`)

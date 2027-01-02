@@ -105,7 +105,8 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 	}
 	var b strings.Builder
 	finish := ""
-	for _, c := range resp.Candidates {
+	if len(resp.Candidates) > 0 { // chỉ dùng câu trả lời đầu
+		c := resp.Candidates[0]
 		for _, p := range c.Content.Parts {
 			if !p.Thought {
 				b.WriteString(p.Text)
@@ -118,7 +119,6 @@ func (g geminiAI) ask(r aiRequest) (string, error) {
 				r.Usage.Searched = true
 			}
 		}
-		break
 	}
 	if strings.TrimSpace(b.String()) == "" {
 		switch {

@@ -81,8 +81,6 @@ func tonShiftList(g tonGroup) []string {
 	return out
 }
 
-func tonOldMark() string { return fmt.Sprintf("&gt;%dh", tonOldHours) }
-
 // tonLate: «Trễ 205: 24–48h 154 · >48h 51». Chỉ 1 mốc thì ghi luôn mốc đó, khỏi lặp số.
 func tonLate(old int, parts []string) string {
 	if len(parts) == 1 {

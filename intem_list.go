@@ -204,13 +204,6 @@ func listPut(j *printJob, now time.Time) {
 	}
 }
 
-// listSpend: trừ n tem vào hạn mức mỗi giờ của nhóm. msg khác rỗng = hết hạn mức.
-func listSpend(owner bool, n int, now time.Time) string {
-	listMu.Lock()
-	defer listMu.Unlock()
-	return listSpendLocked(owner, n, now)
-}
-
 func listSpendLocked(owner bool, n int, now time.Time) string {
 	if owner {
 		return ""

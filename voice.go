@@ -108,13 +108,12 @@ func geminiTranscribe(key, model string, audio []byte, mime string) (string, err
 	}
 	_ = json.Unmarshal(data, &r)
 	var b strings.Builder
-	for _, c := range r.Candidates {
-		for _, p := range c.Content.Parts {
+	if len(r.Candidates) > 0 { // chỉ dùng câu trả lời đầu
+		for _, p := range r.Candidates[0].Content.Parts {
 			if !p.Thought {
 				b.WriteString(p.Text)
 			}
 		}
-		break
 	}
 	return strings.TrimSpace(b.String()), nil
 }

@@ -446,19 +446,6 @@ func xeAnswer(a xeAsk, sel xeSel, phoneOK bool, hot int, now time.Time) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// quickXe: trả lời nhanh câu hỏi về xe ("" = không phải / không chắc → để AI trả lời).
-func quickXe(cfg Config, q string, s snapshot, phoneOK bool, now time.Time) string {
-	a, sel, ok := xeMatch(cfg, q, s, now)
-	if !ok {
-		return ""
-	}
-	ans := xeAnswer(a, sel, phoneOK, cfg.reactHot(), now)
-	if age := now.Sub(s.At); age > 15*time.Minute {
-		ans += "\n<i>Số liệu lúc " + s.At.Format("15:04") + "</i>"
-	}
-	return ans
-}
-
 // xeCard: /xe <mã|tuyến|giờ|ca> — thẻ đầy đủ của xe khớp.
 func xeCard(cfg Config, arg string, s snapshot, now time.Time) string {
 	if s.At.IsZero() {

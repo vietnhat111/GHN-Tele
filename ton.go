@@ -205,12 +205,6 @@ func tonFetch(cfg Config) ([]tonGroup, error) {
 	return tonParse(code, data)
 }
 
-// tonReply: bản đầy đủ từng mốc giờ.
-func tonReply(cfg Config, now time.Time) string {
-	groups, at, stale, note := tonLook(cfg, now)
-	return tonJoin(tonMsg, groups, at, stale, note)
-}
-
 // tonJoin: thuần — ghép lời báo với số liệu. note khác rỗng mà còn số cũ thì ghi kèm số cũ.
 func tonJoin(view func([]tonGroup, time.Time, bool) string, groups []tonGroup, at time.Time, stale bool, note string) string {
 	switch {

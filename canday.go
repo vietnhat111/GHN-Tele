@@ -173,12 +173,6 @@ func needDigest() (string, []needItem) {
 	return needText(fresh, "📝 <b>EM CHƯA HIỂU MẤY CỤM NÀY</b> — anh em hỏi mà em không biết là xe nào:"), fresh
 }
 
-// needCommand: /canday (xem) · /canday xoa (bỏ hết). Chỉ chủ app.
-func needCommand(args []string, owner bool) string {
-	s, _ := needCommandItems(args, owner)
-	return s
-}
-
 // needCommandItems: như needCommand, kèm các cụm đang chờ (để gắn nút 🎓).
 func needCommandItems(args []string, owner bool) (string, []needItem) {
 	if !owner {

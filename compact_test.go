@@ -29,39 +29,6 @@ func TestCompactChangeLine(t *testing.T) {
 	}
 }
 
-func TestShiftOnlyCurrentTrips(t *testing.T) {
-	now := time.Date(2026, 12, 9, 5, 1, 0, 0, time.Local)
-	at := func(h, m int) string {
-		return time.Date(2026, 12, 9, h, m, 0, 0, time.Local).UTC().Format(time.RFC3339)
-	}
-	up := []Transport{
-		{PartnerTransportationCode: "E261207HMBCLK14", RouteScheduleName: "QB_HU_DN_01", ExpectedArrivalTime: at(6, 25), WillDropOff: WillDropOff{NumOfPkg: 4}},
-		{PartnerTransportationCode: "E261208ZP5L54W3", RouteScheduleName: "QB_HU_01", ExpectedArrivalTime: at(13, 15)},
-		{PartnerTransportationCode: "E2612086503CQK8", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: at(19, 30)},
-		{PartnerTransportationCode: "E261208V2L29WCF", RouteScheduleName: "QB_HU_DN_01", ExpectedArrivalTime: at(19, 50)},
-	}
-	g := plain(shiftBlocks(nil, up, "05:00-08:00", 6, 8, now))
-	if !strings.Contains(g, "🔵 Sắp đến trong ca: 1 xe · 4 kiện\n• 06:25 QB_HU_DN_01 · 4 kiện\n  E261207HMBCLK14 · còn 1h24p\n⏭ +3 xe ca sau (13:15, 19:30, 19:50)") ||
-		strings.Contains(g, "E261208ZP5L54W3") {
-		t.Errorf("đầu ca chỉ kể xe trong ca:\n%s", g)
-	}
-	// xe đang trễ (dự kiến trước giờ đầu ca) vẫn tính là trong ca
-	late := append([]Transport{{PartnerTransportationCode: "LATE", ExpectedArrivalTime: at(4, 30)}}, up...)
-	if g := plain(shiftBlocks(nil, late, "05:00-08:00", 6, 8, now)); !strings.Contains(g, "trong ca: 2 xe") || !strings.Contains(g, "• 04:30 LATE") {
-		t.Errorf("xe trễ vẫn trong ca:\n%s", g)
-	}
-	// ca qua đêm 21:00-05:00, lúc 23:00 → hết ca 05:00 hôm sau
-	if e, ok := shiftWindow("21:00-05:00", time.Date(2026, 12, 9, 23, 0, 0, 0, time.Local)); !ok || !e.Equal(time.Date(2026, 12, 10, 5, 0, 0, 0, time.Local)) {
-		t.Errorf("ca qua đêm: %v %v", e, ok)
-	}
-	if _, ok := shiftWindow("ca sáng", now); ok {
-		t.Error("tên ca lạ → dùng danh sách đầy đủ như cũ")
-	}
-	if g := plain(shiftBlocks(nil, up, "ca sáng", 6, 8, now)); !strings.Contains(g, "Sắp đến kho: 4 xe") {
-		t.Error(g)
-	}
-}
-
 func TestDoneOnlyWhenNothingToEdit(t *testing.T) {
 	defer botTestDir(t)()
 	now := time.Now()

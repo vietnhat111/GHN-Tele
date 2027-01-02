@@ -117,35 +117,6 @@ func TestDiffMessagesGrouping(t *testing.T) {
 	}
 }
 
-func TestEtaLeft(t *testing.T) {
-	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.Local)
-	at := func(m int) string { return now.Add(time.Duration(m) * time.Minute).Format(time.RFC3339) }
-	cases := map[string]string{
-		at(40):  "còn 40 phút",
-		at(65):  "còn 1 giờ 5 phút",
-		at(120): "còn 2 giờ",
-		at(-15): "trễ 15 phút",
-		at(0):   "sắp tới nơi",
-		"":      "",
-	}
-	for in, want := range cases {
-		if got := etaLeft(in, now); got != want {
-			t.Errorf("etaLeft(%q) = %q, muốn %q", in, got, want)
-		}
-	}
-	if got := etaShort(at(65), now); got != "1h05" {
-		t.Errorf("etaShort = %q", got)
-	}
-	if got := etaShort(at(-7), now); got != "trễ 7'" {
-		t.Errorf("etaShort trễ = %q", got)
-	}
-	it := sampleUpcoming()
-	it.ExpectedArrivalTime = at(40)
-	if !strings.Contains(plain(firstMsgAt(it, now)), "còn 40p") {
-		t.Errorf("tin 🔵 thiếu thời gian còn lại:\n%s", firstMsgAt(it, now))
-	}
-}
-
 func TestAlertThrottle(t *testing.T) {
 	alertsClear()
 	now := time.Now()

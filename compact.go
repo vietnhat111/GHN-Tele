@@ -182,11 +182,6 @@ func laterLine(later []Transport) string {
 	return s
 }
 
-// shiftBlocks: phần thân tin đầu ca — trong kho + xe trong ca + 1 dòng xe ca sau.
-func shiftBlocks(arr, up []Transport, name string, maxArr, maxUp int, now time.Time) string {
-	return shiftBlocksHeld(arr, up, name, maxArr, maxUp, now, nil)
-}
-
 const (
 	freshNote    = "🆕 mới thêm"
 	goneHeldShow = 5 // số chuyến huỷ in ra tối đa trong tin đầu ca

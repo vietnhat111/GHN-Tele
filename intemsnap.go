@@ -29,9 +29,6 @@ var (
 	tgSendPhotos = tgSendPhotosHTTP
 )
 
-// cropWhite: thuần — cắt lề trắng quanh nội dung, chừa snapPad. Ảnh toàn trắng → giữ nguyên.
-func cropWhite(img image.Image) image.Image { return cropWhitePad(img, snapPad) }
-
 func cropWhitePad(img image.Image, pad int) image.Image {
 	b, in := img.Bounds(), inkBox(img)
 	if in.Empty() {

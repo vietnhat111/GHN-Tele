@@ -174,16 +174,6 @@ func TestJWTExpiry(t *testing.T) {
 	}
 }
 
-func TestLateText(t *testing.T) {
-	now := time.Now()
-	if got := lateText(Transport{
-		ArrivalTime:         now.Format(time.RFC3339Nano),
-		ExpectedArrivalTime: now.Add(-30 * time.Minute).Format(time.RFC3339),
-	}); !strings.Contains(got, "trễ 30 phút") {
-		t.Errorf("lateText = %q", got)
-	}
-}
-
 func TestCleanChatID(t *testing.T) {
 	for in, want := range map[string]string{
 		"-1001234567890":       "-1001234567890",

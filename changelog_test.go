@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -31,29 +30,6 @@ func TestNotesBetween(t *testing.T) {
 	}
 	if n := updateNotice("1.0.0", "9.9.9", "ghi chú GitHub"); !strings.Contains(n, "ghi chú GitHub") && !strings.Contains(n, "Đã sửa") {
 		t.Error("không có ghi chú nhúng thì dùng ghi chú GitHub")
-	}
-}
-
-func TestVersionNoticeOnce(t *testing.T) {
-	old := exeDir
-	exeDir = t.TempDir()
-	defer func() { exeDir = old }()
-	if _, ok := versionNotice(); ok {
-		t.Error("cài mới tinh (chưa có dữ liệu) không báo")
-	}
-	_ = os.WriteFile(lastVerPath(), []byte("2.20.0"), 0600)
-	txt, ok := versionNotice()
-	if !ok || !strings.Contains(txt, "từ v2.20.0") || !strings.Contains(txt, "v"+version) {
-		t.Fatalf("chép exe bản mới phải báo: %q", txt)
-	}
-	if _, ok := versionNotice(); ok {
-		t.Error("chỉ báo 1 lần")
-	}
-	// nâng từ bản cũ chưa có version.txt nhưng đã chạy (có seen.json)
-	_ = os.Remove(lastVerPath())
-	saveSeen(newSeen())
-	if txt, ok := versionNotice(); !ok || strings.Contains(txt, "(từ") {
-		t.Errorf("bản cũ chưa ghi số bản vẫn phải báo: %q", txt)
 	}
 }
 

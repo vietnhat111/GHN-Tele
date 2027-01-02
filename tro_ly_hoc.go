@@ -227,7 +227,6 @@ var (
 	assistFix   *assistFixing            // đang chờ chủ app nói «đúng ra phải làm gì»
 	assistDraft = map[int]assistLesson{} // bài chờ ✅
 	assistRuleW = map[int]string{}       // điều dặn chờ ✅
-	assistEval  sync.Mutex               // mỗi lúc 1 lượt /tl thu
 )
 
 type assistFixing struct {
