@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.149.0",
+		New: []string{
+			"🎚 Chỉnh tem ngay ở cửa sổ trạm in: Thêm… → Chỉnh tem. Có nút dịch trái, phải, lên, xuống, đậm, nhạt, to, nhỏ, xoay 90°, In thử và Về mặc định; không hỏi PIN. Chỉnh ở trạm hay bằng /in chinh đều ra cùng một cài đặt. Cần trạm in 1.26.0: chủ app gõ /in tram để cập nhật.",
+			"Nút «In thử» ở trạm giờ in theo đúng cài đặt chỉnh tem đang dùng (trước in như gốc).",
+			"Phần chỉnh chỉ áp dụng cho tem in qua bot; tem in thẳng từ Chrome ở máy trạm và danh sách từ máy kho vẫn theo cài đặt driver Windows.",
+		}},
 	{Ver: "2.148.3",
 		Fixed: []string{
 			"🧹 Dọn mã bên trong: bỏ hơn 30 hàm cũ không còn chỗ nào dùng (phần lớn là cách trình bày tin xe đời trước). Cách bot chạy và trả lời không đổi.",

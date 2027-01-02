@@ -246,6 +246,7 @@ type Notice struct {
 
 type Request struct {
 	Tune
+	Knob  bool   `json:"knob,omitempty"` // OpWait: Tune ở đây là cài đặt bot đang lưu, và bot hiểu DoTune
 	Op    string `json:"op"`
 	Label string `json:"label,omitempty"` // mã đơn, để đặt tên lệnh in
 	PNG   []byte `json:"png,omitempty"`

@@ -1,9 +1,9 @@
 package main
 
-// 🎚 /in chinh (2.84.0): chỉnh lề, độ đậm, cỡ tem bằng nút, in thử tại chỗ. Lõi thuần: tuneApply, tuneText.
+// 🎚 /in chinh (2.84.0): chỉnh lề, độ đậm, cỡ tem bằng nút, in thử tại chỗ. Lõi thuần nằm ở inproto/tune.go (trạm in dùng chung).
+// 2.149.0: người ở trạm in cũng chỉnh được ở cửa sổ trạm; trạm gửi cài đặt mới về (DoTune), bot lưu (tuneFromStation).
 
 import (
-	"fmt"
 	"strings"
 
 	"ghn-tele/inproto"
@@ -11,101 +11,20 @@ import (
 )
 
 const (
-	tunePrefix   = "chinh:"
-	tuneStep     = 10 // 1 mm
-	tuneZoomStep = 2
-	tuneMinVer   = "1.7.0" // bản trạm in biết chỉnh tem
+	tunePrefix = "chinh:"
+	tuneMinVer = "1.7.0" // bản trạm in biết chỉnh tem
 )
 
-// tuneApply: thuần — bấm nút act thì cài đặt thành gì. ok=false: nút lạ.
-// Dịch tem thì tự thu nhỏ vừa đủ để không mất mép; dịch về giữa thì to lại. Đã thu nhỏ hơn nữa bằng tay thì giữ nguyên.
-func tuneApply(t inproto.Tune, act string) (inproto.Tune, bool) {
-	t = t.Clamp()
-	before := t
-	switch act {
-	case "trai":
-		t.DX -= tuneStep
-	case "phai":
-		t.DX += tuneStep
-	case "len":
-		t.DY -= tuneStep
-	case "xuong":
-		t.DY += tuneStep
-	case "nhat":
-		t.Ink--
-	case "dam":
-		t.Ink++
-	case "nho":
-		t.Zoom -= tuneZoomStep
-	case "to":
-		t.Zoom += tuneZoomStep
-	case "xoay":
-		t.Rot++
-	case "goc":
-		t = inproto.Tune{}
-	default:
-		return t, false
-	}
-	if t = t.Clamp(); t.DX != before.DX || t.DY != before.DY {
-		if room := tuneRoom(t); before.Zoom == tuneRoom(before) || t.Zoom > room {
-			t.Zoom = room
-		}
-	}
-	return t.Clamp(), true
-}
-
-const tunePaper = 800 // bề ngang tem, 0,1 mm
-
-// tuneRoom: thuần — cỡ lớn nhất (%) mà dịch như t vẫn không mất mép.
-func tuneRoom(t inproto.Tune) int {
-	return (tunePaper - 2*max(t.DX, -t.DX, t.DY, -t.DY)) * 100 / tunePaper
-}
-
-// tuneCut: thuần — đang mất bao nhiêu mm ở mép nào. "" = không mất.
-func tuneCut(t inproto.Tune) string {
-	free := (100 - t.Zoom) * tunePaper / 200 // khoảng trống mỗi bên, 0,1 mm
-	var l []string
-	for _, e := range []struct {
-		by   int
-		side string
-	}{{-t.DX, "trái"}, {t.DX, "phải"}, {-t.DY, "trên"}, {t.DY, "dưới"}} {
-		if cut := e.by - free; cut >= tuneStep/2 {
-			l = append(l, fmt.Sprintf("%d mm mép %s", (cut+tuneStep/2)/tuneStep, e.side))
-		}
-	}
-	if len(l) == 0 {
-		return ""
-	}
-	return "⚠️ Đang bị cắt " + strings.Join(l, ", ") + ". Bấm ➖ Nhỏ lại cho đủ tem.\n"
-}
-
-var tuneTurns = [4]string{"thẳng", "xoay 90°", "xoay 180°", "xoay 270°"}
-
 func tuneText(t inproto.Tune) string {
-	t = t.Clamp()
-	side := func(v int, neg, pos string) string {
-		switch {
-		case v < 0:
-			return fmt.Sprintf("%s %d mm", neg, -v/10)
-		case v > 0:
-			return fmt.Sprintf("%s %d mm", pos, v/10)
-		}
-		return "giữa"
+	var b strings.Builder
+	b.WriteString("🎚 <b>Chỉnh tem</b>\n")
+	for _, l := range inproto.TuneLines(t) {
+		b.WriteString(l[0] + ": <b>" + l[1] + "</b>\n")
 	}
-	ink := "vừa"
-	if t.Ink < 0 {
-		ink = fmt.Sprintf("nhạt %d nấc", -t.Ink)
-	} else if t.Ink > 0 {
-		ink = fmt.Sprintf("đậm %d nấc", t.Ink)
+	if cut := inproto.TuneCut(t); cut != "" {
+		b.WriteString("⚠️ Đang bị cắt " + cut + ". Bấm ➖ Nhỏ lại cho đủ tem.\n")
 	}
-	return "🎚 <b>Chỉnh tem</b>\n" +
-		"Ngang: <b>" + side(t.DX, "sang trái", "sang phải") + "</b>\n" +
-		"Dọc: <b>" + side(t.DY, "lên", "xuống") + "</b>\n" +
-		"Độ đậm: <b>" + ink + "</b>\n" +
-		fmt.Sprintf("Cỡ: <b>%d%%</b>\n", t.Zoom) +
-		"Hướng: <b>" + tuneTurns[t.Rot] + "</b>\n" +
-		tuneCut(t) +
-		"Bấm rồi in thử, thấy vừa là xong, em đã lưu sẵn. Dịch tem thì em tự thu nhỏ vừa đủ để không mất mép. Chỉ áp dụng cho tem in qua em, không cho lệnh in từ phần mềm máy kho. Đầu in bị sọc mà mã vạch khó quét thì xoay 90°."
+	return b.String() + "Bấm rồi in thử, thấy vừa là xong, em đã lưu sẵn. Dịch tem thì em tự thu nhỏ vừa đủ để không mất mép. Chỉ áp dụng cho tem in qua em, không cho lệnh in từ phần mềm máy kho. Đầu in bị sọc mà mã vạch khó quét thì xoay 90°. Chỉnh được cả ở cửa sổ trạm in: Thêm… → Chỉnh tem."
 }
 
 func tuneKeys() map[string]interface{} {
@@ -146,7 +65,7 @@ func tuneCallback(cfg Config, cb *tgCallback, answer func(string)) {
 	known := false
 	err := updateCfg(func(c *Config) { // đọc – sửa – ghi 1 lần khoá: bấm nhanh không mất nấc
 		before = c.StationTune.Clamp()
-		if after, known = tuneApply(c.StationTune, act); known {
+		if after, known = inproto.TuneApply(c.StationTune, act); known {
 			c.StationTune = after
 		}
 	})
@@ -181,4 +100,16 @@ func tuneTry(cfg Config) string {
 		return "⬆️ Trạm in là bản cũ, chưa biết chỉnh tem.\n" + stationCommand(cfg, nil, true)
 	}
 	return stationCommand(cfg, []string{"thu"}, true)
+}
+
+// tuneFromStation: người ở trạm in vừa chỉnh tem → lưu. Chữ lạ thì bỏ qua.
+func tuneFromStation(packed string) {
+	t, ok := inproto.UnpackTune(packed)
+	if !ok {
+		logf("[in] Trạm in gửi cài đặt chỉnh tem lạ, bỏ qua")
+		return
+	}
+	if err := updateCfg(func(c *Config) { c.StationTune = t }); err != nil {
+		logf("[in] Không lưu được chỉnh tem từ trạm in: %v", err)
+	}
 }

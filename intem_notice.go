@@ -40,7 +40,7 @@ func stationListenOnce(cfg Config) time.Duration {
 	if err != nil {
 		return listenRetry
 	}
-	r, err := stationCall(cfg.StationAddr, key, inproto.Request{Op: inproto.OpWait, Ack: cfg.StationSeen}, listenWait)
+	r, err := stationCall(cfg.StationAddr, key, inproto.Request{Op: inproto.OpWait, Ack: cfg.StationSeen, Tune: cfg.StationTune.Clamp(), Knob: true}, listenWait)
 	if err != nil {
 		boardVer.Store("") // nối lại được thì gửi bảng từ đầu, trạm có thể vừa mở lại
 		boardMu.Lock()

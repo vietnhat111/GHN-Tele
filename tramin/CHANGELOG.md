@@ -1,5 +1,11 @@
 # Trạm in GHN
 
+## 1.26.0
+- Chỉnh tem ngay ở trạm: Thêm… → Chỉnh tem. Dịch trái, phải, lên, xuống; đậm, nhạt; to, nhỏ; xoay 90°; In thử; Về mặc định. Chỉ có nút bấm, không hỏi PIN. Bot giữ bản chính: chỉnh ở đây thì bot lưu, chủ app chỉnh bằng /in chinh thì ở đây đổi theo. Bot chưa nối vào lần nào thì mục này mờ. Cần bot từ 2.149.0.
+- Đóng bảng mà có đổi thì «Gần đây» ghi 1 dòng «Đã chỉnh tem».
+- Nút In thử in theo cài đặt chỉnh tem đang dùng (trước in như gốc).
+- Chỉ áp dụng cho tem in qua bot, không đụng tới lệnh in thẳng từ phần mềm ở máy này hay từ máy kho.
+
 ## 1.25.0
 - Khai cuộn giấy theo mét (từ bot): số tem ban đầu là ước tính, sau một cuộn đếm từ đầu tới hết thì trạm tự biết 1 cuộn ra mấy tem.
 - Máy in báo hết giấy rồi in lại được: cửa sổ hiện «Lắp cuộn mới?» với 2 nút, bot cũng hỏi chủ app. Chỉ dựa vào tình trạng Windows báo sẵn, không hỏi thêm máy in; driver không báo hết giấy thì không có câu hỏi, vẫn bấm «Đã thay cuộn giấy» như cũ.

@@ -239,3 +239,32 @@ func TestStationFirst(t *testing.T) {
 		}
 	}
 }
+
+// Chỉnh tem ở trạm in: lời hỏi tin mang cài đặt bot đang lưu sang, trạm gửi cài đặt mới về thì bot lưu; chữ lạ thì bỏ.
+func TestListenTune(t *testing.T) {
+	newListRig(t)
+	if err := updateCfg(func(c *Config) { c.StationTune = inproto.Tune{Ink: 1} }); err != nil {
+		t.Fatal(err)
+	}
+	old := stationCall
+	defer func() { stationCall = old; boardVer.Store("") }()
+	var asked inproto.Request
+	reply := "0,20,2,95,1"
+	stationCall = func(a string, k inproto.Key, q inproto.Request, w time.Duration) (inproto.Reply, error) {
+		if q.Op == inproto.OpWait {
+			asked = q
+			return inproto.Reply{OK: true, Ver: boardMinVer, Cmds: []inproto.Cmd{{Do: inproto.DoTune, ID: reply}}}, nil
+		}
+		return old(a, k, q, w)
+	}
+	stationListenOnce(loadCfg())
+	want := inproto.Tune{DY: 20, Ink: 2, Zoom: 95, Rot: 1}
+	if !asked.Knob || asked.Tune != (inproto.Tune{Ink: 1, Zoom: 100}) || loadCfg().StationTune != want {
+		t.Fatalf("hỏi %+v, lưu %+v", asked.Tune, loadCfg().StationTune)
+	}
+	reply = "phá,1,2"
+	stationListenOnce(loadCfg())
+	if asked.Tune != want || loadCfg().StationTune != want {
+		t.Errorf("chữ lạ phải bỏ qua: hỏi %+v, lưu %+v", asked.Tune, loadCfg().StationTune)
+	}
+}

@@ -171,6 +171,8 @@ func stationOrder(cfg Config, c inproto.Cmd, now time.Time) {
 	logf("[in] Trạm in bấm: %s %s", c.Do, c.ID)
 	defer boardKick()
 	switch c.Do {
+	case inproto.DoTune:
+		tuneFromStation(c.ID)
 	case inproto.DoPause:
 		qHold(stationWho)
 	case inproto.DoResume:

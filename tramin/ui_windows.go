@@ -32,8 +32,8 @@ const (
 	fontFace   = "Segoe UI"
 	iconIDs    = 8 // số hiệu biểu tượng nhúng trong exe nằm trong khoảng 1…iconIDs
 
-	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll, menuBeam, menuPhone = 1, 2, 3, 4, 5, 6, 7, 8
-	pickBase                                                                          = 1000 // mục chọn máy in trong menu
+	menuShow, menuTest, menuQuit, menuCode, menuRemove, menuRoll, menuBeam, menuPhone, menuTune = 1, 2, 3, 4, 5, 6, 7, 8, 9
+	pickBase                                                                                    = 1000 // mục chọn máy in trong menu
 
 	wmMouseActivate, mouseNoActivate          = 0x21, 3
 	wmMove                                    = 0x3
@@ -212,6 +212,9 @@ type actions struct {
 	board                          func() (b *inproto.Board, linked, asking bool)
 	order                          func(inproto.Cmd) // nhờ bot làm
 	orderCheck                     func()
+	tune                           func() (t inproto.Tune, known, unsent bool) // chỉnh tem đang dùng
+	tunePress                      func(act string)
+	tuneDone                       func(before inproto.Tune)
 }
 
 type ui struct {
@@ -226,8 +229,10 @@ type ui struct {
 	hover, down            action
 	downArg                string // nút đang giữ thuộc lượt nào: danh sách có thể vừa dời chỗ
 	scroll                 int
-	pad                    *pinPad // đang hỏi PIN
-	pending                func()  // việc làm sau khi đúng PIN
+	pad                    *pinPad      // đang hỏi PIN
+	tuning                 bool         // đang mở bảng chỉnh tem
+	tuneFrom               inproto.Tune // cài đặt lúc mở bảng
+	pending                func()       // việc làm sau khi đúng PIN
 	gate                   pinGate
 	told                   bool      // đã nhắc «vẫn chạy ở đây»
 	tip                    string    // chữ đang hiện khi rê vào biểu tượng
@@ -373,9 +378,14 @@ func (u *ui) view() view {
 	st := u.act.settings()
 	now := time.Now()
 	board, linked, asking := u.act.board()
+	tuned, _, unsent := u.act.tune()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return view{Board: board, Linked: linked, Asking: asking, St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
+	var tp *tunePad
+	if u.tuning {
+		tp = &tunePad{T: tuned, Unsent: unsent, Busy: u.busy.Load()}
+	}
+	return view{Tune: tp, Board: board, Linked: linked, Asking: asking, St: st, Trouble: u.trouble, Busy: u.busy.Load(), Copied: now.Sub(u.copied) < copiedShow,
 		Events: append([]event(nil), u.events...), Scroll: u.scroll, Today: dayOf(now), Pad: u.pad, Beam: u.act.beaming()}
 }
 
@@ -465,6 +475,7 @@ func (u *ui) show() {
 // tuck: ẩn xuống biểu tượng.
 func (u *ui) tuck() {
 	u.closePad()
+	u.closeTune()
 	if !u.added.Load() {
 		pShowWindow.Call(u.wnd, swMinimize)
 		return
@@ -663,6 +674,10 @@ func (u *ui) pickPrinter() {
 
 // press: bấm 1 nút trên cửa sổ.
 func (u *ui) press(s shape) {
+	if u.tuning && s.Act >= actTune {
+		u.tuneKey(s.Act)
+		return
+	}
 	switch a := s.Act; a {
 	case actPause:
 		u.order(inproto.DoPause, "")
@@ -731,6 +746,39 @@ func (u *ui) guard(title string, f func()) {
 	}
 	u.pad, u.pending = &pinPad{Title: title}, f
 	u.show()
+}
+
+// openTune: mở bảng chỉnh tem. Bot chưa nối vào lần nào thì chưa biết cài đặt đang lưu, chưa cho chỉnh.
+func (u *ui) openTune() {
+	t, known, _ := u.act.tune()
+	if !known {
+		return
+	}
+	u.tuning, u.tuneFrom = true, t
+	u.refresh()
+}
+
+func (u *ui) closeTune() {
+	if u.tuning {
+		u.tuning = false
+		u.act.tuneDone(u.tuneFrom)
+		u.refresh()
+	}
+}
+
+// tuneKey: 1 nút trên bảng chỉnh tem.
+func (u *ui) tuneKey(a action) {
+	switch a {
+	case actTuneClose:
+		u.closeTune()
+	case actTuneTest:
+		u.do(u.act.test)
+	default:
+		if act := tuneActOf(a); act != "" {
+			u.act.tunePress(act)
+			u.refresh()
+		}
+	}
 }
 
 func (u *ui) closePad() {
@@ -809,8 +857,15 @@ func (u *ui) moreMenu() {
 	if !u.act.canReset() {
 		items = append(u.rollItem(), menuItem{text: "Gỡ, đổi mã ghép nối: chủ app đặt PIN trước", off: true})
 	}
+	if _, known, _ := u.act.tune(); known {
+		items = append([]menuItem{{id: menuTune, text: "Chỉnh tem…"}}, items...)
+	} else {
+		items = append([]menuItem{{text: "Chỉnh tem: đợi bot nối vào", off: true}}, items...)
+	}
 	// PIN đúng rồi mới hỏi lại cho chắc: người lạ không tới được câu hỏi
 	switch u.popup(items) {
+	case menuTune:
+		u.openTune()
 	case menuRoll:
 		u.do(u.act.swapRoll)
 	case menuCode:

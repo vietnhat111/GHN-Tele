@@ -435,7 +435,7 @@ func main() {
 	}
 	s := newStation(win{}, st, say)
 	s.box = newInbox(loadNotices(), win{}.SaveNotices)
-	s.box.more = s.desk.waiting
+	s.box.more = s.waiting
 	s.fresh = redraw
 	l := &listener{h: &s.srv}
 	radio, kick := &beamer{}, make(chan struct{}, 1)
@@ -443,6 +443,7 @@ func main() {
 	hidden := inTray && st.Printer != "" && st.Paired && st.Opened // còn việc phải làm thì để cửa sổ hiện
 	if !startUI(actions{
 		test: func() { s.handleLocalTest() }, open: func() { openFirewall(s) }, code: func() { newCode(s) }, remove: func() { remove(s) }, quit: func() { quitByUser(s) },
+		tune: s.tuneNow, tunePress: s.tunePress, tuneDone: s.tuneDone,
 		swapRoll: s.swapRoll, rollAnswer: func(isNew bool) { s.rollAnswer(isNew) },
 		phone: func(on bool) {
 			s.setPhone(on)

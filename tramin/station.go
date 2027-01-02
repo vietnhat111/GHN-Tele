@@ -13,7 +13,7 @@ import (
 	"ghn-tele/winkit"
 )
 
-const version = "1.25.0"
+const version = "1.26.0"
 
 const (
 	msgUpgrading = "trạm in đang lên bản mới, khoảng 1 phút nữa in lại"
@@ -79,6 +79,9 @@ type station struct {
 	leaving bool       // đã thế bản mới, chờ khởi động lại (giữ printMu)
 	badVer  string     // bản mới chạy không nổi ở máy này → không thử lại (giữ printMu)
 
+	tuneMu sync.Mutex // giữ tn; không khoá gì khác trong lúc giữ
+	tn     tuneState  // chỉnh tem: bản bot đang lưu, thay đổi vừa bấm ở đây
+
 	eye  paperEye // vừa hết giấy hay còn
 	desk desk     // hàng đợi in của bot, việc người dùng vừa bấm
 
@@ -101,7 +104,7 @@ type station struct {
 func newStation(m machine, st settings, log func(k kind, title, note string)) *station {
 	s := &station{m: m, st: st, log: log, pubKey: stationpkg.PubKey, restart: func() {}, linked: func() {}, fresh: func() {}}
 	s.box = newInbox(nil, m.SaveNotices)
-	s.box.more = s.desk.waiting
+	s.box.more = s.waiting
 	s.desk.held, s.desk.heldBy = st.Held, holdHere // heldAt rỗng: dừng từ lần chạy trước
 	s.srv.Handle = s.handle
 	s.srv.SetKey(inproto.NewKey(st.Code))
@@ -189,8 +192,12 @@ func (s *station) handle(q inproto.Request) inproto.Reply {
 		}
 		s.print(&r, temPrefix+q.Label, img, q.Tune)
 	case inproto.OpWait:
+		s.tuneHear(q.Tune, q.Knob)
 		r.OK, r.Notices = true, s.box.take(q.Ack, noticeWait)
 		r.Cmds = s.desk.pop(time.Now())
+		if c, ok := s.tunePop(); ok {
+			r.Cmds = append(r.Cmds, c)
+		}
 	case inproto.OpBoard:
 		s.setBoard(&r, q.Board, q.Go)
 	case inproto.OpLock:
@@ -368,9 +375,10 @@ func (s *station) print(r *inproto.Reply, title string, img image.Image, t inpro
 	}
 }
 
-// handleLocalTest: in thử từ bàn phím máy này.
+// handleLocalTest: in thử ở máy này, theo cài đặt chỉnh tem đang dùng (chưa nghe bot thì in như gốc).
 func (s *station) handleLocalTest() inproto.Reply {
 	r := inproto.Reply{Printer: s.get().Printer}
-	s.print(&r, testTitle, testLabel(), inproto.Tune{})
+	t, _, _ := s.tuneNow()
+	s.print(&r, testTitle, testLabel(), t)
 	return r
 }

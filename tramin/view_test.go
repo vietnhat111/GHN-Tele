@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ghn-tele/inproto"
 )
 
 var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.Local)
@@ -110,5 +112,46 @@ func TestTuckNow(t *testing.T) {
 		if tuckNow(st, false, time.Hour) {
 			t.Errorf("còn việc phải làm thì để cửa sổ hiện: %+v", st)
 		}
+	}
+}
+
+func TestTunePad(t *testing.T) {
+	for _, p := range []tunePad{{T: inproto.Tune{}}, {T: inproto.Tune{DX: -100, DY: 100, Ink: -4, Zoom: 100, Rot: 3}, Unsent: true, Busy: true}} {
+		l := p.compose()
+		seen := map[action]bool{}
+		for _, s := range l {
+			if s.R.X < 0 || s.R.Y < 0 || s.R.W <= 0 || s.R.H <= 0 || s.R.X+s.R.W > viewW || s.R.Y+s.R.H > viewH {
+				t.Errorf("ra ngoài cửa sổ: %+v", s)
+			}
+			if s.Type != shButton {
+				continue
+			}
+			if seen[s.Act] || hit(l, s.R.X+s.R.W/2, s.R.Y+s.R.H/2) != s.Act {
+				t.Errorf("nút trùng hoặc bị che: %+v", s)
+			}
+			seen[s.Act] = true
+		}
+		if len(seen) != 12 { // 9 nút chỉnh, In thử, Về mặc định, Xong
+			t.Errorf("thiếu nút: %d", len(seen))
+		}
+	}
+	want := []string{inproto.TuneLeft, inproto.TuneRight, inproto.TuneUp, inproto.TuneDown, inproto.TuneLight, inproto.TuneDark, inproto.TuneSmall, inproto.TuneBig, "", inproto.TuneTurn, inproto.TuneReset, ""}
+	for i, w := range want {
+		if got := tuneActOf(actTune + action(i)); got != w {
+			t.Errorf("nút %d: %q ≠ %q", i, got, w)
+		}
+	}
+	if tuneActOf(actTuneTest) != "" || tuneActOf(actTuneClose) != "" || tuneActOf(actRow) != "" {
+		t.Error("nút khác không phải nút chỉnh")
+	}
+	s := texts(tunePad{T: inproto.Tune{DX: -30, Zoom: 100}}.compose())
+	if !strings.Contains(s, "Sang trái 3 mm") || !strings.Contains(s, "Đang bị cắt 3 mm mép trái") || !strings.Contains(s, "Đã lưu") {
+		t.Error(s)
+	}
+	if s := texts(tunePad{Unsent: true, Busy: true}.compose()); !strings.Contains(s, "Đang gửi cho bot") || !strings.Contains(s, "Chờ chút") {
+		t.Error(s)
+	}
+	if l := (view{Tune: &tunePad{}}).compose(); !strings.Contains(texts(l), "Chỉnh tem") || strings.Contains(texts(l), "Gần đây") {
+		t.Error("bảng chỉnh phải che cả cửa sổ")
 	}
 }

@@ -103,31 +103,31 @@ func TestPhoneAuto(t *testing.T) {
 func TestTuneNoCut(t *testing.T) {
 	x := inproto.Tune{}
 	for i := 0; i < 4; i++ {
-		x, _ = tuneApply(x, "phai")
+		x, _ = inproto.TuneApply(x, "phai")
 	}
-	if x.DX != 40 || x.Zoom != 90 || tuneCut(x) != "" {
-		t.Error(x, tuneCut(x))
+	if x.DX != 40 || x.Zoom != 90 || inproto.TuneCut(x) != "" {
+		t.Error(x, inproto.TuneCut(x))
 	}
 	for i := 0; i < 4; i++ {
-		x, _ = tuneApply(x, "trai")
+		x, _ = inproto.TuneApply(x, "trai")
 	}
 	if x.DX != 0 || x.Zoom != 100 {
 		t.Error("về giữa thì to lại:", x)
 	}
 	x = inproto.Tune{Zoom: 80} // tự thu nhỏ: dịch không làm to ra
-	if x, _ = tuneApply(x, "len"); x.Zoom != 80 {
+	if x, _ = inproto.TuneApply(x, "len"); x.Zoom != 80 {
 		t.Error(x)
 	}
 	if s := tuneText(inproto.Tune{DX: 40, DY: -20, Zoom: 100}); !strings.Contains(s, "4 mm mép phải, 2 mm mép trên") {
 		t.Error(s) // cài đặt lưu từ bản cũ
 	}
-	if x, _ = tuneApply(inproto.Tune{DX: 40, Zoom: 100}, "phai"); x.Zoom != 87 {
+	if x, _ = inproto.TuneApply(inproto.Tune{DX: 40, Zoom: 100}, "phai"); x.Zoom != 87 {
 		t.Error("cài đặt cũ đang mất mép: bấm dịch là tự vừa", x)
 	}
 	for i := 0; i < 20; i++ {
-		x, _ = tuneApply(x, "xuong")
+		x, _ = inproto.TuneApply(x, "xuong")
 	}
-	if x.DY != inproto.TuneMove || tuneCut(x) != "" || x.Zoom < inproto.TuneZoomMin {
+	if x.DY != inproto.TuneMove || inproto.TuneCut(x) != "" || x.Zoom < inproto.TuneZoomMin {
 		t.Error("dịch hết cỡ:", x)
 	}
 }

@@ -13,7 +13,7 @@ import (
 func TestTuneApply(t *testing.T) {
 	x := inproto.Tune{}
 	for _, a := range []string{"phai", "phai", "len", "dam"} {
-		x, _ = tuneApply(x, a)
+		x, _ = inproto.TuneApply(x, a)
 	}
 	if x != (inproto.Tune{DX: 20, DY: -10, Ink: 1, Zoom: 95}) { // dịch 2 mm: thu còn 95%
 		t.Error(x)
@@ -22,20 +22,20 @@ func TestTuneApply(t *testing.T) {
 		t.Error(s)
 	}
 	for i := 0; i < 50; i++ {
-		x, _ = tuneApply(x, "nho")
+		x, _ = inproto.TuneApply(x, "nho")
 	}
 	if x.Zoom != inproto.TuneZoomMin {
 		t.Error("phải có mức cuối", x)
 	}
-	if _, ok := tuneApply(x, "xyz"); ok {
+	if _, ok := inproto.TuneApply(x, "xyz"); ok {
 		t.Error("nút lạ")
 	}
 	for i, want := range []string{"xoay 90°", "xoay 180°", "xoay 270°", "thẳng"} {
-		if x, _ = tuneApply(x, "xoay"); !strings.Contains(tuneText(x), "<b>"+want) {
+		if x, _ = inproto.TuneApply(x, "xoay"); !strings.Contains(tuneText(x), "<b>"+want) {
 			t.Error(i, x.Rot)
 		}
 	}
-	if x, _ = tuneApply(x, "goc"); x != (inproto.Tune{Zoom: 100}) {
+	if x, _ = inproto.TuneApply(x, "goc"); x != (inproto.Tune{Zoom: 100}) {
 		t.Error(x)
 	}
 }

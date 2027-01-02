@@ -123,6 +123,7 @@ type view struct {
 	Scroll  int            // số dòng đã cuộn
 	Today   string         // ngày hôm nay (dayOf)
 	Pad     *pinPad        // khác nil: đang hỏi PIN
+	Tune    *tunePad       // khác nil: đang mở bảng chỉnh tem
 	Board   *inproto.Board // hàng đợi in của bot, nil = chưa biết
 	Linked  bool           // đang nối với bot
 	Asking  bool           // vừa bấm, đợi bot
@@ -234,6 +235,9 @@ func (v view) clampScroll(s int) int {
 func (v view) compose() []shape {
 	if v.Pad != nil {
 		return v.Pad.compose()
+	}
+	if v.Tune != nil {
+		return v.Tune.compose()
 	}
 	in := viewW - 2*pad
 	k, head, sub := v.headline()
