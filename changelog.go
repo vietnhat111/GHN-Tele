@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.148.1",
+		Fixed: []string{
+			"🏠 Nút «Hiện địa chỉ» giờ đọc địa chỉ người nhận ở trang tra đơn của GHN (chỗ tra cũ không có địa chỉ). Vẫn chỉ chủ app, chỉ chat riêng, bấm mới lấy, tin tự xoá sau 10 phút.",
+		}},
 	{Ver: "2.148.0",
 		New: []string{
 			"🏠 Địa chỉ người nhận: dưới tin /don và /khach trong chat riêng của chủ app có nút «Hiện địa chỉ». Bấm mới hỏi GHN, địa chỉ ra 1 tin riêng tự xoá sau 10 phút; không lưu, không ghi nhật ký, không đưa AI, không bao giờ hiện trong nhóm. Tính chung 30 lượt tra mỗi giờ.",

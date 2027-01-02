@@ -151,25 +151,32 @@ func TestKhachNameHidden(t *testing.T) {
 }
 
 func TestKhachAddr(t *testing.T) {
-	const with = `{"code":200,"data":{"receiver_name":"Khách Mẫu","receiver_phone":"0900000001","receiver_address":" 12 Đường <Thử>,\n Phường Mẫu, Huế "}}`
-	if a, _, err := khachAddr(200, []byte(with)); err != nil || a != "12 Đường <Thử>, Phường Mẫu, Huế" {
-		t.Errorf("%q %v", a, err)
+	wrap := func(obj string) []byte { return []byte(`{"status":"OK","data":[` + obj + `]}`) }
+	const other = `"sender":{"address":"1 Người Gửi"},"pickWarehouse":{"to_address":"2 Kho Lấy"}`
+	for _, c := range []struct{ obj, want string }{
+		{`{` + other + `,"opsOrder":{"delivery":{"name":"Khách Mẫu","address":" 12 Đường <Thử>,\n Huế "}}}`, "12 Đường <Thử>, Huế"},
+		{`{` + other + `,"opsOrder":{"to_address":"5 Ngõ Thử"}}`, "5 Ngõ Thử"},
+		{`{"receiverInfo":{"fullAddress":"6 Ngõ Thử"}}`, "6 Ngõ Thử"},
+		{`{` + other + `,"address":"3 Không Rõ Của Ai"}`, ""},
+		{`{"delivery":{"address":"*** ***","warehouse":{"address":"4 Kho Giao"}}}`, ""},
+	} {
+		a, names, err := khachAddr(200, wrap(c.obj), "GRLTST01")
+		if err != nil || a != c.want {
+			t.Errorf("%s: %q %v", c.obj, a, err)
+		}
+		if s := strings.Join(names, ","); strings.Contains(s, "Thử") || strings.Contains(s, "Gửi") || strings.Contains(s, "Mẫu") {
+			t.Error("tên mục lẫn nội dung:", s)
+		}
 	}
-	a, keys, err := khachAddr(200, []byte(khachSample))
-	if err != nil || a != "" || strings.Join(keys, ",") != "receiver_name,receiver_phone" {
-		t.Errorf("không có địa chỉ: %q %v %v", a, keys, err)
-	}
-	if a, _, _ := khachAddr(200, []byte(`{"code":200,"data":{"receiver_address":"*** ***"}}`)); a != "" {
-		t.Error("địa chỉ bị che phải coi như không có:", a)
-	}
-	if a, _, _ := khachAddr(200, []byte(`{"code":200,"data":{"to_address":"5 Ngõ Thử"}}`)); a != "5 Ngõ Thử" {
-		t.Error("tên mục khác:", a)
+	two := `{"moneyInfo":{"order_code":"GRLTST02"},"to_address":"7 Đơn Khác"},{"moneyInfo":{"order_code":"GRLTST01"},"to_address":"8 Đúng Đơn"}`
+	if a, _, _ := khachAddr(200, wrap(two), "GRLTST01"); a != "8 Đúng Đơn" {
+		t.Error("nhiều đơn phải lấy đúng mã:", a)
 	}
 	for _, bad := range []struct {
 		st   int
 		body string
-	}{{401, `{}`}, {200, `{"code":400}`}, {200, `x`}} {
-		if _, _, err := khachAddr(bad.st, []byte(bad.body)); err == nil {
+	}{{401, `{}`}, {500, `{}`}, {200, `{"status":"FAIL"}`}, {200, `x`}} {
+		if _, _, err := khachAddr(bad.st, []byte(bad.body), "GRLTST01"); err == nil {
 			t.Error("phải báo lỗi:", bad.body)
 		}
 	}
@@ -180,11 +187,14 @@ func TestKhachAddrButton(t *testing.T) {
 	defer botTestDir(t)()
 	var mu sync.Mutex
 	var sent, pops []map[string]interface{}
-	hits, body := 0, `{"code":200,"data":{"receiver_name":"Khách Mẫu","receiver_address":"12 Đường Thử, Huế"}}`
+	hits, body := 0, `{"status":"OK","data":[{"opsOrder":{"delivery":{"name":"Khách Mẫu","address":"12 Đường Thử, Huế"}}}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		if r.URL.Path == khachPath {
+		if strings.HasPrefix(khachInfoPath, r.URL.Path+"?") {
+			if r.Method != "GET" || r.URL.Query().Get("orderCode") != "GRLTST01" || r.Header.Get("User-Agent") != "ghn-tele/"+version {
+				t.Error("sai yêu cầu:", r.Method, r.URL, r.Header.Get("User-Agent"))
+			}
 			hits++
 			_, _ = w.Write([]byte(body))
 			return
@@ -201,10 +211,10 @@ func TestKhachAddrButton(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":77}}`))
 	}))
 	defer srv.Close()
-	oi, ot := intemBase, tgBase
-	intemBase, tgBase = srv.URL, srv.URL
+	oi, ot := khachInfoBase, tgBase
+	khachInfoBase, tgBase = srv.URL, srv.URL
 	khachHits = nil
-	defer func() { intemBase, tgBase, khachHits = oi, ot, nil }()
+	defer func() { khachInfoBase, tgBase, khachHits = oi, ot, nil }()
 	cfg := Config{Session: "S", LocationID: "22127000", TelegramToken: "T", TelegramChat: "-100", TelegramPersonal: "42"}
 	_ = saveCfg(cfg)
 	press := func(who, chat string) {
@@ -224,12 +234,12 @@ func TestKhachAddrButton(t *testing.T) {
 	if hits != 1 || len(sent) != 1 || !strings.Contains(sent[0]["text"].(string), "🏠 <b>GRLTST01</b>\n12 Đường Thử, Huế\n") || sent[0]["chat_id"] != "42" {
 		t.Fatalf("hits=%d sent=%v", hits, sent)
 	}
-	body, khachHits = khachSample, nil // GHN không trả địa chỉ
+	body, khachHits = `{"status":"OK","data":[{"moneyInfo":{}}]}`, nil // GHN không trả địa chỉ
 	mu.Unlock()
 	press("42", `"42"`)
 	mu.Lock()
 	defer mu.Unlock()
-	if len(sent) != 1 || !strings.Contains(pops[len(pops)-1]["text"].(string), "GHN không trả địa chỉ") {
+	if len(sent) != 1 || !strings.Contains(pops[len(pops)-1]["text"].(string), "chưa thấy mục địa chỉ") {
 		t.Errorf("sent=%d pops=%v", len(sent), pops[len(pops)-1])
 	}
 	_ = filepath.WalkDir(exeDir, func(path string, d os.DirEntry, _ error) error { // không để lại gì trên đĩa, kể cả nhật ký
