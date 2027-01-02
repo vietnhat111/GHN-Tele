@@ -58,8 +58,15 @@ func fetchVehiclePos(c Config, plate string, now time.Time) (p carPos, err error
 	if refused(code) {
 		return p, errors.New("GHN không cho xem vị trí xe lúc này")
 	}
+	if carNoSpot(data) { // GHN báo «Không tìm thấy vị trí của xe» bằng http 500 (gặp thật 2/1/2027): không phải lỗi
+		logf("[xe] Vị trí %s: GHN không có định vị của xe này (http %d)", plate, code)
+		return p, nil
+	}
 	if code != http.StatusOK {
 		logf("[xe] Vị trí %s: GHN trả http %d, %d byte%s", plate, code, len(data), carSaid(data))
+		if code >= http.StatusInternalServerError {
+			return p, errors.New("phần định vị xe của GHN đang lỗi, lát nữa anh bấm lại nha")
+		}
 		return p, fmt.Errorf("GHN trả lời lạ (http %d)", code)
 	}
 	var r struct {
@@ -158,6 +165,14 @@ func carNum(v json.RawMessage) float64 {
 		n, _ = strconv.ParseFloat(strings.TrimSpace(s), 64)
 	}
 	return n
+}
+
+// carNoSpot: thuần — GHN nói rõ là không có vị trí của xe này (xe không gắn định vị, hoặc chưa phát).
+func carNoSpot(data []byte) bool {
+	var r struct {
+		Message string `json:"message"`
+	}
+	return json.Unmarshal(data, &r) == nil && strings.Contains(foldVi(r.Message), "khong tim thay vi tri")
 }
 
 // carSaid: thuần — lời nhắn GHN kèm theo, cắt ngắn.

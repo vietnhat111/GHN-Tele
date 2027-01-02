@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.149.3",
+		Fixed: []string{
+			"📍 Bấm «Xe ở đâu» mà GHN không có định vị của xe đó: bot ghi ngay trong tin «GHN chưa có vị trí xe này» thay vì báo «GHN trả lời lạ (http 500)». Bấm dồn cũng chỉ hỏi GHN 1 lần mỗi 2 phút.",
+		}},
 	{Ver: "2.149.2",
 		Fixed: []string{
 			"🏷 Tên Telegram dạng «mã NV - TTB - NVPTTT - Họ Tên - bưu cục - số» giờ bot gọi đúng Họ Tên. Trước đây gặp chữ viết tắt đứng trước tên thì bot hiện nguyên cả dòng (kèm mã NV và số) trong tin «Đã in cho…».",

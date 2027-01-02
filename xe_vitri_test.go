@@ -192,9 +192,33 @@ func TestCarNoPositionReasons(t *testing.T) {
 		t.Error("toạ độ 0:", err)
 	}
 	reply, code = `{"status":"ERROR","message":"Hệ thống bận"}`, 500
-	if _, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err == nil || !strings.Contains(err.Error(), "http 500") {
-		t.Error("http 500 phải báo rõ:", err)
+	if _, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err == nil || !strings.Contains(err.Error(), "đang lỗi") || strings.Contains(err.Error(), "http") {
+		t.Error("GHN lỗi thật phải báo dễ hiểu:", err)
 	}
+	reply = `{"status":"ERROR","message":"Không tìm thấy vị trí của xe","data":null}` // GHN dùng http 500 để nói xe không có định vị
+	if p, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err != nil || p.OK {
+		t.Error("không tìm thấy vị trí: không phải lỗi, chỉ là chưa có vị trí:", err)
+	}
+	calls := 0
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(reply))
+	})
+	carLast = map[string]carPos{}
+	for i := 0; i < 3; i++ { // bấm dồn: chỉ hỏi GHN 1 lần, lần sau dùng lại kết quả
+		if p, _, err := carLocate(cfg, "75C-000.01", time.Now()); err != nil || p.OK {
+			t.Error(err)
+		}
+	}
+	if calls != 1 || !strings.Contains(carLine(carPos{At: time.Now()}, khoInfo{}), "GHN chưa có vị trí xe này") {
+		t.Error("gọi GHN", calls, "lần")
+	}
+	reply, code = `{"status":"ERROR","message":"Phiên lạ"}`, 400
+	if _, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err == nil || !strings.Contains(err.Error(), "http 400") {
+		t.Error("mã lạ khác vẫn báo rõ số:", err)
+	}
+	code = 200
 	if s := carWhy(nil, "OK", "", 20); !strings.Contains(s, "không có định vị") {
 		t.Error(s)
 	}
