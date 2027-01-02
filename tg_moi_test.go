@@ -55,13 +55,14 @@ func TestTonBrief(t *testing.T) {
 		t.Error(s)
 	}
 	tb := tonTable(tonFake(), at, true)
-	for _, w := range []string{"<table striped compact>", `<td>🚚 Giao</td><td align="right"><b>1.892</b></td><td align="right">4.373,0</td><td align="right"><b>127</b></td>`,
-		`<td>↩️ Trả</td><td align="right"><b>53</b></td><td align="right">45,2</td><td align="right">✅</td>`, "<p>⚡ Ưu tiên theo ca: trong ngày 80 · <b>quá hạn 18</b></p>", "<footer>", "dùng lại", "&gt;24h", "<p>🚚 Giao trễ: 24–48h 76 · &gt;48h 51</p>"} {
+	for _, w := range []string{"<table striped compact>", `<th align="right">24–48h</th><th align="right">&gt;48h</th>`, `<td>🚚 Giao</td><td align="right"><b>1.892</b></td><td align="right"><b>76</b></td><td align="right"><b>51</b></td>`,
+		`<td>📥 Lấy</td><td align="right"><b>51</b></td><td align="right"><b>2</b></td><td align="right"></td>`,
+		`<td>↩️ Trả</td><td align="right"><b>53</b></td><td align="right">✅</td><td align="right"></td>`, `<td>• X</td><td align="right"><b>0</b></td><td align="right"></td><td align="right"></td>`, "<p>⚡ Ưu tiên theo ca: trong ngày 80 · <b>quá hạn 18</b></p>", "<footer>", "dùng lại"} {
 		if !strings.Contains(tb, w) {
 			t.Errorf("thiếu %q trong\n%s", w, tb)
 		}
 	}
-	if strings.Count(tb, "<tr>") != 6 || strings.Count(tb, "<td") != 20 {
+	if strings.Count(tb, "<tr>") != 6 || strings.Count(tb, "<td") != 20 || strings.Contains(tb, "trễ:") || strings.Contains(tb, "Kg") || strings.Count(tb, "<p>") != 1 {
 		t.Error("bảng lệch cột", tb)
 	}
 	if !tonFull([]string{"full"}) || !tonFull([]string{"Hết"}) || tonFull(nil) || tonFull([]string{"x"}) {

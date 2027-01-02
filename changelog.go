@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.140.2",
+		Fixed: []string{
+			"📦 Bảng /backlog: cột trễ tách thành «24–48h» và «>48h» ngay trong bảng, bỏ mấy dòng trễ lặp lại bên dưới và bỏ cột Kg. Cân nặng xem ở /backlog full.",
+		},
+	},
 	{Ver: "2.140.1",
 		Fixed: []string{
 			"📦 /backlog bản gọn hết rối: phần trễ gộp còn 2 mốc (24–48h và trên 48h) và nằm dòng riêng, không tràn xuống dòng nữa. Bảng cũng ghi 2 mốc này. Đủ từng mốc: /backlog full.",

@@ -24,7 +24,21 @@ const tonLongHours = 48 // tồn từ ngần này giờ gộp thành 1 mốc «>
 
 // tonOld: số đơn tồn từ tonOldHours giờ, gộp còn 2 mốc cho vừa 1 dòng trên điện thoại: «24–48h 154», «>48h 51».
 func tonOld(g tonGroup) (n int, parts []string) {
-	mid, long := 0, 0
+	mid, long := tonLateSplit(g)
+	if mid > 0 {
+		parts = append(parts, fmt.Sprintf("%s %s", tonMidLabel(), thousands(mid)))
+	}
+	if long > 0 {
+		parts = append(parts, fmt.Sprintf("%s %s", tonLongLabel(), thousands(long)))
+	}
+	return mid + long, parts
+}
+
+func tonMidLabel() string  { return fmt.Sprintf("%d–%dh", tonOldHours, tonLongHours) }
+func tonLongLabel() string { return fmt.Sprintf(">%dh", tonLongHours) }
+
+// tonLateSplit: thuần — số đơn tồn 24–48 giờ và từ 48 giờ.
+func tonLateSplit(g tonGroup) (mid, long int) {
 	for _, k := range g.Buckets {
 		switch _, from := tonDuration(k.Duration); {
 		case from >= tonLongHours:
@@ -33,13 +47,7 @@ func tonOld(g tonGroup) (n int, parts []string) {
 			mid += k.TotalOrder
 		}
 	}
-	if mid > 0 {
-		parts = append(parts, fmt.Sprintf("%d–%dh %s", tonOldHours, tonLongHours, thousands(mid)))
-	}
-	if long > 0 {
-		parts = append(parts, fmt.Sprintf(">%dh %s", tonLongHours, thousands(long)))
-	}
-	return mid + long, parts
+	return mid, long
 }
 
 // tonShiftList: hạn theo ca, «quá hạn» in đậm.
@@ -102,26 +110,26 @@ func tonBrief(groups []tonGroup, at time.Time, stale bool) string {
 	return strings.Join(l, "\n")
 }
 
-// tonTable: thuần — bảng 4 cột, các mốc trễ và hạn theo ca ghi dưới bảng.
+// tonTable: thuần — bảng 4 cột: loại, số đơn, tồn 24–48 giờ, tồn trên 48 giờ. Hạn theo ca ghi dưới bảng. Cân nặng xem ở /backlog full.
 func tonTable(groups []tonGroup, at time.Time, stale bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<h3>📦 Backlog · %s</h3>", at.Format("15:04"))
-	b.WriteString(`<table striped compact><tr><th>Loại</th><th align="right">Đơn</th><th align="right">Kg</th><th align="right">` + tonOldMark() + `</th></tr>`)
+	b.WriteString(`<table striped compact><tr><th>Loại</th><th align="right">Đơn</th><th align="right">` + esc(tonMidLabel()) + `</th><th align="right">` + esc(tonLongLabel()) + `</th></tr>`)
 	var notes []string
 	for _, g := range groups {
-		kg, old := "", "✅"
-		if g.TotalOrder > 0 {
-			kg = strings.TrimSuffix(tonKg(g.TotalWeight), " kg")
+		cell := func(n int) string {
+			if n == 0 {
+				return ""
+			}
+			return "<b>" + thousands(n) + "</b>"
 		}
-		n, parts := tonOld(g)
-		if n > 0 {
-			old = "<b>" + thousands(n) + "</b>"
+		mid, long := tonLateSplit(g)
+		first := cell(mid)
+		if mid+long == 0 && g.TotalOrder > 0 {
+			first = "✅"
 		}
 		fmt.Fprintf(&b, `<tr><td>%s</td><td align="right"><b>%s</b></td><td align="right">%s</td><td align="right">%s</td></tr>`,
-			esc(tonName(g)), thousands(g.TotalOrder), kg, old)
-		if len(parts) > 1 {
-			notes = append(notes, esc(tonName(g))+" trễ: "+esc(strings.Join(parts, " · ")))
-		}
+			esc(tonName(g)), thousands(g.TotalOrder), first, cell(long))
 		if sh := tonShiftList(g); len(sh) > 0 {
 			notes = append(notes, esc(tonName(g))+" theo ca: "+strings.Join(sh, " · "))
 		}
