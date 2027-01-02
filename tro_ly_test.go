@@ -9,6 +9,12 @@ import (
 )
 
 func TestAssistPure(t *testing.T) {
+	for q, want := range map[string]bool{"Báo cáo xe": false, "tình hình xe sao rồi": false, "backlog nhiêu": false, "bao xe chưa": false,
+		"báo cáo xe cho nhóm": true, "Chúc mừng năm mới mọi người đi em": true, "gửi bên đó đi": true, "nhắc anh em dọn kho": true, "báo cho thằng Tí mai nghỉ": true, "thông báo mai nghỉ": true} {
+		if assistSendish(q) != want {
+			t.Errorf("assistSendish(%q) = %v", q, !want)
+		}
+	}
 	if !assistFits("hôm nay mấy xe") || assistFits("/xe") || assistFits("  ") || assistFits(strings.Repeat("a", assistInMax+1)) {
 		t.Error("assistFits")
 	}
@@ -188,6 +194,12 @@ func TestAssistSendGroup(t *testing.T) {
 	r.say("nhắn nhóm gọi khách")
 	if assistPending(time.Now()) != nil || !strings.Contains(r.log(), "có số điện thoại") {
 		t.Error("bản nháp có số điện thoại")
+	}
+	// «báo cáo xe»: anh xin số liệu cho mình. AI có đòi soạn tin gửi nhóm thì bot cũng bỏ
+	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Báo cáo tình hình xe hôm nay"}],"tra_loi":"Em soạn sẵn rồi, anh duyệt nhé."}`}
+	r.say("Báo cáo tình hình hôm nay")
+	if assistPending(time.Now()) != nil || toGroup() != 2 || strings.Contains(r.log(), "anh duyệt nhé") {
+		t.Error("anh không nhắc tới nhóm mà bot soạn tin gửi nhóm")
 	}
 	for _, a := range []string{"lỗi", "chịu", `{"chuyen":true}`, `{"tra_loi":"Dạ 5 xe"}`, `{"viec":[{"loai":"bay"}]}`} {
 		r.ai = []string{a}

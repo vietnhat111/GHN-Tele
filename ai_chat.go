@@ -145,6 +145,16 @@ func recordChat(cfg Config, m *tgIncoming, now time.Time) {
 // maybeAI: tin gọi bot → trả lời bằng AI (chạy nền, không chặn vòng nghe lệnh).
 func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool { return maybeAIWith(cfg, m, now, true) }
 
+// xeForMe: câu hỏi tình hình xe cho chính mình («báo cáo xe», «ca 2 mấy kiện») → trả lời thẳng từ số liệu như trước,
+// khỏi qua trợ lý. Có ý gửi nhóm («báo cáo xe cho nhóm») thì vẫn qua trợ lý.
+func xeForMe(cfg Config, q string, now time.Time) bool {
+	if assistSendish(q) || assistPending(now) != nil {
+		return false
+	}
+	_, _, ok := xeMatch(cfg, dialectVi(q), getSnapshot(), now)
+	return ok
+}
+
 // isTeach: câu dạy bot («dạy em nè: …») đã có đường riêng.
 func isTeach(q string) bool { _, teach := teachIntent(q); return teach }
 
@@ -193,7 +203,7 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 	}
 	// 🤝 chat riêng chủ app: mọi câu chữ đều qua trợ lý đọc ý trước; không có việc gì để làm thì nó trả về đây (maybeAIPlain)
 	if assist && !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) && chatID == cfg.TelegramPersonal &&
-		len(m.Photo) == 0 && m.Document == nil && !taskIntent(q) && !isTeach(q) && assistTake(cfg, m, q, now) {
+		len(m.Photo) == 0 && m.Document == nil && !taskIntent(q) && !isTeach(q) && !xeForMe(cfg, q, now) && assistTake(cfg, m, q, now) {
 		return true
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}

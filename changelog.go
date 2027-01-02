@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.146.1",
+		Fixed: []string{
+			"🤝 Nhắn riêng «báo cáo xe», «tình hình xe» là anh muốn xem cho mình: bot trả lời thẳng số liệu như trước, không còn soạn tin gửi nhóm. Bot chỉ soạn tin gửi nhóm khi anh nhắc tới nhóm, anh em, mọi người hoặc bảo gửi, nhắn, thông báo, chúc, nhắc.",
+		},
+	},
 	{Ver: "2.146.0",
 		New: []string{
 			"🚚 Mọi câu trả lời nhiều xe cùng một kiểu: 1 câu nói như đang trò chuyện, rồi mỗi xe 1 dòng «giờ · tuyến · còn bao lâu · thứ được hỏi» (kiện, tài xế, biển số). Áp dụng cho /xe, hỏi theo ca, nút ca, «xe sắp đến mấy kiện»…",

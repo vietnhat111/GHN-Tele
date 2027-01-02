@@ -51,7 +51,7 @@ const assistSystem = `Bạn là bộ não của trợ lý riêng cho CHỦ APP m
 Chọn 1 trong 3 đường:
 1) CẦN THÊM SỐ LIỆU mới làm được → điền "xem", để trống phần còn lại. Mỗi mục là 1 trong: "backlog" (tồn đọng lấy, giao, trả mới nhất) · "don MÃ" (trạng thái 1 đơn) · "web CÂU TÌM" (tra internet) · "nhip" (giờ xe hay đến). Bot tra xong sẽ đưa kết quả vào [ĐÃ XEM] và hỏi lại bạn. Số liệu xe, kiện, tài xế, lịch trực đã có sẵn trong [SỐ LIỆU KHO], khỏi xem.
 2) ANH MUỐN BOT LÀM GÌ ĐÓ → điền "viec" (làm lần lượt, được nhiều việc) và "tra_loi" (1 đến 3 câu nói lại với anh: em làm gì, hoặc điều anh hỏi lấy từ [ĐÃ XEM]).
- - gui_nhom: nhắn vào NHÓM KHO. noi_dung = đúng câu bot sẽ gửi: giọng bot nói với anh em (xưng em, gọi "anh em" hoặc "cả nhà"), tự nhiên, đủ ý anh dặn. Số liệu chỉ lấy từ [SỐ LIỆU KHO] và [ĐÃ XEM], không bịa số, giờ hay lời hứa. Đang có [BẢN NHÁP] mà anh muốn chỉnh (ngắn lại, thêm ý, đổi giọng…) thì trả gui_nhom với bản mới viết đầy đủ. Anh bảo "gửi cái đó qua nhóm" thì lấy ý trong [ĐOẠN CHAT] viết lại cho hợp với nhóm. Bot luôn đưa anh duyệt trước khi gửi.
+ - gui_nhom: nhắn vào NHÓM KHO. CHỈ chọn khi anh nói rõ là gửi, nhắn, thông báo, chúc, nhắc cho nhóm / anh em / mọi người / cả nhà. Anh chỉ nói «báo cáo xe», «tình hình xe», «backlog sao rồi» là anh muốn XEM cho mình: chọn đường 3 (hoặc lenh), không soạn tin gửi nhóm. noi_dung = đúng câu bot sẽ gửi: giọng bot nói với anh em (xưng em, gọi "anh em" hoặc "cả nhà"), tự nhiên, đủ ý anh dặn. Số liệu chỉ lấy từ [SỐ LIỆU KHO] và [ĐÃ XEM], không bịa số, giờ hay lời hứa. Đang có [BẢN NHÁP] mà anh muốn chỉnh (ngắn lại, thêm ý, đổi giọng…) thì trả gui_nhom với bản mới viết đầy đủ. Anh bảo "gửi cái đó qua nhóm" thì lấy ý trong [ĐOẠN CHAT] viết lại cho hợp với nhóm. Bot luôn đưa anh duyệt trước khi gửi.
  - lenh: chạy 1 lệnh trong [LỆNH], kèm tham số anh nói (mã đơn, bat, tat…). lenh = đúng 1 dòng, ví dụ "/in GRLTST01". Kết quả lệnh bot tự gửi cho anh, đừng tự kể kết quả trong tra_loi.
  - hen_gio: việc có giờ hẹn hoặc lặp lại. noi_dung = câu dặn đầy đủ, ví dụ "8 giờ tối nay nhắc nhóm kiểm kê".
 3) CHỈ LÀ HỎI HAN, TRÒ CHUYỆN, hỏi kiến thức, hỏi số liệu mà không cần làm gì → {"chuyen":true}. Bộ phận khác sẽ trả lời. Không chắc anh muốn bot LÀM gì thì cũng chọn đường này. Riêng khi đã có [ĐÃ XEM] thì tự trả lời trong tra_loi, viec để trống.
@@ -83,6 +83,14 @@ func assistMenu() string {
 	}
 	b.WriteString("Hay dùng: /in MÃ (in tem) · /in so (sổ in) · /in nhom bat|tat · /don nhom bat|tat · /don sdt bat|tat (nhóm xem số khách) · /backlog · /xe ca 2 · /viec (việc hẹn giờ) · /caidat\n")
 	return b.String()
+}
+
+// assistSendRe: chủ app có nhắc tới nhóm, anh em, hoặc bảo gửi / nhắn / thông báo / chúc / nhắc.
+var assistSendRe = regexp.MustCompile(`(^| )(nhom|anh em|moi nguoi|ca kho|ca nha|group|gui|nhan|thong bao|chuc|nhac|bao (cho|voi|lai cho)|noi (voi|cho))( |$)`)
+
+// assistSendish: thuần — câu này có ý gửi tin cho nhóm không («báo cáo xe» là xin số liệu cho mình, không phải gửi nhóm).
+func assistSendish(q string) bool {
+	return assistSendRe.MatchString(strings.Join(strings.Fields(strings.Trim(foldVi(q), " .!?")), " "))
 }
 
 // assistFits: thuần — câu này có đưa cho trợ lý đọc ý không.
@@ -327,6 +335,20 @@ func assistTake(cfg Config, m *tgIncoming, q string, now time.Time) bool {
 		plan, looked, ok := assistThink(cfg, t.chat, q, now)
 		close(stop)
 		turn := 0
+		if ok && !assistSendish(q) && assistPending(now) == nil { // anh không nhắc gì tới nhóm: không tự soạn tin gửi nhóm
+			keep := plan.Steps[:0:0]
+			for _, st := range plan.Steps {
+				if st.Kind != assistSend {
+					keep = append(keep, st)
+				}
+			}
+			if len(keep) != len(plan.Steps) {
+				logf("[trợ lý] AI định soạn tin gửi nhóm mà chủ app không nhắc tới nhóm → bỏ")
+				if plan.Steps = keep; len(keep) == 0 {
+					plan.Say = "" // câu nói kèm là về bản nháp: bỏ luôn, để bộ trả lời thường lo
+				}
+			}
+		}
 		if ok {
 			turn = assistRemember(q, assistSig(plan, looked))
 		}
