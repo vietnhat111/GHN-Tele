@@ -149,7 +149,7 @@ var botCommands = []struct{ cmd, desc string }{
 
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
-	{"tl", "Dạy trợ lý: bài đã dạy, câu mẫu · /tl sai · /tl dung · /tl thu"},
+	{"tl", "Dạy trợ lý: điều dặn cách nói, bài đã dạy · /tl sai · /tl bo 1"},
 	{"don", "Tra đơn: trạng thái, tiền, tên khách · /don MÃ"},
 	{"khach", "Tên, số điện thoại khách · /khach MÃ"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},

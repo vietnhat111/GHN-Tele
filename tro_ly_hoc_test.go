@@ -20,35 +20,17 @@ func TestAssistLearnPure(t *testing.T) {
 			t.Errorf("%+v → %q", c.p, got)
 		}
 	}
-	look := assistPlan{Look: []string{"backlog"}}
-	for _, c := range []struct {
-		want  string
-		first assistPlan
-		ok    bool
-	}{{"gui_nhom+lenh:/in", send, true}, {"xem>gui_nhom+lenh:/in", send, true}, {"xem>gui_nhom", look, true}, {"gui_nhom", look, false},
-		{assistSigChat, assistPlan{Chat: true}, true}, {assistSigChat, send, false}, {"xem>tra_loi", assistPlan{Say: "Dạ"}, false}, {"xem>tra_loi", look, true}} {
-		if _, ok := assistGrade(c.want, c.first); ok != c.ok {
-			t.Errorf("%q với %+v → %v", c.want, c.first, ok)
-		}
-	}
 	var b assistBook
-	b.addSample(assistSample{Q: "Xem backlog.", Sig: "lenh:/backlog"})
-	b.addSample(assistSample{Q: "xem BACKLOG", Sig: assistSigChat}) // cùng câu: thay
 	b.addLesson(assistLesson{Q: "chốt sổ", Do: "chạy /in so"})
-	b.addLesson(assistLesson{Q: "Chốt sổ!", Do: "chạy /backlog"})
-	if len(b.Samples) != 1 || b.Samples[0].Sig != assistSigChat || len(b.Lessons) != 1 || b.Lessons[0].Do != "chạy /backlog" {
+	b.addLesson(assistLesson{Q: "Chốt sổ!", Do: "chạy /backlog"}) // cùng câu: thay
+	if len(b.Lessons) != 1 || b.Lessons[0].Do != "chạy /backlog" {
 		t.Errorf("%+v", b)
 	}
-	b.addLesson(assistLesson{Q: "xem backlog", Do: "chạy /backlog"}) // dạy lại thì câu mẫu cũ bỏ
-	if len(b.Samples) != 0 {
-		t.Error("câu mẫu cũ phải bỏ")
-	}
-	for i := 0; i < assistLessonsMax+assistSamplesMax+5; i++ {
+	for i := 0; i < assistLessonsMax+5; i++ {
 		b.addLesson(assistLesson{Q: fmt.Sprint("câu ", i), Do: "x"})
-		b.addSample(assistSample{Q: fmt.Sprint("mẫu ", i), Sig: "x"})
 	}
-	if len(b.Lessons) != assistLessonsMax || len(b.Samples) != assistSamplesMax {
-		t.Error(len(b.Lessons), len(b.Samples))
+	if len(b.Lessons) != assistLessonsMax {
+		t.Error(len(b.Lessons))
 	}
 	if s := assistLessonText([]assistLesson{{Q: "chốt sổ", Do: "chạy /in so"}}); s != "[ANH ĐÃ DẠY]\nKhi anh nói «chốt sổ» → chạy /in so\n" || assistLessonText(nil) != "" {
 		t.Error(s)
@@ -71,75 +53,55 @@ func TestAssistLearnFlow(t *testing.T) {
 		handleMessage(r.cfg, &tgIncoming{MessageID: 900, Date: time.Now().Unix(), Text: text, From: user("42"), Chat: tgChat{ID: json.RawMessage(`"42"`)}}, time.Now())
 		aiWG.Wait()
 	}
-	// 👍: câu làm đúng thành câu mẫu
+	lastDraft := func() (id int) {
+		learnMu.Lock()
+		defer learnMu.Unlock()
+		for k := range assistDraft {
+			id = k
+		}
+		return id
+	}
+	// dưới câu trợ lý trả lời chỉ có nút 👎
 	r.ai = []string{`{"viec":[{"loai":"lenh","lenh":"/ma"}],"tra_loi":"Dạ đây anh."}`}
 	r.say("cho anh xem các dạng mã")
 	turn, _ := assistTurnOf(0)
-	if !strings.Contains(r.log(), fmt.Sprintf("%sup:%d", assistPrefix, turn.id)) || turn.sig != "lenh:/ma" {
-		t.Fatalf("phải có nút 👍 👎: %+v", turn)
+	if !strings.Contains(r.log(), fmt.Sprintf("%sdn:%d", assistPrefix, turn.id)) || strings.Contains(r.log(), assistPrefix+"up:") || turn.sig != "lenh:/ma" {
+		t.Fatalf("phải có nút 👎, không có 👍: %+v", turn)
 	}
-	press(fmt.Sprintf("%sup:%d", assistPrefix, turn.id), "7") // người lạ
-	if len(assistBookGet().Samples) != 0 {
-		t.Fatal("người lạ bấm mà ghi")
+	// 👎 → anh nói cách đúng (câu này không đưa AI đọc) → ✅ mới nhớ → lượt sau AI thấy bài
+	press(fmt.Sprintf("%sdn:%d", assistPrefix, turn.id), "7") // người lạ
+	if strings.Contains(r.log(), "Đúng ra em phải làm gì anh?") {
+		t.Fatal("người lạ bấm 👎 mà bot hỏi lại")
 	}
-	press(fmt.Sprintf("%sup:%d", assistPrefix, turn.id), "42")
-	if b := assistBookGet(); len(b.Samples) != 1 || b.Samples[0].Q != "cho anh xem các dạng mã" || b.Samples[0].Sig != "lenh:/ma" {
-		t.Fatalf("%+v", b)
-	}
-	// hiểu nhầm thành trò chuyện → /tl sai → anh nói cách đúng → ✅ mới nhớ → lượt sau AI thấy bài
-	r.ai = []string{`{"chuyen":true}`}
-	r.say("chốt sổ đi em")
-	cmd("/tl sai")
-	if !strings.Contains(r.log(), "Đúng ra em phải làm gì anh?") || !strings.Contains(r.log(), "trò chuyện, trả lời thường") {
+	press(fmt.Sprintf("%sdn:%d", assistPrefix, turn.id), "42")
+	if !strings.Contains(r.log(), "Đúng ra em phải làm gì anh?") || !strings.Contains(r.log(), "chạy /ma") {
 		t.Fatal(r.log())
 	}
-	r.say("chạy /in so rồi gửi anh")
+	r.say("chạy /ma doi rồi gửi anh")
 	if r.asked != 0 || len(assistBookGet().Lessons) != 0 || !strings.Contains(r.log(), "Em ghi bài này nha anh") {
 		t.Fatal("câu sửa không được đưa AI đọc, chưa ✅ chưa nhớ:", r.asked)
 	}
-	var id int
-	learnMu.Lock()
-	for k := range assistDraft {
-		id = k
-	}
-	learnMu.Unlock()
-	press(fmt.Sprintf("%sly:%d", assistPrefix, id), "42")
-	if b := assistBookGet(); len(b.Lessons) != 1 || b.Lessons[0].Q != "chốt sổ đi em" || b.Lessons[0].Do != "chạy /in so rồi gửi anh" {
+	press(fmt.Sprintf("%sly:%d", assistPrefix, lastDraft()), "42")
+	if b := assistBookGet(); len(b.Lessons) != 1 || b.Lessons[0].Q != "cho anh xem các dạng mã" || b.Lessons[0].Do != "chạy /ma doi rồi gửi anh" {
 		t.Fatalf("%+v", b)
 	}
-	r.say("chốt sổ đi em")
-	if last := r.prompts[len(r.prompts)-1]; !strings.Contains(last, "[ANH ĐÃ DẠY]\nKhi anh nói «chốt sổ đi em» → chạy /in so rồi gửi anh") {
+	r.say("cho anh xem các dạng mã")
+	if last := r.prompts[len(r.prompts)-1]; !strings.Contains(last, "[ANH ĐÃ DẠY]\nKhi anh nói «cho anh xem các dạng mã» → chạy /ma doi rồi gửi anh") {
 		t.Error("AI phải thấy bài đã dạy:", last)
 	}
-	// 👎 rồi «thôi», ❌ bài, câu dạy có số điện thoại: không ghi gì
-	press(fmt.Sprintf("%sdn:%d", assistPrefix, turn.id), "42")
+	// /tl sai rồi «thôi», ❌ bài, câu dạy có số điện thoại: không ghi gì
+	cmd("/tl sai")
 	r.say("thôi")
-	press(fmt.Sprintf("%sdn:%d", assistPrefix, turn.id), "42")
+	cmd("/tl sai")
 	r.say("gọi 0900000001")
-	press(fmt.Sprintf("%sdn:%d", assistPrefix, turn.id), "42")
+	cmd("/tl sai")
 	r.say("chạy /backlog")
-	learnMu.Lock()
-	for k := range assistDraft {
-		id = k
-	}
-	learnMu.Unlock()
-	press(fmt.Sprintf("%sln:%d", assistPrefix, id), "42")
+	press(fmt.Sprintf("%sln:%d", assistPrefix, lastDraft()), "42")
 	if len(assistBookGet().Lessons) != 1 {
 		t.Errorf("%+v", assistBookGet().Lessons)
 	}
-	// /tl, /tl thu, /tl bo
 	cmd("/tl")
-	if !strings.Contains(r.log(), "Bài đã dạy: \\u003cb\\u003e1") || !strings.Contains(r.log(), "Câu mẫu: \\u003cb\\u003e1") {
-		t.Error(r.log())
-	}
-	r.ai = []string{`{"viec":[{"loai":"lenh","lenh":"/ma"}]}`}
-	cmd("/tl thu")
-	if !strings.Contains(r.log(), "Hiểu đúng \\u003cb\\u003e1/1") || strings.Count(r.log(), "DẠNG MÃ ĐƠN BOT HIỂU") != 1 {
-		t.Error("chạy thử: đúng 1/1 và không chạy lệnh thật:", r.log())
-	}
-	r.ai = []string{`{"chuyen":true}`}
-	cmd("/tl thu")
-	if !strings.Contains(r.log(), "Hiểu đúng \\u003cb\\u003e0/1") || !strings.Contains(r.log(), "Hiểu khác đi") {
+	if !strings.Contains(r.log(), "Bài đã dạy: \\u003cb\\u003e1") || strings.Contains(r.log(), "Câu mẫu") {
 		t.Error(r.log())
 	}
 	cmd("/tl bo 1")

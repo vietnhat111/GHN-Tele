@@ -1,7 +1,7 @@
 package main
 
-// 🤝 Trợ lý làm việc cho chủ app (2.143.0; 2.144.0: hiểu mọi câu, làm nhiều bước).
-// Trong chat riêng, MỌI câu chủ app nhắn đều qua một vòng AI đọc ý. Mỗi vòng AI trả về 1 JSON, chọn 1 trong 3 đường:
+// 🤝 Trợ lý làm việc cho chủ app (2.143.0; 2.144.0: làm nhiều bước; 2.147.1: chỉ vào việc khi câu có ý sai bảo, xem assistWants).
+// Trong chat riêng, câu chủ app nhắn có ý sai bảo thì qua một vòng AI đọc ý. Mỗi vòng AI trả về 1 JSON, chọn 1 trong 3 đường:
 //   xem:    cần thêm số liệu (backlog, 1 đơn, tra web, nhịp xe) → bot tra rồi hỏi lại AI, tối đa assistRounds vòng.
 //   viec:   danh sách việc làm lần lượt — gui_nhom (đưa bản nháp, chủ app duyệt mới gửi), lenh (chạy 1 lệnh bot),
 //           hen_gio (giao cho khuôn /viec) — kèm tra_loi là câu nói lại với chủ app.
@@ -95,6 +95,19 @@ var assistSendRe = regexp.MustCompile(`(^| )(nhom|anh em|moi nguoi|ca kho|ca nha
 // assistSendish: thuần — câu này có ý gửi tin cho nhóm không («báo cáo xe» là xin số liệu cho mình, không phải gửi nhóm).
 func assistSendish(q string) bool {
 	return assistSendRe.MatchString(strings.Join(strings.Fields(strings.Trim(foldVi(q), " .!?")), " "))
+}
+
+// assistDoRe: sai bot làm việc có sẵn. assistStyleRe: dặn cách nói.
+var (
+	assistDoRe    = regexp.MustCompile(`(^| )(bat|tat|khoa|chay|in lai|in tiep|cho (anh )?(xem|coi)|xem|coi)( |$)`)
+	assistStyleRe = regexp.MustCompile(`(^| )(giam|bot (tieng|noi|bieu|emoji|dua|lay|lai|di)|dan (em|bot)|noi (it|ngan|gon|nhieu|nghiem|lay|vui|chuyen|binh thuong|de thuong)|dung (noi|goi|dung|xung|them)|tu (nay|gio)|doi giong|tieng hue|bieu tuong|emoji|xung ho)( |$)`)
+)
+
+// assistWants: thuần — câu có ý sai bảo rõ (gửi nhóm, bật tắt / chạy / xem, dặn cách nói) mới đáng qua trợ lý (2.147.1).
+// Câu còn lại trả lời như trước: nhanh hơn, ít hiểu sai hơn.
+func assistWants(q string) bool {
+	f := strings.Join(strings.Fields(strings.Trim(foldVi(q), " .!?")), " ")
+	return assistSendRe.MatchString(f) || assistDoRe.MatchString(f) || assistStyleRe.MatchString(f)
 }
 
 // assistFits: thuần — câu này có đưa cho trợ lý đọc ý không.
@@ -334,6 +347,9 @@ func assistTake(cfg Config, m *tgIncoming, q string, now time.Time) bool {
 			}
 			return true
 		}
+	}
+	if !assistWants(q) && assistPending(now) == nil { // không có ý sai bảo: trả lời như mọi khi, khỏi tốn lượt đọc ý
+		return false
 	}
 	aiWG.Add(1)
 	safeGo("trợ lý đọc ý", func() {

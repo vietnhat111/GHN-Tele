@@ -15,6 +15,12 @@ func TestAssistPure(t *testing.T) {
 			t.Errorf("assistSendish(%q) = %v", q, !want)
 		}
 	}
+	for q, want := range map[string]bool{"tắt xem số khách": true, "bật tra đơn cho nhóm": true, "xem backlog": true, "giảm tiếng huế lại": true, "nói ngắn thôi": true,
+		"từ nay đừng gọi anh là sếp": true, "bớt biểu tượng": true, "chúc cả nhà năm mới": true, "hôm nay mấy xe": false, "ăn cơm chưa": false, "giá vàng hôm nay": false, "E viết bằng ngôn ngữ gì bot": false} {
+		if assistWants(q) != want {
+			t.Errorf("assistWants(%q) = %v", q, !want)
+		}
+	}
 	if !assistFits("hôm nay mấy xe") || assistFits("/xe") || assistFits("  ") || assistFits(strings.Repeat("a", assistInMax+1)) {
 		t.Error("assistFits")
 	}
@@ -133,9 +139,15 @@ func TestAssistSendGroup(t *testing.T) {
 	}
 	toGroup := func() int { return strings.Count(r.log(), `sendMessage|{"chat_id":"-100"`) }
 
-	r.say("hôm nay mấy xe") // hỏi han: đọc ý 1 lượt rồi trả về bộ trả lời thường, không tự làm gì
-	if r.asked != 1 || toGroup() != 0 || assistPending(time.Now()) != nil || strings.Contains(r.log(), "Em gửi vào nhóm") {
-		t.Fatal(r.log())
+	// hỏi han, trò chuyện: trợ lý không nhận, không tốn lượt đọc ý (2.147.1)
+	for _, q := range []string{"hôm nay mấy xe", "ăn cơm chưa em", "giá vàng hôm nay", "Báo cáo tình hình hôm nay"} {
+		if assistTake(r.cfg, &tgIncoming{MessageID: 1, Text: q, From: user("42"), Chat: tgChat{ID: json.RawMessage(`"42"`)}}, q, time.Now()) {
+			t.Errorf("%q không phải sai bảo mà trợ lý nhận", q)
+		}
+	}
+	aiWG.Wait()
+	if r.asked != 0 || toGroup() != 0 {
+		t.Fatal("không được tốn lượt đọc ý")
 	}
 	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Em chúc cả nhà năm mới an khang <3"}],"tra_loi":"Dạ em soạn rồi nè anh."}`}
 	r.say("Chúc mừng năm mới mọi người đi em")
@@ -163,7 +175,8 @@ func TestAssistSendGroup(t *testing.T) {
 		t.Fatal(r.log())
 	}
 	r.ai = []string{`{"chuyen":true}`}
-	r.say("ok") // hết bản nháp rồi: «ok» không gửi gì nữa
+	_ = assistTake(r.cfg, &tgIncoming{MessageID: 2, Text: "ok", From: user("42"), Chat: tgChat{ID: json.RawMessage(`"42"`)}}, "ok", time.Now()) // hết bản nháp rồi: «ok» không gửi gì nữa
+	aiWG.Wait()
 	if toGroup() != 1 {
 		t.Error("gửi 2 lần")
 	}
@@ -197,7 +210,7 @@ func TestAssistSendGroup(t *testing.T) {
 	}
 	// «báo cáo xe»: anh xin số liệu cho mình. AI có đòi soạn tin gửi nhóm thì bot cũng bỏ
 	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Báo cáo tình hình xe hôm nay"}],"tra_loi":"Em soạn sẵn rồi, anh duyệt nhé."}`}
-	r.say("Báo cáo tình hình hôm nay")
+	r.say("xem báo cáo tình hình hôm nay")
 	if assistPending(time.Now()) != nil || toGroup() != 2 || strings.Contains(r.log(), "anh duyệt nhé") {
 		t.Error("anh không nhắc tới nhóm mà bot soạn tin gửi nhóm")
 	}

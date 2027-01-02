@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.147.1",
+		Fixed: []string{
+			"🤝 Thu hẹp trợ lý: chỉ vào việc khi câu anh nhắn có ý sai bảo rõ (gửi, nhắn, nhắc nhóm; bật, tắt, chạy, xem; dặn cách nói). Câu còn lại bot trả lời như trước bản 2.144.0: nhanh hơn, không tốn thêm lượt AI, ít hiểu sai.",
+			"Bỏ câu mẫu, nút 👍, /tl dung và /tl thu (thừa so với nhu cầu). Vẫn giữ nút 👎 và /tl sai để dạy trợ lý, cùng các điều dặn cách nói.",
+		},
+	},
 	{Ver: "2.147.0",
 		New: []string{
 			"🗣 Bot tự chỉnh cách nói theo lời anh: nhắn riêng «giảm tiếng Huế lại», «nói ngắn thôi», «bớt biểu tượng»… bot đọc lại thành 1 điều dặn, bấm ✅ Nhớ là bot làm theo trong mọi câu trả lời, cả trong nhóm, không cần cài bản mới.",

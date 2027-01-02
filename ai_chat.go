@@ -201,7 +201,7 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 	if !ok {
 		return false
 	}
-	// 🤝 chat riêng chủ app: mọi câu chữ đều qua trợ lý đọc ý trước; không có việc gì để làm thì nó trả về đây (maybeAIPlain)
+	// 🤝 chat riêng chủ app: câu có ý sai bảo (gửi nhóm, bật tắt, dặn cách nói) thì qua trợ lý đọc ý; không có việc gì để làm thì nó trả về đây (maybeAIPlain)
 	if assist && !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) && chatID == cfg.TelegramPersonal &&
 		len(m.Photo) == 0 && m.Document == nil && !taskIntent(q) && !isTeach(q) && !xeForMe(cfg, q, now) && assistTake(cfg, m, q, now) {
 		return true

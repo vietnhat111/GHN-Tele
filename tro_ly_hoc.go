@@ -3,9 +3,9 @@ package main
 // 🧠 Dạy trợ lý bằng phản hồi (2.145.0). Không chỉnh «bộ não» AI, chỉ thêm trí nhớ chủ app đã duyệt (troly.json):
 //   - Bài đã dạy: bấm 👎 dưới câu trợ lý trả lời (hoặc gõ /tl sai) → bot hỏi «đúng ra em phải làm gì» → chủ app nhắn
 //     1 câu → bot đọc lại bài, bấm ✅ mới nhớ. Các bài này đi kèm mỗi lượt đọc ý ([ANH ĐÃ DẠY]).
-//   - Câu mẫu: bấm 👍 (hoặc /tl dung) → nhớ «câu này làm vậy là đúng». /tl thu cho AI thật đọc lại mọi câu mẫu,
-//     báo câu nào giờ hiểu khác đi, để biết sau mỗi lần sửa bot khôn lên hay dở đi. Chạy thử không làm việc gì thật.
-// Câu có số điện thoại thì không ghi. Lõi thuần: assistSig, assistIdle, assistGrade, assistLessonText, assistBookText.
+//   - Điều dặn cách nói (2.147.0): «giảm tiếng Huế lại» → 1 câu dặn, bấm ✅ thì đi kèm mọi câu trả lời của AI.
+//   (2.147.1: bỏ câu mẫu, 👍 và /tl thu — thừa so với nhu cầu 1 người dùng.)
+// Câu có số điện thoại thì không ghi. Lõi thuần: assistSig, assistIdle, assistLessonText, assistBookText, styleText, toneOf.
 
 import (
 	"encoding/json"
@@ -36,15 +36,9 @@ type assistLesson struct {
 	Do string `json:"do"`
 }
 
-type assistSample struct {
-	Q   string `json:"q"`
-	Sig string `json:"sig"`
-}
-
 type assistBook struct {
 	Lessons []assistLesson `json:"lessons,omitempty"`
 	Rules   []string       `json:"rules,omitempty"` // điều dặn về cách nói, đi kèm mọi câu trả lời của AI
-	Samples []assistSample `json:"samples,omitempty"`
 }
 
 var (
@@ -66,7 +60,7 @@ func bookLoadLocked() {
 }
 
 func (b assistBook) clone() assistBook {
-	return assistBook{Lessons: append([]assistLesson(nil), b.Lessons...), Samples: append([]assistSample(nil), b.Samples...), Rules: append([]string(nil), b.Rules...)}
+	return assistBook{Lessons: append([]assistLesson(nil), b.Lessons...), Rules: append([]string(nil), b.Rules...)}
 }
 
 // assistBookGet: bản chép sổ dạy trợ lý.
@@ -101,9 +95,8 @@ func sameAsk(a, b string) bool {
 	return norm(a) == norm(b)
 }
 
-// addLesson / addSample: thuần — thêm (cùng câu thì thay), đầy thì bỏ cái cũ nhất. Bài mới dạy thì câu mẫu cũ của câu đó bỏ.
+// addLesson: thuần — thêm (cùng câu thì thay), đầy thì bỏ bài cũ nhất.
 func (b *assistBook) addLesson(l assistLesson) {
-	b.dropSample(l.Q)
 	for i := range b.Lessons {
 		if sameAsk(b.Lessons[i].Q, l.Q) {
 			b.Lessons[i] = l
@@ -154,23 +147,6 @@ func styleText(rules []string) string {
 // styleNote: các điều chủ app đã dặn về cách nói (rỗng nếu chưa dặn gì).
 func styleNote() string { return styleText(assistBookGet().Rules) }
 
-func (b *assistBook) addSample(s assistSample) {
-	b.dropSample(s.Q)
-	if b.Samples = append(b.Samples, s); len(b.Samples) > assistSamplesMax {
-		b.Samples = b.Samples[len(b.Samples)-assistSamplesMax:]
-	}
-}
-
-func (b *assistBook) dropSample(q string) {
-	keep := b.Samples[:0:0]
-	for _, s := range b.Samples {
-		if !sameAsk(s.Q, q) {
-			keep = append(keep, s)
-		}
-	}
-	b.Samples = keep
-}
-
 // assistIdle: thuần — AI không bảo làm gì (chỉ nhận câu trả lời của trợ lý khi nó đã tự đi xem số liệu).
 func assistIdle(p assistPlan, looked bool) bool {
 	return len(p.Steps) == 0 && (p.Say == "" || !looked)
@@ -199,16 +175,6 @@ func assistSig(p assistPlan, looked bool) string {
 	return sig
 }
 
-// assistGrade: thuần — lượt đọc ý đầu tiên của AI có còn khớp câu mẫu không. Câu mẫu cần xem số liệu: AI đòi xem là đạt
-// (chạy thử không đi xem thật nên không so được phần sau).
-func assistGrade(want string, first assistPlan) (got string, ok bool) {
-	if len(first.Look) > 0 {
-		return assistSigLook + "…", strings.HasPrefix(want, assistSigLook)
-	}
-	got = assistSig(first, false)
-	return got, got == strings.TrimPrefix(want, assistSigLook) && want != assistSigLook+assistSigSay
-}
-
 // assistLessonText: thuần — phần [ANH ĐÃ DẠY] đưa vào mỗi lượt đọc ý.
 func assistLessonText(ls []assistLesson) string {
 	if len(ls) == 0 {
@@ -232,7 +198,7 @@ func assistSigVi(sig string) string {
 // assistBookText: thuần — /tl.
 func assistBookText(b assistBook) string {
 	var s strings.Builder
-	s.WriteString(fmt.Sprintf("🧠 <b>DẠY TRỢ LÝ</b>\nĐiều dặn cách nói: <b>%d</b> · Bài đã dạy: <b>%d</b> · Câu mẫu: <b>%d</b>\n", len(b.Rules), len(b.Lessons), len(b.Samples)))
+	s.WriteString(fmt.Sprintf("🧠 <b>DẠY TRỢ LÝ</b>\nĐiều dặn cách nói: <b>%d</b> · Bài đã dạy: <b>%d</b>\n", len(b.Rules), len(b.Lessons)))
 	for i, r := range b.Rules {
 		s.WriteString(fmt.Sprintf("\n<b>D%d.</b> %s", i+1, esc(r)))
 	}
@@ -242,8 +208,8 @@ func assistBookText(b assistBook) string {
 	for i, l := range b.Lessons {
 		s.WriteString(fmt.Sprintf("\n<b>%d.</b> «%s» → %s", i+1, esc(clip(l.Q, 80)), esc(clip(l.Do, 120))))
 	}
-	s.WriteString("\n\n<i>Trợ lý hiểu sai: bấm 👎 dưới câu nó trả lời, hoặc gõ /tl sai ngay sau câu đó. Hiểu đúng: 👍 hoặc /tl dung.\n" +
-		"Muốn bot đổi cách nói, anh cứ nhắn riêng: «giảm tiếng Huế lại», «nói ngắn thôi»…\n/tl bo 2: bỏ bài số 2 · /tl bo d1: bỏ điều dặn D1 · /tl thu: cho AI đọc lại các câu mẫu xem còn hiểu đúng không.</i>")
+	s.WriteString("\n\n<i>Trợ lý hiểu sai: bấm 👎 dưới câu nó trả lời, hoặc gõ /tl sai ngay sau câu đó.\n" +
+		"Muốn bot đổi cách nói, anh cứ nhắn riêng: «giảm tiếng Huế lại», «nói ngắn thôi»…\n/tl bo 2: bỏ bài số 2 · /tl bo d1: bỏ điều dặn D1.</i>")
 	return s.String()
 }
 
@@ -296,21 +262,12 @@ func assistTurnOf(id int) (assistTurnRec, bool) {
 	return assistTurnRec{}, false
 }
 
-// assistVoteKeys: nút 👍 👎 dưới câu trợ lý trả lời.
+// assistVoteKeys: nút 👎 dưới câu trợ lý trả lời.
 func assistVoteKeys(turn int) map[string]interface{} {
 	if turn == 0 {
 		return nil
 	}
-	return kb([]btn{{"👍", fmt.Sprintf("%sup:%d", assistPrefix, turn)}, {"👎", fmt.Sprintf("%sdn:%d", assistPrefix, turn)}})
-}
-
-// assistGood: chủ app bảo câu này làm vậy là đúng → thành câu mẫu.
-func assistGood(r assistTurnRec) string {
-	if err := assistBookEdit(func(b *assistBook) { b.addSample(assistSample{Q: r.q, Sig: r.sig}) }); err != nil {
-		logf("[trợ lý] Ghi câu mẫu lỗi: %v", err)
-		return "Em chưa ghi được, anh thử lại giúp em."
-	}
-	return "👍 Em nhớ: câu này làm vậy là đúng."
+	return kb([]btn{{"👎 Em hiểu sai", fmt.Sprintf("%sdn:%d", assistPrefix, turn)}})
 }
 
 // assistBad: chủ app bảo câu này trợ lý hiểu sai → hỏi lại cách làm đúng.
@@ -381,14 +338,10 @@ func assistRuleOffer(cfg Config, t chatTarget, replyTo int, rule string) {
 func assistLearnCallback(cfg Config, cb *tgCallback, kind string, id int, answer func(string), now time.Time) {
 	t := chatTarget{chat: rawIDString(cb.Message.Chat.ID), thread: cb.Message.MessageThreadID}
 	switch kind {
-	case "up", "dn":
+	case "dn":
 		r, ok := assistTurnOf(id)
 		if !ok || id == 0 {
 			answer("Câu này cũ quá em không còn nhớ, anh thử với câu mới giúp em.")
-			return
-		}
-		if kind == "up" {
-			answer(assistGood(r))
 			return
 		}
 		answer("")
@@ -449,15 +402,11 @@ func assistCommand(cfg Config, t chatTarget, args []string, now time.Time) {
 	switch sub {
 	case "":
 		say(assistBookText(assistBookGet()))
-	case "sai", "dung":
-		r, ok := assistTurnOf(0)
-		switch {
-		case !ok:
-			say("Em chưa xử lý câu nào từ lúc bật app. Anh nhắn thử 1 câu rồi gõ lại giúp em.")
-		case sub == "dung":
-			say(assistGood(r) + "\n«" + esc(clip(r.q, 120)) + "» → <i>" + esc(assistSigVi(r.sig)) + "</i>")
-		default:
+	case "sai":
+		if r, ok := assistTurnOf(0); ok {
 			assistBad(cfg, t, r, now)
+		} else {
+			say("Em chưa xử lý việc nào từ lúc bật app. Anh nhắn thử 1 câu rồi gõ lại giúp em.")
 		}
 	case "bo", "xoa":
 		n := 0
@@ -494,48 +443,7 @@ func assistCommand(cfg Config, t chatTarget, args []string, now time.Time) {
 			return
 		}
 		say(fmt.Sprintf("🗑 Em đã bỏ bài số %d.", n))
-	case "thu":
-		samples := assistBookGet().Samples
-		if len(samples) == 0 {
-			say("Chưa có câu mẫu nào. Trợ lý làm đúng câu nào anh bấm 👍 (hoặc gõ /tl dung) để em giữ làm câu mẫu.")
-			return
-		}
-		if !assistEval.TryLock() {
-			say("Em đang chạy thử dở, anh chờ chút.")
-			return
-		}
-		say(fmt.Sprintf("🧪 Em cho AI đọc lại %d câu mẫu, không làm việc gì thật. Xong em báo.", len(samples)))
-		aiWG.Add(1)
-		safeGo("trợ lý chạy thử", func() {
-			defer aiWG.Done()
-			defer assistEval.Unlock()
-			say(assistEvalRun(freshCfg(cfg), samples, time.Now()))
-		})
 	default:
 		say(assistBookText(assistBookGet()))
 	}
-}
-
-// assistEvalRun: cho AI thật đọc lại từng câu mẫu (1 lượt, không xem số liệu, không làm gì), báo câu nào hiểu khác đi.
-func assistEvalRun(cfg Config, samples []assistSample, now time.Time) string {
-	menu, data, lessons := assistMenu(), assistData(cfg, now), assistLessonText(assistBookGet().Lessons)
-	pass, bad := 0, []string{}
-	for _, s := range samples {
-		got, ok := "AI không trả lời được", false
-		if ans, err := assistAI(cfg, assistPrompt(menu, data, lessons, nil, "", "", s.Q, now), now); err == nil {
-			if p, parsed := assistParse(ans); parsed {
-				got, ok = assistGrade(s.Sig, p)
-			}
-		}
-		if ok {
-			pass++
-			continue
-		}
-		bad = append(bad, "• «"+esc(clip(s.Q, 80))+"»\n   mẫu: "+esc(assistSigVi(s.Sig))+"\n   giờ: "+esc(assistSigVi(got)))
-	}
-	head := fmt.Sprintf("🧪 <b>CHẠY THỬ TRỢ LÝ</b>\nHiểu đúng <b>%d/%d</b> câu mẫu.", pass, len(samples))
-	if len(bad) == 0 {
-		return head + " Ổn hết anh."
-	}
-	return head + "\n\n<b>Hiểu khác đi:</b>\n" + clip(strings.Join(bad, "\n"), 3000) + "\n\n<i>Câu nào giờ mới đúng thì anh nhắn lại câu đó rồi bấm 👍 để thay mẫu.</i>"
 }
