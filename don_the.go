@@ -294,10 +294,13 @@ func donTeamCallback(cfg Config, cb *tgCallback, answer func(string), now time.T
 			defer aiWG.Done()
 			tel, why := donTel(freshCfg(cfg), c.code, who, name, owner, now)
 			if why != "" {
-				telPopup(cfg, cb.ID, "⚠️ "+why+"\nĐơn "+c.code)
+				telPopup(cfg, cb.ID, "⚠️ "+why+"\n\n📦 "+c.code)
 				return
 			}
-			telPopup(cfg, cb.ID, "📞 "+telShow(tel)+"\nĐơn "+c.code)
+			c.mu.Lock()
+			d := c.d
+			c.mu.Unlock()
+			telPopup(cfg, cb.ID, telCard(tel, c.code, d))
 		})
 	default:
 		answer("")
@@ -387,6 +390,24 @@ func telPopup(cfg Config, id, text string) {
 	if err := tgCall(cfg.TelegramToken, "answerCallbackQuery", map[string]interface{}{"callback_query_id": id, "text": text, "show_alert": true}); err != nil {
 		logf("[khach] Không mở được bảng nổi: %v", err)
 	}
+}
+
+const telPopupMax = 200 // Telegram cắt bảng nổi ở 200 ký tự
+
+// telCard: thuần — chữ trong bảng nổi xem số: số ở trên cùng cho dễ đọc, dưới là đơn nào, đang ở bước nào, thu bao nhiêu.
+// Bảng nổi là chữ trơn, không in đậm hay bấm gọi được. Không có tên hay địa chỉ khách.
+func telCard(tel, code string, d *donInfo) string {
+	l := []string{"📞  " + telShow(tel), "", "📦 " + code}
+	if d != nil {
+		if d.Status != "" {
+			l[2] += " · " + donStatusVi(d.Status)
+		}
+		if n := donCollect(*d); n > 0 {
+			l = append(l, "💰 Thu "+vndVi(n))
+		}
+	}
+	l = append(l, "🔒 Chỉ mình thấy số này")
+	return clip(strings.Join(l, "\n"), telPopupMax)
 }
 
 // donTelWhy: thuần — vì sao không cho xem số khách của đơn này. "" = được.

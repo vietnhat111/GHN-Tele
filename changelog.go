@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.142.1",
+		Fixed: []string{
+			"📞 Bảng nổi xem số khách trình bày lại: số ở trên cùng, dưới là mã đơn kèm trạng thái, số tiền thu và dòng nhắc chỉ người bấm thấy.",
+		},
+	},
 	{Ver: "2.142.0",
 		New: []string{
 			"📦 Thẻ 1 mã đơn giờ một kiểu cho mọi trường hợp: dòng đầu là mã và trạng thái, rồi tuyến, cân nặng, cuối cùng mới là kết quả in (đã in cho ai, mấy tờ). Chưa tra đơn thẻ cũng mở đầu bằng 📦 mã.",

@@ -342,3 +342,14 @@ func TestCardOneShape(t *testing.T) {
 		t.Error(first(k))
 	}
 }
+
+func TestTelCard(t *testing.T) {
+	d := donInfo{Code: "GRLTST01", Status: "delivering", DeliverID: "111", ReceiverPay: 300000}
+	got := telCard("84900000001", "GRLTST01", &d)
+	if !strings.HasPrefix(got, "📞  0900 000 001\n\n📦 GRLTST01 · Đang giao\n") || !strings.HasSuffix(got, "\n🔒 Chỉ mình thấy số này") || len([]rune(got)) > telPopupMax {
+		t.Errorf("%q", got)
+	}
+	if s := telCard("0900000001", "GRLTST01", nil); s != "📞  0900 000 001\n\n📦 GRLTST01\n🔒 Chỉ mình thấy số này" {
+		t.Errorf("%q", s)
+	}
+}
