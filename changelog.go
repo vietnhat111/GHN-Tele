@@ -22,9 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
-	{Ver: "2.140.4",
+	{Ver: "2.140.5",
 		Fixed: []string{
-			"📍 Xe ở đâu: khi không có vị trí, bot ghi rõ lý do vào nhật ký (GHN không có định vị của xe, GHN trả lời lạ, hay có dòng mà thiếu toạ độ). Xem bằng /nhatky vị trí. GHN trả lời lạ thì tin cũng ghi rõ thay vì «chưa có vị trí».",
+			"📍 Xe ở đâu: bot đọc được thêm các kiểu GHN có thể trả vị trí (1 dòng đơn thay vì danh sách, tên mục lat / lng, toạ độ viết dạng chữ, toạ độ nằm trong mục con).",
+			"📍 Khi không có vị trí, bot ghi rõ lý do vào nhật ký (GHN không có định vị của xe, GHN trả lời lạ, dữ liệu dạng lạ, hay có dòng mà thiếu toạ độ). Xem bằng /nhatky vị trí. GHN trả lời lạ thì tin cũng ghi rõ thay vì «chưa có vị trí».",
 		},
 	},
 	{Ver: "2.140.3",

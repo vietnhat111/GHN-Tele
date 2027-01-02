@@ -13,7 +13,9 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,28 +63,101 @@ func fetchVehiclePos(c Config, plate string, now time.Time) (p carPos, err error
 		return p, fmt.Errorf("GHN trả lời lạ (http %d)", code)
 	}
 	var r struct {
-		Status  string                       `json:"status"`
-		Message string                       `json:"message"`
-		Data    []map[string]json.RawMessage `json:"data"`
+		Status  string          `json:"status"`
+		Message string          `json:"message"`
+		Data    json.RawMessage `json:"data"`
 	}
-	if err := json.Unmarshal(data, &r); err != nil || r.Status != "OK" || len(r.Data) == 0 {
-		logf("[xe] Vị trí %s: GHN không trả dòng nào (%s)", plate, carWhy(err, r.Status, r.Message, len(data)))
+	err = json.Unmarshal(data, &r)
+	rows, shaped := carRows(r.Data)
+	if err != nil || r.Status != "OK" || len(rows) == 0 {
+		why := carWhy(err, r.Status, r.Message, len(data))
+		if err == nil && r.Status == "OK" && !shaped { // có dữ liệu mà không phải dạng bot biết đọc
+			why = "dữ liệu dạng lạ: " + carPeek(r.Data)
+		}
+		logf("[xe] Vị trí %s: GHN không trả dòng nào (%s)", plate, why)
 		return p, nil
 	}
 	carFieldsOnce.Do(func() {
 		var keys []string
-		for k := range r.Data[0] {
+		for k := range rows[0] {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
 		logf("[xe] Vị trí xe GHN trả có các mục: %s", strings.Join(keys, ", "))
 	})
-	_ = json.Unmarshal(r.Data[0]["latitude"], &p.Lat)
-	_ = json.Unmarshal(r.Data[0]["longitude"], &p.Lng)
-	if p.OK = p.Lat != 0 || p.Lng != 0; !p.OK {
-		logf("[xe] Vị trí %s: GHN có trả 1 dòng nhưng không có toạ độ (%s)", plate, carRow(r.Data[0]))
+	if p.Lat, p.Lng, p.OK = carCoords(rows[0]); !p.OK {
+		logf("[xe] Vị trí %s: GHN có trả 1 dòng nhưng không có toạ độ (%s)", plate, carRow(rows[0]))
 	}
 	return p, nil
+}
+
+const carPeekMax = 200 // ghi tối đa ngần này ký tự của dữ liệu dạng lạ
+
+// carRows: thuần — GHN trả «data» là danh sách dòng hoặc 1 dòng đơn. shaped=false: không phải cả hai (hoặc trống).
+func carRows(data json.RawMessage) (rows []map[string]json.RawMessage, shaped bool) {
+	if json.Unmarshal(data, &rows) == nil {
+		return rows, true
+	}
+	var one map[string]json.RawMessage
+	if json.Unmarshal(data, &one) == nil && one != nil {
+		return []map[string]json.RawMessage{one}, true
+	}
+	return nil, false
+}
+
+func carPeek(data json.RawMessage) string {
+	r := []rune(string(data))
+	return string(r[:min(len(r), carPeekMax)])
+}
+
+var (
+	carLatKeys = []string{"latitude", "lat"}
+	carLngKeys = []string{"longitude", "lng", "long", "lon"}
+)
+
+// carCoords: thuần — toạ độ trong 1 dòng: tên mục viết hoa thường đều nhận, số hay chữ số đều nhận,
+// nằm ngay trong dòng hoặc trong 1 mục con (vd «location»).
+func carCoords(row map[string]json.RawMessage) (lat, lng float64, ok bool) {
+	if lat, lng, ok = carPair(row); ok {
+		return
+	}
+	for _, v := range row {
+		var sub map[string]json.RawMessage
+		if json.Unmarshal(v, &sub) == nil && sub != nil {
+			if lat, lng, ok = carPair(sub); ok {
+				return
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+func carPair(row map[string]json.RawMessage) (lat, lng float64, ok bool) {
+	pick := func(names []string) float64 {
+		for k, v := range row {
+			if slices.Contains(names, strings.ToLower(k)) {
+				if n := carNum(v); n != 0 {
+					return n
+				}
+			}
+		}
+		return 0
+	}
+	lat, lng = pick(carLatKeys), pick(carLngKeys)
+	return lat, lng, lat != 0 || lng != 0
+}
+
+// carNum: 16.46 hoặc "16.46".
+func carNum(v json.RawMessage) float64 {
+	var n float64
+	if json.Unmarshal(v, &n) == nil {
+		return n
+	}
+	var s string
+	if json.Unmarshal(v, &s) == nil {
+		n, _ = strconv.ParseFloat(strings.TrimSpace(s), 64)
+	}
+	return n
 }
 
 // carSaid: thuần — lời nhắn GHN kèm theo, cắt ngắn.
@@ -114,7 +189,7 @@ func carRow(row map[string]json.RawMessage) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	return fmt.Sprintf("các mục: %s · latitude=%s longitude=%s", strings.Join(keys, ", "), string(row["latitude"]), string(row["longitude"]))
+	return "các mục: " + strings.Join(keys, ", ")
 }
 
 var (

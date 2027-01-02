@@ -201,7 +201,20 @@ func TestCarNoPositionReasons(t *testing.T) {
 	if s := carWhy(nil, "FAIL", "x", 20); !strings.Contains(s, `"FAIL"`) {
 		t.Error(s)
 	}
-	if s := carRow(map[string]json.RawMessage{"latitude": json.RawMessage("0"), "b": nil, "a": nil}); !strings.HasPrefix(s, "các mục: a, b, latitude") {
+	for raw, want := range map[string][2]float64{
+		`{"status":"OK","data":{"latitude":16.46,"longitude":107.59}}`:                 {16.46, 107.59},
+		`{"status":"OK","data":[{"lat":"16.46","lng":"107.59"}]}`:                      {16.46, 107.59},
+		`{"status":"OK","data":[{"Latitude":16.46,"Longitude":107.59}]}`:               {16.46, 107.59},
+		`{"status":"OK","data":[{"plate":"x","location":{"lat":16.46,"lon":107.59}}]}`: {16.46, 107.59},
+		`{"status":"OK","data":"chuỗi lạ"}`:                                            {0, 0},
+		`{"status":"OK","data":null}`:                                                  {0, 0},
+	} {
+		reply, code = raw, 200
+		if p, err := fetchVehiclePos(cfg, "75C-000.00", time.Now()); err != nil || p.Lat != want[0] || p.Lng != want[1] || p.OK != (want[0] != 0) {
+			t.Errorf("%s → %+v %v", raw, p, err)
+		}
+	}
+	if s := carRow(map[string]json.RawMessage{"latitude": json.RawMessage("0"), "b": nil, "a": nil}); s != "các mục: a, b, latitude" {
 		t.Error(s)
 	}
 	if carSaid([]byte(`{"message":"Hệ thống bận"}`)) != " — GHN: Hệ thống bận" || carSaid([]byte("x")) != "" {
