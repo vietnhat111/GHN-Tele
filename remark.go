@@ -75,13 +75,67 @@ func recentRemarks(past []dayTotals) []string {
 	return out
 }
 
-func remarkPrompt(facts string, avoid, samples []string) string {
+// Mỗi tối đổi cách mở và cách chốt (2.149.4): trước đây khuôn cố định «nhận xét + câu chốt lúc sắp về» nên tối nào
+// cũng ra kiểu «hàng kềnh… thôi về ăn gì nóng». Số cách mở và cách chốt nguyên tố cùng nhau: 28 tối mới lặp 1 cặp.
+var (
+	remarkOpens = []string{
+		"Mở đầu bằng chuyện LẠ NHẤT của hôm nay so với mọi bữa, nói thẳng vào.",
+		"Mở đầu bằng một tiếng cảm thán ngắn kiểu người Huế (Chà, Ủa, Rứa là) rồi vào chuyện.",
+		"Mở đầu với chủ ngữ là cả nhóm hoặc anh em, nói hôm nay cả nhóm đã trải qua chuyện gì.",
+		"Mở đầu bằng thời điểm đáng nhớ nhất trong ngày (ca nào, lúc nào) nếu dữ kiện có chia theo ca; không có thì mở bằng cảm giác chung của cả ngày.",
+	}
+	remarkCloses = []string{
+		"Chốt bằng một câu ngó sang ngày mai (chưa biết nặng nhẹ, cứ để mai tính), không chúc nghỉ.",
+		"Chốt bằng một câu trêu nhẹ cả nhóm, không nhắm vào ai.",
+		"Chốt bằng một câu hỏi vui ném cho cả nhóm.",
+		"Chốt bằng một lời ghi nhận cụ thể cho việc khó nhất trong dữ kiện hôm nay.",
+		"Chốt bằng chuyện đời thường lúc tan ca.",
+		"Chỉ viết MỘT câu dài vừa phải, gói cả nhận xét lẫn thái độ, không có câu chốt riêng.",
+		"Chốt bằng một nhận xét tỉnh queo, nói ít mà buồn cười.",
+	}
+)
+
+// remarkFrame: thuần — cách mở và cách chốt của lượt viết này. turn đổi theo ngày và theo số câu đã bỏ.
+func remarkFrame(turn int) (open, closing string) {
+	turn = max(turn, 0)
+	return remarkOpens[turn%len(remarkOpens)], remarkCloses[turn%len(remarkCloses)]
+}
+
+// remarkThemes: ý hay bị lặp → lời dặn khi ý đó vừa được dùng.
+var remarkThemes = []struct {
+	words []string // đã bỏ dấu
+	ban   string
+}{
+	{[]string{"com nong", "chao", " hup ", "an mieng", "bua toi", "an com", "bat bun", "ve nha"}, "chuyện ăn uống hay về nhà ăn gì"},
+	{[]string{"kenh"}, "lấy hàng cồng kềnh làm ý chính (dữ kiện còn chuyện khác: số xe, nhịp các ca, so với hôm qua, ngày trong tuần, thời tiết)"},
+	{[]string{"mot luot", "ap ve", "don ve", "don dap"}, "chuyện xe về dồn một lượt"},
+}
+
+// remarkWorn: thuần — các ý vừa dùng ở câu gần nhất, hoặc đã dùng từ 2 lần trong mấy câu gần đây.
+func remarkWorn(avoid []string) (out []string) {
+	for _, th := range remarkThemes {
+		n, latest := 0, false
+		for i, a := range avoid {
+			if hasAnyFold(" "+foldVi(a)+" ", th.words...) {
+				n++
+				latest = latest || i == 0
+			}
+		}
+		if latest || n >= 2 {
+			out = append(out, th.ban)
+		}
+	}
+	return out
+}
+
+func remarkPrompt(facts string, avoid, samples []string, turn int) string {
+	open, closing := remarkFrame(turn)
 	p := "[HÔM NAY Ở KHO — bảng số đã hiện ngay phía trên lời bình, anh em đọc rồi]\n" + facts +
-		"\nViết lời bình cuối ngày, 2 câu, tổng cộng 20–40 chữ.\n" +
+		"\nViết lời bình cuối ngày, 1–2 câu, tổng cộng 20–40 chữ.\n" +
 		"CÓ HỒN là: đọc lên nghe được giọng một người đã đứng ở kho cả ngày, không phải máy đọc số. " +
 		"Câu đầu: MỘT nhận xét riêng của hôm nay, có thái độ — thấy thương, thấy nhẹ người, ngạc nhiên, hay trêu nhẹ cả nhóm. " +
 		"Nói NHỊP của ngày (sáng dồn chiều thưa, cả ngày êm rồi tối ập về, hàng kềnh đi đâu cũng vướng…) thay vì đọc số. " +
-		"Câu sau: một câu chốt đời thường, ấm hoặc hóm, tự nhiên như nhắn trong nhóm lúc sắp về.\n" +
+		"CÁCH VIẾT TỐI NAY (mỗi tối một kiểu, làm đúng kiểu này): " + open + " " + closing + "\n" +
 		"Trước khi trả lời, nghĩ thầm 4 câu theo 4 hướng khác nhau (thương, hóm, nhẹ nhõm, ngó sang ngày mai), chọn câu nghe thật nhất; chỉ xuất ra câu đã chọn.\n" +
 		"Kho ở Huế: được pha một hai chữ Huế (chừ, hí, chi, bữa ni) khi thật tự nhiên, không ép. «chừ» nghĩa là «bây giờ», đặt đầu câu hoặc trước động từ (chừ về thôi); không để cuối câu («mỏi rồi chừ» là sai).\n" +
 		"Học GIỌNG của mấy câu này (của ngày khác — không chép ý, không chép chữ):\n" +
@@ -93,7 +147,10 @@ func remarkPrompt(facts string, avoid, samples []string) string {
 		"tả không gian, ánh đèn, hơi thở; văn thơ; giọng quảng cáo hay giọng sếp; chê trách hay nêu tên cá nhân; " +
 		"mở đầu bằng \"Dạ\" hay \"Hôm nay\"; ngoặc kép, **, gạch đầu dòng, viết tắt tiếng Anh; quá một biểu tượng cảm xúc."
 	if len(avoid) > 0 {
-		p += "\nMẤY BỮA TRƯỚC EM ĐÃ VIẾT (viết khác hẳn: khác cách mở đầu, khác câu chốt):\n- " + strings.Join(avoid, "\n- ")
+		p += "\nMẤY BỮA TRƯỚC EM ĐÃ VIẾT (viết khác hẳn: khác ý chính, khác cách mở đầu, khác câu chốt, không dùng lại hình ảnh nào trong đó):\n- " + strings.Join(avoid, "\n- ")
+	}
+	if worn := remarkWorn(avoid); len(worn) > 0 {
+		p += "\nÝ ĐÃ DÙNG NHIỀU MẤY BỮA NAY, lần này KHÔNG dùng: " + strings.Join(worn, "; ") + "."
 	}
 	return p
 }
@@ -107,7 +164,8 @@ func summaryRemark(cfg Config, facts string, avoid []string, now time.Time) stri
 func writeRemark(cfg Config, facts string, avoid []string, now time.Time) (text, who, why string) {
 	sys := tonePrompt(cfg) + "\n\nBạn là một người trong nhóm kho GHN ở Huế, đứng cùng anh em cả ngày, tinh ý, thương anh em và có duyên. " +
 		"Nhiệm vụ lúc này: viết lời bình cuối ngày gửi vào nhóm. Quy tắc trong yêu cầu bên dưới quan trọng hơn phần giọng điệu ở trên."
-	prompt := remarkPrompt(facts, avoid, remarkSamples(loadLiked()))
+	turn := now.YearDay() + len(avoid) // đổi theo ngày; bấm «Câu khác» thì avoid dài thêm 1 → đổi kiểu
+	prompt := remarkPrompt(facts, avoid, remarkSamples(loadLiked(), turn), turn)
 	patient := true
 	for try := 0; try < remarkTries; try++ {
 		var diag []string
@@ -126,7 +184,7 @@ func writeRemark(cfg Config, facts string, avoid []string, now time.Time) (text,
 			return clip(ans, 400), by, why
 		}
 		logf("[ai] Lời bình tổng kết của %s chưa đạt (%q) → viết lại", by, clip(ans, 80))
-		prompt += "\nLần trước bạn viết chưa đạt («" + clip(ans, 120) + "»): cụt quá, liệt kê số, viết tắt hoặc dùng câu sáo rỗng. Viết lại đủ 2 câu trọn vẹn, 20–40 chữ."
+		prompt += "\nLần trước bạn viết chưa đạt («" + clip(ans, 120) + "»): cụt quá, liệt kê số, viết tắt hoặc dùng câu sáo rỗng. Viết lại 1–2 câu trọn vẹn, 20–40 chữ."
 	}
 	return "", "", why
 }

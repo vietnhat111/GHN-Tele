@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.149.4",
+		Fixed: []string{
+			"💬 Lời bình cuối ngày bớt lặp: mỗi tối bot đổi cách mở đầu và cách chốt (28 tối mới quay lại 1 kiểu), câu mẫu xoay vòng, và ý nào vừa dùng mấy bữa (hàng cồng kềnh, về nhà ăn gì, xe về dồn) thì bot dặn AI tránh. Bấm «Câu khác» cũng đổi sang kiểu khác hẳn.",
+		}},
 	{Ver: "2.149.3",
 		Fixed: []string{
 			"📍 Bấm «Xe ở đâu» mà GHN không có định vị của xe đó: bot ghi ngay trong tin «GHN chưa có vị trí xe này» thay vì báo «GHN trả lời lạ (http 500)». Bấm dồn cũng chỉ hỏi GHN 1 lần mỗi 2 phút.",

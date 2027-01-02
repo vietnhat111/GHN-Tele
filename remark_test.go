@@ -33,14 +33,14 @@ func TestRecentRemarksInPrompt(t *testing.T) {
 	if len(r) != remarkAvoid || r[0] != "mới nhất" {
 		t.Fatal(r)
 	}
-	if p := remarkPrompt("X", r, remarkSamples(nil)); !strings.Contains(p, "- mới nhất") || strings.Contains(p, "cũ nhất") {
+	if p := remarkPrompt("X", r, remarkSamples(nil, 0), 0); !strings.Contains(p, "- mới nhất") || strings.Contains(p, "cũ nhất") {
 		t.Error("nhắc đúng mấy câu gần nhất")
 	}
-	if strings.Contains(remarkPrompt("X", nil, remarkSamples(nil)), "MẤY BỮA TRƯỚC") {
+	if strings.Contains(remarkPrompt("X", nil, remarkSamples(nil, 0), 0), "MẤY BỮA TRƯỚC") {
 		t.Error("chưa có câu cũ thì không nhắc")
 	}
 	// câu mẫu phải tự qua được bộ lọc
-	for _, l := range strings.Split(remarkPrompt("X", nil, remarkSamples(nil)), "\n") {
+	for _, l := range strings.Split(remarkPrompt("X", nil, remarkSamples(nil, 0), 0), "\n") {
 		if strings.HasPrefix(l, "- ") && !remarkOK(cleanRemark(l[2:])) {
 			t.Errorf("câu mẫu không đạt: %s", l)
 		}
@@ -180,7 +180,7 @@ func TestRemarkButtons(t *testing.T) {
 	if s := press("42", "42", remarkPrefix+"like:"+id); s != "Em nhớ giọng này rồi" || sent() != 1 || len(loadLiked()) != 1 || loadLiked()[0] != d.Text {
 		t.Fatalf("👍: %q %v", s, loadLiked())
 	}
-	if !strings.Contains(remarkPrompt("X", nil, remarkSamples(loadLiked())), "- "+d.Text) {
+	if !strings.Contains(remarkPrompt("X", nil, remarkSamples(loadLiked(), 0), 0), "- "+d.Text) {
 		t.Error("câu đã thích phải là câu mẫu")
 	}
 	remarkMu.Lock()
@@ -263,14 +263,25 @@ func TestLiked(t *testing.T) {
 	if l = addLiked(l, "câu 5"); len(l) != likedMax || l[0] != "câu 5" || l[1] != "câu 7" {
 		t.Fatal("mới nhất lên đầu, không trùng, giữ có hạn:", l)
 	}
-	if s := remarkSamples([]string{"a"}); len(s) != remarkSampleN || s[0] != "a" || s[1] != remarkDefaults[0] {
+	if s := remarkSamples([]string{"a"}, 0); len(s) != remarkSampleN || s[0] != "a" || s[1] != remarkDefaults[0] {
 		t.Error("thiếu thì bù câu viết sẵn:", s)
 	}
-	if s := remarkSamples(l); len(s) != likedMax {
+	if s := remarkSamples(l, 0); len(s) != remarkSampleN || s[0] != l[0] {
 		t.Error("đủ rồi thì chỉ dùng câu đã thích:", s)
 	}
-	if len(remarkDefaults) != 3 {
-		t.Error("câu viết sẵn bị sửa")
+	if a, b := remarkSamples(l, 0), remarkSamples(l, 1); a[0] == b[0] || remarkSamples(nil, 0)[0] == remarkSamples(nil, 1)[0] {
+		t.Error("mỗi lượt phải xoay sang câu mẫu khác")
+	}
+	for turn := -1; turn < 2*len(remarkDefaults); turn++ {
+		s := remarkSamples(nil, turn)
+		if len(s) != remarkSampleN || s[0] == s[1] || s[1] == s[2] || s[0] == s[2] {
+			t.Error("câu mẫu trùng hoặc thiếu:", turn, s)
+		}
+	}
+	for _, d := range remarkDefaults { // câu viết sẵn phải tự qua được bộ lọc
+		if !remarkOK(cleanRemark(d)) {
+			t.Error("câu viết sẵn không đạt:", d)
+		}
 	}
 	editLiked(func([]string) []string { return []string{"một", "hai", "ba"} })
 	if r, ok := likedCommand([]string{"mẫu"}); !ok || !strings.Contains(r, "2. <i>hai</i>") {
@@ -302,5 +313,44 @@ func TestRemarkNoDaNoChu(t *testing.T) {
 	}
 	if !remarkOK("Kềnh về cả đống mà cũng xong hết, chừ về làm tô bún bò cho lại sức nha anh em.") {
 		t.Error("«chừ về» đúng thì phải đạt")
+	}
+}
+
+// Mỗi tối một kiểu mở và chốt; ý vừa dùng thì dặn tránh.
+func TestRemarkVaries(t *testing.T) {
+	seen := map[string]bool{}
+	for turn := 0; turn < len(remarkOpens)*len(remarkCloses); turn++ {
+		o, c := remarkFrame(turn)
+		if !strings.Contains(remarkPrompt("X", nil, remarkSamples(nil, turn), turn), o+" "+c) {
+			t.Fatal("lời nhờ AI thiếu kiểu viết của lượt", turn)
+		}
+		seen[o+c] = true
+	}
+	if len(seen) != len(remarkOpens)*len(remarkCloses) {
+		t.Errorf("chỉ có %d cặp mở–chốt khác nhau", len(seen))
+	}
+	if o1, c1 := remarkFrame(5); func() bool { o2, c2 := remarkFrame(6); return o1 == o2 || c1 == c2 }() {
+		t.Error("2 lượt liền nhau phải khác cả cách mở lẫn cách chốt")
+	}
+	if o, _ := remarkFrame(-3); o != remarkOpens[0] {
+		t.Error("số âm không được làm hỏng")
+	}
+	last := "Đám hàng cồng kềnh chiếm gần hết chỗ. Thôi dọn dẹp rồi về nhà húp bát cháo nóng nha anh em."
+	worn := strings.Join(remarkWorn([]string{last}), "|")
+	if !strings.Contains(worn, "ăn uống") || !strings.Contains(worn, "cồng kềnh") || strings.Contains(worn, "dồn một lượt") {
+		t.Error("câu gần nhất:", worn)
+	}
+	old := []string{"Bữa ni êm ru.", "Cả ngày thong thả, tối xe về một lượt.", "Hàng kềnh nhiều ghê.", "Kềnh chi mà kềnh dữ rứa."}
+	if w := strings.Join(remarkWorn(old), "|"); !strings.Contains(w, "cồng kềnh") || strings.Contains(w, "ăn uống") || strings.Contains(w, "dồn một lượt") {
+		t.Error("dùng từ 2 lần mới tính, trừ câu gần nhất:", w)
+	}
+	if remarkWorn(nil) != nil || remarkWorn([]string{"Bữa ni êm ru, mai tính tiếp."}) != nil {
+		t.Error("không có ý lặp thì không dặn")
+	}
+	if p := remarkPrompt("X", []string{last}, remarkSamples(nil, 0), 0); !strings.Contains(p, "lần này KHÔNG dùng: chuyện ăn uống") {
+		t.Error(p)
+	}
+	if strings.Contains(remarkPrompt("X", []string{"Bữa ni êm ru."}, remarkSamples(nil, 0), 0), "Ý ĐÃ DÙNG NHIỀU") {
+		t.Error("không lặp thì không có dòng dặn")
 	}
 }
