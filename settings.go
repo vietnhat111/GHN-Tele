@@ -403,6 +403,10 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		remarkCallback(cfg, cb, answer, now)
 		return
 	}
+	if strings.HasPrefix(cb.Data, maPrefix) && cb.Message != nil { // 🔤 dạy dạng mã mới
+		maCallback(cfg, cb, answer)
+		return
+	}
 	if strings.HasPrefix(cb.Data, carPrefix) && cb.Message != nil { // 📍 xe đang ở đâu
 		carCallback(cfg, cb, answer, now)
 		return

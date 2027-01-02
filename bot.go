@@ -603,6 +603,14 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 		_ = sendTelegramAt(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, "🔑 Lệnh này bỏ rồi, bot không cần token đó nữa.", true)
 		return
 	}
+	if cmd == "ma" { // 🔤 dạy bot dạng mã đơn mới — chủ app
+		text, keys := "🔒 Chỉ chủ app dạy bot dạng mã mới.", map[string]interface{}(nil)
+		if owner {
+			text, keys = maCommand(args)
+		}
+		_, _, _ = sendParts(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, text, true, 0, keys)
+		return
+	}
 	if cmd == "khach" { // 👤 tên người nhận — chủ app, chat riêng
 		handleKhach(cfg, m, args, false)
 		return

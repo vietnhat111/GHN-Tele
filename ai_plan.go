@@ -97,7 +97,7 @@ func planParse(s string) (webPlan, bool) {
 }
 
 // shipRe: mã đơn GHN và mã vận đơn hãng khác. Viết chặt để không xoá nhầm «iPhone17», «COVID19».
-var shipRe = regexp.MustCompile(`\b(?:G[A-Z0-9]{7,9}|[A-Z]{2,6}\d{6,})(?:_\d+)?\b`)
+var shipRe = regexp.MustCompile(`\b(?:G[A-Z0-9]{7,9}|[A-Z]{2,6}\d{6,})(?:_[A-Za-z0-9]{1,4})?\b`)
 
 var phoneRe = regexp.MustCompile(`(?:\+?84|\b0)[\d .-]{8,12}\d\b`)
 

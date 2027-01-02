@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.141.0",
+		New: []string{
+			"🔤 Chủ app dạy bot dạng mã đơn mới của GHN mà không cần bản cập nhật: gõ /ma MÃ_MẪU (ví dụ /ma GRLTST01_PR), bot nói nó hiểu thế nào rồi hỏi lại bằng nút, bấm ✅ mới nhớ. Dạy được đuôi chữ như _PR và đầu mã mới. Xem, bỏ, đổi: /ma · /ma bo PR · /ma doi PR (bỏ đuôi khi hỏi GHN).",
+		},
+		Fixed: []string{
+			"Câu tìm trên mạng của trợ lý AI cũng xoá được mã đơn có đuôi chữ, không chỉ đuôi số.",
+		},
+	},
 	{Ver: "2.140.6",
 		Fixed: []string{
 			"🖨 Gửi nhiều mã đơn để in: xuống dòng, cách nhau bằng dấu cách, dấu phẩy, hay trộn cả hai đều hiện thẻ in. Trước đây 1 dòng có 2 mã thì bot không coi là danh sách và chuyển cho trợ lý AI trả lời. Câu nói thường có lẫn mã đơn vẫn không bị coi là lệnh in.",

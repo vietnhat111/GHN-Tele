@@ -3,6 +3,8 @@ package main
 // Nhận mã đơn GHN trong tin nhắn: một chỗ duy nhất cho danh sách in, câu nói thường, tra đơn và AI.
 // Các dạng gặp ở kho: GRLTST01, GYETST01 (GR, GY + 6) · VNGH + 11 số · ICT + 8 · NVS + 9 số · đuôi _1, _2… là số thứ tự kiện của đơn nhiều kiện.
 // GHN không nhận mã có đuôi: bỏ đuôi rồi gửi thì GHN trả tem của mọi kiện, y như in trên web.
+// 2.141.0: chủ app dạy thêm dạng mới không cần bản cập nhật (ma_hoc.go): đuôi chữ như _PR, đầu mã mới. Mọi hàm ở đây
+// soát trên «lõi» của mã (coreOf: đã bỏ đuôi), còn mã gửi GHN (codeSplit) giữ đuôi đã dạy trừ khi chủ app bảo bỏ.
 
 import (
 	"fmt"
@@ -31,8 +33,40 @@ var (
 	codePartRe = regexp.MustCompile(`^(.+)_([0-9]{1,2})$`)
 )
 
-// codeSplit: thuần — tách mã đơn và số thứ tự kiện (0 = không có đuôi).
+// codeSplit: mã để hỏi GHN và số thứ tự kiện (0 = không có đuôi số). Đuôi chữ đã dạy thì giữ, trừ khi được dặn bỏ.
 func codeSplit(code string) (base string, part int) {
+	if core, t := tailCut(code); t != nil {
+		if t.Strip {
+			return core, 0
+		}
+		return code, 0
+	}
+	return partSplit(code)
+}
+
+// coreOf: lõi của mã: bỏ đuôi chữ đã dạy hoặc đuôi số kiện. Soát dạng, độ dài đều trên lõi.
+func coreOf(code string) string {
+	if core, t := tailCut(code); t != nil {
+		return core
+	}
+	base, _ := partSplit(code)
+	return base
+}
+
+// codeShape: nhìn bề ngoài có thể là mã đơn: 6–16 chữ số và chữ, có thể kèm đuôi; hoặc đúng 1 dạng dài hơn đã dạy.
+func codeShape(c string) bool {
+	if core, t := tailCut(c); t != nil {
+		c = core
+	}
+	if intemCodeRe.MatchString(c) {
+		return true
+	}
+	f := formOf(c)
+	return f != nil && len(c) == f.Len && strings.Trim(c, letters+digits) == ""
+}
+
+// partSplit: thuần — tách mã đơn và số thứ tự kiện (0 = không có đuôi).
+func partSplit(code string) (base string, part int) {
 	if m := codePartRe.FindStringSubmatch(code); m != nil {
 		part, _ = strconv.Atoi(m[2])
 		return m[1], part
@@ -46,6 +80,11 @@ func formOf(base string) *codeForm {
 			return &codeForms[i]
 		}
 	}
+	for _, f := range maGet().Heads { // dạng chủ app dạy
+		if strings.HasPrefix(base, f.Head) {
+			return &f
+		}
+	}
 	return nil
 }
 
@@ -55,13 +94,14 @@ func formOf(base string) *codeForm {
 func orderCode(raw string, loose bool) string {
 	c := strings.ToUpper(raw)
 	base, _ := codeSplit(c)
-	if !intemCodeRe.MatchString(c) || !strings.ContainsAny(base, letters) {
+	core := coreOf(c)
+	if !codeShape(c) || !strings.ContainsAny(core, letters) {
 		return ""
 	}
-	if strings.ContainsAny(base, digits) {
+	if strings.ContainsAny(core, digits) {
 		return base
 	}
-	if len(base) == codeLen && (formOf(base) != nil && codeFault(base) == "" || loose && raw == c) {
+	if len(core) == codeLen && (formOf(core) != nil && codeFault(core) == "" || loose && raw == c) {
 		return base
 	}
 	return ""
@@ -69,7 +109,7 @@ func orderCode(raw string, loose bool) string {
 
 // codeFault: thuần — nhìn là biết mã sai ở đâu. Rỗng = đúng dạng, hoặc dạng lạ thì để GHN trả lời.
 func codeFault(raw string) string {
-	base, _ := codeSplit(strings.ToUpper(raw))
+	base := coreOf(strings.ToUpper(raw))
 	if len(base) > 0 && strings.Trim(base, letters+digits) != "" {
 		return "có ký tự lạ"
 	}
@@ -90,12 +130,12 @@ func codeFault(raw string) string {
 
 // codeSure: thuần — đúng một dạng đã biết, đủ độ dài. Dùng khi tin chỉ có 1 mã trơn: biển số, mã chuyến không lọt vào.
 func codeSure(code string) bool {
-	base, _ := codeSplit(code)
+	base := coreOf(code)
 	return formOf(base) != nil && codeFault(code) == ""
 }
 
 // codeDoubt: thuần — mã GR có ký tự ít khi gặp.
 func codeDoubt(code string) bool {
-	base, _ := codeSplit(code)
+	base := coreOf(code)
 	return strings.HasPrefix(base, codePrefix) && strings.ContainsAny(base, codeRare)
 }

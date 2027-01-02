@@ -57,7 +57,7 @@ const aiGroundRules = "ĐÚNG SỰ THẬT: giờ ca, giờ xe, số xe, số ki�
 	"gợi ý «/don MÃ» để tra, «/in MÃ» để xem tem. KHÔNG BAO GIỜ hứa «có cập nhật em sẽ báo», «em sẽ báo lại» — bot không tự theo dõi câu hỏi."
 
 var (
-	orderCodeRe = regexp.MustCompile(`\b[A-Za-z0-9]{6,16}(?:_[0-9]{1,2})?\b`)
+	orderCodeRe = regexp.MustCompile(`\b[A-Za-z0-9]{6,24}(?:_[A-Za-z0-9]{1,4})?\b`)
 	timeTokRe   = regexp.MustCompile(`^\d+[HP]\d*$`)
 )
 

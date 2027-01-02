@@ -203,7 +203,7 @@ func menuCallback(cfg Config, cb *tgCallback, answer func(string), now time.Time
 	act, ok := menuActs[id]
 	args := strings.Fields(act.Args)
 	if id == menuMore || id == photoAct {
-		args, ok = []string{code}, intemCodeRe.MatchString(code)
+		args, ok = []string{code}, codeShape(code)
 	}
 	switch {
 	case !ok:

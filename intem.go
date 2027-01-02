@@ -60,7 +60,7 @@ func intemArgs(args []string) (codes []string, again bool, err error) {
 	seen := map[string]bool{}
 	for _, t := range toks {
 		c := strings.ToUpper(strings.TrimSpace(t))
-		if !intemCodeRe.MatchString(c) {
+		if !codeShape(c) {
 			return nil, false, fmt.Errorf("mã «%s» không giống mã đơn GHN", clip(t, 20))
 		}
 		c, _ = codeSplit(c) // GHN không nhận đuôi số kiện
@@ -181,7 +181,7 @@ func intemReply(cfg Config, who intemWho, args []string, now time.Time) string {
 	if err != nil {
 		help := "🖨 " + esc(upFirst(err.Error())) + "\nXem tem: <code>/in GRL7TST3</code> hoặc <code>/in MÃ1 MÃ2 MÃ3</code>"
 		if who.print() && cfg.StationKey != "" {
-			help += "\nIn theo danh sách: gửi mỗi dòng 1 mã, tối đa " + fmt.Sprint(listMax) + " mã.\nXem mọi mục in: gõ /in"
+			help += "\nIn theo danh sách: gửi mỗi dòng 1 mã, tối đa " + fmt.Sprint(listMax) + " mã.\nXem mọi mục in: gõ /in\nGHN có dạng mã mới thì chủ app dạy bot: <code>/ma MÃ</code>"
 		}
 		return help
 	}
