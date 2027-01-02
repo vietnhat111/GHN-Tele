@@ -145,6 +145,9 @@ func recordChat(cfg Config, m *tgIncoming, now time.Time) {
 // maybeAI: tin gọi bot → trả lời bằng AI (chạy nền, không chặn vòng nghe lệnh).
 func maybeAI(cfg Config, m *tgIncoming, now time.Time) bool { return maybeAIWith(cfg, m, now, true) }
 
+// isTeach: câu dạy bot («dạy em nè: …») đã có đường riêng.
+func isTeach(q string) bool { _, teach := teachIntent(q); return teach }
+
 // maybeAIPlain: như maybeAI nhưng không hỏi trợ lý làm việc nữa (nó vừa xem rồi, không phải việc của nó).
 func maybeAIPlain(cfg Config, m *tgIncoming, now time.Time) bool {
 	return maybeAIWith(cfg, m, now, false)
@@ -188,9 +191,9 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 	if !ok {
 		return false
 	}
-	// 🤝 chat riêng chủ app: câu ra lệnh («chúc mừng năm mới bên nhóm đi em», «tắt xem số khách») → trợ lý làm việc
+	// 🤝 chat riêng chủ app: mọi câu chữ đều qua trợ lý đọc ý trước; không có việc gì để làm thì nó trả về đây (maybeAIPlain)
 	if assist && !viaExpect && force == "" && cfg.AIEnabled && isOwner(cfg, m.From) && chatID == cfg.TelegramPersonal &&
-		!taskIntent(q) && assistTake(cfg, m, q, now) {
+		len(m.Photo) == 0 && m.Document == nil && !taskIntent(q) && !isTeach(q) && assistTake(cfg, m, q, now) {
 		return true
 	}
 	t := chatTarget{chat: chatID, thread: m.MessageThreadID}

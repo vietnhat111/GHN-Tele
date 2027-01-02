@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.144.0",
+		New: []string{
+			"🤝 Trợ lý hiểu mọi câu anh nhắn riêng, không còn bộ lọc «câu nào mới là ra lệnh»: nói tắt, nói trống không, nói tiếp chuyện đang dở đều được.",
+			"🤝 Một câu làm được nhiều bước: «xem backlog, cái nào tồn quá 48h thì nhắc nhóm» → bot tự lấy backlog, tự soạn tin gửi nhóm. Bot tự xem được backlog, trạng thái đơn, tra web, nhịp xe trước khi làm.",
+			"🤝 Dùng được gần hết lệnh của bot bằng lời và chạy thẳng, không hỏi lại. Nhớ 30 câu gần nhất của cuộc trò chuyện. Nhắn «ok» để gửi bản nháp không còn giới hạn 3 phút.",
+			"Vẫn giữ: tin gửi nhóm phải qua anh duyệt; tên, số điện thoại khách không đưa cho AI và không vào nhóm; bot chỉ đọc trên GHN; lệnh cần PIN, cài bản mới, sao lưu, khoá bí mật anh tự gõ.",
+		},
+	},
 	{Ver: "2.143.0",
 		New: []string{
 			"🤝 Trợ lý làm việc trong chat riêng của chủ app: anh nói bằng lời thường, bot hiểu ý rồi làm. «Chúc mừng năm mới mọi người bên nhóm đi em» → bot đưa bản nháp, bấm ✅ Gửi nhóm (hoặc nhắn «ok») mới gửi; nhắn «ngắn lại», «thêm lời cảm ơn» để sửa bản nháp.",

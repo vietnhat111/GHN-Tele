@@ -8,19 +8,9 @@ import (
 	"time"
 )
 
-func TestAssistIntent(t *testing.T) {
-	for q, want := range map[string]bool{
-		"Chúc mừng năm mới mọi người bên nhóm đi em": true, "gửi bên nhóm": true, "nhắc anh em dọn kho giúp anh": true,
-		"báo nhóm mai nghỉ": true, "tắt xem số khách đi em": true, "bật tra đơn cho nhóm": true, "xem backlog": true,
-		"nhóm có mấy người?": false, "hôm nay mấy xe": false, "giá vàng hôm nay": false, "/backlog": false, "": false,
-		"anh em hôm nay mệt ghê": false, "xe QB tới chưa": false, "em ăn cơm chưa": false,
-	} {
-		if got := assistIntent(q, false); got != want {
-			t.Errorf("%q → %v", q, got)
-		}
-	}
-	if !assistIntent("ngắn lại chút", true) || assistIntent("/xe", true) || assistIntent(strings.Repeat("a ", 300), true) {
-		t.Error("đang có bản nháp")
+func TestAssistPure(t *testing.T) {
+	if !assistFits("hôm nay mấy xe") || assistFits("/xe") || assistFits("  ") || assistFits(strings.Repeat("a", assistInMax+1)) {
+		t.Error("assistFits")
 	}
 	for q, want := range map[string][2]bool{"ok": {true, false}, "Gửi đi em.": {true, false}, "OK gửi": {true, false}, "thôi": {false, true}, "Huỷ đi": {false, true},
 		"ok anh hiểu rồi": {false, false}, "ngắn lại": {false, false}, "gửi cho anh file": {false, false}} {
@@ -28,179 +18,222 @@ func TestAssistIntent(t *testing.T) {
 			t.Errorf("%q → %v %v", q, yes, no)
 		}
 	}
-}
-
-func TestAssistParseAndCmd(t *testing.T) {
-	if p, ok := assistParse(`ừ {"viec":"gui_nhom","noi_dung":" Chúc cả nhà năm mới vui! "} nhé`); !ok || p.Kind != assistSend || p.Text != "Chúc cả nhà năm mới vui!" {
+	p, ok := assistParse(`ừ {"xem":[" backlog ","","don GRLTST01","a","b","c"],"viec":[{"loai":"gui_nhom","noi_dung":" Chúc cả nhà vui! "},{"loai":"xoa_het"},{"loai":"lenh"},{"loai":"lenh","lenh":"/in so"},{"loai":"hen_gio","noi_dung":""}],"tra_loi":" Dạ "} nhé`)
+	if !ok || len(p.Look) != assistTools || p.Look[0] != "backlog" || len(p.Steps) != 2 || p.Steps[0].Text != "Chúc cả nhà vui!" || p.Steps[1].Cmd != "/in so" || p.Say != "Dạ" {
 		t.Errorf("%+v", p)
 	}
-	for _, bad := range []string{``, `{}`, `{"viec":"xoa_het"}`, `{"viec":"gui_nhom","noi_dung":""}`, `{"viec":"lenh"}`, `{"viec":"gui_nhom","noi_dung":"` + strings.Repeat("a", assistTextMax+1) + `"}`} {
+	if p, ok := assistParse(`{"chuyen":true}`); !ok || !p.Chat || len(p.Steps) != 0 {
+		t.Error("chuyen")
+	}
+	for _, bad := range []string{``, `chịu`, `{"viec":"x"}`} {
 		if _, ok := assistParse(bad); ok {
-			t.Error("phải bỏ:", clip(bad, 40))
+			t.Error("phải bỏ:", bad)
 		}
 	}
-	if p, ok := assistParse(`{"viec":"khong"}`); !ok || p.Kind != assistNone {
-		t.Error("khong")
+	if p, _ := assistParse(`{"viec":[{"loai":"gui_nhom","noi_dung":"` + strings.Repeat("a", assistTextMax+1) + `"}]}`); len(p.Steps) != 0 {
+		t.Error("câu quá dài")
 	}
-	type r struct {
-		cmd     string
-		ask, ok bool
-	}
-	for raw, want := range map[string]r{
-		"/backlog": {"/backlog", false, true}, "/Backlog  full": {"/backlog full", false, true}, "/xe ca 2": {"/xe ca 2", false, true},
-		"/don GRLTST01": {"/don GRLTST01", false, true}, "/don so": {"/don so", false, true}, "/in so": {"/in so", false, true}, "/in": {"/in", false, true},
-		"/caidat": {"/caidat", false, true}, "/viec": {"/viec", false, true}, "/ma": {"/ma", false, true},
-		"/in GRLTST01": {"/in GRLTST01", true, true}, "/don sdt tat": {"/don sdt tat", true, true}, "/don nhom bat": {"/don nhom bat", true, true},
-		"/in nhom tat": {"/in nhom tat", true, true}, "/viec bo 2": {"/viec bo 2", true, true}, "/ma bo PR": {"/ma bo PR", true, true}, "/loibinh": {"/loibinh", true, true},
-		// không bao giờ chạy bằng lời: cần PIN, cài bản mới, thông tin khách, nhật ký, lệnh lạ, chữ lạ
-		"/tat 1234": {}, "/capnhat": {}, "/khach GRLTST01": {}, "/nhatky": {}, "/caidat x": {}, "/xoahet": {}, "backlog": {}, "": {},
-		"/backlog; /tat 1": {}, "/in GRLTST01\n/tat 1": {"/in GRLTST01 /tat 1", false, false}, "/don <b>": {},
+	for raw, want := range map[string]string{
+		"/backlog": "/backlog", "/Backlog  full": "/backlog full", "/xe ca 2": "/xe ca 2", "/don GRLTST01": "/don GRLTST01", "/in GRLTST01": "/in GRLTST01",
+		"/don sdt tat": "/don sdt tat", "/in cuon 30m": "/in cuon 30m", "/gio 12:30": "/gio 12:30", "/caidat": "/caidat", "/khach GRLTST01": "/khach GRLTST01", "/nhatky": "/nhatky",
+		// không bao giờ chạy bằng lời: PIN, cài bản mới, sao lưu, khoá, chữ lạ
+		"/tat 1234": "", "/capnhat": "", "/saoluu": "", "/kythuat": "", "/tokentra abc": "", "/hoi gì đó": "", "/caidat x": "", "backlog": "", "": "",
+		"/backlog; /tat 1": "", "/in GRLTST01\n/tat 1": "", "/don <b>": "", "/traweb tvly-ABCDEFGHIJKLMNOPQRSTUVWX": "",
 	} {
-		cmd, ask, ok := assistCmd(raw)
-		if ok != want.ok || ok && (cmd != want.cmd || ask != want.ask) {
-			t.Errorf("%q → %q ask=%v ok=%v", raw, cmd, ask, ok)
+		if cmd, ok := assistCmd(raw); cmd != want || ok != (want != "") {
+			t.Errorf("%q → %q %v", raw, cmd, ok)
 		}
 	}
-	p := assistPrompt([]chatLine{{Name: "Lê", Text: "chúc mừng năm mới"}, {Name: "Bot", Text: "Dạ chúc anh…", Bot: true}}, "bản cũ", "gửi bên nhóm", time.Date(2027, 1, 1, 0, 29, 0, 0, time.Local))
-	for _, w := range []string{"[LỆNH]", "[ĐOẠN CHAT]", "Dạ chúc anh…", "[BẢN NHÁP]\nbản cũ", "[CÂU NHẮN MỚI NHẤT CỦA CHỦ APP]\ngửi bên nhóm", "01/01/2027 00:29"} {
-		if !strings.Contains(p, w) {
+	for raw, want := range map[string][2]string{"backlog": {assistToolTon, ""}, "/ton": {assistToolTon, ""}, "don grltst01": {assistToolDon, "GRLTST01"}, "don": {}, "don a b": {},
+		"web giá vàng hôm nay": {assistToolWeb, "giá vàng hôm nay"}, "web": {}, "nhip": {assistToolNhip, ""}, "khach GRLTST01": {}, "": {}} {
+		if k, a := assistToolOf(raw); k != want[0] || a != want[1] {
+			t.Errorf("%q → %q %q", raw, k, a)
+		}
+	}
+	menu := assistMenu()
+	for _, c := range []string{"/tat:", "/capnhat:", "/saoluu:"} {
+		if strings.Contains(menu, c) {
+			t.Error("bảng lệnh không được có", c)
+		}
+	}
+	if !strings.Contains(menu, "/backlog") || !strings.Contains(menu, "/don:") {
+		t.Error(menu)
+	}
+	s := assistPrompt("[LỆNH]\n/x: y\n", "3 xe", []chatLine{{Name: "Bot", Text: "Dạ chúc anh…", Bot: true}}, "bản cũ", "· backlog:\n12 đơn\n", "gửi bên nhóm", time.Date(2027, 1, 1, 0, 29, 0, 0, time.Local))
+	for _, w := range []string{"[LỆNH]\n/x: y", "[SỐ LIỆU KHO]\n3 xe", "Dạ chúc anh…", "[BẢN NHÁP]\nbản cũ", "[ĐÃ XEM]\n· backlog:\n12 đơn", "[CÂU NHẮN MỚI NHẤT CỦA CHỦ APP]\ngửi bên nhóm", "01/01/2027 00:29"} {
+		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q", w)
 		}
 	}
 }
 
-// assistRig: chat riêng chủ app (42), nhóm -100, AI giả trả lời theo ý bài thử.
-func assistRig(t *testing.T) (r *privRig, say func(string), ai *string, asked *int) {
-	r = newPrivRig(t)
+// assistRig: chat riêng chủ app (42), nhóm -100. AI giả trả lần lượt các câu trong *ai (hết thì lặp câu cuối).
+type assistFake struct {
+	*privRig
+	ai      []string
+	asked   int
+	prompts []string
+	looked  []string
+	say     func(string)
+}
+
+func assistRig(t *testing.T) *assistFake {
+	f := &assistFake{privRig: newPrivRig(t), ai: []string{`{"chuyen":true}`}}
 	_ = updateCfg(func(c *Config) { c.AIEnabled = true })
-	r.cfg = loadCfg()
-	reply, n := `{"viec":"khong"}`, 0
-	old := assistAI
+	f.cfg = loadCfg()
+	oldAI, oldLook, oldData := assistAI, assistLook, assistData
 	assistAI = func(_ Config, prompt string, _ time.Time) (string, error) {
-		n++
-		if reply == "lỗi" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		a := f.ai[min(f.asked, len(f.ai)-1)]
+		f.asked++
+		f.prompts = append(f.prompts, prompt)
+		if a == "lỗi" {
 			return "", errors.New("AI bận")
 		}
-		return reply, nil
+		return a, nil
 	}
+	assistLook = func(_ Config, kind, arg string, _ time.Time) string {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.looked = append(f.looked, strings.TrimSpace(kind+" "+arg))
+		return "Giao: 12 đơn, 3 đơn quá 48h"
+	}
+	assistData = func(Config, time.Time) string { return "Đang trong kho: 2 xe" }
 	assistMu.Lock()
 	assistNow = nil
 	assistMu.Unlock()
-	t.Cleanup(func() { assistAI = old })
+	t.Cleanup(func() { assistAI, assistLook, assistData = oldAI, oldLook, oldData })
 	id := 100
-	say = func(text string) {
+	f.say = func(text string) {
 		id++
+		f.mu.Lock()
+		f.asked = 0
+		f.mu.Unlock()
 		m := &tgIncoming{MessageID: id, Date: time.Now().Unix(), Text: text, From: user("42"), Chat: tgChat{ID: json.RawMessage(`"42"`)}}
-		if !assistTake(r.cfg, m, text, time.Now()) {
-			r.mu.Lock()
-			r.lines = append(r.lines, "KHÔNG NHẬN|"+text)
-			r.mu.Unlock()
+		if !assistTake(f.cfg, m, text, time.Now()) {
+			t.Errorf("trợ lý không nhận %q", text)
 		}
 		aiWG.Wait()
 	}
-	return r, say, &reply, &n
+	return f
 }
 
 func TestAssistSendGroup(t *testing.T) {
-	r, say, ai, asked := assistRig(t)
+	r := assistRig(t)
 	press := func(data string, who string) {
 		handleCallback(r.cfg, &tgCallback{ID: "1", From: user(who), Data: data, Message: &tgIncoming{MessageID: 500, Chat: tgChat{ID: json.RawMessage(`"42"`)}}}, time.Now())
 		aiWG.Wait()
 	}
 	toGroup := func() int { return strings.Count(r.log(), `sendMessage|{"chat_id":"-100"`) }
 
-	say("hôm nay mấy xe") // không phải ra lệnh: không tốn lượt AI đọc ý
-	if *asked != 0 || !strings.Contains(r.log(), "KHÔNG NHẬN|hôm nay mấy xe") {
-		t.Fatal("câu hỏi thường mà trợ lý nhận:", r.log())
+	r.say("hôm nay mấy xe") // hỏi han: đọc ý 1 lượt rồi trả về bộ trả lời thường, không tự làm gì
+	if r.asked != 1 || toGroup() != 0 || assistPending(time.Now()) != nil || strings.Contains(r.log(), "Em gửi vào nhóm") {
+		t.Fatal(r.log())
 	}
-	*ai = `{"viec":"gui_nhom","noi_dung":"Em chúc cả nhà năm mới an khang <3"}`
-	say("Chúc mừng năm mới mọi người bên nhóm đi em")
+	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Em chúc cả nhà năm mới an khang <3"}],"tra_loi":"Dạ em soạn rồi nè anh."}`}
+	r.say("Chúc mừng năm mới mọi người đi em")
 	s := r.log()
-	if *asked != 1 || toGroup() != 0 || !strings.Contains(s, "Em gửi vào nhóm câu này nha anh") || !strings.Contains(s, "an khang \\u0026lt;3") || !strings.Contains(s, assistPrefix+"ok:") {
+	if toGroup() != 0 || !strings.Contains(s, "Em gửi vào nhóm câu này nha anh") || !strings.Contains(s, "an khang \\u0026lt;3") || !strings.Contains(s, assistPrefix+"ok:") || !strings.Contains(s, "Dạ em soạn rồi nè anh.") {
 		t.Fatal("phải đưa bản nháp, chưa gửi nhóm:", s)
 	}
 	press(assistPrefix+"ok:"+assistPending(time.Now()).id, "7") // người khác bấm
 	if toGroup() != 0 || assistPending(time.Now()) == nil {
 		t.Fatal("người lạ bấm mà bot gửi")
 	}
-	*ai = `{"viec":"sua","noi_dung":"Chúc cả nhà năm mới vui!"}`
-	say("ngắn lại chút")
+	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Chúc cả nhà năm mới vui!"}]}`}
+	r.say("ngắn lại chút")
 	if j := assistPending(time.Now()); j == nil || j.text != "Chúc cả nhà năm mới vui!" || toGroup() != 0 || !strings.Contains(r.log(), "xem bản mới bên dưới") {
 		t.Fatalf("%+v", j)
 	}
-	say("ok")
+	if last := r.prompts[len(r.prompts)-1]; !strings.Contains(last, "[BẢN NHÁP]\nEm chúc cả nhà năm mới an khang") || !strings.Contains(last, "em đưa anh bản nháp gửi nhóm") {
+		t.Error("AI phải thấy bản nháp cũ và việc bot vừa làm:", last)
+	}
+	assistMu.Lock()
+	assistNow.at = time.Now().Add(-20 * time.Minute) // để lâu vẫn «ok» được
+	assistMu.Unlock()
+	r.say("ok")
 	if toGroup() != 1 || !strings.Contains(r.log(), `"text":"Chúc cả nhà năm mới vui!"`) || !strings.Contains(r.log(), "Em đã gửi vào nhóm lúc") || assistPending(time.Now()) != nil {
 		t.Fatal(r.log())
 	}
-	say("ok") // hết bản nháp rồi: «ok» không gửi gì nữa
+	r.ai = []string{`{"chuyen":true}`}
+	r.say("ok") // hết bản nháp rồi: «ok» không gửi gì nữa
 	if toGroup() != 1 {
 		t.Error("gửi 2 lần")
 	}
 	// thôi bằng lời, thôi bằng nút, nút cũ
-	*ai = `{"viec":"gui_nhom","noi_dung":"Mai kho nghỉ nha cả nhà"}`
-	say("báo nhóm mai nghỉ")
-	old := assistPending(time.Now()).id
-	say("thôi")
+	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Mai kho nghỉ nha cả nhà"},{"loai":"gui_nhom","noi_dung":"bản thứ hai"}]}`}
+	r.say("báo nhóm mai nghỉ")
+	old := assistPending(time.Now())
+	if old.text != "Mai kho nghỉ nha cả nhà" {
+		t.Error("mỗi câu chỉ 1 bản nháp:", old.text)
+	}
+	r.say("thôi")
+	press(assistPrefix+"ok:"+old.id, "42")
 	if toGroup() != 1 || assistPending(time.Now()) != nil {
-		t.Error("thôi mà vẫn còn")
+		t.Error("đã thôi mà vẫn gửi")
 	}
-	press(assistPrefix+"ok:"+old, "42")
-	if toGroup() != 1 {
-		t.Error("nút của bản đã bỏ mà vẫn gửi")
-	}
-	say("báo nhóm mai nghỉ")
+	r.say("báo nhóm mai nghỉ")
 	press(assistPrefix+"no:"+assistPending(time.Now()).id, "42")
 	if toGroup() != 1 || assistPending(time.Now()) != nil {
 		t.Error("bấm Thôi")
 	}
-	// bản nháp để lâu: «ok» bằng lời không tính, phải bấm nút
-	say("báo nhóm mai nghỉ")
-	assistMu.Lock()
-	assistNow.at = time.Now().Add(-assistWordFor - time.Second)
-	id := assistNow.id
-	assistMu.Unlock()
-	say("ok")
-	if toGroup() != 1 || !strings.Contains(r.log(), "bấm nút ✅") {
-		t.Error("«ok» muộn mà vẫn gửi")
-	}
-	press(assistPrefix+"ok:"+id, "42")
+	r.say("báo nhóm mai nghỉ")
+	press(assistPrefix+"ok:"+assistPending(time.Now()).id, "42")
 	if toGroup() != 2 {
 		t.Error("bấm nút thì gửi")
 	}
-	// có số điện thoại thì không gửi; AI bận / trả lời lạ / không chắc thì không làm gì
-	*ai = `{"viec":"gui_nhom","noi_dung":"Gọi khách 0900000001 giúp em"}`
-	say("nhắn nhóm gọi khách")
+	// có số điện thoại thì không gửi; AI bận / trả lời lạ / không có việc thì không tự làm gì
+	r.ai = []string{`{"viec":[{"loai":"gui_nhom","noi_dung":"Gọi khách 0900000001 giúp em"}]}`}
+	r.say("nhắn nhóm gọi khách")
 	if assistPending(time.Now()) != nil || !strings.Contains(r.log(), "có số điện thoại") {
 		t.Error("bản nháp có số điện thoại")
 	}
-	for _, a := range []string{"lỗi", "chịu", `{"viec":"khong"}`, `{"viec":"sua","noi_dung":"x"}`} {
-		*ai = a
-		say("báo nhóm mai nghỉ")
-		if assistPending(time.Now()) != nil || toGroup() != 2 {
+	for _, a := range []string{"lỗi", "chịu", `{"chuyen":true}`, `{"tra_loi":"Dạ 5 xe"}`, `{"viec":[{"loai":"bay"}]}`} {
+		r.ai = []string{a}
+		r.say("báo nhóm mai nghỉ")
+		if assistPending(time.Now()) != nil || toGroup() != 2 || strings.Contains(r.log(), "Dạ 5 xe") {
 			t.Error("không được tự làm khi", a)
 		}
 	}
 }
 
-func TestAssistRunCommand(t *testing.T) {
-	r, say, ai, _ := assistRig(t)
-	*ai = `{"viec":"lenh","lenh":"/ma"}`
-	say("xem các dạng mã em hiểu")
-	if !strings.Contains(r.log(), "DẠNG MÃ ĐƠN BOT HIỂU") || assistPending(time.Now()) != nil {
-		t.Fatal("lệnh chỉ xem thì chạy luôn:", r.log())
+func TestAssistManySteps(t *testing.T) {
+	r := assistRig(t)
+	// xem backlog rồi mới soạn tin: 2 lượt AI, 1 lần xem, bản nháp có số lấy từ thứ đã xem
+	r.ai = []string{`{"xem":["backlog","backlog","khach GRLTST01"]}`, `{"viec":[{"loai":"gui_nhom","noi_dung":"Cả nhà ơi còn 3 đơn giao quá 48h, mình xử lý giúp em nha"}],"tra_loi":"Dạ có 3 đơn quá 48h, em soạn tin rồi."}`}
+	r.say("xem backlog, cái nào quá 48h thì nhắc nhóm")
+	if r.asked != 2 || len(r.looked) != 1 || r.looked[0] != assistToolTon {
+		t.Fatalf("asked=%d looked=%v", r.asked, r.looked)
 	}
-	*ai = `{"viec":"lenh","lenh":"/don sdt bat"}`
-	say("bật xem số khách cho nhóm")
-	if loadCfg().DonPhone || !strings.Contains(r.log(), "/don sdt bat") || assistPending(time.Now()) == nil {
-		t.Fatal("lệnh đổi cài đặt phải hỏi trước")
+	if !strings.Contains(r.prompts[1], "[ĐÃ XEM]\n· backlog:\nGiao: 12 đơn, 3 đơn quá 48h") || !strings.Contains(r.prompts[1], "[SỐ LIỆU KHO]\nĐang trong kho: 2 xe") {
+		t.Error(r.prompts[1])
 	}
-	say("ok")
-	if !loadCfg().DonPhone {
-		t.Error("đồng ý rồi mà chưa chạy:", r.log())
+	if j := assistPending(time.Now()); j == nil || !strings.Contains(j.text, "3 đơn giao quá 48h") || !strings.Contains(r.log(), "Dạ có 3 đơn quá 48h") {
+		t.Fatal(r.log())
 	}
-	*ai = `{"viec":"lenh","lenh":"/tat 1234"}`
-	say("tắt bot đi em")
-	if !strings.Contains(r.log(), "chưa làm bằng lời được") || assistPending(time.Now()) != nil {
-		t.Error("lệnh cần PIN không được chạy bằng lời")
+	r.say("thôi")
+	// đã tự đi xem thì trợ lý tự trả lời, không cần việc nào
+	r.ai = []string{`{"xem":["don GRLTST01"]}`, `{"tra_loi":"Dạ đơn đang ở kho mình."}`}
+	r.say("đơn GRLTST01 sao rồi, coi giúp anh")
+	if r.looked[len(r.looked)-1] != "don GRLTST01" || !strings.Contains(r.log(), "Dạ đơn đang ở kho mình.") {
+		t.Error(r.log())
+	}
+	// AI cứ đòi xem hoài: dừng sau assistRounds lượt, không xem lại thứ đã xem
+	n := len(r.looked)
+	r.ai = []string{`{"xem":["nhip"]}`}
+	r.say("coi nhịp xe")
+	if r.asked != assistRounds || len(r.looked) != n+1 {
+		t.Errorf("asked=%d looked=%v", r.asked, r.looked[n:])
+	}
+	// nhiều lệnh trong 1 câu, chạy thẳng; lệnh cấm thì từ chối riêng lệnh đó
+	r.ai = []string{`{"viec":[{"loai":"lenh","lenh":"/don sdt bat"},{"loai":"lenh","lenh":"/tat 1234"},{"loai":"lenh","lenh":"/ma"}],"tra_loi":"Dạ em làm liền."}`}
+	r.say("bật xem số khách cho nhóm rồi cho anh xem các dạng mã")
+	s := r.log()
+	if !loadCfg().DonPhone || !strings.Contains(s, "DẠNG MÃ ĐƠN BOT HIỂU") || !strings.Contains(s, "không làm bằng lời được") || !strings.Contains(s, "Dạ em làm liền.") {
+		t.Error(s)
+	}
+	if last := chatRecent("42", 5, 2000, time.Now()); len(last) == 0 || !strings.Contains(last[len(last)-1].Text, "em chạy lệnh /ma") {
+		t.Errorf("phải ghi lại việc đã làm: %+v", last)
 	}
 }

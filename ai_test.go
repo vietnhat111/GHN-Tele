@@ -86,6 +86,9 @@ type aiFake struct {
 
 func setupAI(t *testing.T) (*aiFake, Config) {
 	f := &aiFake{}
+	oldAssist := assistAI // các bài thử trả lời thường: trợ lý đọc ý xong coi như «chỉ là trò chuyện»
+	assistAI = func(Config, string, time.Time) (string, error) { return `{"chuyen":true}`, nil }
+	t.Cleanup(func() { assistAI = oldAssist })
 	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
