@@ -149,6 +149,7 @@ var botCommands = []struct{ cmd, desc string }{
 
 var ownerCommands = []struct{ cmd, desc string }{
 	{"loibinh", "Viết thử lời bình cuối ngày, chọn câu gửi nhóm"},
+	{"tl", "Dạy trợ lý: bài đã dạy, câu mẫu · /tl sai · /tl dung · /tl thu"},
 	{"don", "Tra đơn: trạng thái, tiền, tên khách · /don MÃ"},
 	{"khach", "Tên, số điện thoại khách · /khach MÃ"},
 	{"in", "In tem · bảng nút, hoặc /in MÃ"},
@@ -609,6 +610,15 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 			text, keys = maCommand(args)
 		}
 		_, _, _ = sendParts(cfg, chatTarget{chat: chatID, thread: m.MessageThreadID}, text, true, 0, keys)
+		return
+	}
+	if cmd == "tl" || cmd == "troly" { // 🧠 dạy trợ lý — chủ app, chat riêng
+		t := chatTarget{chat: chatID, thread: m.MessageThreadID}
+		if !owner || chatID != cfg.TelegramPersonal {
+			_ = sendTelegramAt(cfg, t, "🔒 Lệnh này chỉ chủ app dùng trong chat riêng.", true)
+			return
+		}
+		assistCommand(cfg, t, args, now)
 		return
 	}
 	if cmd == "khach" { // 👤 tên người nhận — chủ app, chat riêng

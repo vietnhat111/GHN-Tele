@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.145.0",
+		New: []string{
+			"🧠 Dạy trợ lý bằng phản hồi: dưới câu trợ lý trả lời có nút 👍 👎. Bấm 👎 (hoặc gõ /tl sai ngay sau câu bot hiểu sai) → bot hỏi «đúng ra em phải làm gì», anh nhắn 1 câu, bấm ✅ thì bot nhớ và áp dụng từ câu sau.",
+			"🧠 Câu mẫu: bấm 👍 (hoặc /tl dung) để giữ «câu này làm vậy là đúng». /tl thu cho AI đọc lại mọi câu mẫu và báo câu nào giờ hiểu khác đi, không làm việc gì thật.",
+			"/tl: xem các bài đã dạy và số câu mẫu · /tl bo 2: bỏ bài số 2. Chỉ chủ app, chỉ chat riêng; câu có số điện thoại thì không ghi.",
+		},
+	},
 	{Ver: "2.144.0",
 		New: []string{
 			"🤝 Trợ lý hiểu mọi câu anh nhắn riêng, không còn bộ lọc «câu nào mới là ra lệnh»: nói tắt, nói trống không, nói tiếp chuyện đang dở đều được.",

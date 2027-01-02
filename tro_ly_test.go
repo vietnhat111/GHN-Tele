@@ -59,8 +59,8 @@ func TestAssistPure(t *testing.T) {
 	if !strings.Contains(menu, "/backlog") || !strings.Contains(menu, "/don:") {
 		t.Error(menu)
 	}
-	s := assistPrompt("[LỆNH]\n/x: y\n", "3 xe", []chatLine{{Name: "Bot", Text: "Dạ chúc anh…", Bot: true}}, "bản cũ", "· backlog:\n12 đơn\n", "gửi bên nhóm", time.Date(2027, 1, 1, 0, 29, 0, 0, time.Local))
-	for _, w := range []string{"[LỆNH]\n/x: y", "[SỐ LIỆU KHO]\n3 xe", "Dạ chúc anh…", "[BẢN NHÁP]\nbản cũ", "[ĐÃ XEM]\n· backlog:\n12 đơn", "[CÂU NHẮN MỚI NHẤT CỦA CHỦ APP]\ngửi bên nhóm", "01/01/2027 00:29"} {
+	s := assistPrompt("[LỆNH]\n/x: y\n", "3 xe", "[ANH ĐÃ DẠY]\nbài\n", []chatLine{{Name: "Bot", Text: "Dạ chúc anh…", Bot: true}}, "bản cũ", "· backlog:\n12 đơn\n", "gửi bên nhóm", time.Date(2027, 1, 1, 0, 29, 0, 0, time.Local))
+	for _, w := range []string{"[LỆNH]\n/x: y", "[SỐ LIỆU KHO]\n3 xe", "[ANH ĐÃ DẠY]\nbài\n[ĐOẠN CHAT]", "Dạ chúc anh…", "[BẢN NHÁP]\nbản cũ", "[ĐÃ XEM]\n· backlog:\n12 đơn", "[CÂU NHẮN MỚI NHẤT CỦA CHỦ APP]\ngửi bên nhóm", "01/01/2027 00:29"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("thiếu %q", w)
 		}
