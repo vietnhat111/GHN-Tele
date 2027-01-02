@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 )
 
 // Trạm in cũ còn xin in lại theo mã quét: không in, không nhắn, chỉ đánh dấu đã nhận.
+// Tin «đã in xong danh sách» cũng không nhắn chủ app (chỉ ghi nhật ký); tin sự cố thì vẫn nhắn.
 func TestOldWantIgnored(t *testing.T) {
 	defer botTestDir(t)()
 	hello, _, _, tele := rawTestSetup(t)
@@ -21,7 +23,8 @@ func TestOldWantIgnored(t *testing.T) {
 		case inproto.OpWait:
 			return inproto.Reply{OK: true, PC: "MAY2", Notices: []inproto.Notice{
 				{ID: 2, At: now.Unix(), Kind: inproto.NoticeWant, Code: "GRLTST01"},
-				{ID: 4, At: now.Unix(), Kind: inproto.NoticeDone, Text: "đã in xong 120 tem từ máy kho"}}}, nil
+				{ID: 4, At: now.Unix(), Kind: inproto.NoticeDone, Text: "đã in xong 120 tem từ máy kho"},
+				{ID: 5, At: now.Unix(), Text: "máy in hết giấy"}}}, nil
 		case inproto.OpPrint:
 			printed++
 		}
@@ -30,7 +33,10 @@ func TestOldWantIgnored(t *testing.T) {
 	stationListenOnce(loadCfg())
 	stationListenOnce(loadCfg())
 	botWG.Wait()
-	if s := <-tele; printed != 0 || !strings.Contains(s, "120 tem") || len(tele) != 0 || loadCfg().StationSeen != 4 {
+	if s := <-tele; printed != 0 || !strings.Contains(s, "hết giấy") || strings.Contains(s, "120 tem") || len(tele) != 0 || loadCfg().StationSeen != 5 || !func() bool {
+		b, _ := os.ReadFile(logPath)
+		return strings.Contains(string(b), "đã in xong 120 tem")
+	}() {
 		t.Error(printed, s, len(tele), loadCfg().StationSeen)
 	}
 }

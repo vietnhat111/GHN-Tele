@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.149.1",
+		Fixed: []string{
+			"🔕 Trạm in xong danh sách từ máy kho thì không nhắn chủ app nữa (trước lúc báo lúc không, lại báo trễ). Chỉ nhắn khi có sự cố: hết giấy, sắp hết giấy, đổi cài đặt, sai PIN… In xong vẫn ghi ở «Gần đây» trên cửa sổ trạm và trong /nhatky.",
+		}},
 	{Ver: "2.149.0",
 		New: []string{
 			"🎚 Chỉnh tem ngay ở cửa sổ trạm in: Thêm… → Chỉnh tem. Có nút dịch trái, phải, lên, xuống, đậm, nhạt, to, nhỏ, xoay 90°, In thử và Về mặc định; không hỏi PIN. Chỉnh ở trạm hay bằng /in chinh đều ra cùng một cài đặt. Cần trạm in 1.26.0: chủ app gõ /in tram để cập nhật.",
