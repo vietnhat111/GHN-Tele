@@ -45,7 +45,7 @@ func aiSystemPrompt(cfg Config) string {
 		"Câu hỏi khác mà không có thông tin thì nói ngắn gọn là chưa có / chưa tìm thấy, KHÔNG bảo đi hỏi " + mgr + ", " +
 		"không khuyên kiểu \"kiểm tra trang khác\" hay \"hỏi lại sau\". Không kết câu bằng lời mời \"cần gì cứ gọi em\".\n\n" +
 		"ĐÚNG Ý: chỉ kể tình hình xe / danh sách xe khi câu hỏi đúng là hỏi về xe, kiện, ca, tài xế. Câu đùa, câu chọc, câu đáp lại " +
-		"(«theo bot», «ok», «mày coi chừng…») thì đáp lại ngắn gọn, vui vẻ đúng chuyện đang nói — không chèn số liệu xe vào."
+		"(«theo bot», «ok», «mày coi chừng…») thì đáp lại ngắn gọn, vui vẻ đúng chuyện đang nói — không chèn số liệu xe vào." + styleNote()
 }
 
 // aiDataBlock: tình hình kho hiện tại + số liệu trong ngày.

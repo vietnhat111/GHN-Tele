@@ -22,6 +22,13 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.147.0",
+		New: []string{
+			"🗣 Bot tự chỉnh cách nói theo lời anh: nhắn riêng «giảm tiếng Huế lại», «nói ngắn thôi», «bớt biểu tượng»… bot đọc lại thành 1 điều dặn, bấm ✅ Nhớ là bot làm theo trong mọi câu trả lời, cả trong nhóm, không cần cài bản mới.",
+			"🎭 «Đổi giọng nghiêm túc hơn», «nói lầy lên» → bot đổi luôn cài đặt giọng điệu.",
+			"/tl liệt kê các điều dặn (D1, D2…) · /tl bo d1: bỏ điều dặn D1. Tối đa 12 điều; điều dặn chỉ đổi cách nói, không đổi được luật về số liệu và thông tin khách.",
+		},
+	},
 	{Ver: "2.146.2",
 		Fixed: []string{
 			"🗣 Bot nói ít tiếng Huế lại: mặc định nói tiếng phổ thông thân mật, chỉ pha tối đa 1 từ Huế khi chính câu đang trả lời có tiếng Huế, và không phải câu nào cũng pha. Bot vẫn hiểu tiếng Huế như cũ.",

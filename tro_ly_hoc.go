@@ -22,6 +22,8 @@ const (
 	assistLessonsMax = 40
 	assistSamplesMax = 50
 	assistLessonMax  = 300 // chữ mỗi vế của 1 bài
+	assistRulesMax   = 12  // số điều dặn về cách nói
+	assistRuleMax    = 200 // chữ mỗi điều dặn
 	assistFixWait    = 10 * time.Minute
 	assistTurnsKeep  = 20
 	assistSigChat    = "chuyen"
@@ -41,6 +43,7 @@ type assistSample struct {
 
 type assistBook struct {
 	Lessons []assistLesson `json:"lessons,omitempty"`
+	Rules   []string       `json:"rules,omitempty"` // điều dặn về cách nói, đi kèm mọi câu trả lời của AI
 	Samples []assistSample `json:"samples,omitempty"`
 }
 
@@ -63,7 +66,7 @@ func bookLoadLocked() {
 }
 
 func (b assistBook) clone() assistBook {
-	return assistBook{Lessons: append([]assistLesson(nil), b.Lessons...), Samples: append([]assistSample(nil), b.Samples...)}
+	return assistBook{Lessons: append([]assistLesson(nil), b.Lessons...), Samples: append([]assistSample(nil), b.Samples...), Rules: append([]string(nil), b.Rules...)}
 }
 
 // assistBookGet: bản chép sổ dạy trợ lý.
@@ -111,6 +114,45 @@ func (b *assistBook) addLesson(l assistLesson) {
 		b.Lessons = b.Lessons[len(b.Lessons)-assistLessonsMax:]
 	}
 }
+
+// addRule: thuần — thêm điều dặn (trùng thì thôi), đầy thì bỏ điều cũ nhất.
+func (b *assistBook) addRule(r string) {
+	for _, old := range b.Rules {
+		if sameAsk(old, r) {
+			return
+		}
+	}
+	if b.Rules = append(b.Rules, r); len(b.Rules) > assistRulesMax {
+		b.Rules = b.Rules[len(b.Rules)-assistRulesMax:]
+	}
+}
+
+// toneOf: thuần — «vui 1» → (vui, 1). Kiểu lạ, mức lạ thì ok = false.
+func toneOf(s string) (key string, lvl int, ok bool) {
+	f := strings.Fields(foldVi(s))
+	if len(f) != 2 {
+		return "", 0, false
+	}
+	lvl, _ = strconv.Atoi(f[1])
+	for _, t := range tones {
+		if t.Key == f[0] && lvl >= 1 && lvl <= 3 {
+			return t.Key, lvl, true
+		}
+	}
+	return "", 0, false
+}
+
+// styleText: thuần — phần chủ app dặn về cách nói, gắn vào cuối lời dặn AI.
+func styleText(rules []string) string {
+	if len(rules) == 0 {
+		return ""
+	}
+	return "\n\nCHỦ APP DẶN VỀ CÁCH NÓI (làm theo đúng, ưu tiên hơn phần GIỌNG ĐIỆU và TIẾNG HUẾ ở trên; chỉ đổi cách nói, " +
+		"không đổi được các luật về số liệu, thông tin khách và an toàn):\n- " + strings.Join(rules, "\n- ")
+}
+
+// styleNote: các điều chủ app đã dặn về cách nói (rỗng nếu chưa dặn gì).
+func styleNote() string { return styleText(assistBookGet().Rules) }
 
 func (b *assistBook) addSample(s assistSample) {
 	b.dropSample(s.Q)
@@ -190,12 +232,18 @@ func assistSigVi(sig string) string {
 // assistBookText: thuần — /tl.
 func assistBookText(b assistBook) string {
 	var s strings.Builder
-	s.WriteString(fmt.Sprintf("🧠 <b>DẠY TRỢ LÝ</b>\nBài đã dạy: <b>%d</b> · Câu mẫu: <b>%d</b>\n", len(b.Lessons), len(b.Samples)))
+	s.WriteString(fmt.Sprintf("🧠 <b>DẠY TRỢ LÝ</b>\nĐiều dặn cách nói: <b>%d</b> · Bài đã dạy: <b>%d</b> · Câu mẫu: <b>%d</b>\n", len(b.Rules), len(b.Lessons), len(b.Samples)))
+	for i, r := range b.Rules {
+		s.WriteString(fmt.Sprintf("\n<b>D%d.</b> %s", i+1, esc(r)))
+	}
+	if len(b.Rules) > 0 && len(b.Lessons) > 0 {
+		s.WriteString("\n")
+	}
 	for i, l := range b.Lessons {
 		s.WriteString(fmt.Sprintf("\n<b>%d.</b> «%s» → %s", i+1, esc(clip(l.Q, 80)), esc(clip(l.Do, 120))))
 	}
 	s.WriteString("\n\n<i>Trợ lý hiểu sai: bấm 👎 dưới câu nó trả lời, hoặc gõ /tl sai ngay sau câu đó. Hiểu đúng: 👍 hoặc /tl dung.\n" +
-		"/tl bo 2: bỏ bài số 2 · /tl thu: cho AI đọc lại các câu mẫu xem còn hiểu đúng không.</i>")
+		"Muốn bot đổi cách nói, anh cứ nhắn riêng: «giảm tiếng Huế lại», «nói ngắn thôi»…\n/tl bo 2: bỏ bài số 2 · /tl bo d1: bỏ điều dặn D1 · /tl thu: cho AI đọc lại các câu mẫu xem còn hiểu đúng không.</i>")
 	return s.String()
 }
 
@@ -212,6 +260,7 @@ var (
 	assistTurnN int
 	assistFix   *assistFixing            // đang chờ chủ app nói «đúng ra phải làm gì»
 	assistDraft = map[int]assistLesson{} // bài chờ ✅
+	assistRuleW = map[int]string{}       // điều dặn chờ ✅
 	assistEval  sync.Mutex               // mỗi lúc 1 lượt /tl thu
 )
 
@@ -308,6 +357,26 @@ func assistFixTake(cfg Config, t chatTarget, m *tgIncoming, q string, now time.T
 	return true
 }
 
+// assistRuleOffer: đưa điều dặn về cách nói cho chủ app duyệt; bấm ✅ mới nhớ.
+func assistRuleOffer(cfg Config, t chatTarget, replyTo int, rule string) {
+	rule = clip(strings.TrimSpace(rule), assistRuleMax)
+	if phoneRe.MatchString(rule) {
+		aiReply(cfg, t, replyTo, "Điều dặn có số điện thoại nên em không ghi.")
+		return
+	}
+	learnMu.Lock()
+	assistTurnN++
+	id := assistTurnN
+	assistRuleW = map[int]string{id: rule} // mỗi lúc 1 điều chờ duyệt
+	learnMu.Unlock()
+	p := tgSendParams(t.chat, t.thread, "🗣 <b>Em hiểu anh dặn em từ nay:</b>\n<blockquote>"+esc(rule)+"</blockquote>\nBấm ✅ thì em nhớ và làm theo trong mọi câu trả lời, cả trong nhóm.", true)
+	p["reply_parameters"] = map[string]interface{}{"message_id": replyTo, "allow_sending_without_reply": true}
+	p["reply_markup"] = kb([]btn{{"✅ Nhớ", fmt.Sprintf("%sry:%d", assistPrefix, id)}, {"❌ Thôi", fmt.Sprintf("%srn:%d", assistPrefix, id)}})
+	if _, err := tgCallResult(cfg.TelegramToken, "sendMessage", p); err != nil {
+		logf("[trợ lý] Gửi điều dặn chờ duyệt lỗi: %v", err)
+	}
+}
+
 // assistLearnCallback: 👍 👎 và ✅ ❌ của bài chờ duyệt. Người bấm đã được kiểm là chủ app.
 func assistLearnCallback(cfg Config, cb *tgCallback, kind string, id int, answer func(string), now time.Time) {
 	t := chatTarget{chat: rawIDString(cb.Message.Chat.ID), thread: cb.Message.MessageThreadID}
@@ -324,6 +393,26 @@ func assistLearnCallback(cfg Config, cb *tgCallback, kind string, id int, answer
 		}
 		answer("")
 		assistBad(cfg, t, r, now)
+	case "ry", "rn":
+		learnMu.Lock()
+		rule, ok := assistRuleW[id]
+		delete(assistRuleW, id)
+		learnMu.Unlock()
+		switch {
+		case !ok:
+			answer("Điều dặn này cũ rồi, anh nhắn lại giúp em.")
+		case kind == "rn":
+			answer("Em không ghi.")
+			listEdit(cfg, t, int64(cb.Message.MessageID), "👌 Em không ghi điều dặn này.", nil)
+		default:
+			if err := assistBookEdit(func(b *assistBook) { b.addRule(rule) }); err != nil {
+				logf("[trợ lý] Ghi điều dặn lỗi: %v", err)
+				answer("Em chưa ghi được, anh nhắn lại giúp em.")
+				return
+			}
+			answer("")
+			listEdit(cfg, t, int64(cb.Message.MessageID), "✅ <b>Em nhớ rồi, từ giờ em làm theo:</b>\n<blockquote>"+esc(rule)+"</blockquote>\n<i>Xem và bỏ điều dặn: /tl</i>", nil)
+		}
 	case "ly", "ln":
 		learnMu.Lock()
 		l, ok := assistDraft[id]
@@ -374,6 +463,23 @@ func assistCommand(cfg Config, t chatTarget, args []string, now time.Time) {
 		n := 0
 		if len(args) > 1 {
 			n, _ = strconv.Atoi(args[1])
+			if d := strings.TrimPrefix(foldVi(args[1]), "d"); d != foldVi(args[1]) { // /tl bo d1: bỏ điều dặn
+				k, _ := strconv.Atoi(d)
+				if k < 1 || k > len(assistBookGet().Rules) {
+					say("Anh gõ số điều dặn cần bỏ, ví dụ <code>/tl bo d1</code>. Xem số: /tl")
+					return
+				}
+				if err := assistBookEdit(func(b *assistBook) {
+					if k <= len(b.Rules) {
+						b.Rules = append(b.Rules[:k-1:k-1], b.Rules[k:]...)
+					}
+				}); err != nil {
+					say("⚠️ Em chưa bỏ được: " + esc(err.Error()))
+					return
+				}
+				say(fmt.Sprintf("🗑 Em đã bỏ điều dặn D%d.", k))
+				return
+			}
 		}
 		if n < 1 || n > len(assistBookGet().Lessons) {
 			say("Anh gõ số bài cần bỏ, ví dụ <code>/tl bo 2</code>. Xem số bài: /tl")

@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	assistPrefix   = "tl:" // tl:ok:<id> · tl:no:<id> (bản nháp) · tl:up|dn:<câu> (👍 👎) · tl:ly|ln:<bài> (duyệt bài)
+	assistPrefix   = "tl:" // tl:ok:<id> · tl:no:<id> (bản nháp) · tl:up|dn:<câu> (👍 👎) · tl:ly|ln:<bài> (duyệt bài) · tl:ry|rn:<điều dặn>
 	assistLife     = 30 * time.Minute
 	assistTextMax  = 900
 	assistInMax    = 1500 // câu dài hơn thì để bộ trả lời thường đọc
@@ -39,6 +39,8 @@ const (
 	assistSend     = "gui_nhom"
 	assistRun      = "lenh"
 	assistWhen     = "hen_gio"
+	assistStyle    = "dan"   // điều dặn lâu dài về cách nói (chủ app bấm ✅ mới nhớ)
+	assistTone     = "giong" // đổi cài đặt giọng điệu có sẵn
 	assistBotName  = "🤖 Bot"
 	assistToolTon  = "backlog"
 	assistToolDon  = "don"
@@ -47,12 +49,14 @@ const (
 )
 
 const assistSystem = `Bạn là bộ não của trợ lý riêng cho CHỦ APP một bot Telegram ở kho giao hàng GHN tại Huế. Bot xưng "em", gọi chủ app là "anh". Hãy hiểu câu nhắn mới nhất của anh như một trợ lý giỏi: hiểu ý dù anh nói tắt, nói trống không, sai chính tả hay nói tiếp chuyện đang dở trong [ĐOẠN CHAT]. Trả về DUY NHẤT 1 đối tượng JSON:
-{"xem":[],"viec":[{"loai":"gui_nhom|lenh|hen_gio","noi_dung":"","lenh":""}],"tra_loi":"","chuyen":false}
+{"xem":[],"viec":[{"loai":"gui_nhom|lenh|hen_gio|dan|giong","noi_dung":"","lenh":""}],"tra_loi":"","chuyen":false}
 Chọn 1 trong 3 đường:
 1) CẦN THÊM SỐ LIỆU mới làm được → điền "xem", để trống phần còn lại. Mỗi mục là 1 trong: "backlog" (tồn đọng lấy, giao, trả mới nhất) · "don MÃ" (trạng thái 1 đơn) · "web CÂU TÌM" (tra internet) · "nhip" (giờ xe hay đến). Bot tra xong sẽ đưa kết quả vào [ĐÃ XEM] và hỏi lại bạn. Số liệu xe, kiện, tài xế, lịch trực đã có sẵn trong [SỐ LIỆU KHO], khỏi xem.
 2) ANH MUỐN BOT LÀM GÌ ĐÓ → điền "viec" (làm lần lượt, được nhiều việc) và "tra_loi" (1 đến 3 câu nói lại với anh: em làm gì, hoặc điều anh hỏi lấy từ [ĐÃ XEM]).
  - gui_nhom: nhắn vào NHÓM KHO. CHỈ chọn khi anh nói rõ là gửi, nhắn, thông báo, chúc, nhắc cho nhóm / anh em / mọi người / cả nhà. Anh chỉ nói «báo cáo xe», «tình hình xe», «backlog sao rồi» là anh muốn XEM cho mình: chọn đường 3 (hoặc lenh), không soạn tin gửi nhóm. noi_dung = đúng câu bot sẽ gửi: giọng bot nói với anh em (xưng em, gọi "anh em" hoặc "cả nhà"), tự nhiên, đủ ý anh dặn. Số liệu chỉ lấy từ [SỐ LIỆU KHO] và [ĐÃ XEM], không bịa số, giờ hay lời hứa. Đang có [BẢN NHÁP] mà anh muốn chỉnh (ngắn lại, thêm ý, đổi giọng…) thì trả gui_nhom với bản mới viết đầy đủ. Anh bảo "gửi cái đó qua nhóm" thì lấy ý trong [ĐOẠN CHAT] viết lại cho hợp với nhóm. Bot luôn đưa anh duyệt trước khi gửi.
  - lenh: chạy 1 lệnh trong [LỆNH], kèm tham số anh nói (mã đơn, bat, tat…). lenh = đúng 1 dòng, ví dụ "/in GRLTST01". Kết quả lệnh bot tự gửi cho anh, đừng tự kể kết quả trong tra_loi.
+ - dan: anh dặn bot ĐỔI CÁCH NÓI từ nay về sau («giảm tiếng Huế lại», «nói ngắn thôi», «bớt biểu tượng», «đừng gọi anh là sếp», «trả lời nghiêm túc hơn khi hỏi số liệu»). noi_dung = 1 câu dặn rõ ràng viết như luật cho bot, đủ ý anh muốn, ví dụ «Nói tiếng phổ thông, không pha tiếng Huế.» hoặc «Trả lời ngắn, tối đa 2 câu.». Anh chê 1 câu trả lời vừa rồi theo kiểu muốn bot sửa thói quen thì cũng là dan. Bot sẽ đưa anh duyệt rồi mới nhớ.
+ - giong: anh bảo đổi hẳn giọng điệu chung. noi_dung = kiểu và mức, 1 trong: «nghiem 1» lịch sự · «nghiem 2» chuyên nghiệp · «nghiem 3» rất gọn · «vui 1» đùa nhẹ · «vui 2» đùa vừa · «vui 3» lầy · «cute 1» · «cute 2» · «cute 3» siêu dễ thương.
  - hen_gio: việc có giờ hẹn hoặc lặp lại. noi_dung = câu dặn đầy đủ, ví dụ "8 giờ tối nay nhắc nhóm kiểm kê".
 3) CHỈ LÀ HỎI HAN, TRÒ CHUYỆN, hỏi kiến thức, hỏi số liệu mà không cần làm gì → {"chuyen":true}. Bộ phận khác sẽ trả lời. Không chắc anh muốn bot LÀM gì thì cũng chọn đường này. Riêng khi đã có [ĐÃ XEM] thì tự trả lời trong tra_loi, viec để trống.
 [ANH ĐÃ DẠY] là các câu anh đã sửa cho bạn: gặp câu giống hoặc cùng ý thì làm đúng như anh dạy, ưu tiên hơn suy đoán của bạn.
@@ -166,6 +170,10 @@ func assistParse(s string) (assistPlan, bool) {
 		switch st.Kind {
 		case assistSend, assistWhen:
 			ok = st.Text != "" && len([]rune(st.Text)) <= assistTextMax
+		case assistStyle:
+			ok = st.Text != "" && len([]rune(st.Text)) <= assistRuleMax
+		case assistTone:
+			_, _, ok = toneOf(st.Text)
 		case assistRun:
 			ok = st.Cmd != ""
 		}
@@ -443,6 +451,18 @@ func assistAct(cfg Config, t chatTarget, m *tgIncoming, p assistPlan, looked boo
 			}
 			note("[em chạy lệnh " + cmd + "]")
 			assistExec(cfg, cmd, t, m.From, m.MessageID, now)
+		case assistStyle:
+			note("[em đưa anh duyệt điều dặn: " + st.Text + "]")
+			assistRuleOffer(cfg, t, m.MessageID, st.Text)
+		case assistTone:
+			key, lvl, _ := toneOf(st.Text)
+			if err := updateCfg(func(c *Config) { c.AITone, c.AIToneLvl = key, lvl }); err != nil {
+				aiReply(cfg, t, m.MessageID, "⚠️ Em chưa đổi được giọng: "+esc(err.Error()))
+				continue
+			}
+			logf("[trợ lý] Đổi giọng điệu theo lời chủ app: %s %d", key, lvl)
+			note("[em đổi giọng điệu sang " + loadCfg().toneLabel() + "]")
+			aiReply(cfg, t, m.MessageID, "🎭 Em đổi giọng sang <b>"+esc(loadCfg().toneLabel())+"</b> rồi anh. Muốn chỉnh tay: /caidat → AI → Giọng điệu.")
 		case assistWhen:
 			note("[em nhận việc hẹn giờ: " + st.Text + "]")
 			startTask(cfg, t, m.MessageID, st.Text, now)
@@ -511,7 +531,7 @@ func assistCallback(cfg Config, cb *tgCallback, answer func(string), now time.Ti
 		answer("")
 		return
 	}
-	if p[0] != "ok" && p[0] != "no" { // 👍 👎 · ✅ ❌ bài chờ duyệt
+	if p[0] != "ok" && p[0] != "no" { // 👍 👎 · ✅ ❌ bài, điều dặn chờ duyệt
 		id, _ := strconv.Atoi(p[1])
 		assistLearnCallback(cfg, cb, p[0], id, answer, now)
 		return

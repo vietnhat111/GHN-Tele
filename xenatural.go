@@ -501,6 +501,7 @@ func xePhraseReq(cfg Config, facts, asker, q string) aiRequest {
 		"(nhiều xe thì mỗi xe 1 dòng ngắn). GIỮ NGUYÊN TUYỆT ĐỐI mọi con số, giờ, tên tuyến, mã xe, tên tài xế, số điện thoại, biển số — " +
 		"viết bằng chữ số y như số liệu, không làm tròn, không tự tính thêm, không thêm thông tin ngoài số liệu. " +
 		"Trả lời đúng điều được hỏi, không chào dài, không hỏi lại, không dùng markdown, không gạch đầu dòng bằng dấu *."
+	sys += styleNote()
 	p := "[SỐ LIỆU — đúng tuyệt đối]\n" + facts + "\n\n[NGƯỜI HỎI] " + callName(asker) + "\n[CÂU HỎI] " + q
 	return aiRequest{System: sys, Prompt: p, Short: p, MaxToken: xeAITokens, Fast: true}
 }
