@@ -145,7 +145,8 @@ func TestXePhraseWithAI(t *testing.T) {
 	if !strings.HasPrefix(html, "Dạ, xe MT_HU_01") || !strings.Contains(html, `<a href="tel:`) {
 		t.Errorf("câu gửi đi: %s", html)
 	}
-	reply = "Dạ xe MT_HU_01 khoảng 20:00 tới, tài xế Tú Minh Khang 0900000001."
+	wrong := now.Add(150 * time.Minute).Format("15:04") // giờ khác hẳn giờ thật (trước ghi cứng 20:00: chạy test lúc 18:33 thì trùng)
+	reply = "Dạ xe MT_HU_01 khoảng " + wrong + " tới, tài xế Tú Minh Khang 0900000001."
 	if xePhrase(cfg, nat, xeMust(a, sel.List, true), "Thành", q, now) != "" {
 		t.Error("AI đổi giờ → phải bỏ, dùng câu tự ghép")
 	}

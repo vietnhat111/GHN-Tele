@@ -106,11 +106,14 @@ func TestFriendlyName(t *testing.T) {
 	for in, want := range map[string]string{
 		"3000004 - DUY - NVPTTT-306 Lê Mẫu": "Duy",
 		"3000001_ Nhật Lê":                  "Nhật Lê",
-		"Đỗ tiến Thành":                     "Đỗ Tiến Thành",
-		"Cuu Ghn":                           "Cuu",
-		"Hoàng phú thịnh Ggh":               "Hoàng Phú Thịnh",
-		"@abc":                              "@abc",
-		"3093905":                           "3093905",
+		"3000009 -TTB - NVPTTT - Trần Văn Mẫu - 306 Lê Mẫu - 09000000": "Trần Văn Mẫu", // chữ viết tắt đứng trước tên
+		"3000009 – TTB – Trần Văn Mẫu – 306 Lê Mẫu":                    "Trần Văn Mẫu", // gạch dài
+		"TTB - NVPTTT":        "TTB - NVPTTT", // không có tên đọc được: để nguyên
+		"Đỗ tiến Thành":       "Đỗ Tiến Thành",
+		"Cuu Ghn":             "Cuu",
+		"Hoàng phú thịnh Ggh": "Hoàng Phú Thịnh",
+		"@abc":                "@abc",
+		"3093905":             "3093905",
 	} {
 		if got := friendlyName(in); got != want {
 			t.Errorf("%q → %q, muốn %q", in, got, want)

@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.149.2",
+		Fixed: []string{
+			"🏷 Tên Telegram dạng «mã NV - TTB - NVPTTT - Họ Tên - bưu cục - số» giờ bot gọi đúng Họ Tên. Trước đây gặp chữ viết tắt đứng trước tên thì bot hiện nguyên cả dòng (kèm mã NV và số) trong tin «Đã in cho…».",
+		}},
 	{Ver: "2.149.1",
 		Fixed: []string{
 			"🔕 Trạm in xong danh sách từ máy kho thì không nhắn chủ app nữa (trước lúc báo lúc không, lại báo trễ). Chỉ nhắn khi có sự cố: hết giấy, sắp hết giấy, đổi cài đặt, sai PIN… In xong vẫn ghi ở «Gần đây» trên cửa sổ trạm và trong /nhatky.",

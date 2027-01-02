@@ -3,6 +3,7 @@ package main
 // Giọng điệu bot: 3 kiểu × 3 mức, chỉnh trong /caidat → AI → 🎭 Giọng điệu.
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -87,21 +88,18 @@ func friendlyName(full string) string {
 	if full == "" || full == "?" || strings.HasPrefix(full, "@") {
 		return full
 	}
-	parts := strings.FieldsFunc(full, func(r rune) bool { return r == '-' || r == '_' || r == '|' || r == '/' || r == '(' || r == ')' })
-	hasDigit := strings.ContainsAny(full, "0123456789")
+	parts := strings.FieldsFunc(full, func(r rune) bool {
+		return r == '-' || r == '–' || r == '—' || r == '_' || r == '|' || r == '/' || r == '(' || r == ')'
+	})
+	// mảnh đầu tiên không có số và có ít nhất 1 từ đọc được: bỏ qua mã NV, chữ viết tắt («TTB», «NVPTTT»);
+	// các mảnh sau tên người («306 Lê Mẫu») là tên bưu cục
 	best := ""
-	for i, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" || strings.ContainsAny(p, "0123456789") {
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p == "" || strings.ContainsAny(p, "0123456789") || !slices.ContainsFunc(strings.Fields(p), hasVowel) {
 			continue
 		}
-		// mảnh ngay sau mã chức danh ("NVPTTT-306 Lê Mẫu") là tên bưu cục, không phải tên người
-		if i > 0 && hasDigit && best != "" {
-			continue
-		}
-		if best == "" {
-			best = p
-		}
+		best = p
+		break
 	}
 	if best == "" { // không tách được → bỏ các từ có số
 		var w []string
