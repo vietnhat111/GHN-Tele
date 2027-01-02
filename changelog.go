@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.140.3",
+		Fixed: []string{
+			"📦 Bảng /backlog thêm cột «<24h»: ba cột giờ (<24h, 24–48h, >48h) cộng lại đúng bằng cột Đơn. Nếu GHN trả các mốc cộng lại lệch tổng thì bot ghi rõ dưới bảng.",
+		},
+	},
 	{Ver: "2.140.2",
 		Fixed: []string{
 			"📦 Bảng /backlog: cột trễ tách thành «24–48h» và «>48h» ngay trong bảng, bỏ mấy dòng trễ lặp lại bên dưới và bỏ cột Kg. Cân nặng xem ở /backlog full.",

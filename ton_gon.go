@@ -39,16 +39,26 @@ func tonLongLabel() string { return fmt.Sprintf(">%dh", tonLongHours) }
 
 // tonLateSplit: thuần — số đơn tồn 24–48 giờ và từ 48 giờ.
 func tonLateSplit(g tonGroup) (mid, long int) {
+	_, mid, long = tonSplit(g)
+	return mid, long
+}
+
+// tonSplit: thuần — chia số đơn theo 3 mốc: dưới 24 giờ, 24–48 giờ, từ 48 giờ. Cộng 3 mốc là tổng các mốc GHN trả.
+func tonSplit(g tonGroup) (fresh, mid, long int) {
 	for _, k := range g.Buckets {
 		switch _, from := tonDuration(k.Duration); {
 		case from >= tonLongHours:
 			long += k.TotalOrder
 		case from >= tonOldHours:
 			mid += k.TotalOrder
+		default:
+			fresh += k.TotalOrder
 		}
 	}
-	return mid, long
+	return fresh, mid, long
 }
+
+func tonFreshLabel() string { return fmt.Sprintf("<%dh", tonOldHours) }
 
 // tonShiftList: hạn theo ca, «quá hạn» in đậm.
 func tonShiftList(g tonGroup) []string {
@@ -110,11 +120,12 @@ func tonBrief(groups []tonGroup, at time.Time, stale bool) string {
 	return strings.Join(l, "\n")
 }
 
-// tonTable: thuần — bảng 4 cột: loại, số đơn, tồn 24–48 giờ, tồn trên 48 giờ. Hạn theo ca ghi dưới bảng. Cân nặng xem ở /backlog full.
+// tonTable: thuần — bảng 5 cột: loại, tổng đơn, rồi 3 mốc giờ cộng lại đúng bằng tổng (dưới 24 giờ, 24–48 giờ, trên 48 giờ).
+// GHN trả các mốc cộng lại lệch tổng thì ghi rõ dưới bảng. Hạn theo ca ghi dưới bảng. Cân nặng xem ở /backlog full.
 func tonTable(groups []tonGroup, at time.Time, stale bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<h3>📦 Backlog · %s</h3>", at.Format("15:04"))
-	b.WriteString(`<table striped compact><tr><th>Loại</th><th align="right">Đơn</th><th align="right">` + esc(tonMidLabel()) + `</th><th align="right">` + esc(tonLongLabel()) + `</th></tr>`)
+	b.WriteString(`<table striped compact><tr><th>Loại</th><th align="right">Đơn</th><th align="right">` + esc(tonFreshLabel()) + `</th><th align="right">` + esc(tonMidLabel()) + `</th><th align="right">` + esc(tonLongLabel()) + `</th></tr>`)
 	var notes []string
 	for _, g := range groups {
 		cell := func(n int) string {
@@ -123,13 +134,16 @@ func tonTable(groups []tonGroup, at time.Time, stale bool) string {
 			}
 			return "<b>" + thousands(n) + "</b>"
 		}
-		mid, long := tonLateSplit(g)
-		first := cell(mid)
-		if mid+long == 0 && g.TotalOrder > 0 {
-			first = "✅"
+		fresh, mid, long := tonSplit(g)
+		freshCell := ""
+		if fresh > 0 {
+			freshCell = thousands(fresh)
 		}
-		fmt.Fprintf(&b, `<tr><td>%s</td><td align="right"><b>%s</b></td><td align="right">%s</td><td align="right">%s</td></tr>`,
-			esc(tonName(g)), thousands(g.TotalOrder), first, cell(long))
+		fmt.Fprintf(&b, `<tr><td>%s</td><td align="right"><b>%s</b></td><td align="right">%s</td><td align="right">%s</td><td align="right">%s</td></tr>`,
+			esc(tonName(g)), thousands(g.TotalOrder), freshCell, cell(mid), cell(long))
+		if gap := g.TotalOrder - fresh - mid - long; gap != 0 {
+			notes = append(notes, fmt.Sprintf("⚠️ %s: GHN trả các mốc giờ cộng lại lệch tổng %s đơn", esc(tonName(g)), thousands(int(abs64(int64(gap))))))
+		}
 		if sh := tonShiftList(g); len(sh) > 0 {
 			notes = append(notes, esc(tonName(g))+" theo ca: "+strings.Join(sh, " · "))
 		}
