@@ -91,14 +91,16 @@ func TestStaleAndSources(t *testing.T) {
 	now := time.Date(2026, 12, 29, 10, 24, 0, 0, time.Local)
 	f := []webFound{{Hits: []webHit{{URL: "https://www.bbc.com/a"}, {URL: "https://bbc.com/b"}, {URL: "https://tuoitre.vn/c"}}}}
 	long := strings.Repeat("Chưa có dấu hiệu. ", 10) + "Hết."
-	if s := withSources("Em chịu thua anh 😅", f, now); s != "Em chịu thua anh 😅" {
-		t.Error("câu đáp vui không được gắn nguồn:", s)
+	_, _ = now, f
+	for _, tail := range []string{"\n\nNguồn: bao.example, tin.example", "\n\n🔎 Em đọc ở: bbc.com, tuoitre.vn · 10:24 29/12", "\n**Nguồn tham khảo:**\n- bao.example/a\n- tin.example", "\n\nnguồn: bao.example\n"} {
+		if s := dropSources(long + tail); s != long {
+			t.Errorf("còn phần tham khảo: %q", s[len(long):])
+		}
 	}
-	if s := withSources(long, f, now); s != long+"\n\n🔎 Em đọc ở: bbc.com, tuoitre.vn · 10:24 29/12" {
-		t.Error(s)
-	}
-	if s := "Theo tuoitre.vn thì chưa."; withSources(s, f, now) != s {
-		t.Error("đã ghi nguồn thì thôi")
+	for _, keep := range []string{long, "Theo tuoitre.vn thì chưa.", "Nguồn: bao.example", "Nguồn nước ở kho: vòi sau nhà.\nAnh em nhớ khoá.", "Dạ.\n\nNguồn: em nghe anh Ba nói.\nMai có xe."} {
+		if s := dropSources(keep); s != keep {
+			t.Errorf("%q → %q", keep, s)
+		}
 	}
 	if s := dropPromises("Cuba đang khó khăn. Nếu muốn biết tin tức chi tiết hơn (ví dụ: số liệu), em có thể tra cứu trên các trang tin quốc tế như BBC. 🌍"); strings.Contains(s, "BBC") {
 		t.Error("còn câu hứa suông:", s)
@@ -159,7 +161,7 @@ func TestAskFollowUpSearches(t *testing.T) {
 	if !strings.Contains(f.lastGem, "Nội dung thử") || !strings.Contains(f.lastGem, "CÁCH TRẢ LỜI") || !strings.Contains(f.lastGem, "áp lực kinh tế") || strings.Contains(f.lastGem, "[DỮ LIỆU KHO —") {
 		t.Error("câu đưa AI trả lời:", f.lastGem)
 	}
-	if n := len(f.sent); n != 1 || !strings.Contains(f.sent[0], "Chưa có dấu hiệu") || !strings.Contains(f.sent[0], "Em đọc ở: bao.example") {
+	if n := len(f.sent); n != 1 || !strings.Contains(f.sent[0], "Chưa có dấu hiệu") || strings.Contains(f.sent[0], "Em đọc ở") || strings.Contains(f.sent[0], "Nguồn:") {
 		t.Errorf("%q", f.sent)
 	}
 }

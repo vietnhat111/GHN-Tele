@@ -22,6 +22,12 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.145.1",
+		Fixed: []string{
+			"Hỏi về chính bot («em viết bằng ngôn ngữ gì», «ai làm ra em») bot không còn đem đi tra web rồi trả lời chuyện website; bot trả lời về mình. Chi tiết kỹ thuật chỉ nói với chủ app trong chat riêng.",
+			"Bỏ phần tham khảo cuối câu trả lời tra web (dòng «Nguồn: …», «Em đọc ở: …»).",
+		},
+	},
 	{Ver: "2.145.0",
 		New: []string{
 			"🧠 Dạy trợ lý bằng phản hồi: dưới câu trợ lý trả lời có nút 👍 👎. Bấm 👎 (hoặc gõ /tl sai ngay sau câu bot hiểu sai) → bot hỏi «đúng ra em phải làm gì», anh nhắn 1 câu, bấm ✅ thì bot nhớ và áp dụng từ câu sau.",

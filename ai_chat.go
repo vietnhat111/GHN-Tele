@@ -217,6 +217,7 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 	hasImg := len(m.Photo) > 0 || (m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/")) ||
 		(m.ReplyTo != nil && (len(m.ReplyTo.Photo) > 0 || m.ReplyTo.Document != nil))
 	joke := sayJoke(said, taught) // chủ app dạy là câu giỡn: không tra xe, không tra web
+	self := selfAsk(said)         // hỏi về chính bot («em viết bằng ngôn ngữ gì»): không tra web
 	if force == "" && !hasImg && q != "" && !joke && !(isKnown && known.Ask == "" && known.Rule) && quickAnswer(cfg, t, m, q, loose, topic, now) {
 		return true // đã trả lời thẳng từ số liệu (lịch trực, xe, ngày cũ) hoặc đã nhận lời sửa
 	}
@@ -271,7 +272,10 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 		start := time.Now()
 		req := aiRequest{System: aiSystemPrompt(cfg), Prompt: aiPrompt(cfg, chatID, m.From.display(), owner, q, start),
 			Short: aiPromptN(cfg, chatID, m.From.display(), owner, q, start, groqChatChars), Image: img, MaxToken: 1500,
-			Search: !joke && needsLive(q), MustWeb: !joke && needsWeb(q)}
+			Search: !joke && !self && needsLive(q), MustWeb: !joke && !self && needsWeb(q)}
+		if self {
+			req.Prompt, req.Short = selfNote(owner && chatID == cfg.TelegramPersonal)+req.Prompt, selfNote(owner && chatID == cfg.TelegramPersonal)+req.Short
+		}
 		hn := hueNote(said, q, taught)
 		if hn != "" { // tiếng Huế / viết tắt → kèm câu gốc và nghĩa từng chữ
 			req.Prompt, req.Short = req.Prompt+hn, req.Short+hn
@@ -304,7 +308,7 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 		// đọc ý câu hỏi rồi mới quyết có tra web không; giá vàng, xổ số… đã có câu tìm viết sẵn thì khỏi
 		turn := webTurn{cfg: cfg, q: q, said: said, hue: hn, force: force, now: start, order: force == "" && searchOrder(said), replied: repliedText(m), rc: replyContextOf(m),
 			askLine: aiAskLine(m.From.display(), owner, q), near: chatRecent(chatID, planChatLines, planChatChars, start)}
-		if turn.fits(joke || gripe || lucky || webQ != q || img != nil) {
+		if turn.fits(joke || self || gripe || lucky || webQ != q || img != nil) {
 			turn.taught = taught
 			req = turn.before(req)
 			if a := turn.lesson; a.Ask != "" && !isKnown && turn.plan.Ask != "" && !hasImg && quickAnswer(cfg, t, m, turn.plan.Ask, false, "", now) {
@@ -312,7 +316,7 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 				return
 			}
 			lean = turn.found != nil
-		} else if !joke && (req.Search && !isWeatherQ(q) || req.MustWeb) {
+		} else if !joke && !self && (req.Search && !isWeatherQ(q) || req.MustWeb) {
 			// bot tự tra web (Tavily) → AI chỉ việc đọc kết quả, khỏi cần AI tự tra
 			wb, note := webLookup(cfg, webQ, start)
 			if wb != "" {
@@ -359,7 +363,7 @@ func maybeAIWith(cfg Config, m *tgIncoming, now time.Time, assist bool) bool {
 			}
 			reply(msg)
 		default:
-			ans = dropTail(dropPromises(scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From))) // Telegram không hiểu **đậm** kiểu markdown
+			ans = dropSources(dropTail(dropPromises(scrubAnswer(fixReplyStart(strings.ReplaceAll(ans, "**", "")), m.From)))) // Telegram không hiểu **đậm** kiểu markdown
 			aiRecordUser(m.From.name(), start)
 			noteDunno(said, ans, start)
 			chatAdd(chatID, chatLine{Name: "🤖 Bot", Text: ans, Bot: true}, time.Now())

@@ -31,9 +31,9 @@ func aiSystemPrompt(cfg Config) string {
 		aiGroundRules + "\n\n" +
 		"THÔNG TIN THAY ĐỔI THEO NGÀY (thời tiết, giá vàng/xăng, tỷ giá, tin tức, kết quả bóng đá, xổ số…): TỰ ĐI TÌM rồi trả lời luôn. " +
 		"Có phần [THỜI TIẾT] (hiện tại, từng giờ, 7 ngày tới) thì đọc đúng ngày được hỏi rồi trả lời cụ thể (trời, nhiệt độ, khả năng mưa). " +
-		"Có phần [KẾT QUẢ TRA WEB] thì trả lời dựa trên đó: nêu con số, tên trang nguồn và ngày của số liệu; không thêm số ngoài kết quả. " +
+		"Có phần [KẾT QUẢ TRA WEB] thì trả lời dựa trên đó: nêu con số và ngày của số liệu, không liệt kê tên trang web; không thêm số ngoài kết quả. " +
 		"Có công cụ tra Google thì PHẢI tra trước khi trả lời. Đừng bảo người hỏi tự đi xem app hay hỏi lại sau. " +
-		"Nói rõ số liệu lúc nào / nguồn nào. Chỉ khi thật sự không tìm được mới nói là không chắc, tuyệt đối không bịa con số.\n\n" +
+		"Nói rõ số liệu lúc nào. Chỉ khi thật sự không tìm được mới nói là không chắc, tuyệt đối không bịa con số.\n\n" +
 		"BẢO MẬT: không bao giờ nêu API key, token, SESSION, mật khẩu, PIN (bạn cũng không được cung cấp chúng). " +
 		"Nếu NGƯỜI HỎI KHÔNG PHẢI chủ app mà hỏi về cách app/bot hoạt động bên trong (mã nguồn, máy chạy ở đâu, lấy dữ liệu từ đâu/bằng cách nào, " +
 		"API, cài đặt, cách tắt hay lách bot, lỗ hổng…) thì chỉ trả lời chung chung: bot tự theo dõi hệ thống GHN và báo xe vào nhóm, " +

@@ -67,3 +67,18 @@ func TestDropPromises(t *testing.T) {
 		t.Error("câu thường giữ nguyên")
 	}
 }
+
+func TestSelfAsk(t *testing.T) {
+	for q, want := range map[string]bool{"E viết bằng ngôn ngữ gì bot": true, "em viết bằng gì": true, "Em được viết bằng ngôn ngữ nào?": true, "ai làm ra em": true,
+		"bot ơi ai viết mi rứa": true, "mày code bằng gì": true, "website viết bằng ngôn ngữ gì": false, "ngôn ngữ nào khó nhất": false, "ai viết bài hát này": false, "xe tới chưa em": false} {
+		if selfAsk(q) != want {
+			t.Errorf("%q → %v", q, !want)
+		}
+	}
+	if s := selfNote(true); !strings.Contains(s, "Go") || !strings.Contains(s, version) {
+		t.Error(s)
+	}
+	if s := selfNote(false); strings.Contains(s, "Go") || strings.Contains(s, "Windows") || strings.Contains(s, "Gemini") {
+		t.Error("người ngoài không được biết chi tiết:", s)
+	}
+}

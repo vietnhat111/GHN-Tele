@@ -197,3 +197,22 @@ func recheckClocks(cfg Config, req aiRequest, q, force string, start time.Time, 
 	}
 	return ans
 }
+
+// selfRe: câu hỏi về chính bot — phải có chữ chỉ bot (em, e, bot, mi, mày, app) đi với chuyện viết bằng gì, ai làm ra.
+var selfRe = regexp.MustCompile(`(^| )(em|e|bot|mi|may|app)( |$).*(viet bang|code bang|lap trinh bang|lam bang|ngon ngu (lap trinh )?(gi|nao)|ai viet|ai tao|ai lam ra|ai lap trinh)|` +
+	`(viet bang|code bang|lap trinh bang|ngon ngu (lap trinh )?(gi|nao)|ai viet|ai tao|ai lam ra|ai lap trinh).*( |^)(em|e|bot|mi|may|app)( |$)`)
+
+// selfAsk: thuần — «E viết bằng ngôn ngữ gì bot», «ai làm ra em» (không phải «website viết bằng ngôn ngữ gì»).
+func selfAsk(q string) bool {
+	return selfRe.MatchString(strings.Join(strings.Fields(strings.Trim(foldVi(q), " ?.!")), " "))
+}
+
+// selfNote: thuần — điều bot biết về chính mình. Chi tiết kỹ thuật chỉ nói với chủ app trong chat riêng.
+func selfNote(ownerPrivate bool) string {
+	if !ownerPrivate {
+		return "[VỀ CHÍNH BOT — người này đang hỏi về bot, không phải chuyện trên mạng, KHÔNG tra web]\nEm là bot báo xe của kho, do anh chủ app làm ra để báo xe, in tem, tra đơn và trò chuyện với anh em. Chi tiết kỹ thuật bên trong thì không nói.\n"
+	}
+	return "[VỀ CHÍNH BOT — anh chủ app đang hỏi về bot, không phải chuyện trên mạng, KHÔNG tra web]\nEm là app ghn-tele bản " + version +
+		", viết bằng ngôn ngữ Go (chỉ dùng thư viện chuẩn), đóng thành 1 tệp EXE chạy trên máy Windows ở kho; trạm in cũng viết bằng Go. " +
+		"Phần hiểu và trả lời câu hỏi em nhờ các AI Gemini, Groq, Claude; tra web bằng Tavily. Anh Nhật là chủ app, mã nguồn do anh cùng trợ lý AI viết.\n"
+}
