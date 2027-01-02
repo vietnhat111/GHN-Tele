@@ -30,7 +30,7 @@ func TestBtnStyle(t *testing.T) {
 func tonFake() []tonGroup {
 	return []tonGroup{
 		{OrderType: "PICK", TotalOrder: 51, TotalWeight: 39500, Buckets: []tonBucket{{Duration: "0_6", TotalOrder: 49}, {Duration: "24_36", TotalOrder: 2}}},
-		{OrderType: "DELIVER", TotalOrder: 1892, TotalWeight: 4373000, Buckets: []tonBucket{{Duration: "48_96", TotalOrder: 51}, {Duration: "0_6", TotalOrder: 1765}, {Duration: "24_48", TotalOrder: 76}}},
+		{OrderType: "DELIVER", TotalOrder: 1892, TotalWeight: 4373000, Buckets: []tonBucket{{Duration: "48_72", TotalOrder: 46}, {Duration: "72_96", TotalOrder: 5}, {Duration: "0_6", TotalOrder: 1765}, {Duration: "24_36", TotalOrder: 60}, {Duration: "36_48", TotalOrder: 16}}},
 		{OrderType: "DELIVER_PRIORITY", TotalOrder: 98, TotalWeight: 419400, Buckets: []tonBucket{{Duration: "24_48", TotalOrder: 33}, {Duration: "48", TotalOrder: 9}},
 			Shifts: []tonShift{{Shift: "IN_DAY", TotalOrder: 80}, {Shift: "OVERDUE", TotalOrder: 18}, {Shift: "NIGHT"}}},
 		{OrderType: "RETURN", TotalOrder: 53, TotalWeight: 45200, Buckets: []tonBucket{{Duration: "6_12", TotalOrder: 53}}},
@@ -41,9 +41,9 @@ func tonFake() []tonGroup {
 func TestTonBrief(t *testing.T) {
 	at := time.Date(2026, 12, 13, 7, 17, 0, 0, time.Local)
 	want := "📦 BACKLOG · 07:17\n\n" +
-		"📥 Lấy 51 · 39,5 kg · ⚠️ >24h: 2\n\n" +
-		"🚚 Giao 1.892 · 4.373,0 kg · ⚠️ >24h: 127\n(24–48h: 76 · 48–96h: 51)\n\n" +
-		"⚡ Ưu tiên 98 · 419,4 kg · ⚠️ >24h: 42\n(24–48h: 33 · >48h: 9)\n⏰ Theo ca: trong ngày 80 · quá hạn 18\n\n" +
+		"📥 Lấy 51 · 39,5 kg\n⚠️ Trễ 24–48h 2\n\n" +
+		"🚚 Giao 1.892 · 4.373,0 kg\n⚠️ Trễ 127: 24–48h 76 · >48h 51\n\n" +
+		"⚡ Ưu tiên 98 · 419,4 kg\n⚠️ Trễ 42: 24–48h 33 · >48h 9\n⏰ Theo ca: trong ngày 80 · quá hạn 18\n\n" +
 		"↩️ Trả 53 · 45,2 kg · ✅\n\n• X 0\n\nTừng mốc giờ: /backlog full"
 	if got := strings.NewReplacer("&gt;", ">", "<i>", "", "</i>", "").Replace(plain(tonBrief(tonFake(), at, false))); got != want {
 		t.Errorf("\n%s\n---\n%s", got, want)
@@ -56,7 +56,7 @@ func TestTonBrief(t *testing.T) {
 	}
 	tb := tonTable(tonFake(), at, true)
 	for _, w := range []string{"<table striped compact>", `<td>🚚 Giao</td><td align="right"><b>1.892</b></td><td align="right">4.373,0</td><td align="right"><b>127</b></td>`,
-		`<td>↩️ Trả</td><td align="right"><b>53</b></td><td align="right">45,2</td><td align="right">✅</td>`, "<p>⚡ Ưu tiên theo ca: trong ngày 80 · <b>quá hạn 18</b></p>", "<footer>", "dùng lại", "&gt;24h"} {
+		`<td>↩️ Trả</td><td align="right"><b>53</b></td><td align="right">45,2</td><td align="right">✅</td>`, "<p>⚡ Ưu tiên theo ca: trong ngày 80 · <b>quá hạn 18</b></p>", "<footer>", "dùng lại", "&gt;24h", "<p>🚚 Giao trễ: 24–48h 76 · &gt;48h 51</p>"} {
 		if !strings.Contains(tb, w) {
 			t.Errorf("thiếu %q trong\n%s", w, tb)
 		}

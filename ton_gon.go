@@ -20,18 +20,26 @@ func tonName(g tonGroup) string {
 	return "• " + g.OrderType
 }
 
-// tonOld: số đơn tồn từ tonOldHours giờ, và từng mốc «24–36h: 76».
+const tonLongHours = 48 // tồn từ ngần này giờ gộp thành 1 mốc «>48h»
+
+// tonOld: số đơn tồn từ tonOldHours giờ, gộp còn 2 mốc cho vừa 1 dòng trên điện thoại: «24–48h 154», «>48h 51».
 func tonOld(g tonGroup) (n int, parts []string) {
-	for _, k := range tonSorted(g.Buckets) {
-		label, from := tonDuration(k.Duration)
-		if k.TotalOrder == 0 || from < tonOldHours {
-			continue
+	mid, long := 0, 0
+	for _, k := range g.Buckets {
+		switch _, from := tonDuration(k.Duration); {
+		case from >= tonLongHours:
+			long += k.TotalOrder
+		case from >= tonOldHours:
+			mid += k.TotalOrder
 		}
-		n += k.TotalOrder
-		label = strings.NewReplacer(" giờ", "h", "trên ", ">").Replace(label)
-		parts = append(parts, fmt.Sprintf("%s: %s", label, thousands(k.TotalOrder)))
 	}
-	return n, parts
+	if mid > 0 {
+		parts = append(parts, fmt.Sprintf("%d–%dh %s", tonOldHours, tonLongHours, thousands(mid)))
+	}
+	if long > 0 {
+		parts = append(parts, fmt.Sprintf(">%dh %s", tonLongHours, thousands(long)))
+	}
+	return mid + long, parts
 }
 
 // tonShiftList: hạn theo ca, «quá hạn» in đậm.
@@ -57,6 +65,14 @@ func tonShiftList(g tonGroup) []string {
 
 func tonOldMark() string { return fmt.Sprintf("&gt;%dh", tonOldHours) }
 
+// tonLate: «Trễ 205: 24–48h 154 · >48h 51». Chỉ 1 mốc thì ghi luôn mốc đó, khỏi lặp số.
+func tonLate(old int, parts []string) string {
+	if len(parts) == 1 {
+		return "Trễ " + esc(parts[0])
+	}
+	return fmt.Sprintf("Trễ <b>%s</b>: %s", thousands(old), esc(strings.Join(parts, " · ")))
+}
+
 // tonBrief: thuần — bản gọn.
 func tonBrief(groups []tonGroup, at time.Time, stale bool) string {
 	head := fmt.Sprintf("📦 <b>BACKLOG · %s</b>", at.Format("15:04"))
@@ -68,14 +84,10 @@ func tonBrief(groups []tonGroup, at time.Time, stale bool) string {
 		s := fmt.Sprintf("%s <b>%s</b>", esc(tonName(g)), thousands(g.TotalOrder))
 		if g.TotalOrder > 0 {
 			s += " · " + tonKg(g.TotalWeight)
-			old, parts := tonOld(g)
-			if old == 0 {
+			if old, parts := tonOld(g); old == 0 {
 				s += " · ✅"
 			} else {
-				s += fmt.Sprintf(" · ⚠️ %s: <b>%s</b>", tonOldMark(), thousands(old))
-				if len(parts) > 1 {
-					s += "\n(" + esc(strings.Join(parts, " · ")) + ")"
-				}
+				s += "\n⚠️ " + tonLate(old, parts)
 			}
 			if sh := tonShiftList(g); len(sh) > 0 {
 				s += "\n⏰ Theo ca: " + strings.Join(sh, " · ")

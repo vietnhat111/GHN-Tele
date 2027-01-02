@@ -22,6 +22,11 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.140.1",
+		Fixed: []string{
+			"📦 /backlog bản gọn hết rối: phần trễ gộp còn 2 mốc (24–48h và trên 48h) và nằm dòng riêng, không tràn xuống dòng nữa. Bảng cũng ghi 2 mốc này. Đủ từng mốc: /backlog full.",
+		},
+	},
 	{Ver: "2.140.0",
 		New: []string{
 			"📦 /backlog gọn lại: mỗi loại 1 dòng, chỉ tách phần tồn từ 24 giờ. Bản từng mốc giờ như cũ: /backlog full.",
