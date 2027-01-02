@@ -28,6 +28,8 @@ const (
 // Chủ đề của lệnh: /xe (chung) · /kien (số kiện) · /taixe (tài xế) · /caxe (theo ca).
 const (
 	topicAll    = "g"
+	topicBrief  = "b"   // nút dưới bảng gọn của /xe trơn
+	xeBriefBack = "sum" // nút về bảng gọn
 	topicKien   = "k"
 	topicDriver = "t"
 	topicCa     = "c"
@@ -137,6 +139,9 @@ func xeAskBackText(s snapshot, miss, topic string, now time.Time) string {
 		}
 		return b.String()
 	}
+	if miss == "" && (topic == topicAll || topic == "") { // /xe trơn → bảng gọn, mỗi xe 1 dòng (2.145.2)
+		return xeBrief(s.Arr, up, now)
+	}
 	var parts []string
 	if n := len(s.Arr); n > 0 {
 		parts = append(parts, fmt.Sprintf("<b>%d</b> xe trong kho", n))
@@ -151,11 +156,6 @@ func xeAskBackText(s snapshot, miss, topic string, now time.Time) string {
 		parts = append(parts, p)
 	}
 	b.WriteString(upperFirstIf(miss != "", "hiện có "+strings.Join(parts, " và ")+"."))
-	if miss == "" && (topic == topicAll || topic == "") { // /xe trơn → kể luôn từng xe (2.73.6), nút để hỏi kỹ hơn
-		b.WriteString(xeBareList(s.Arr, up, now))
-		b.WriteString("\nCần giờ tới, số kiện hay tài xế thì anh bấm nút hoặc nhắn kiểu «ca 2 thế nào», «xe MT ai lái».")
-		return b.String()
-	}
 	if miss != "" { // kể tên để người hỏi chọn
 		var names []string
 		for i, it := range append(append([]Transport{}, s.Arr...), up...) {
@@ -231,6 +231,40 @@ func xeAskButtons(cfg Config, s snapshot, topic string) map[string]interface{} {
 	}
 	rows = append(rows, []btn{{"📋 Xem hết", pre + "all"}})
 	return kb(rows...)
+}
+
+// xeBriefButtons: nút dưới bảng gọn của /xe trơn: các ca + xem hết (back = thêm nút về bảng gọn). Bấm thì SỬA tin đang có.
+func xeBriefButtons(cfg Config, back bool) map[string]interface{} {
+	pre := xeAskPrefix + topicBrief + ":"
+	var rows [][]btn
+	var ca []btn
+	for i, seg := range surgeSegs(cfg) {
+		ca = append(ca, btn{upperFirst(seg.Name), pre + "ca:" + strconv.Itoa(i+1)})
+	}
+	if len(ca) > 0 {
+		rows = append(rows, ca)
+	}
+	last := []btn{{"📋 Xem hết", pre + "all"}}
+	if back {
+		last = append([]btn{{"🚚 Tóm tắt", pre + xeBriefBack}}, last...)
+	}
+	return kb(append(rows, last)...)
+}
+
+// xeBriefPress: bấm nút dưới bảng gọn → sửa chính tin đó (nhóm đỡ trôi), giữ nút để bấm tiếp.
+func xeBriefPress(cfg Config, cb *tgCallback, now time.Time) {
+	var html string
+	back := !strings.HasSuffix(cb.Data, ":"+xeBriefBack)
+	if back {
+		html = xeQuickAnswer(cfg, cb.Data, true, now)
+	} else {
+		html = xeAskBack(getSnapshot(), "", topicAll, now)
+	}
+	if html == "" {
+		return
+	}
+	t := chatTarget{chat: rawIDString(cb.Message.Chat.ID), thread: cb.Message.MessageThreadID}
+	listEdit(cfg, t, int64(cb.Message.MessageID), html, xeBriefButtons(cfg, back))
 }
 
 // xeQuickQ: nút bấm → câu hỏi tương ứng ("" = nút lạ; "*" = xem hết bảng).
@@ -348,6 +382,9 @@ func handleXeCmd(cfg Config, m *tgIncoming, args []string, topic string, now tim
 	p["reply_parameters"] = map[string]interface{}{"message_id": m.MessageID, "allow_sending_without_reply": true}
 	if !s.At.IsZero() && len(s.Arr)+len(s.Up)+len(s.Gone) > 0 {
 		p["reply_markup"] = xeAskButtons(cfg, s, topic)
+		if arg == "" && topic == topicAll && len(s.Arr)+len(s.Up) > 0 { // bảng gọn: ít nút, bấm thì sửa tin
+			p["reply_markup"] = xeBriefButtons(cfg, false)
+		}
 		if m.From != nil {
 			xeExpectSet(chatID, rawIDString(m.From.ID), topic, now)
 		}
@@ -368,28 +405,87 @@ func cmdOfTopic(topic string) string {
 
 const xeBareMax = 8 // /xe trơn: kể tối đa bấy nhiêu xe
 
-// xeBareList: thuần — mỗi xe 1 dòng: «🟠 QB_HU_01 (…UM6): vào kho từ 12:31 rồi · 112 kiện».
-func xeBareList(arr, up []Transport, now time.Time) string {
+// gapShort: thuần — 35 → «35p», 455 → «7g35», 120 → «2g».
+func gapShort(min int) string {
+	if min < 60 {
+		return strconv.Itoa(min) + "p"
+	}
+	if min%60 == 0 {
+		return strconv.Itoa(min/60) + "g"
+	}
+	return fmt.Sprintf("%dg%02d", min/60, min%60)
+}
+
+// xeBrief: thuần — bảng gọn của /xe trơn. Giờ đứng đầu dòng, tên tuyến (trùng tuyến mới kèm đuôi mã chuyến),
+// còn bao lâu; số kiện chỉ ghi khi có, không xe nào có thì 1 dòng «Chưa có số kiện» thay cho «0 kiện» từng xe.
+//
+//	🚚 1 xe trong kho · 2 xe sắp đến
+//	🟠 12:31 · QB_HU_01 · trong kho · 112 kiện
+//	🔵 19:30 · MT_HU_01 · còn 7g35
+func xeBrief(arr, up []Transport, now time.Time) string {
+	var head []string
+	if n := len(arr); n > 0 {
+		head = append(head, fmt.Sprintf("<b>%d</b> xe trong kho", n))
+	}
+	if n := len(up); n > 0 {
+		head = append(head, fmt.Sprintf("<b>%d</b> xe sắp đến", n))
+	}
+	routes := map[string]int{}
+	for _, it := range append(append([]Transport{}, arr...), up...) {
+		routes[routeName(it)]++
+	}
+	name := func(it Transport) string {
+		r := routeName(it)
+		if r == "-" {
+			return "<b>" + esc(strings.TrimSpace(it.PartnerTransportationCode)) + "</b>"
+		}
+		if routes[r] > 1 { // 2 xe cùng tuyến: thêm đuôi mã chuyến cho khỏi lẫn
+			return "<b>" + esc(r) + "</b>" + esc(strings.TrimPrefix(xeNameShort(it), r))
+		}
+		return "<b>" + esc(r) + "</b>"
+	}
 	var b strings.Builder
-	n := 0
-	line := func(icon string, it Transport, in bool) {
+	b.WriteString("🚚 " + strings.Join(head, " · "))
+	n, pkgs := 0, 0
+	line := func(it Transport, in bool) {
+		k := totalPkg(sumPkg([]Transport{it}))
+		pkgs += k
 		if n >= xeBareMax {
 			return
 		}
 		n++
-		b.WriteString("\n" + icon + " " + xeName(it) + ": " + xeWhen(it, in, false, false, now))
-		if k := totalPkg(sumPkg([]Transport{it})); k > 0 {
+		icon, at, note := "🔵", fmtTimeShort(it.ExpectedArrivalTime), ""
+		if in {
+			icon, at, note = "🟠", fmtTimeShort(it.ArrivalTime), "trong kho"
+		} else if eta, ok := parseISO(it.ExpectedArrivalTime); ok {
+			switch d := int(eta.Sub(now).Round(time.Minute).Minutes()); {
+			case d < 0:
+				note = "trễ " + gapShort(-d)
+			case d <= 1:
+				note = "sắp tới"
+			default:
+				note = "còn " + gapShort(d)
+			}
+		}
+		b.WriteString("\n" + icon + " " + at + " · " + name(it))
+		if note != "" {
+			b.WriteString(" · " + note)
+		}
+		if k > 0 {
 			b.WriteString(fmt.Sprintf(" · %d kiện", k))
 		}
 	}
 	for _, it := range arr {
-		line("🟠", it, true)
+		line(it, true)
 	}
 	for _, it := range up {
-		line("🔵", it, false)
+		line(it, false)
 	}
 	if rest := len(arr) + len(up) - n; rest > 0 {
 		b.WriteString(fmt.Sprintf("\n… và %d xe nữa (bấm «Xem hết»)", rest))
+	}
+	if pkgs == 0 {
+		b.WriteString("\n<i>Chưa có số kiện.</i>")
 	}
 	return b.String()
 }

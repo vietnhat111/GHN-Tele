@@ -338,6 +338,11 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 			answer("")
 			return
 		}
+		if strings.HasPrefix(cb.Data, xeAskPrefix+topicBrief+":") { // nút dưới bảng gọn: sửa tin đang có
+			answer("")
+			xeBriefPress(cfg, cb, now)
+			return
+		}
 		html := xeQuickAnswer(cfg, cb.Data, true, now)
 		answer("")
 		if html != "" {

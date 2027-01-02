@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -12,10 +13,32 @@ func TestXeAskBack(t *testing.T) {
 	s := xeSnap(now)
 	eta := now.Add(87 * time.Minute).Format("15:04")
 	a := plain(xeAskBack(s, "", topicAll, now))
-	if !strings.HasPrefix(a, "Dạ, hiện có 1 xe trong kho và 2 xe sắp đến (gần nhất MT_HU_01 (E2612011TNIKG3Y), dự kiến "+eta+" tới).") ||
-		!strings.Contains(a, "🟠 QB_HU_01 (E261205OD0TN64W): vào kho từ") || !strings.Contains(a, "· 112 kiện") ||
-		!strings.Contains(a, "🔵 MT_HU_01 (E2612011TNIKG3Y): dự kiến "+eta+" tới") || !strings.Contains(a, "bấm nút") || strings.Contains(a, "Đang có:") {
+	if !strings.HasPrefix(a, "🚚 1 xe trong kho · 2 xe sắp đến\n🟠 ") || !strings.Contains(a, " · QB_HU_01 · trong kho · 112 kiện\n") ||
+		!strings.Contains(a, "🔵 "+eta+" · MT_HU_01 · còn 1g27 · 2 kiện") || !strings.HasSuffix(a, " · QB_HU_DN_01 · còn 1g47") || strings.Contains(a, "E26") || strings.Contains(a, "0 kiện") {
 		t.Errorf("/xe trơn:\n%s", a)
+	}
+	// không xe nào có số kiện: 1 dòng nói chung; 2 xe cùng tuyến: kèm đuôi mã; trễ, sắp tới
+	iso := func(d time.Duration) string { return now.Add(d).UTC().Format(time.RFC3339) }
+	b := plain(xeBrief(nil, []Transport{{PartnerTransportationCode: "E2701TST0001", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(-12 * time.Minute)},
+		{PartnerTransportationCode: "E2701TST0002", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(time.Minute)},
+		{PartnerTransportationCode: "E2701TST0003", ExpectedArrivalTime: iso(2 * time.Hour)}}, now))
+	for _, w := range []string{"🚚 3 xe sắp đến\n", " · MT_HU_01 (…0001) · trễ 12p\n", " · MT_HU_01 (…0002) · sắp tới\n", " · E2701TST0003 · còn 2g\n<i>Chưa có số kiện.</i>"} {
+		if !strings.Contains(b, w) {
+			t.Errorf("thiếu %q trong:\n%s", w, b)
+		}
+	}
+	if gapShort(35) != "35p" || gapShort(455) != "7g35" || gapShort(65) != "1g05" || gapShort(120) != "2g" {
+		t.Error("gapShort")
+	}
+	br, _ := xeBriefButtons(Config{}, false)["inline_keyboard"].([][]map[string]string)
+	if len(br) != 2 || len(br[0]) != len(surgeSegs(Config{})) || br[0][1]["callback_data"] != "xq:b:ca:2" || len(br[1]) != 1 || br[1][0]["callback_data"] != "xq:b:all" {
+		t.Errorf("nút bảng gọn: %+v", br)
+	}
+	if br, _ := xeBriefButtons(Config{}, true)["inline_keyboard"].([][]map[string]string); len(br[1]) != 2 || br[1][0]["callback_data"] != "xq:b:sum" {
+		t.Errorf("nút về bảng gọn: %+v", br)
+	}
+	if q := xeQuickQ("xq:b:ca:2"); q != "xe ca 2 thế nào" || xeQuickQ("xq:b:all") != "*" {
+		t.Error(q)
 	}
 	a = plain(xeAskBack(s, "zzz", topicAll, now))
 	if !strings.HasPrefix(a, "Dạ, em chưa thấy xe nào khớp «zzz». Hiện có 1 xe trong kho") ||
@@ -198,8 +221,29 @@ func TestXeBareListCap(t *testing.T) {
 	for i := 0; i < xeBareMax+3; i++ {
 		up = append(up, Transport{PartnerTransportationCode: fmt.Sprintf("E%02d", i), RouteScheduleName: "R", ExpectedArrivalTime: now.Add(time.Hour).UTC().Format(time.RFC3339)})
 	}
-	l := plain(xeBareList(nil, up, now))
+	l := plain(xeBrief(nil, up, now))
 	if strings.Count(l, "🔵") != xeBareMax || !strings.Contains(l, "và 3 xe nữa") {
 		t.Errorf("%s", l)
+	}
+}
+
+// Bấm nút dưới bảng gọn: sửa chính tin đó (không gửi tin mới), có nút về bảng gọn; /xe trơn gửi bảng gọn kèm 2 hàng nút.
+func TestXeBriefPressEdits(t *testing.T) {
+	r := newPrivRig(t)
+	now := time.Now()
+	up := Transport{PartnerTransportationCode: "E2701TST0001", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: now.Add(3 * time.Hour).UTC().Format(time.RFC3339)}
+	setSnapshot(nil, []Transport{up}, now)
+	defer setSnapshot(nil, nil, time.Time{})
+	handleXeCmd(r.cfg, &tgIncoming{MessageID: 5, From: user("7"), Chat: tgChat{ID: json.RawMessage(`"-100"`)}}, nil, topicAll, now)
+	if s := r.log(); !strings.Contains(s, "MT_HU_01\\u003c/b\\u003e · còn 3g") || !strings.Contains(s, "xq:b:all") || strings.Contains(s, "xq:g:") || strings.Contains(s, "E2701TST0001") {
+		t.Fatal(s)
+	}
+	sent := strings.Count(r.log(), "sendMessage|")
+	for _, d := range []string{"xq:b:all", "xq:b:ca:1", "xq:b:sum"} {
+		handleCallback(r.cfg, &tgCallback{ID: "1", From: user("7"), Data: d, Message: &tgIncoming{MessageID: 500, Chat: tgChat{ID: json.RawMessage(`"-100"`)}}}, now)
+	}
+	s := r.log()
+	if strings.Count(s, "sendMessage|") != sent || strings.Count(s, "editMessageText|") != 3 || !strings.Contains(s, "xq:b:sum") {
+		t.Errorf("phải sửa tin, không gửi tin mới:\n%s", s)
 	}
 }

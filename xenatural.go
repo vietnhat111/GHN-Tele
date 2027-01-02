@@ -261,6 +261,8 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.
 			n := totalPkg(it.WillDropOff)
 			s := "Xe chở " + pkgVi(it.WillDropOff, true)
 			switch {
+			case n == 0 && !in && !gone: // xe còn trên đường: GHN chưa cho số, đừng nói như xe rỗng
+				s = "Chưa có số kiện"
 			case n == 0:
 				s = "Xe chưa có kiện nào"
 			case in:
@@ -287,15 +289,21 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.
 		return strings.Join(l, " ")
 	}
 	var b strings.Builder
+	noPkg := false // cả nhóm xe chưa có số kiện: nói 1 lần, không ghi «0 kiện» từng xe
 	b.WriteString("Dạ, " + xeGroupVi(sel, len(list)))
 	if a.Pkg {
 		w := sumPkg(list)
 		total := totalPkg(w)
-		b.WriteString(fmt.Sprintf(", tổng <b>%d</b> kiện", total))
+		noPkg = total == 0
+		if noPkg {
+			b.WriteString(", chưa có số kiện")
+		} else {
+			b.WriteString(fmt.Sprintf(", tổng <b>%d</b> kiện", total))
+		}
 		if w.NumOfPkgBulky > 0 {
 			b.WriteString(fmt.Sprintf(" (%d cồng kềnh)", w.NumOfPkgBulky))
 		}
-		if r := rate(total); a.Rate && r != "" {
+		if r := rate(total); a.Rate && r != "" && !noPkg {
 			b.WriteString(" — " + r)
 		}
 		if cmp != "" {
@@ -311,7 +319,7 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.
 		}
 		code := it.PartnerTransportationCode
 		p := []string{xeWhen(it, sel.InKho[code], sel.Gone[code], longWhen, now)}
-		if a.Pkg {
+		if a.Pkg && !noPkg {
 			p = append(p, pkgVi(it.WillDropOff, false))
 		}
 		if a.Driver || a.Phone {

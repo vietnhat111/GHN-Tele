@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.145.2",
+		Fixed: []string{
+			"🚚 /xe gọn lại: mỗi xe 1 dòng «giờ · tuyến · còn bao lâu», không lặp xe gần nhất 2 lần, bỏ mã chuyến dài (2 xe cùng tuyến mới kèm đuôi mã). Nút còn 2 hàng: các ca và Xem hết.",
+			"🚚 Bấm nút dưới /xe thì bot sửa luôn tin đang có, không gửi thêm tin mới; có nút Tóm tắt để quay lại.",
+			"Xe còn trên đường mà GHN chưa có số kiện: ghi «chưa có số kiện» 1 lần thay vì «0 kiện» ở từng xe.",
+		},
+		Team: []string{"🚚 /xe gọn hơn: mỗi xe 1 dòng giờ, tuyến, còn bao lâu. Bấm nút ca hay Xem hết thì bot sửa luôn tin đó, không gửi thêm tin."},
+	},
 	{Ver: "2.145.1",
 		Fixed: []string{
 			"Hỏi về chính bot («em viết bằng ngôn ngữ gì», «ai làm ra em») bot không còn đem đi tra web rồi trả lời chuyện website; bot trả lời về mình. Chi tiết kỹ thuật chỉ nói với chủ app trong chat riêng.",
