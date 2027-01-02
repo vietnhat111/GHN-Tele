@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.146.0",
+		New: []string{
+			"🚚 Mọi câu trả lời nhiều xe cùng một kiểu: 1 câu nói như đang trò chuyện, rồi mỗi xe 1 dòng «giờ · tuyến · còn bao lâu · thứ được hỏi» (kiện, tài xế, biển số). Áp dụng cho /xe, hỏi theo ca, nút ca, «xe sắp đến mấy kiện»…",
+			"🚚 /kien và /taixe gõ trơn thì trả lời luôn mọi xe, không hỏi lại «anh muốn xem xe nào».",
+			"Câu mở đầu do AI viết cho tự nhiên (bot kiểm mọi con số, giờ; lệch thì dùng câu tự ghép); các dòng xe bot tự ghép từ số liệu nên không sai số. Hỏi 1 xe vẫn trả lời bằng câu thường như cũ.",
+		},
+		Team: []string{"🚚 Hỏi xe gọn hơn: 1 câu trả lời rồi mỗi xe 1 dòng giờ, tuyến, còn bao lâu, số kiện hoặc tài xế. /kien, /taixe gõ trơn là có luôn."},
+	},
 	{Ver: "2.145.2",
 		Fixed: []string{
 			"🚚 /xe gọn lại: mỗi xe 1 dòng «giờ · tuyến · còn bao lâu», không lặp xe gần nhất 2 lần, bỏ mã chuyến dài (2 xe cùng tuyến mới kèm đuôi mã). Nút còn 2 hàng: các ca và Xem hết.",

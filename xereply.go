@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Gửi câu trả lời về xe: câu tự ghép từ số liệu, nhờ AI nói lại cho tự nhiên khi được (đã kiểm số).
 
@@ -15,12 +18,21 @@ func answerXe(cfg Config, t chatTarget, m *tgIncoming, q string, a xeAsk, sel xe
 	xeRemember(t.chat, sel, now)
 	hist := xeHistOf(cfg, sel, now)
 	html := xeNatural(a, sel, phoneOK, cfg.reactHot(), hist, now)
-	if e := xeEmptyShift(cfg, sel, s, now); e != "" { // ca không có xe → nói rõ, kèm xe sắp đến gần nhất
+	e := xeEmptyShift(cfg, sel, s, now)
+	if e != "" { // ca không có xe → nói rõ, kèm xe sắp đến gần nhất
 		html = e
 	}
 	// có mức thường ngày của ca: để nguyên câu tự ghép, AI từng nói lại thành «còn 81 kiện có thể xếp thêm»
-	if hist.Cmp == "" && len(sel.List) > 0 && len(sel.List) <= xeAIMaxList {
+	switch {
+	case e != "" || hist.Cmp != "" || len(sel.List) == 0:
+	case len(sel.List) == 1: // 1 xe: AI nói lại cả câu
 		html = xeSay(cfg, t, m, q, html, xeMust(a, sel.List, phoneOK), sel.List, now)
+	default: // nhiều xe: AI chỉ viết câu mở đầu, bảng gọn bên dưới giữ nguyên
+		if lead, rows, ok := strings.Cut(html, "\n"); ok {
+			if said := xeSayLead(cfg, t, m, q, lead, rows, now); said != "" {
+				html = said + "\n" + rows
+			}
+		}
 	}
 	if sel.AskOff && len(sel.List) > 0 {
 		html = "Không off đâu anh em ơi. " + html
@@ -43,6 +55,20 @@ func xeSay(cfg Config, t chatTarget, m *tgIncoming, q, html string, must []strin
 		return html
 	}
 	return xeLinkPhones(esc(scrubAnswer(fixReplyStart(said), m.From)), phones)
+}
+
+// xeSayLead: nhờ AI viết câu mở đầu cho nhóm nhiều xe. Không được → "" (dùng câu tự ghép).
+func xeSayLead(cfg Config, t chatTarget, m *tgIncoming, q, lead, rows string, now time.Time) string {
+	if !cfg.AIEnabled || cfg.XePlain || aiRate(rawIDString(m.From.ID), now) != 0 {
+		return ""
+	}
+	stop := aiTyping(cfg, t)
+	said := xePhraseLead(cfg, lead, rows, m.From.display(), q, now)
+	close(stop)
+	if said == "" {
+		return ""
+	}
+	return esc(scrubAnswer(fixReplyStart(said), m.From))
 }
 
 // answerPast: trả lời câu hỏi về số xe / số kiện của ngày đã qua (từ lịch sử ca).

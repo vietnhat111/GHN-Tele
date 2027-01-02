@@ -355,6 +355,17 @@ func handleXeCmd(cfg Config, m *tgIncoming, args []string, topic string, now tim
 	s := getSnapshot()
 	arg := strings.TrimSpace(strings.Join(args, " "))
 	phoneOK := allowedChat(cfg, chatID)
+	if arg == "" && (topic == topicKien || topic == topicDriver) && len(s.Arr)+len(s.Up) > 0 { // /kien, /taixe trơn: trả lời luôn mọi xe
+		q := "xe" + topicSuffix(topic)
+		if a, sel, ok := xeMatch(cfg, q, s, now); ok && a.any() {
+			aiWG.Add(1)
+			go func() {
+				defer aiWG.Done()
+				answerXe(cfg, t, m, q, a, sel, s, phoneOK, now)
+			}()
+			return
+		}
+	}
 	if arg != "" && !s.At.IsZero() {
 		q := xeCmdQuestion(applyDict(dialectVi(applyTaught(arg, loadDict())), loadDict()), topic)
 		a, sel, ok := xeMatch(cfg, q, s, now)
@@ -405,21 +416,10 @@ func cmdOfTopic(topic string) string {
 
 const xeBareMax = 8 // /xe trơn: kể tối đa bấy nhiêu xe
 
-// gapShort: thuần — 35 → «35p», 455 → «7g35», 120 → «2g».
-func gapShort(min int) string {
-	if min < 60 {
-		return strconv.Itoa(min) + "p"
-	}
-	if min%60 == 0 {
-		return strconv.Itoa(min/60) + "g"
-	}
-	return fmt.Sprintf("%dg%02d", min/60, min%60)
-}
-
-// xeBrief: thuần — bảng gọn của /xe trơn. Giờ đứng đầu dòng, tên tuyến (trùng tuyến mới kèm đuôi mã chuyến),
-// còn bao lâu; số kiện chỉ ghi khi có, không xe nào có thì 1 dòng «Chưa có số kiện» thay cho «0 kiện» từng xe.
+// xeBrief: thuần — /xe trơn: 1 câu mở đầu rồi bảng gọn dùng chung (xeRows). Không xe nào có số kiện thì nói 1 lần
+// ngay trong câu mở đầu, không ghi «0 kiện» từng xe.
 //
-//	🚚 1 xe trong kho · 2 xe sắp đến
+//	Dạ, hiện có 1 xe trong kho và 2 xe sắp đến.
 //	🟠 12:31 · QB_HU_01 · trong kho · 112 kiện
 //	🔵 19:30 · MT_HU_01 · còn 7g35
 func xeBrief(arr, up []Transport, now time.Time) string {
@@ -430,62 +430,14 @@ func xeBrief(arr, up []Transport, now time.Time) string {
 	if n := len(up); n > 0 {
 		head = append(head, fmt.Sprintf("<b>%d</b> xe sắp đến", n))
 	}
-	routes := map[string]int{}
-	for _, it := range append(append([]Transport{}, arr...), up...) {
-		routes[routeName(it)]++
-	}
-	name := func(it Transport) string {
-		r := routeName(it)
-		if r == "-" {
-			return "<b>" + esc(strings.TrimSpace(it.PartnerTransportationCode)) + "</b>"
-		}
-		if routes[r] > 1 { // 2 xe cùng tuyến: thêm đuôi mã chuyến cho khỏi lẫn
-			return "<b>" + esc(r) + "</b>" + esc(strings.TrimPrefix(xeNameShort(it), r))
-		}
-		return "<b>" + esc(r) + "</b>"
-	}
-	var b strings.Builder
-	b.WriteString("🚚 " + strings.Join(head, " · "))
-	n, pkgs := 0, 0
-	line := func(it Transport, in bool) {
-		k := totalPkg(sumPkg([]Transport{it}))
-		pkgs += k
-		if n >= xeBareMax {
-			return
-		}
-		n++
-		icon, at, note := "🔵", fmtTimeShort(it.ExpectedArrivalTime), ""
-		if in {
-			icon, at, note = "🟠", fmtTimeShort(it.ArrivalTime), "trong kho"
-		} else if eta, ok := parseISO(it.ExpectedArrivalTime); ok {
-			switch d := int(eta.Sub(now).Round(time.Minute).Minutes()); {
-			case d < 0:
-				note = "trễ " + gapShort(-d)
-			case d <= 1:
-				note = "sắp tới"
-			default:
-				note = "còn " + gapShort(d)
-			}
-		}
-		b.WriteString("\n" + icon + " " + at + " · " + name(it))
-		if note != "" {
-			b.WriteString(" · " + note)
-		}
-		if k > 0 {
-			b.WriteString(fmt.Sprintf(" · %d kiện", k))
-		}
-	}
+	all := append(append([]Transport{}, arr...), up...)
+	in := map[string]bool{}
 	for _, it := range arr {
-		line(it, true)
+		in[it.PartnerTransportationCode] = true
 	}
-	for _, it := range up {
-		line(it, false)
+	lead := "Dạ, hiện có " + strings.Join(head, " và ")
+	if totalPkg(sumPkg(all)) == 0 {
+		lead += ", chưa có số kiện"
 	}
-	if rest := len(arr) + len(up) - n; rest > 0 {
-		b.WriteString(fmt.Sprintf("\n… và %d xe nữa (bấm «Xem hết»)", rest))
-	}
-	if pkgs == 0 {
-		b.WriteString("\n<i>Chưa có số kiện.</i>")
-	}
-	return b.String()
+	return lead + ".\n" + xeRows(xeRowOpt{InKho: in, Max: xeBareMax, More: "… và %d xe nữa (bấm «Xem hết»)"}, all, now)
 }

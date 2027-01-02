@@ -40,9 +40,19 @@ func TestXeNatural(t *testing.T) {
 	}
 	// nhiều xe: 1 câu mở đầu + mỗi xe 1 dòng
 	a := natural(t, Config{}, "xe sắp đến mấy kiện", s, true, now)
-	if !strings.HasPrefix(a, "Dạ, có 2 xe sắp đến, tổng 2 kiện:") || !strings.Contains(a, "• MT_HU_01 (E2612011TNIKG3Y): dự kiến "+eta+" tới; 2 kiện") ||
-		!strings.Contains(a, "• QB_HU_DN_01 (E2612013I36E1L5):") || strings.Contains(a, "📦") || strings.Contains(a, "🕐") {
+	if !strings.HasPrefix(a, "Dạ, có 2 xe sắp đến, tổng 2 kiện.\n🔵 "+eta+" · MT_HU_01 · còn 1g27 · 2 kiện\n🔵 ") ||
+		!strings.HasSuffix(a, " · QB_HU_DN_01 · còn 1g47 · chưa có kiện") || strings.Contains(a, "E26") || strings.Contains(a, "•") {
 		t.Errorf("nhiều xe:\n%s", a)
+	}
+	// hỏi tài xế nhiều xe: cùng kiểu dòng, cột cuối là tài xế (chat lạ thì không có số)
+	if a := natural(t, Config{}, "xe sắp đến tài xế là ai", s, true, now); !strings.Contains(a, "🔵 "+eta+" · MT_HU_01 · còn 1g27 · Tú Minh Khang 0900000001") || strings.Contains(a, "kiện") {
+		t.Errorf("tài xế nhiều xe:\n%s", a)
+	}
+	if a := natural(t, Config{}, "xe sắp đến tài xế là ai", s, false, now); strings.Contains(a, "0900000001") || !strings.Contains(a, "Tú Minh Khang") {
+		t.Errorf("chat lạ không được thấy số:\n%s", a)
+	}
+	if pkgShort(WillDropOff{NumOfPkg: 9, NumOfPkgBulky: 3}) != "12 kiện (3 CK)" || pkgShort(WillDropOff{}) != "chưa có kiện" {
+		t.Error("pkgShort")
 	}
 	// nhóm chỉ có 1 xe → nói liền một mạch, không lặp tổng
 	if a := natural(t, Config{}, "xe trong kho bao nhiêu kiện", s, true, now); a != "Dạ, có 1 xe đang trong kho là QB_HU_01 (E261205OD0TN64W), vào kho từ "+in+" rồi, chưa bàn giao. Cần nhận 112 kiện, trong đó 94 cồng kềnh." &&
@@ -139,6 +149,21 @@ func TestXePhraseWithAI(t *testing.T) {
 	if xePhrase(cfg, nat, xeMust(a, sel.List, true), "Thành", q, now) != "" {
 		t.Error("AI đổi giờ → phải bỏ, dùng câu tự ghép")
 	}
+	// nhiều xe: AI chỉ viết câu mở đầu; lệch số hoặc tự liệt kê (xuống dòng) thì bỏ
+	la, lsel, _ := xeMatch(cfg, "xe sắp đến mấy kiện", s, now)
+	lead, rows, _ := strings.Cut(xeNatural(la, lsel, true, cfg.reactHot(), xeHist{}, now), "\n")
+	reply = "Dạ còn 2 xe nữa anh, xe đầu " + eta + " mới tới nên còn thong thả, tổng có 2 kiện thôi."
+	if said := xePhraseLead(cfg, lead, rows, "Thành", "xe sắp đến mấy kiện", now); said != reply || !strings.Contains(seen, "RIÊNG LẦN NÀY") {
+		t.Errorf("câu mở đầu đúng số thì dùng: %q", said)
+	}
+	reply = "Dạ còn 2 xe, tổng 9 kiện anh."
+	if xePhraseLead(cfg, lead, rows, "Thành", "xe sắp đến mấy kiện", now) != "" {
+		t.Error("câu mở đầu lệch số → bỏ")
+	}
+	reply = "Dạ còn 2 xe anh.\nMT_HU_01 " + eta
+	if xePhraseLead(cfg, lead, rows, "Thành", "xe sắp đến mấy kiện", now) != "" {
+		t.Error("AI tự liệt kê từng xe → bỏ")
+	}
 	status = 500
 	if xePhrase(cfg, nat, xeMust(a, sel.List, true), "Thành", q, now) != "" {
 		t.Error("AI lỗi → dùng câu tự ghép")
@@ -194,7 +219,7 @@ func TestShiftHistoryFeedsAnswer(t *testing.T) {
 		noteShiftLoads(cfg, snapshot{Up: []Transport{it}, At: at})
 	}
 	a, sel, _ = xeMatch(cfg, "ca 3 thế nào", s, now)
-	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ca chưa hết nên còn có thể thêm, mức thường ngày của ca này là khoảng 40 kiện:") {
+	if g := plain(xeNatural(a, sel, true, cfg.reactHot(), xeHistOf(cfg, sel, now), now)); !strings.Contains(g, "tổng 2 kiện — ca chưa hết nên còn có thể thêm, mức thường ngày của ca này là khoảng 40 kiện.\n🔵 ") {
 		t.Errorf("ca chưa hết giờ:\n%s", g)
 	}
 	// hỏi 1 xe cụ thể thì không so theo ca

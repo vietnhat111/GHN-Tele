@@ -13,7 +13,7 @@ func TestXeAskBack(t *testing.T) {
 	s := xeSnap(now)
 	eta := now.Add(87 * time.Minute).Format("15:04")
 	a := plain(xeAskBack(s, "", topicAll, now))
-	if !strings.HasPrefix(a, "🚚 1 xe trong kho · 2 xe sắp đến\n🟠 ") || !strings.Contains(a, " · QB_HU_01 · trong kho · 112 kiện\n") ||
+	if !strings.HasPrefix(a, "Dạ, hiện có 1 xe trong kho và 2 xe sắp đến.\n🟠 ") || !strings.Contains(a, " · QB_HU_01 · trong kho · 112 kiện (94 CK)\n") ||
 		!strings.Contains(a, "🔵 "+eta+" · MT_HU_01 · còn 1g27 · 2 kiện") || !strings.HasSuffix(a, " · QB_HU_DN_01 · còn 1g47") || strings.Contains(a, "E26") || strings.Contains(a, "0 kiện") {
 		t.Errorf("/xe trơn:\n%s", a)
 	}
@@ -22,7 +22,7 @@ func TestXeAskBack(t *testing.T) {
 	b := plain(xeBrief(nil, []Transport{{PartnerTransportationCode: "E2701TST0001", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(-12 * time.Minute)},
 		{PartnerTransportationCode: "E2701TST0002", RouteScheduleName: "MT_HU_01", ExpectedArrivalTime: iso(time.Minute)},
 		{PartnerTransportationCode: "E2701TST0003", ExpectedArrivalTime: iso(2 * time.Hour)}}, now))
-	for _, w := range []string{"🚚 3 xe sắp đến\n", " · MT_HU_01 (…0001) · trễ 12p\n", " · MT_HU_01 (…0002) · sắp tới\n", " · E2701TST0003 · còn 2g\n<i>Chưa có số kiện.</i>"} {
+	for _, w := range []string{"Dạ, hiện có 3 xe sắp đến, chưa có số kiện.\n", " · MT_HU_01 (…0001) · trễ 12p\n", " · MT_HU_01 (…0002) · sắp tới\n", " · E2701TST0003 · còn 2g"} {
 		if !strings.Contains(b, w) {
 			t.Errorf("thiếu %q trong:\n%s", w, b)
 		}

@@ -288,11 +288,18 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.
 		}
 		return strings.Join(l, " ")
 	}
+	lead, noPkg := xeLead(a, sel, rate, cmp)
+	return lead + "\n" + xeRows(xeRowOpt{Ask: a, InKho: sel.InKho, Gone: sel.Gone, Phone: showPhone, NoPkg: noPkg, Max: xeListMax,
+		More: "… còn %d xe nữa, gõ /xe để xem hết"}, list, now)
+}
+
+// xeLead: thuần — câu mở đầu cho nhóm nhiều xe: «Dạ, ca 3 (18:00–23:00) có 2 xe, tổng 14 kiện — ít.»
+// noPkg = cả nhóm chưa có số kiện (nói 1 lần ở đây, các dòng xe khỏi ghi «0 kiện»).
+func xeLead(a xeAsk, sel xeSel, rate func(int) string, cmp string) (lead string, noPkg bool) {
 	var b strings.Builder
-	noPkg := false // cả nhóm xe chưa có số kiện: nói 1 lần, không ghi «0 kiện» từng xe
-	b.WriteString("Dạ, " + xeGroupVi(sel, len(list)))
+	b.WriteString("Dạ, " + xeGroupVi(sel, len(sel.List)))
 	if a.Pkg {
-		w := sumPkg(list)
+		w := sumPkg(sel.List)
 		total := totalPkg(w)
 		noPkg = total == 0
 		if noPkg {
@@ -310,27 +317,123 @@ func xeNatural(a xeAsk, sel xeSel, phoneOK bool, hot int, hist xeHist, now time.
 			b.WriteString(", " + cmp)
 		}
 	}
-	b.WriteString(":\n")
-	longWhen := a.Time || a.Handover || (!a.Driver && !a.Phone && !a.Plate && !a.Pkg)
+	return b.String() + ".", noPkg
+}
+
+// xeRowOpt: bảng gọn mỗi xe 1 dòng hiện những gì.
+type xeRowOpt struct {
+	Ask   xeAsk
+	InKho map[string]bool
+	Gone  map[string]bool
+	Phone bool   // được đưa số điện thoại tài xế
+	NoPkg bool   // cả nhóm chưa có số kiện: không ghi kiện từng xe
+	Max   int    // tối đa bấy nhiêu dòng
+	More  string // dòng «còn %d xe nữa»
+}
+
+// gapShort: thuần — 35 → «35p», 455 → «7g35», 120 → «2g».
+func gapShort(min int) string {
+	if min < 60 {
+		return strconv.Itoa(min) + "p"
+	}
+	if min%60 == 0 {
+		return strconv.Itoa(min/60) + "g"
+	}
+	return fmt.Sprintf("%dg%02d", min/60, min%60)
+}
+
+// pkgShort: thuần — «12 kiện (3 CK)».
+func pkgShort(w WillDropOff) string {
+	n := totalPkg(w)
+	if n == 0 {
+		return "chưa có kiện"
+	}
+	s := strconv.Itoa(n) + " kiện"
+	if w.NumOfPkgBulky > 0 {
+		s += fmt.Sprintf(" (%d CK)", w.NumOfPkgBulky)
+	}
+	return s
+}
+
+// xeRows: thuần — bảng gọn dùng chung cho mọi câu trả lời nhiều xe (2.146.0): giờ đứng đầu dòng, tên tuyến
+// (2 xe trùng tuyến mới kèm đuôi mã chuyến), còn bao lâu, rồi tới thứ được hỏi (kiện, tài xế, biển số).
+//
+//	🟠 12:31 · QB_HU_01 · trong kho · 112 kiện (94 CK)
+//	🔵 19:30 · MT_HU_01 · còn 7g35 · 2 kiện
+func xeRows(o xeRowOpt, list []Transport, now time.Time) string {
+	routes := map[string]int{}
+	for _, it := range list {
+		routes[routeName(it)]++
+	}
+	name := func(it Transport) string {
+		r := routeName(it)
+		if r == "-" {
+			return "<b>" + esc(strings.TrimSpace(it.PartnerTransportationCode)) + "</b>"
+		}
+		if routes[r] > 1 { // 2 xe cùng tuyến: thêm đuôi mã chuyến cho khỏi lẫn
+			return "<b>" + esc(r) + "</b>" + esc(strings.TrimPrefix(xeNameShort(it), r))
+		}
+		return "<b>" + esc(r) + "</b>"
+	}
+	a := o.Ask
+	var rows []string
 	for i, it := range list {
-		if i >= xeListMax {
-			b.WriteString(fmt.Sprintf("… còn %d xe nữa, gõ /xe để xem hết\n", len(list)-i))
+		if o.Max > 0 && i >= o.Max {
+			rows = append(rows, fmt.Sprintf(o.More, len(list)-i))
 			break
 		}
 		code := it.PartnerTransportationCode
-		p := []string{xeWhen(it, sel.InKho[code], sel.Gone[code], longWhen, now)}
-		if a.Pkg && !noPkg {
-			p = append(p, pkgVi(it.WillDropOff, false))
+		in, gone := o.InKho[code], o.Gone[code]
+		icon, at, note := "🔵", fmtTimeShort(it.ExpectedArrivalTime), ""
+		switch {
+		case gone && !blank(it.ArrivalTime):
+			icon, at, note = "⚪", fmtTimeShort(it.ArrivalTime), "đã rời kho"
+		case gone:
+			icon, note = "⚪", "không còn trong danh sách GHN"
+		case in:
+			icon, at, note = "🟠", fmtTimeShort(it.ArrivalTime), "trong kho"
+		default:
+			if eta, ok := parseISO(it.ExpectedArrivalTime); ok {
+				switch d := int(eta.Sub(now).Round(time.Minute).Minutes()); {
+				case d < 0:
+					note = "trễ " + gapShort(-d)
+				case d <= 1:
+					note = "sắp tới"
+				default:
+					note = "còn " + gapShort(d)
+				}
+			}
+		}
+		p := []string{icon + " " + at, name(it)}
+		if note != "" {
+			p = append(p, note)
+		}
+		switch n := totalPkg(it.WillDropOff); {
+		case a.Pkg && !o.NoPkg:
+			p = append(p, pkgShort(it.WillDropOff))
+		case !a.Pkg && !a.Driver && !a.Phone && !a.Plate && n > 0: // hỏi chung: có kiện thì ghi
+			p = append(p, pkgShort(it.WillDropOff))
 		}
 		if a.Driver || a.Phone {
-			p = append(p, driverVi(it, showPhone, a.Phone))
+			switch {
+			case blank(it.DriverName):
+				p = append(p, "chưa gán tài xế")
+			case o.Phone && !blank(it.DriverPhone):
+				p = append(p, esc(strings.TrimSpace(it.DriverName))+" "+phoneLink(it.DriverPhone))
+			default:
+				p = append(p, esc(strings.TrimSpace(it.DriverName)))
+			}
 		}
 		if a.Plate {
-			p = append(p, "biển số "+xePlateText(it))
+			if blank(it.VehiclePlate) {
+				p = append(p, "chưa gán biển số")
+			} else {
+				p = append(p, xePlateText(it))
+			}
 		}
-		b.WriteString("• " + xeName(it) + ": " + strings.Join(p, "; ") + "\n")
+		rows = append(rows, strings.Join(p, " · "))
 	}
-	return strings.TrimRight(b.String(), "\n")
+	return strings.Join(rows, "\n")
 }
 
 // staleNote: số liệu quét đã lâu → ghi rõ giờ quét.
@@ -402,10 +505,30 @@ func xePhraseReq(cfg Config, facts, asker, q string) aiRequest {
 	return aiRequest{System: sys, Prompt: p, Short: p, MaxToken: xeAITokens, Fast: true}
 }
 
+// xeLeadRule: nhiều xe thì AI chỉ viết câu mở đầu, bảng từng xe bot tự ghép ngay bên dưới.
+const xeLeadRule = "\nRIÊNG LẦN NÀY: chỉ viết 1 hoặc 2 câu mở đầu như đang trò chuyện, nói ý chính người hỏi cần (mấy xe, tổng kiện, xe gần nhất " +
+	"khi nào tới, có gì đáng để ý). KHÔNG liệt kê từng xe, KHÔNG xuống dòng: bảng từng xe đã có sẵn ngay bên dưới câu của em."
+
 // xePhrase: nhờ AI nói lại; trả "" nếu AI lỗi, chậm quá hạn, hoặc nói sai số liệu.
 func xePhrase(cfg Config, natural string, must []string, asker, q string, now time.Time) string {
+	return xePhraseWith(cfg, natural, must, asker, q, false, now)
+}
+
+// xePhraseLead: AI viết câu mở đầu cho nhóm nhiều xe (số liệu = câu mở đầu tự ghép + bảng); có xuống dòng là đã liệt kê → bỏ.
+func xePhraseLead(cfg Config, lead, rows, asker, q string, now time.Time) string {
+	said := xePhraseWith(cfg, lead+"\n"+rows, nil, asker, q, true, now)
+	if strings.Contains(said, "\n") {
+		return ""
+	}
+	return said
+}
+
+func xePhraseWith(cfg Config, natural string, must []string, asker, q string, leadOnly bool, now time.Time) string {
 	facts := htmlToPlain(natural)
 	req := xePhraseReq(cfg, facts, asker, q)
+	if leadOnly {
+		req.System += xeLeadRule
+	}
 	ch := make(chan string, 1)
 	go func() {
 		defer func() {
