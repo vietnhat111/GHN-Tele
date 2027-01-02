@@ -22,6 +22,10 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.148.2",
+		Fixed: []string{
+			"🏠 Gỡ nút «Hiện địa chỉ». Lần tra đó xưng tên app trên GHN nên anh không cần dùng; địa chỉ vẫn xem trên trang Kiểm đơn như trước.",
+		}},
 	{Ver: "2.148.1",
 		Fixed: []string{
 			"🏠 Nút «Hiện địa chỉ» giờ đọc địa chỉ người nhận ở trang tra đơn của GHN (chỗ tra cũ không có địa chỉ). Vẫn chỉ chủ app, chỉ chat riêng, bấm mới lấy, tin tự xoá sau 10 phút.",

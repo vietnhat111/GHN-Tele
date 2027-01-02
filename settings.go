@@ -428,10 +428,6 @@ func handleCallback(cfg Config, cb *tgCallback, now time.Time) {
 		donCardCallback(cfg, cb, answer)
 		return
 	}
-	if strings.HasPrefix(cb.Data, khachAddrPre) && cb.Message != nil { // 🏠 địa chỉ khách — chủ app, chat riêng
-		khachAddrCallback(cfg, cb, answer)
-		return
-	}
 	if strings.HasPrefix(cb.Data, khachPrefix) && cb.Message != nil { // 📞 số điện thoại khách
 		khachCallback(cfg, cb, answer)
 		return
