@@ -22,6 +22,18 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.142.0",
+		New: []string{
+			"📦 Thẻ 1 mã đơn giờ một kiểu cho mọi trường hợp: dòng đầu là mã và trạng thái, rồi tuyến, cân nặng, cuối cùng mới là kết quả in (đã in cho ai, mấy tờ). Chưa tra đơn thẻ cũng mở đầu bằng 📦 mã.",
+			"🔄 Nút đầu hàng luôn có: 🔎 Tra, tra xong thành 📞 Số (khi được xem số), sau đó là 🔄 Tra lại để xem đơn đã đổi trạng thái chưa.",
+		},
+		Fixed: []string{
+			"Trạng thái «Transiting» của GHN giờ hiện là «Đang luân chuyển».",
+		},
+		Team: []string{
+			"📦 Thẻ mã đơn gọn lại: mã và trạng thái ở dòng đầu, kết quả in ở dòng cuối. Tra rồi có nút 🔄 Tra lại để xem đơn đã đổi chưa.",
+		},
+	},
 	{Ver: "2.141.0",
 		New: []string{
 			"🔤 Chủ app dạy bot dạng mã đơn mới của GHN mà không cần bản cập nhật: gõ /ma MÃ_MẪU (ví dụ /ma GRLTST01_PR), bot nói nó hiểu thế nào rồi hỏi lại bằng nút, bấm ✅ mới nhớ. Dạy được đuôi chữ như _PR và đầu mã mới. Xem, bỏ, đổi: /ma · /ma bo PR · /ma doi PR (bỏ đuôi khi hỏi GHN).",

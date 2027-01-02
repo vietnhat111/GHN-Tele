@@ -44,7 +44,7 @@ func TestDonTeamText(t *testing.T) {
 	if s := plain(donOnCard("📦 <b>GRLTST01</b>"+notPrinted+"\n♻️ dòng", done, "111", "")); s != "📦 GRLTST01 · Đã giao\n⚠️ Đơn này xong rồi, xem lại có cần in không.\n♻️ dòng" {
 		t.Errorf("%q", s)
 	}
-	if s := plain(donOnCard("✅ Đã in <b>GRLTST01</b> cho Hiếu\nthêm", done, "111", "👤 A")); s != "📦 GRLTST01 · Đã giao · ✅ đã in cho Hiếu\n👤 A\nthêm" {
+	if s := plain(donOnCard("✅ Đã in <b>GRLTST01</b> cho Hiếu\nthêm", done, "111", "👤 A")); s != "📦 GRLTST01 · Đã giao\n👤 A\n✅ Đã in cho Hiếu\nthêm" {
 		t.Errorf("%q", s)
 	}
 	for _, id := range []string{"storing", "delivered", "returning"} {
@@ -165,7 +165,10 @@ func TestDonCardFlow(t *testing.T) {
 	if !strings.Contains(s, "editMessageText") || strings.Contains(s, "sendMessage") || !strings.Contains(s, "Kho mình ← (XX) Mẫu 1") || !strings.Contains(s, "68.998đ") || strings.Contains(s, "chưa in hôm nay") {
 		t.Fatal(s)
 	}
-	for _, bad := range []string{donCardLook, donCardTel, "2.760.000", "Khách Mẫu", "0900"} {
+	if !strings.Contains(s, "🔄 Tra lại") { // tra rồi, chưa được xem số: nút đầu hàng vẫn còn, để tra lại
+		t.Error("thiếu nút Tra lại:", s)
+	}
+	for _, bad := range []string{"🔎 Tra", donCardTel, "2.760.000", "Khách Mẫu", "0900"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("không được có %q: %s", bad, s)
 		}
@@ -195,10 +198,10 @@ func TestDonCardFlow(t *testing.T) {
 	key := r.lastKey(listGo)
 	s = since(func() {
 		r.press(key, "7", "-100")
-		soon(t, "in xong", func() bool { return strings.Contains(r.log(), "✅ đã in") })
+		soon(t, "in xong", func() bool { return strings.Contains(r.log(), "✅ Đã in cho") })
 		listWG.Wait()
 	})
-	if last := s[strings.LastIndex(strings.TrimSpace(s), "\n")+1:]; !strings.Contains(last, "✅ đã in") || !strings.Contains(last, "Kho mình ←") || !strings.Contains(last, donCardTel) {
+	if last := s[strings.LastIndex(strings.TrimSpace(s), "\n")+1:]; !strings.Contains(last, `\n✅ Đã in cho Lê`) || !strings.Contains(last, "Kho mình ←") || !strings.Contains(last, donCardTel) {
 		t.Errorf("tin in xong: %s", last)
 	}
 	// GHN che số: báo, không trừ lượt, không ghi sổ
@@ -293,5 +296,49 @@ func TestDonPhoneCmd(t *testing.T) {
 	_ = telLogAdd(telLine{At: time.Now(), Code: "GRLTST01", Who: "Anh <A>", ID: "7"})
 	if s, _ := donPhoneCmd(cfg, "42", true, []string{"so"}); !strings.Contains(s, "Anh &lt;A&gt;") || !strings.Contains(s, "GRLTST01") {
 		t.Error(s)
+	}
+}
+
+// 2.142.0: thẻ 1 mã một kiểu: 📦 mã (· trạng thái) ở đầu, tuyến, cân nặng, khách, kết quả in ở cuối; nút đầu hàng luôn có.
+func TestCardOneShape(t *testing.T) {
+	cfg := Config{TelegramChat: "-100", TelegramPersonal: "42", DonGroup: true, DonPhone: true, LocationID: "111"}
+	keys := kb([]btn{{"🖨 In lại", "l:1:in"}, {"👀 Tem", menuPrefix + photoAct + ":GRLTST01:1"}})
+	first := func(k map[string]interface{}) string {
+		return k["inline_keyboard"].([][]map[string]string)[0][0]["text"]
+	}
+	printed := "✅ Đã in <b>GRLTST01</b> cho Nhật · <b>2 tờ</b>"
+	text, k := donDress(cfg, "42", printed, keys, nil, "")
+	if plain(text) != "📦 GRLTST01\n✅ Đã in cho Nhật · 2 tờ" || first(k) != "🔎 Tra" || len(k["inline_keyboard"].([][]map[string]string)[0]) != 3 {
+		t.Errorf("%q %v", plain(text), k)
+	}
+	if s, _ := donDress(Config{}, "9", printed, keys, nil, ""); plain(s) != "📦 GRLTST01\n✅ Đã in cho Nhật · 2 tờ" {
+		t.Error("chat không có nút tra cũng cùng kiểu:", plain(s))
+	}
+	if s := cardPlain("🖨 Đang in tem <b>GRLTST01</b> cho Nhật…\nđợi chút"); plain(s) != "📦 GRLTST01\n🖨 Đang in tem cho Nhật…\nđợi chút" {
+		t.Errorf("%q", plain(s))
+	}
+	for _, same := range []string{"📦 <b>GRLTST01</b>" + notPrinted, "📋 <b>Danh sách 3 tem</b>", "✅ Đã in xong danh sách", ""} {
+		if cardPlain(same) != same {
+			t.Error("không phải kết quả in 1 mã thì để nguyên:", same)
+		}
+	}
+	d := donInfo{Code: "GRLTST01", Status: "Transiting", DeliverID: "111", Weight: 10000}
+	text, k = donDress(cfg, "42", printed, keys, &d, "")
+	l := strings.Split(plain(text), "\n")
+	if l[0] != "📦 GRLTST01 · Đang luân chuyển" || l[len(l)-1] != "✅ Đã in cho Nhật · 2 tờ" || first(k) != "📞 Số" {
+		t.Errorf("%q %s", l, first(k))
+	}
+	text, k = donDress(cfg, "42", printed, keys, &d, "👤 Khách Mẫu · "+telMark+" 0900000001")
+	l = strings.Split(plain(text), "\n")
+	if !strings.HasPrefix(l[len(l)-2], "👤 Khách Mẫu") || l[len(l)-1] != "✅ Đã in cho Nhật · 2 tờ" || first(k) != "🔄 Tra lại" {
+		t.Errorf("%q %s", l, first(k))
+	}
+	other := d
+	other.DeliverID = "7" // không giao ở kho mình: nhóm không được xem số, vẫn có nút đầu hàng
+	if _, k = donDress(cfg, "-100", printed, keys, &other, ""); first(k) != "🔄 Tra lại" {
+		t.Error(first(k))
+	}
+	if _, k = donDress(cfg, "-100", printed, keys, &d, ""); first(k) != "📞 Số" {
+		t.Error(first(k))
 	}
 }

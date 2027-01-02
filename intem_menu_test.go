@@ -114,7 +114,7 @@ func TestTeamPrintOne(t *testing.T) {
 	}
 	r.press(r.lastKey(listGo), "99", "-100")
 	listWG.Wait()
-	if !strings.HasSuffix(r.got(), "GRLTST05") || !strings.Contains(r.log(), "Đã in \\u003cb\\u003eGRLTST05") {
+	if !strings.HasSuffix(r.got(), "GRLTST05") || !strings.Contains(r.log(), "GRLTST05\\u003c/b\\u003e\\n✅ Đã in") {
 		t.Error(r.got(), r.log())
 	}
 }

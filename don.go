@@ -137,7 +137,7 @@ func donStatusVi(s string) string {
 	m := map[string]string{
 		"ready_to_pick": "Chờ lấy hàng", "picking": "Đang lấy hàng", "cancel": "Đã huỷ",
 		"money_collect_picking": "Đang thu tiền khi lấy", "picked": "Đã lấy hàng", "storing": "Đang lưu kho",
-		"transporting": "Đang luân chuyển", "sorting": "Đang phân loại", "delivering": "Đang giao",
+		"transporting": "Đang luân chuyển", "transiting": "Đang luân chuyển", "transit": "Đang luân chuyển", "sorting": "Đang phân loại", "delivering": "Đang giao",
 		"money_collect_delivering": "Đang thu tiền khi giao", "delivered": "Đã giao", "delivery_fail": "Giao thất bại",
 		"waiting_to_return": "Chờ trả hàng", "return": "Trả hàng", "return_transporting": "Đang luân chuyển trả",
 		"return_sorting": "Đang phân loại trả", "returning": "Đang trả hàng", "return_fail": "Trả thất bại",

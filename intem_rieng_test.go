@@ -91,7 +91,7 @@ func TestPeekPrivate(t *testing.T) {
 	if m := r.priv(key, "1"); !strings.Contains(m, "kết quả ở nhóm") {
 		t.Error(m)
 	}
-	if s := r.log(); r.got() != "GRLTST01" || !strings.Contains(s, "✅ Đã in \\u003cb\\u003eGRLTST01") || !strings.Contains(s, "Đã đưa đi in") {
+	if s := r.log(); r.got() != "GRLTST01" || !strings.Contains(s, "GRLTST01\\u003c/b\\u003e\\n✅ Đã in cho") || !strings.Contains(s, "Đã đưa đi in") {
 		t.Error(r.got(), s)
 	}
 	listMu.Lock()
