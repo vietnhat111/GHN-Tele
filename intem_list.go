@@ -47,9 +47,11 @@ type listText struct {
 	Blank int      // số ảnh không thấy mã
 }
 
-// listParse: thuần. Tin là danh sách khi có từ listMin dòng mã, mỗi dòng đúng 1 mã.
+// listParse: thuần. Tin là danh sách khi có từ listMin mã. Mỗi dòng 1 mã; tin trơn thì 1 dòng nhiều mã cách nhau
+// bằng dấu cách, dấu phẩy cũng nhận (2.140.6), miễn MỌI chữ trên dòng đó đều là mã đúng dạng GHN (codeSure):
+// câu nói thường có lẫn 1 mã, biển số, giờ giấc không lọt vào.
 // cmd = tin bắt đầu bằng /in: nhận cả dòng sai (để báo lại). Tin trơn thì phải chắc hơn: mã theo luật chặt
-// của orderCode và ít nhất 4/5 số dòng là mã.
+// của orderCode và ít nhất 4/5 số mã gửi là mã đúng.
 func listParse(text string, cmd bool) (l listText, ok bool) {
 	seen := map[string]bool{}
 	lines, merged := 0, 0
@@ -65,41 +67,59 @@ func listParse(text string, cmd bool) (l listText, ok bool) {
 			continue
 		}
 		if len(f) > 1 {
-			return l, false
-		}
-		lines++
-		c := orderCode(f[0], cmd)
-		if codeFault(f[0]) != "" { // nhìn đã biết sai: không hỏi GHN cho mất công
-			c = ""
-		}
-		raw := strings.ToUpper(f[0])
-		if _, part := codeSplit(raw); part > 0 && c != "" && !seen[raw] { // kiện khác của đơn đã có: không phải gửi trùng
-			seen[raw] = true
-			if !slices.Contains(l.Parts, c) {
-				l.Parts = append(l.Parts, c)
+			if cmd || !allSure(f) {
+				return l, false
 			}
-			if seen[c] {
-				merged++
-				continue
+			for i := range f {
+				f[i] = strings.Trim(f[i], ".")
 			}
 		}
-		switch {
-		case c == "":
-			if !seen[f[0]] {
-				seen[f[0]] = true
-				l.Bad = append(l.Bad, f[0])
+		for _, tok := range f {
+			lines++
+			c := orderCode(tok, cmd)
+			if codeFault(tok) != "" { // nhìn đã biết sai: không hỏi GHN cho mất công
+				c = ""
 			}
-		case seen[c]:
-			if l.Dup++; !slices.Contains(l.Twice, c) {
-				l.Twice = append(l.Twice, c)
+			raw := strings.ToUpper(tok)
+			if _, part := codeSplit(raw); part > 0 && c != "" && !seen[raw] { // kiện khác của đơn đã có: không phải gửi trùng
+				seen[raw] = true
+				if !slices.Contains(l.Parts, c) {
+					l.Parts = append(l.Parts, c)
+				}
+				if seen[c] {
+					merged++
+					continue
+				}
 			}
-		default:
-			seen[c] = true
-			l.Codes = append(l.Codes, c)
+			switch {
+			case c == "":
+				if !seen[tok] {
+					seen[tok] = true
+					l.Bad = append(l.Bad, tok)
+				}
+			case seen[c]:
+				if l.Dup++; !slices.Contains(l.Twice, c) {
+					l.Twice = append(l.Twice, c)
+				}
+			default:
+				seen[c] = true
+				l.Codes = append(l.Codes, c)
+			}
 		}
 	}
 	good := len(l.Codes) + l.Dup + merged
 	return l, good >= listMin && len(l.Codes) > 0 && (cmd || good*5 >= lines*4)
+}
+
+// allSure: thuần — mọi chữ trên dòng đều là mã đúng dạng GHN, đủ độ dài (cho phép dấu chấm cuối).
+func allSure(toks []string) bool {
+	for _, t := range toks {
+		c := orderCode(strings.Trim(t, "."), false)
+		if c == "" || !codeSure(c) {
+			return false
+		}
+	}
+	return true
 }
 
 // printJob: 1 lượt in (1 hay nhiều mã): đang hiện nút, đang chờ hoặc đang in.
@@ -481,7 +501,7 @@ func canPrint(cfg Config, from *tgUser, chatID string) bool {
 	return isOwner(cfg, from) || cfg.PrintGroup && cfg.TelegramChat != "" && chatID == cfg.TelegramChat && from != nil && !from.IsBot
 }
 
-// listPlain: tin trơn chỉ có mã đơn, 1 mã hay mỗi dòng 1 mã → hiện nút in. false = tin khác.
+// listPlain: tin trơn chỉ có mã đơn (1 mã, mỗi dòng 1 mã, hay nhiều mã cách nhau bằng dấu cách) → hiện nút in. false = tin khác.
 func listPlain(cfg Config, m *tgIncoming, now time.Time) bool {
 	return listPlainOf(cfg, m, []int64{int64(m.MessageID)}, now)
 }

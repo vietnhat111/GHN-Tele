@@ -22,6 +22,14 @@ type relNote struct {
 }
 
 var changelog = []relNote{
+	{Ver: "2.140.6",
+		Fixed: []string{
+			"🖨 Gửi nhiều mã đơn để in: xuống dòng, cách nhau bằng dấu cách, dấu phẩy, hay trộn cả hai đều hiện thẻ in. Trước đây 1 dòng có 2 mã thì bot không coi là danh sách và chuyển cho trợ lý AI trả lời. Câu nói thường có lẫn mã đơn vẫn không bị coi là lệnh in.",
+		},
+		Team: []string{
+			"🖨 Gửi nhiều mã đơn để in thì xuống dòng hay cách nhau bằng dấu cách đều được.",
+		},
+	},
 	{Ver: "2.140.5",
 		Fixed: []string{
 			"📍 Xe ở đâu: bot đọc được thêm các kiểu GHN có thể trả vị trí (1 dòng đơn thay vì danh sách, tên mục lat / lng, toạ độ viết dạng chữ, toạ độ nằm trong mục con).",

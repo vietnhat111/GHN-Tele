@@ -322,3 +322,33 @@ func TestListStopAndLimits(t *testing.T) {
 		t.Error(m)
 	}
 }
+
+// 2.140.6: tin trơn nhiều mã, xuống dòng hay cách nhau (hay trộn) đều là danh sách; câu nói thường thì không.
+func TestListParseSpaces(t *testing.T) {
+	for text, want := range map[string]string{
+		"GRLTST01\nGRLTST02\nGRLTST03 GRLTST04": "GRLTST01 GRLTST02 GRLTST03 GRLTST04", // đúng kiểu tin trong ảnh
+		"GRLTST01 GRLTST02":                     "GRLTST01 GRLTST02",
+		"GRLTST01, GRLTST02; GRLTST03.":         "GRLTST01 GRLTST02 GRLTST03",
+		"grltst01  GRLTST02\tVNGH80000000001":   "GRLTST01 GRLTST02 VNGH80000000001",
+		"GRLTST01 GRLTST01\nGRLTST02":           "GRLTST01 GRLTST02",
+		"GRLTST01_1 GRLTST01_2 GRLTST02":        "GRLTST01 GRLTST02",
+		"GRLTST01 GRLTST02 giao chưa em":        "",
+		"GRLTST01 xe 75C00000 tới 17h20":        "",
+		"GRLTST01 GRLTST0":                      "", // 1 mã thiếu ký tự: không chắc là danh sách
+		"GRLTST01 AB12CD34":                     "", // dạng lạ chỉ nhận khi mỗi dòng 1 mã
+		"GRLTST01\nAB12CD34":                    "GRLTST01 AB12CD34",
+		"ok anh":                                "",
+		"GRLTST01":                              "", // 1 mã: đường oneCode lo
+	} {
+		l, ok := listParse(text, false)
+		if got := strings.Join(l.Codes, " "); ok != (want != "") || ok && got != want {
+			t.Errorf("%q → %v %q", text, ok, got)
+		}
+	}
+	if l, ok := listParse("GRLTST01 GRLTST01\nGRLTST02", false); !ok || l.Dup != 1 {
+		t.Error("mã gửi trùng trên cùng dòng", l)
+	}
+	if _, ok := listParse("/in GRLTST01 GRLTST02\nGRLTST03", true); ok {
+		t.Error("lệnh /in nhiều mã 1 dòng vẫn đi đường cũ")
+	}
+}

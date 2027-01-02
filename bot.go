@@ -488,7 +488,7 @@ func handleMessage(cfg Config, m *tgIncoming, now time.Time) {
 				maybeChatReact(cfg, m, now) // 😁 thỉnh thoảng thả cảm xúc vào tin anh em cho vui
 			}
 		}
-		if cmd == "" && listPlain(cfg, m, now) { // 📋 toàn mã đơn, mỗi dòng 1 mã
+		if cmd == "" && listPlain(cfg, m, now) { // 📋 toàn mã đơn, xuống dòng hay cách nhau đều được
 			return
 		}
 		if cmd == "" && hasFile(m) && handleDocLearn(cfg, m, now) { // 📄 «/nho» kèm ảnh, tệp → đọc vào sổ tay
